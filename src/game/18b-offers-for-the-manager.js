@@ -335,7 +335,7 @@
 	function closeFirstPick () {
 		store.del(PICK_KEY);
 		const box = $("firstPick");
-		if (box) { box.remove(); }
+		if (box) { modalClose(box); box.remove(); }
 	}
 	function openFirstPick () {
 		if (!firstPickWanted() || $("firstPick")) { return; }
@@ -374,5 +374,6 @@
 		box.tabIndex = -1;
 		box.addEventListener("keydown", e => { e.stopPropagation(); if (e.target === box && [ "Space", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End" ].includes(e.code)) { e.preventDefault(); } });
 		document.body.append(box);
+		modalOpen(box);
 		box.focus({ preventScroll: true });
 	}

@@ -175,6 +175,28 @@ try {
 	const rv = await page.evaluate(id => { const F = window.__ff; return { club: F.TEAMS[1].name, mill: F.TEAMS.some(t => t.name === "Millbrook Town"), slot: F.cpuSquad(id, F.getStr(id))[3].name, ferns: [ ...F.league.club.squad, ...F.league.club.bench ].some(p => p.name === "D. Ferncastle") }; }, orig.buyer);
 	check("after Revert and a reload everything is back to default", rv.club === orig.club && !rv.mill && rv.slot !== "Q. Marrowby" && !rv.ferns, JSON.stringify(rv));
 
+	// Modal panels: while one is open the page behind is switched off (inert) and Tab stays inside it.
+	const tabsStayIn = async id => {
+		const where = [];
+		for (let k = 0; k < 40; k++) { await page.keyboard.press("Tab"); where.push(await page.evaluate(i => { const a = document.activeElement; return !a || a === document.body ? "none" : (a.closest("#" + i) ? "in" : "out"); }, id)); }
+		// Between rounds focus leaves for the browser's own toolbar ("none"); it must never land on the page behind.
+		return !where.includes("out") && where.filter(w => w === "in").length >= 20;
+	};
+	await page.evaluate(() => { document.getElementById("howtoBtn").focus(); window.__ff.openEditor("clubs"); });
+	const edOpen = await page.evaluate(() => ({ inert: document.querySelector("main.wrap").inert, self: document.getElementById("editSheet").inert, focus: document.activeElement && document.activeElement.id }));
+	check("the editor opens as a modal: the page behind is inert and focus is on its close button", edOpen.inert === true && edOpen.self === false && edOpen.focus === "editClose", JSON.stringify(edOpen));
+	check("Tab never reaches the page behind the editor (40 presses)", await tabsStayIn("editSheet"));
+	await page.keyboard.press("Escape");
+	const edShut = await page.evaluate(() => ({ hidden: document.getElementById("editSheet").hidden, inert: document.querySelector("main.wrap").inert, focus: document.activeElement && document.activeElement.id }));
+	check("Escape closes it, the page is live again and focus returns to where it was", edShut.hidden === true && edShut.inert === false && edShut.focus === "howtoBtn", JSON.stringify(edShut));
+	await page.click("#howtoBtn");
+	const howOpen = await page.evaluate(() => ({ hidden: document.getElementById("howto").hidden, inert: document.querySelector("main.wrap").inert, sheet: document.getElementById("editSheet").inert }));
+	check("How to play opens as a modal too", howOpen.hidden === false && howOpen.inert === true, JSON.stringify(howOpen));
+	check("Tab never reaches the page behind How to play (40 presses)", await tabsStayIn("howto"));
+	await page.click("#howtoDone");
+	const howShut = await page.evaluate(() => ({ hidden: document.getElementById("howto").hidden, inert: document.querySelector("main.wrap").inert, left: [ ...document.body.children ].filter(n => n.inert).length }));
+	check("closing How to play leaves nothing switched off", howShut.hidden === true && howShut.inert === false && howShut.left === 0, JSON.stringify(howShut));
+
 	check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 } catch (e) {
 	check("the edit-mode run finished", false, String(e && e.stack || e).slice(0, 400));

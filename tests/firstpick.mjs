@@ -22,11 +22,14 @@ const browser = await launch();
 	}));
 	check("a fresh visit opens Choose your club, with every club as a card and a Keep Floodlit FC button", info.n >= 15 && info.keep && info.groups === 2, JSON.stringify({ n: info.n, groups: info.groups }));
 	check("Floodlit FC itself is not among the cards", !info.names.includes("Floodlit FC"));
+	const modal = await page.evaluate(() => ({ behind: document.querySelector("main.wrap").inert, self: document.getElementById("firstPick").inert }));
+	check("the picker is a modal: the page behind it is inert", modal.behind === true && modal.self === false, JSON.stringify(modal));
 	await page.screenshot({ path: `${OUT}/firstpick-desktop.png` });
 	// Pick the strongest club: no reputation needed for the first job.
 	const pick = info.names[0];
 	await page.click("#firstPick .fp-club >> nth=0");
 	await page.waitForFunction(() => !document.getElementById("firstPick"));
+	check("picking a club gives the page back", (await page.evaluate(() => [ ...document.body.children ].filter(n => n.inert).length)) === 0);
 	const after = await page.evaluate(() => ({ saved: JSON.parse(localStorage.getItem("ff-league") || "null"), due: localStorage.getItem("ff-pick-due"), card: document.getElementById("ovText").textContent + " " + document.getElementById("ovTitle").textContent }));
 	const ident = after.saved && after.saved.ident;
 	check("one click starts the career at that club (the save carries its name)", ident && ident.you && ident.you.name === pick, pick);

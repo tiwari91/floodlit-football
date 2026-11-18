@@ -471,12 +471,20 @@
 		if (liveMatch()) { toast("Finish or abandon the match first", "#f2b52e"); return false; }
 		ensureIds(league.club);
 		if (tab) { editor.tab = tab; }
+		if ($("editSheet").hidden) { editReturn = document.activeElement; }
 		$("editSheet").hidden = false;
+		modalOpen($("editSheet"));
 		renderEditor();
 		$("editClose").focus();
 		return true;
 	}
-	function closeEditor () { $("editSheet").hidden = true; editor.read = null; }
+	let editReturn = null;
+	function closeEditor () {
+		$("editSheet").hidden = true; editor.read = null;
+		modalClose($("editSheet"));
+		if (editReturn && typeof editReturn.focus === "function" && document.contains(editReturn)) { editReturn.focus(); }
+		editReturn = null;
+	}
 	const field = (label, input) => { const l = el("label", "ed-field"); l.append(el("span", "", label), input); return l; };
 	function input (type, value, attrs = {}) { const i = el("input"); i.type = type; i.value = value === undefined || value === null ? "" : String(value); Object.assign(i, attrs); return i; }
 	function select (opts, value) { const s = el("select"); for (const [ v, t ] of opts) { const o = el("option", "", t); o.value = String(v); s.append(o); } s.value = String(value); return s; }

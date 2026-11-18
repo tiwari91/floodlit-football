@@ -70,12 +70,14 @@
 		if (state === "play") { pause(); }
 		renderHowto();
 		$("howto").hidden = false;
+		modalOpen($("howto"));
 		$("howtoClose").focus();
 		store.set("ff-howto", "1");
 	}
 	function closeHowto () {
 		if ($("howto").hidden) { return; }
 		$("howto").hidden = true;
+		modalClose($("howto"));   // before the focus goes back: an inert element cannot take it
 		if (howtoReturn && typeof howtoReturn.focus === "function" && document.contains(howtoReturn)) { howtoReturn.focus(); }
 		howtoReturn = null;
 	}

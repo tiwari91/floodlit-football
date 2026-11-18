@@ -3165,6 +3165,21 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	const canvas = document.getElementById("pitch");
 	let ctx = canvas.getContext("2d");   // swapped for an offscreen one while painting the TV camera's pitch
 	const $ = id => document.getElementById(id);
+	// A modal panel switches the rest of the page off (inert) while it is open, so Tab, clicks and
+	// screen readers stay inside it; closing it gives everything back.
+	const modalOff = new Map();
+	function modalOpen (panel) {
+		if (modalOff.has(panel)) { return; }
+		const off = [];
+		for (const n of document.body.children) {
+			if (n !== panel && !n.inert && !/^(SCRIPT|LINK|STYLE)$/.test(n.tagName)) { n.inert = true; off.push(n); }
+		}
+		modalOff.set(panel, off);
+	}
+	function modalClose (panel) {
+		for (const n of modalOff.get(panel) || []) { n.inert = false; }
+		modalOff.delete(panel);
+	}
 	const overlay = $("overlay"), ovTitle = $("ovTitle"), ovText = $("ovText"), ovButton = $("ovButton");
 	const banner = $("banner");
 	const scoreHomeEl = $("scoreHome"), scoreAwayEl = $("scoreAway"), clockEl = $("clock");
@@ -6112,7 +6127,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function closeFirstPick () {
 		store.del(PICK_KEY);
 		const box = $("firstPick");
-		if (box) { box.remove(); }
+		if (box) { modalClose(box); box.remove(); }
 	}
 	function openFirstPick () {
 		if (!firstPickWanted() || $("firstPick")) { return; }
@@ -6151,6 +6166,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		box.tabIndex = -1;
 		box.addEventListener("keydown", e => { e.stopPropagation(); if (e.target === box && [ "Space", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End" ].includes(e.code)) { e.preventDefault(); } });
 		document.body.append(box);
+		modalOpen(box);
 		box.focus({ preventScroll: true });
 	}
 	/* ---------- foreign leagues ----------
@@ -8603,12 +8619,20 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (liveMatch()) { toast("Finish or abandon the match first", "#f2b52e"); return false; }
 		ensureIds(league.club);
 		if (tab) { editor.tab = tab; }
+		if ($("editSheet").hidden) { editReturn = document.activeElement; }
 		$("editSheet").hidden = false;
+		modalOpen($("editSheet"));
 		renderEditor();
 		$("editClose").focus();
 		return true;
 	}
-	function closeEditor () { $("editSheet").hidden = true; editor.read = null; }
+	let editReturn = null;
+	function closeEditor () {
+		$("editSheet").hidden = true; editor.read = null;
+		modalClose($("editSheet"));
+		if (editReturn && typeof editReturn.focus === "function" && document.contains(editReturn)) { editReturn.focus(); }
+		editReturn = null;
+	}
 	const field = (label, input) => { const l = el("label", "ed-field"); l.append(el("span", "", label), input); return l; };
 	function input (type, value, attrs = {}) { const i = el("input"); i.type = type; i.value = value === undefined || value === null ? "" : String(value); Object.assign(i, attrs); return i; }
 	function select (opts, value) { const s = el("select"); for (const [ v, t ] of opts) { const o = el("option", "", t); o.value = String(v); s.append(o); } s.value = String(value); return s; }
@@ -25101,12 +25125,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (state === "play") { pause(); }
 		renderHowto();
 		$("howto").hidden = false;
+		modalOpen($("howto"));
 		$("howtoClose").focus();
 		store.set("ff-howto", "1");
 	}
 	function closeHowto () {
 		if ($("howto").hidden) { return; }
 		$("howto").hidden = true;
+		modalClose($("howto"));   // before the focus goes back: an inert element cannot take it
 		if (howtoReturn && typeof howtoReturn.focus === "function" && document.contains(howtoReturn)) { howtoReturn.focus(); }
 		howtoReturn = null;
 	}
