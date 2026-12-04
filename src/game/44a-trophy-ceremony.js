@@ -221,6 +221,7 @@
 		}
 		fgeo.setAttribute("aFan", new T.InstancedBufferAttribute(fa, 4));
 		fgeo.setAttribute("aSkin", new T.InstancedBufferAttribute(sk, 3));
+		dressFans3D(fgeo, Array.from({ length: n }, () => fanLook3D(rnd, { home: true, night: false, c2: kc[1] })));
 		fans.frustumCulled = false; fans.userData.ownGeo = true;   // the material is the crowd's, shared: never disposed here
 		g.add(fans);
 		// Lamp glows and flares: sprites, no extra lights.

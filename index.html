@@ -18323,7 +18323,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// feet: a soft contact shadow under each boot (Medium and High). grass: the fine blade grain close up.
 	// bloom: the broad halo round the floodlights at night, and the boards' light on the grass.
 	const GFX3 = {
-		light: { seat: 18, fill: 0.5, hiRows: 0, nearHiRows: 0, liteRow: 1, lattice: false, shadows: 1, ratio: 1, aa: false, fps: 30, budget: 1.3e6, minRatio: 0.75, dyn: true, hud: 1.25, glare: 0.6, wetLamps: 4, rain: 0.45, benches: true },
+		light: { seat: 18, fill: 0.5, hiRows: 0, nearHiRows: 0, liteRow: 0, lattice: false, shadows: 1, ratio: 1, aa: false, fps: 30, budget: 1.3e6, minRatio: 0.75, dyn: true, hud: 1.25, glare: 0.6, wetLamps: 4, rain: 0.45, benches: true },
 		low: { seat: 15, fill: 0.62, hiRows: 0, nearHiRows: 2, liteRow: 3, lattice: false, shadows: 1, ratio: 1, aa: false, benches: true },
 		medium: { seat: 12, fill: 0.9, hiRows: 0, nearHiRows: 4, liteRow: 6, lattice: true, shadows: 3, shadowMap: 1024, ratio: 1.5, aa: !coarse, dyn: true, feet: true, grass: true, bloom: true },
 		high: { seat: 10, fill: 1.15, hiRows: 2, nearHiRows: 5, liteRow: 8, lattice: true, shadows: 5, shadowMap: 2048, ratio: 2, aa: true, dyn: true, feet: true, grass: true, bloom: true }
@@ -22442,18 +22442,27 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		F.nums.geometry.attributes.aCell.needsUpdate = true;
 	}
 	/* ---------- the crowd in 3D ----------
-	   Every seat a fan: a body, a head, two arms and (for a few) a flag, as instances of one shape
-	   whose vertices are tagged by part. The vertex shader does all the moving (the sway, standing,
-	   jumping, arms up, a flag waved), driven by a handful of uniforms, so the crowd costs the CPU
-	   nothing per frame. The back rows of the far stand and the ends use a lighter shape (body and
-	   head only): at that distance arms are a pixel. The near stand is only drawn when the camera
-	   looks back at it. */
+	   Every seat a fan, as instances of one shape per level of detail whose vertices are tagged by
+	   part (torso, head, arms in two bones and a hand, a scarf, a hat, a flag). What each fan wears is
+	   a handful of numbers per instance: a shirt, a jacket over it (closed, open over the shirt, or
+	   none), a scarf, a hat, hair. The vertex shader does all the dressing and all the moving (the
+	   sway, standing, jumping, clapping, arms up, hands to heads, a flag waved), driven by a handful of
+	   uniforms, so the crowd costs the CPU nothing per frame. Three shapes: rounded and detailed for
+	   the front rows, lighter in the middle, and the lightest at the back of the far stand and the
+	   ends, where a fan is a few pixels. The near stand is only drawn when the camera looks back at it. */
 	const crowdMood = { excite: 0, home: 0, away: 0, ooh: 0, wave: 0 };
-	const CROWD_U = { uTime: { value: 0 }, uExcite: { value: 0 }, uHome: { value: 0 }, uAway: { value: 0 }, uOoh: { value: 0 }, uWave: { value: 0 }, uOla: { value: 0 }, uOlaA: { value: 0 }, uTense: { value: 0 }, uMid: { value: [ 0, 0, 1, 1 ] } };
+	const CROWD_U = { uTime: { value: 0 }, uExcite: { value: 0 }, uHome: { value: 0 }, uAway: { value: 0 }, uOoh: { value: 0 }, uWave: { value: 0 }, uOla: { value: 0 }, uOlaA: { value: 0 }, uTense: { value: 0 }, uMid: { value: [ 0, 0, 1, 1 ] },
+		uC1: { value: [ 0.9, 0.6, 0.05 ] }, uC2: { value: [ 0.02, 0.03, 0.05 ] }, uCa: { value: [ 0.1, 0.2, 0.6 ] } };   // the home colours and the visitors', for scarves, hats and flags
+	// Parts: 0 the light torso, 1 skin (head, neck, nose), 3 the flag, 5 hands, 6 legs, 7 the torso, 8 the
+	// upper arm, 9 eyes and mouth, 10 the scarf, 11 the hat, 12 the front of the torso (the shirt, under an
+	// open jacket), 13 a cap's peak, 14 the light torso's collar (a scarf, if he has one), 15 the forearm.
+	// The arms are modelled pointing straight up from the shoulder (2.7 out, 7.3 up), the elbow 3.25 along;
+	// the shader bends and swings them.
+	const FAN_SH3 = [ 2.7, 7.3 ], FAN_EL3 = 3.25;
 	// A fan's shape, facing +z (the pitch). Every camera looks at the stands from the pitch side, so
 	// the faces turned away from it (backs and bottoms) are left out.
 	function fanGeometry3D (kind) {   // "lite", "full" or "hi" (the rounded shape for the front rows)
-		const lite = kind === "lite" || kind === true;
+		const lite = kind === "lite" || kind === true, hi = kind === "hi";
 		const pos = [], nor = [], part = [], idx = [];
 		const quad = (q, n, pt) => {
 			const b = pos.length / 3;
@@ -22468,34 +22477,27 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			quad([ [ cx + hb, y0, cz + hz ], [ cx + hb, y0, cz - hz ], [ cx + ht, y1, cz - hz ], [ cx + ht, y1, cz + hz ] ], [ 1 / ln, -sl / ln, 0 ], pt);
 			quad([ [ cx - hb, y0, cz - hz ], [ cx - hb, y0, cz + hz ], [ cx - ht, y1, cz + hz ], [ cx - ht, y1, cz - hz ] ], [ -1 / ln, -sl / ln, 0 ], pt);
 		};
-		// A rounded body part: rings [ y, r ] from bottom to top round (cx, cz), squashed front to back
-		// by kz; the faces turned away from the pitch are left out. Rings from hairFrom up are hair.
-		const lathe = (cx, cz, rings, segs, kz, pt, hairFrom = 99) => {
+		// A rounded part: rings [ y, r, part? ] from bottom to top round (cx, cz), squashed front to back by kz,
+		// one segment centred on the front (frontPt: the shirt down an open jacket); the faces turned away from
+		// the pitch are left out. A ring's own part, if given, holds from it up.
+		const lathe = (cx, cz, rings, segs, kz, pt, frontPt = pt) => {
+			const ao = Math.PI / 2 - Math.PI / segs;
+			let p = pt;
 			for (let j = 0; j < rings.length - 1; j++) {
-				const [ y0, r0 ] = rings[j], [ y1, r1 ] = rings[j + 1], dy = y1 - y0, dr = r1 - r0, L = Math.hypot(dy, dr) || 1;
-				const ny = -dr / L, nr = dy / L, p = y0 >= hairFrom ? 4 : pt;
+				const [ y0, r0, rp ] = rings[j], [ y1, r1 ] = rings[j + 1], dy = y1 - y0, dr = r1 - r0, L = Math.hypot(dy, dr) || 1;
+				if (rp !== undefined) { p = rp; }
+				const ny = -dr / L, nr = dy / L;
 				for (let k = 0; k < segs; k++) {
-					const a0 = k / segs * Math.PI * 2, a1 = (k + 1) / segs * Math.PI * 2;
+					const a0 = ao + k / segs * Math.PI * 2, a1 = ao + (k + 1) / segs * Math.PI * 2;
 					if (Math.sin((a0 + a1) / 2) < -0.35) { continue; }
 					const v = (a, y, r) => [ cx + Math.cos(a) * r, y, cz + Math.sin(a) * r * kz ];
 					const n = a => { const x = Math.cos(a) * nr, z = Math.sin(a) * nr / kz, l = Math.hypot(x, ny, z) || 1; return [ x / l, ny / l, z / l ]; };
-					quad([ v(a1, y0, r0), v(a0, y0, r0), v(a0, y1, r1), v(a1, y1, r1) ], [ n(a1), n(a0), n(a0), n(a1) ], p);
+					quad([ v(a1, y0, r0), v(a0, y0, r0), v(a0, y1, r1), v(a1, y1, r1) ], [ n(a1), n(a0), n(a0), n(a1) ], k === 0 && p === pt ? frontPt : p);
 				}
 			}
 		};
-		if (kind === "hi") {
-			// Legs (seen when he stands), a torso with sloping shoulders, a neck, a rounded head with
-			// hair, arms with hands modelled raised (the shader swings them down), and the flag.
-			for (const sx of [ -0.95, 0.95 ]) { lathe(sx, 0.3, [ [ -2.8, 0.72 ], [ 0.9, 0.92 ] ], 6, 1, 6); }
-			lathe(0, 0, [ [ 0.4, 1.8 ], [ 3.2, 2.05 ], [ 6.0, 2.55 ], [ 7.25, 2.45 ], [ 7.95, 1.65 ], [ 8.35, 0.85 ] ], 8, 0.62, 7);
-			lathe(0, 0, [ [ 8.0, 0.68 ], [ 9.3, 0.72 ] ], 6, 1, 1);
-			lathe(0.05, 0, [ [ 8.95, 0.55 ], [ 9.3, 1.22 ], [ 9.95, 1.52 ], [ 10.65, 1.6 ], [ 11.2, 1.46 ], [ 11.7, 1.02 ], [ 11.98, 0.3 ] ], 8, 0.94, 1, 11.2);
-			for (const ex of [ -0.55, 0.55 ]) { box(ex + 0.05, 10.55, 1.47, 0.42, 0.42, 0.34, 0.16, 9); }   // eyes: two dark marks, enough at this size
-			for (const sx of [ -2.6, 2.6 ]) {
-				lathe(sx * 1.04, 0, [ [ 7.2, 0.78 ], [ 10.4, 0.7 ], [ 13.5, 0.6 ] ], 6, 1, 8);
-				lathe(sx * 1.04, 0, [ [ 13.4, 0.62 ], [ 14.4, 0.58 ], [ 15.1, 0.2 ] ], 5, 0.8, 5);
-			}
-		}
+		// An arm, pointing up from the shoulder: [ distance along, radius, part ] (upper arm 8, forearm 15, hand 5).
+		const arm = (sx, rings, segs) => lathe(sx * FAN_SH3[0], 0, rings.map(([ d, r, p ]) => [ FAN_SH3[1] + d, r, p ]), segs, 1, rings[0][2]);
 		const finish = () => {
 			const g = new THREE.BufferGeometry();
 			g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -22504,24 +22506,63 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			g.setIndex(idx);
 			return g;
 		};
-		if (kind === "hi") { box(0, 14.5, 0, 6, 6, 4, 0.2, 3); return finish(); }
 		if (lite) {
-			// Rounded, for the same triangles the boxes cost: a torso with shoulders and a round head with hair,
-			// the front halves only (eyes are below a pixel up here).
-			lathe(0, 0, [ [ 0.6, 2.0 ], [ 5.6, 2.45 ], [ 7.4, 1.7 ], [ 8.3, 0.75 ] ], 8, 0.62, 0);
-			lathe(0.05, 0, [ [ 8.4, 0.75 ], [ 9.1, 1.4 ], [ 10.4, 1.55 ], [ 11.2, 1.3 ], [ 11.9, 0.35 ] ], 8, 0.94, 1, 10.9);
-		} else {
-			// Rounded but light: a torso with shoulders and a round head, the front halves only.
-			lathe(0, 0, [ [ 0.6, 1.9 ], [ 4.0, 2.2 ], [ 6.6, 2.6 ], [ 7.8, 1.75 ], [ 8.35, 0.8 ] ], 6, 0.62, 0);
-			lathe(0.05, 0, [ [ 8.7, 0.7 ], [ 9.3, 1.35 ], [ 10.3, 1.6 ], [ 11.2, 1.38 ], [ 11.95, 0.45 ] ], 6, 0.94, 1, 11.2);
-			for (const ex of [ -0.55, 0.55 ]) { box(ex + 0.05, 10.5, 1.52, 0.45, 0.45, 0.36, 0.14, 9); }
+			// A torso with shoulders (its top ring a collar, for a scarf) and a round head; the arms two flat strips
+			// facing the pitch (each with an elbow), enough for arms up across the stand on a goal.
+			lathe(0, 0, [ [ 0.6, 2.0 ], [ 5.6, 2.45 ], [ 7.0, 2.15, 14 ], [ 8.3, 0.75 ] ], 6, 0.62, 0);
+			lathe(0.05, 0, [ [ 8.4, 0.75 ], [ 9.1, 1.4 ], [ 10.4, 1.55 ], [ 11.2, 1.3 ], [ 11.9, 0.35 ] ], 6, 0.94, 1);
+			for (const sx of [ -1, 1 ]) {
+				const x = sx * FAN_SH3[0], y = FAN_SH3[1], w = 0.5, z = 0.45, n = [ 0, 0, 1 ];
+				quad([ [ x - w, y, z ], [ x + w, y, z ], [ x + w, y + FAN_EL3, z ], [ x - w, y + FAN_EL3, z ] ], n, 8);
+				quad([ [ x - w, y + FAN_EL3, z ], [ x + w, y + FAN_EL3, z ], [ x + w * 0.9, y + 6.9, z ], [ x - w * 0.9, y + 6.9, z ] ], n, 15);
+			}
+			return finish();
 		}
-		if (!lite) {
-			box(-3.3, 9.5, 0, 1.1, 1.1, 6.5, 1.1, 2);   // arms, modelled raised; the shader lowers them
-			box(3.3, 9.5, 0, 1.1, 1.1, 6.5, 1.1, 2);
-			box(0, 14.5, 0, 6, 6, 4, 0.2, 3);           // a flag or scarf held up (folded away unless he has one)
+		const S = hi ? 10 : 8, SH = hi ? 9 : 7, SA = hi ? 6 : 5;
+		if (hi) { for (const sx of [ -0.95, 0.95 ]) { lathe(sx, 0.3, [ [ -2.8, 0.72 ], [ 0.9, 0.92 ] ], 6, 1, 6); } }   // legs, seen when he stands
+		// The torso: hips, a chest, square shoulders, the base of the neck; then the neck and the head (a jaw and
+		// a crown; the shader picks his hairline).
+		lathe(0, 0, hi ? [ [ 0.4, 1.85 ], [ 3.0, 2.0 ], [ 5.4, 2.35 ], [ 6.7, 2.48 ], [ 7.45, 2.28 ], [ 7.95, 1.7 ], [ 8.35, 0.9 ] ] : [ [ 0.6, 1.9 ], [ 4.0, 2.15 ], [ 6.6, 2.45 ], [ 7.7, 1.9 ], [ 8.35, 0.85 ] ], S, 0.62, 7, 12);
+		lathe(0, 0, [ [ 8.0, 0.7 ], [ 9.3, 0.72 ] ], hi ? 6 : 5, 1, 1);
+		lathe(0.05, 0, hi ? [ [ 8.95, 0.5 ], [ 9.2, 1.1 ], [ 9.6, 1.38 ], [ 10.2, 1.55 ], [ 10.75, 1.6 ], [ 11.25, 1.48 ], [ 11.7, 1.08 ], [ 12.0, 0.35 ] ] : [ [ 8.7, 0.7 ], [ 9.3, 1.35 ], [ 10.3, 1.6 ], [ 11.2, 1.4 ], [ 11.95, 0.45 ] ], SH, 0.94, 1);
+		for (const ex of [ -0.55, 0.55 ]) { box(ex + 0.05, 10.5, 1.5, 0.42, 0.42, 0.34, 0.14, 9); }   // eyes: two dark marks, enough at this size
+		if (hi) {
+			box(0.05, 9.95, 1.5, 0.3, 0.5, 0.85, 0.5, 1);         // the nose
+			box(0.05, 9.42, 1.36, 0.7, 0.7, 0.13, 0.12, 9);       // the mouth
+			for (const sx of [ -1, 1 ]) { box(sx * 1.5, 10.25, 0.15, 0.25, 0.25, 0.8, 0.5, 1); }   // ears
 		}
+		// The arms: shoulder, upper arm, elbow, forearm, wrist and a hand.
+		for (const sx of [ -1, 1 ]) {
+			arm(sx, hi ? [ [ -0.2, 0.7, 8 ], [ 0.6, 0.86 ], [ 2.0, 0.8 ], [ 3.1, 0.68, 15 ], [ 4.6, 0.62 ], [ 6.1, 0.48, 5 ], [ 6.6, 0.56 ], [ 7.3, 0.5 ], [ 7.7, 0.15 ] ]
+				: [ [ -0.2, 0.75, 8 ], [ 1.4, 0.82 ], [ 3.1, 0.68, 15 ], [ 6.0, 0.5, 5 ], [ 6.9, 0.55 ], [ 7.5, 0.15 ] ], SA);
+		}
+		// The scarf round the neck, its ends down his front; the hat (a beanie, or a cap with its peak). Folded
+		// away by the shader unless he wears them.
+		lathe(0, 0, [ [ 7.55, 2.3 ], [ 8.05, 1.85 ], [ 8.75, 1.05 ] ], hi ? 8 : 6, 0.72, 10);
+		box(0.75, 6.0, 1.62, 0.95, 0.95, 3.6, 0.22, 10);
+		lathe(0.05, 0, [ [ 10.35, 1.68 ], [ 10.85, 1.7 ], [ 11.45, 1.56 ], [ 11.95, 1.2 ], [ 12.3, 0.6 ], [ 12.42, 0.1 ] ], hi ? 8 : 6, 0.96, 11);
+		box(0.05, 10.75, 2.05, 2.5, 2.5, 0.16, 1.7, 13);
+		for (const fx of [ -2, 0, 2 ]) { box(fx, 14.5, 0, 1.9, 1.9, 4, 0.2, 3); }   // a flag held up, in three bands (folded away unless he has one)
 		return finish();
+	}
+	// What a fan wears, packed for the shader: aOut, his jacket's colour; aAcc: [ jacket (0 none, 1 closed,
+	// 2 open over the shirt), hat (kind 0 none, 1 beanie, 2 cap; plus 4 x its colour: 0 dark, 1 and 2 the
+	// home colours, 3 grey), scarf (0 none, 1 home, 2 the visitors'), hair (0..1: its colour and style) ].
+	const FAN_COATS3 = [ "#15181c", "#1b1f25", "#22272e", "#2a2f36", "#1c2838", "#25324a", "#383e46", "#4a3a2c", "#5a4632", "#2e3828", "#3b4a5e", "#5f6670", "#6e2a2a", "#2a2c48", "#7d7466" ];
+	function fanLook3D (rnd, o) {   // o: { home, away, night, end }
+		const jr = rnd(), jacket = jr < (o.end ? 0.15 : o.night ? 0.45 : 0.22) ? (rnd() < (o.home || o.away ? 0.6 : 0.3) ? 2 : 1) : 0;
+		const club = rnd() < 0.16;   // a club jacket (the training top in the second colour)
+		const hr = rnd(), hat = o.night ? (hr < 0.2 ? 1 : hr < 0.26 ? 2 : 0) : (hr < 0.05 ? 1 : hr < 0.19 ? 2 : 0);
+		const hc = hat ? (rnd() < (o.away ? 0.25 : 0.4) ? (o.away ? 0 : rnd() < 0.6 ? 1 : 2) : rnd() < 0.8 ? 0 : 3) : 0;
+		const scarf = rnd() < (o.end ? 0.36 : o.home ? 0.26 : o.away ? 0.26 : 0.12) + (o.night ? 0.08 : 0) ? (o.away ? 2 : 1) : 0;
+		return { out: club && !o.away ? o.c2 : FAN_COATS3[Math.floor(rnd() * FAN_COATS3.length)], acc: [ jacket, hat + 4 * hc, scarf, rnd() * 0.999 ] };
+	}
+	// Dress an instanced crowd: looks[i] from fanLook3D, into the aOut and aAcc attributes.
+	function dressFans3D (geo, looks) {
+		const n = looks.length, out = new Float32Array(n * 3), acc = new Float32Array(n * 4), C = new THREE.Color();
+		looks.forEach((l, i) => { C.set(l.out).offsetHSL(0, 0, ((l.acc[3] * 17.3) % 1 - 0.5) * 0.06); out.set([ C.r, C.g, C.b ], i * 3); acc.set(l.acc, i * 4); });
+		geo.setAttribute("aOut", new THREE.InstancedBufferAttribute(out, 3));
+		geo.setAttribute("aAcc", new THREE.InstancedBufferAttribute(acc, 4));
 	}
 	let crowdMat3 = null;
 	function crowdMaterial3D () {
@@ -22531,26 +22572,52 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			Object.assign(sh.uniforms, CROWD_U);
 			sh.vertexShader = sh.vertexShader
 				.replace("#include <common>", `#include <common>
-					attribute float aPart; attribute vec4 aFan; attribute vec3 aSkin;
-					uniform float uTime, uExcite, uHome, uAway, uOoh, uWave, uOla, uOlaA, uTense; uniform vec4 uMid;`)
+					attribute float aPart; attribute vec4 aFan; attribute vec3 aSkin; attribute vec3 aOut; attribute vec4 aAcc;
+					uniform float uTime, uExcite, uHome, uAway, uOoh, uWave, uOla, uOlaA, uTense; uniform vec4 uMid; uniform vec3 uC1, uC2, uCa;
+					vec2 rot2 (vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }`)
 				.replace("#include <color_vertex>", `#include <color_vertex>
-					int pt = int(aPart + 0.5);
-					if (pt == 1 || pt == 5) { vColor.rgb = aSkin; }
-					if (pt == 4) { float hq = fract(aFan.x * 7.31); vColor.rgb = hq > 0.9 ? vec3(0.62, 0.5, 0.3) : hq > 0.8 ? vec3(0.45, 0.45, 0.45) : aSkin * 0.22 + vec3(0.02); }
-					if (pt == 9) { vColor.rgb = vec3(0.05, 0.04, 0.035); }
-					if (pt == 0 || pt == 7) { vColor.rgb *= 0.74 + 0.26 * clamp(position.y / 7.5, 0.0, 1.0); }   // a jacket or shirt in shade at the waist
-					if (pt == 6) { vColor.rgb = vColor.rgb * 0.12 + (fract(aFan.x * 3.7) > 0.5 ? vec3(0.1, 0.12, 0.18) : vec3(0.16, 0.15, 0.13)); }`)
-				.replace("#include <begin_vertex>", `
+					{
+						int pt = int(aPart + 0.5);
+						vec3 shirt = vColor.rgb, top = aAcc.x > 0.5 ? aOut : shirt;
+						float hatK = mod(aAcc.y, 4.0), hatC = floor(aAcc.y / 4.0 + 0.01);
+						vec3 hatCol = hatC < 0.5 ? vec3(0.05, 0.055, 0.065) : hatC < 1.5 ? uC1 : hatC < 2.5 ? uC2 : vec3(0.42, 0.43, 0.45);
+						// hair: black, near black, dark brown, brown, fair, grey, auburn; a share long, a share bald
+						float hi8 = floor(aAcc.w * 8.0), hf = fract(aAcc.w * 8.0);
+						vec3 hairCol = hi8 < 2.0 ? vec3(0.03, 0.025, 0.022) : hi8 < 3.0 ? vec3(0.07, 0.045, 0.03) : hi8 < 4.0 ? vec3(0.16, 0.1, 0.06) : hi8 < 5.0 ? vec3(0.42, 0.3, 0.15) : hi8 < 6.0 ? vec3(0.36, 0.35, 0.34) : hi8 < 7.0 ? vec3(0.3, 0.12, 0.05) : vec3(0.05, 0.04, 0.03);
+						float longH = step(0.68, hf) * step(hi8, 4.5), bald = step(0.86, hf) * step(4.5, hi8);
+						float hairY = bald > 0.5 ? 99.0 : longH > 0.5 ? 10.15 : 10.9 - 0.4 * step(0.4, hf);
+						vec3 scarfCol = aAcc.z > 1.5 ? (fract(position.y * 0.8) > 0.5 ? uCa : vec3(0.85)) : (fract(position.y * 0.8) > 0.5 ? uC1 : uC2);
+						if (pt == 0 || pt == 7) { vColor.rgb = top; }
+						if (pt == 12) { vColor.rgb = aAcc.x > 1.5 ? shirt : top; }
+						if (pt == 14) { vColor.rgb = aAcc.z > 0.5 ? (aAcc.z > 1.5 ? uCa : uC1) : top; }
+						if (pt == 8) { vColor.rgb = top; }
+						if (pt == 15) { vColor.rgb = aAcc.x < 0.5 && fract(aFan.x * 5.3) > 0.55 ? aSkin : top; }   // short sleeves on some, without a jacket
+						if (pt == 1 || pt == 5) {
+							vColor.rgb = aSkin;
+							if (pt == 1 && position.y > 8.9 && (position.y > hairY || (longH > 0.5 && abs(position.x) > 1.05 && position.y > 9.3 && position.z < 1.2))) { vColor.rgb = hairCol; }
+							if (pt == 1 && hatK > 0.5 && position.y > 10.95) { vColor.rgb = hatCol; }   // (the light shape's hat)
+						}
+						if (pt == 9) { vColor.rgb = vec3(0.05, 0.04, 0.035); }
+						if (pt == 10) { vColor.rgb = scarfCol; }
+						if (pt == 11 || pt == 13) { vColor.rgb = hatCol; }
+						if (pt == 3) { float mid = step(abs(position.x), 1.0); vColor.rgb = aFan.y < 0.25 ? mix(uCa, vec3(0.9), mid) : mix(uC1, uC2, mid); }
+						if (pt == 0 || pt == 7 || pt == 12) { vColor.rgb *= 0.72 + 0.28 * clamp(position.y / 7.5, 0.0, 1.0); }   // a jacket or shirt in shade at the waist
+						if (pt == 6) { vColor.rgb = (fract(aFan.x * 3.7) > 0.5 ? vec3(0.1, 0.12, 0.18) : vec3(0.16, 0.15, 0.13)) + aOut * 0.08; }
+					}`)
+				.replace("#include <begin_vertex>", "")
+				// The moving is worked out with the normal (before begin_vertex), so the arms' normals turn with them.
+				.replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
 					vec3 transformed = vec3(position);
 					float phase = aFan.x, side = aFan.y, standy = aFan.z, hasFlag = aFan.w;
-					float h1 = fract(phase * 37.13), h2 = fract(phase * 71.71), h3 = fract(phase * 13.37);   // each fan's own habits
+					float h1 = fract(phase * 37.13), h2 = fract(phase * 71.71), h3 = fract(phase * 13.37), h4 = fract(phase * 5.77);   // each fan's own habits
 					float mood = side > 0.75 ? uHome : side < 0.25 ? uAway : 0.5 * uHome;
 					float up = max(mood, 0.0), down = max(-mood, 0.0);
 					float excite = clamp(uExcite + up * 0.7, 0.0, 1.0);
 					float stand = smoothstep(0.3, 0.7, excite * 0.85 + standy * 0.35 - 0.1 + uOoh * 0.4 * step(0.4, phase));
 					stand = max(stand, smoothstep(0.2, 0.6, up) * step(0.12, phase));   // a goal for them: up on their feet, nearly all of them
 					float t = uTime;
-					float sway = sin(t * (1.1 + phase * 0.8) + phase * 6.2832) * (0.35 + 1.4 * excite);
+					// the idle sway: each at his own pace, some barely moving, a few shifting about
+					float sway = sin(t * (0.7 + phase * 1.1) + phase * 6.2832) * (0.2 + 0.5 * h4 + 1.4 * excite);
 					float bounce = up * abs(sin(t * (5.5 + phase * 2.5) + phase * 6.2832)) * (4.0 + 5.0 * phase) * step(0.25, standy + up * 0.8);
 					// The other side's goal: heads drop, and half of them hold their heads in their hands.
 					float dej = down * step(0.45, phase);
@@ -22560,8 +22627,6 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					stand = max(stand, uTense * 0.9 * step(0.72, h1));
 					sway *= 1.0 - 0.75 * uTense;
 					float armsUp = clamp(up * 1.4 * step(0.15, phase) + ooh * 1.2 + (excite - 0.75) * 2.0 * step(0.6, phase), 0.0, 1.0);
-					// Sitting, not all alike: some with arms folded or on their knees, some leaning on, some back.
-					armsUp = max(armsUp, (h3 > 0.8 ? 0.3 : h3 > 0.62 ? 0.16 : 0.0) * (1.0 - stand));
 					// La Ola: the Mexican wave, a band of fans standing with their arms up that runs round the bowl.
 					#ifdef USE_INSTANCING
 					if (uOla > 0.001) {
@@ -22572,26 +22637,48 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					}
 					#endif
 					int ptv = int(aPart + 0.5);
-					if (ptv == 0) { transformed.y *= 1.0 + 0.45 * stand; }
-					if (ptv == 1 || ptv == 4 || ptv == 7 || ptv == 9) { transformed.y += 3.3 * stand - down * 1.2; transformed.z += down * 0.8; }
-					if (ptv == 1 || ptv == 4 || ptv == 9) { transformed.x += (h2 - 0.5) * 0.7 * (1.0 - up); transformed.z += (h1 - 0.5) * 0.5; }   // a head turned to a neighbour, or forward
+					bool body = ptv == 1 || ptv == 7 || ptv == 9 || ptv == 10 || ptv == 11 || ptv == 12 || ptv == 13;
+					bool headP = ptv == 1 && position.y > 8.6 || ptv == 9 || ptv == 11 || ptv == 13;
+					// Folded away: the scarf without one, the hat (and a cap's peak) without one.
+					if ((ptv == 10 && aAcc.z < 0.5) || (ptv == 11 && mod(aAcc.y, 4.0) < 0.5) || (ptv == 13 && abs(mod(aAcc.y, 4.0) - 2.0) > 0.5)) { transformed = vec3(0.0, 9.5, -0.5); }
+					if (ptv == 11 && abs(mod(aAcc.y, 4.0) - 2.0) < 0.5) { transformed.y = 10.5 + (transformed.y - 10.5) * 0.8; }   // a cap sits lower than a beanie
+					if (ptv == 0 || ptv == 14) { transformed.y *= 1.0 + 0.45 * stand; }
+					if (body) { transformed.y += 3.3 * stand - down * 1.2; transformed.z += down * 0.8; }
+					if (headP) { transformed.x += (h2 - 0.5) * 0.7 * (1.0 - up); transformed.z += (h1 - 0.5) * 0.5; transformed.y -= down * 0.5 * step(0.5, h3); }   // a head turned to a neighbour, or forward; hung on a goal against
 					if (ptv == 6) { transformed.y += 3.3 * stand; }
-					if (ptv == 5 || ptv == 8) {
-						// The rounded fans' arms swing about the shoulder: down by their sides, up, or hands to heads.
-						float lift = armsUp, sg = transformed.x > 0.0 ? 1.0 : -1.0;
-						vec2 pv = vec2(sg * 2.7, 7.3), d = transformed.xy - pv;
-						float th = -sg * ((1.0 - lift) * 2.9 - ooh * 0.6), cs = cos(th), sn = sin(th);
-						transformed.xy = pv + vec2(d.x * cs - d.y * sn, d.x * sn + d.y * cs);
-						transformed.y += 3.3 * stand + lift * abs(sin(t * 6.0 + phase * 6.2832)) * 1.4 * up - down * 1.2 * (1.0 - lift);
-						transformed.z += ooh * 0.5 * (1.0 - up) + down * 0.8;
-					}
-					if (ptv == 2) {
-						transformed.y += 3.3 * stand;
-						float lift = armsUp;
-						transformed.y -= (1.0 - lift) * 7.0;
-						transformed.x = mix(transformed.x * 1.25, transformed.x * (0.45 + 0.55 * (1.0 - ooh)), lift);
-						transformed.y += lift * abs(sin(t * 6.0 + phase * 6.2832)) * 1.4 * up;
-						transformed.z += ooh * 0.9 * (1.0 - up);
+					if (ptv == 5 || ptv == 8 || ptv == 15) {
+						// The arms, from the shoulder: how far out from his side the upper arm swings (ang: 0 up, about 2.9 down),
+						// how far forward (fwd), and the elbow bent forward (bf) and across (bin). Four poses, blended: at rest
+						// (forearms on his lap sitting, a few with arms folded), clapping, arms up (fists pumping on a goal),
+						// and hands on his head.
+						float sg = position.x > 0.0 ? 1.0 : -1.0;
+						vec3 pv = vec3(sg * ${FAN_SH3[0].toFixed(1)}, ${FAN_SH3[1].toFixed(1)}, 0.0), d = transformed - pv;
+						float sit = 1.0 - stand, folded = step(0.82, h3) * sit;
+						float head = clamp(ooh * 1.3, 0.0, 1.0) * (1.0 - up) * step(0.45, h3);
+						float upW = clamp(armsUp - head, 0.0, 1.0);
+						float clapW = smoothstep(0.42, 0.75, excite) * step(0.5, h2) * (1.0 - step(0.9, uOla)) + 0.9 * up * step(0.75, h1) * step(0.5, h2);
+						clapW = clamp(clapW, 0.0, 1.0) * (1.0 - upW) * (1.0 - head);
+						float clap = sin(t * (11.0 + 3.0 * h1) + phase * 6.2832);
+						float pump = abs(sin(t * 6.0 + phase * 6.2832)) * up;
+						vec4 rest = vec4(2.98 - 0.12 * stand, mix(1.25, 0.35, stand) + 0.25 * folded, -0.35 * sit - 1.0 * folded, 0.35 * sit);
+						vec4 clp = vec4(2.45, 1.65 + 0.15 * clap, -0.95 - 0.28 * clap, 0.75);
+						vec4 upP = vec4(0.28 - 0.18 * h4, 0.2 + 0.7 * pump, 0.0, 0.18);
+						vec4 hd = vec4(0.95, 0.35, 2.2, 0.35);
+						vec4 pose = mix(mix(mix(rest, clp, clapW), upP, upW), hd, head);
+						if (d.y > ${FAN_EL3.toFixed(2)}) {
+							vec2 e = vec2(d.x, d.y - ${FAN_EL3.toFixed(2)});
+							e = rot2(e, sg * pose.z); d.x = e.x; d.y = e.y + ${FAN_EL3.toFixed(2)};               // across, about the elbow
+							vec2 f = rot2(vec2(d.y - ${FAN_EL3.toFixed(2)}, d.z), pose.y); d.y = f.x + ${FAN_EL3.toFixed(2)}; d.z = f.y;   // forward
+						}
+						d.xy = rot2(d.xy, -sg * pose.x);                                     // out from his side
+						vec2 g = rot2(vec2(d.y, d.z), -pose.w); d.y = g.x; d.z = g.y;        // forward from the shoulder
+						vec3 on = objectNormal;
+						if (position.y - pv.y > ${FAN_EL3.toFixed(2)}) { on.xy = rot2(on.xy, sg * pose.z); vec2 fn = rot2(on.yz, pose.y); on.y = fn.x; on.z = fn.y; }
+						on.xy = rot2(on.xy, -sg * pose.x); vec2 gn = rot2(on.yz, -pose.w); on.y = gn.x; on.z = gn.y;
+						objectNormal = on;
+						transformed = pv + d;
+						transformed.y += 3.3 * stand - down * 1.2 * (1.0 - upW);
+						transformed.z += down * 0.8;
 					}
 					if (ptv == 3) {
 						float show = hasFlag * clamp(uWave + up * 1.5 + (excite - 0.55) * 2.0, 0.0, 1.0) * stand;
@@ -22605,7 +22692,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					transformed.z += ((h1 - 0.5) * 0.22 * (1.0 - stand) + uOoh * 0.12 * step(0.3, phase) + dej * 0.08 + uTense * 0.1 * step(0.3, h3)) * max(transformed.y - 1.0, 0.0);
 				`);
 		};
-		m.customProgramCacheKey = () => "ff-crowd";
+		m.customProgramCacheKey = () => "ff-crowd2";
 		return m;
 	}
 	// Fill the bowl: a fan in most seats of every row, in the home colours, with the visitors in the
@@ -22616,11 +22703,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const gs = gstyle || { fill: 0.8 };
 		const hk = KITS[homeSide] || KITS[0], ak = KITS[1 - homeSide] || KITS[1];
 		const homeC = hk.outfield, homeC2 = hk.second || "#1f2a36", awayC = ak.outfield;
-		// What the rest wear: mostly dark jackets and coats (a night out at the football), some grey and denim, a few light tops.
-		const neutrals = [ "#1c2024", "#23292f", "#2c3135", "#30363d", "#1e2a38", "#252a33", "#3a3f45", "#4a5057", "#2f4a6a", "#3d4f66", "#5c4a3a", "#4b3d33", "#7a2f2f", "#8a8f94", "#c9ccd0" ];
+		// What the rest wear under their coats: dark tops, grey and navy, denim blue, some white and light, a little colour.
+		const neutrals = [ "#1c2024", "#262b31", "#30363d", "#1e2a38", "#2f4a6a", "#3d4f66", "#4a5057", "#8a8f94", "#c9ccd0", "#e6e4df", "#5c4a3a", "#7a2f2f", "#56663e", "#b9a27c", "#6b4f7a" ];
 		const skins = [ "#f1c9a5", "#e0ac86", "#c68a5e", "#9c6a44", "#6e4a30", "#4a3222" ];
-		let h = 7919;
-		const rnd = () => (h = (h * 48271) % 2147483647) / 2147483647;
+		let h = 7919, h2 = 104729;
+		const rnd = () => (h = (h * 48271) % 2147483647) / 2147483647, rnd2 = () => (h2 = (h2 * 48271) % 2147483647) / 2147483647;   // (what they wear from its own sequence, so who sits where stays as it was)
+		const night = !(cond && cond.ko === "day");
 		const lists = { full: [], lite: [], near: [], hi: [], nearHi: [] };
 		const fill = clamp(gs.fill * GQ.fill, 0.2, 1), terrace = gs.seats === "terrace";   // on a bare terrace they stand
 		const endRows = [ [], [] ];
@@ -22642,13 +22730,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					const end = !away && !nearSide && (x < -10 || x > FW + 10) && z > FH * 0.12 && z < FH * 0.88;
 					const color = away ? (q < 0.68 ? awayC : neutrals[Math.floor(rnd() * neutrals.length)])
 						: end ? (q < 0.88 ? (i % 2 ? homeC2 : homeC) : neutrals[Math.floor(rnd() * neutrals.length)])
-						: q < 0.42 ? homeC : q < 0.5 ? homeC2 : neutrals[Math.floor(rnd() * neutrals.length)];   // half in the club's shirt: a real main stand, not a wall of one colour
-					const side = away ? 0 : color === homeC || color === homeC2 ? 1 : 0.5;
+						: q < 0.47 ? homeC : q < 0.56 ? homeC2 : neutrals[Math.floor(rnd() * neutrals.length)];   // over half in the club's shirt, many under a coat: a real main stand, not a wall of one colour
+					const homeShirt = color === homeC || color === homeC2, look = fanLook3D(rnd2, { home: !away && homeShirt, away, night, end, c2: homeC2 });
+					const side = away ? 0 : homeShirt || look.acc[2] === 1 ? 1 : 0.5;
 					if (end) {   // the home ends' extents, for their banners and big flags
 						const e = endRows[x < FW / 2 ? 0 : 1], r = e[i] || (e[i] = { x: 0, y, zMin: 1e9, zMax: -1e9, n: 0 });
 						r.x += x; r.n++; r.zMin = Math.min(r.zMin, z); r.zMax = Math.max(r.zMax, z);
 					}
-					const fan = { x, y, z, ry: Math.atan2(-nx, -nz) + (rnd() - 0.5) * 0.45, side, phase: rnd(), stand: end ? 0.75 + rnd() * 0.25 : terrace ? 0.7 + 0.3 * rnd() : rnd(), flag: rnd() < (end ? 0.2 : away ? 0.14 : 0.1) ? 1 : 0, skin: skins[Math.floor(rnd() * skins.length)], color, scale: 1.5 + rnd() * 0.2, wide: 0.86 + rnd() * 0.32, tall: 0.84 + rnd() * 0.32 };
+					const fan = { x, y, z, ry: Math.atan2(-nx, -nz) + (rnd() - 0.5) * 0.45, side, phase: rnd(), stand: end ? 0.75 + rnd() * 0.25 : terrace ? 0.7 + 0.3 * rnd() : rnd(), flag: rnd() < (end ? 0.2 : away ? 0.14 : 0.1) ? 1 : 0, skin: skins[Math.floor(rnd() * skins.length)], color, look, scale: 1.5 + rnd() * 0.2, wide: 0.86 + rnd() * 0.32, tall: 0.84 + rnd() * 0.32 };
 					if ((fan.phase * 91.7) % 1 < 0.05 && !end) { fan.scale *= 0.78; }   // a child
 					lists[nearSide ? (i < GQ.nearHiRows ? "nearHi" : "near") : i < GQ.hiRows && !away ? "hi" : i >= GQ.liteRow ? "lite" : "full"].push(fan);
 				}
@@ -22670,13 +22759,17 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			});
 			geo.setAttribute("aFan", new T.InstancedBufferAttribute(fa, 4));
 			geo.setAttribute("aSkin", new T.InstancedBufferAttribute(sk, 3));
+			dressFans3D(geo, fans.map(f => f.look));
 			mesh.frustumCulled = false;
 			mesh.userData.ownGeo = true;
 			st.add(mesh);
 			return mesh;
 		};
-		G3.crowd = { full: make(lists.full, "full"), lite: make(lists.lite, "lite"), near: make(lists.near, "full"), hi: make(lists.hi, "hi"), nearHi: make(lists.nearHi, "hi") };
+		// (Light graphics: every fan the light shape, the near stand too.)
+		G3.crowd = { full: make(lists.full, "full"), lite: make(lists.lite, "lite"), near: make(lists.near, GQ.liteRow ? "full" : "lite"), hi: make(lists.hi, "hi"), nearHi: make(lists.nearHi, "hi") };
 		G3.crowd.count = Object.values(lists).reduce((n, l) => n + l.length, 0);
+		const U = (k, hex) => { C.set(hex); CROWD_U[k].value = [ C.r, C.g, C.b ]; };
+		U("uC1", homeC); U("uC2", homeC2); U("uCa", awayC);
 		dressEnds3D(st, endRows, homeC, homeC2);
 	}
 	// An empty seat, merged into the stand's mesh: a pan and a back with a gap to the next, facing the pitch.
@@ -23884,6 +23977,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		fgeo.setAttribute("aFan", new T.InstancedBufferAttribute(fa, 4));
 		fgeo.setAttribute("aSkin", new T.InstancedBufferAttribute(sk, 3));
+		dressFans3D(fgeo, Array.from({ length: n }, () => fanLook3D(rnd, { home: true, night: false, c2: kc[1] })));
 		fans.frustumCulled = false; fans.userData.ownGeo = true;   // the material is the crowd's, shared: never disposed here
 		g.add(fans);
 		// Lamp glows and flares: sprites, no extra lights.
