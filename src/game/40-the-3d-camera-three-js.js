@@ -389,6 +389,35 @@
 		};
 		mat.customProgramCacheKey = () => "ff-wet" + nLamps;
 	}
+	// The turf picture the grass shader reads (made once, 256 x 256, tiling): red, short blades of grass
+	// lying roughly one way (pale and dark, centred on mid grey); green, fine clumps; blue, broader clumps.
+	// Plain data (no colour space), mipmapped, so each size fades to mid grey once it is under a pixel.
+	function turfTex3D () {
+		if (G3.turfTex) { return G3.turfTex; }
+		const N = 256, rnd = (() => { let t = 90210; return () => (t = (t * 48271) % 2147483647) / 2147483647; })();
+		const noise = cells => {   // smooth value noise that tiles
+			const g = Array.from({ length: cells * cells }, rnd), out = new Float32Array(N * N), at = (i, j) => g[(j % cells) * cells + (i % cells)];
+			for (let y = 0; y < N; y++) {
+				for (let x = 0; x < N; x++) {
+					const u = x / N * cells, v = y / N * cells, i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+					out[y * N + x] = (at(i, j) * (1 - sx) + at(i + 1, j) * sx) * (1 - sy) + (at(i, j + 1) * (1 - sx) + at(i + 1, j + 1) * sx) * sy;
+				}
+			}
+			return out;
+		};
+		const fine = noise(16), fine2 = noise(32), broad = noise(8), blade = new Float32Array(N * N);
+		for (let k = 0; k < 9000; k++) {   // a blade: a short, thin stroke, a shade lighter or darker than the grass round it
+			const a = -Math.PI / 2 + (rnd() - 0.5) * 0.9, len = 5 + rnd() * 11, v = rnd() - 0.5;
+			let x = rnd() * N, y = rnd() * N;
+			for (let t = 0; t < len; t++) { const i = ((Math.round(x) % N) + N) % N, j = ((Math.round(y) % N) + N) % N; blade[j * N + i] = v * (0.6 + 0.4 * t / len); x += Math.cos(a); y += Math.sin(a); }
+		}
+		const d = new Uint8Array(N * N * 4), c = v => Math.max(0, Math.min(255, Math.round(v * 255)));
+		for (let p = 0; p < N * N; p++) { d[p * 4] = c(0.5 + blade[p]); d[p * 4 + 1] = c(fine[p] * 0.65 + fine2[p] * 0.35); d[p * 4 + 2] = c(broad[p]); d[p * 4 + 3] = 255; }
+		const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
+		t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+		t.anisotropy = Math.min(8, G3.renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true;
+		return (G3.turfTex = t);
+	}
 	// The grass up close, on top of the painted pitch (and the wet sheen, if any): the mowing stripes catch
 	// the light by the way the blades lie, so a band is light seen one way and dark seen the other, as on a
 	// broadcast (all levels: a few instructions); and, Medium and High, a fine blade grain that fades out by
@@ -399,11 +428,11 @@
 		const bands = Math.round(FW / (mow === "wide" ? 200 : 100)), prev = mat.onBeforeCompile, prevKey = prev ? mat.customProgramCacheKey() : "";
 		mat.onBeforeCompile = (sh, r) => {
 			if (prev) { prev(sh, r); }
-			sh.uniforms.ffPitch = { value: new THREE.Vector4(FW, FH, FW / bands, FW / 14) };
+			sh.uniforms.ffPitch = { value: new THREE.Vector4(FW, FH, FW / bands, FW / 14) }; sh.uniforms.ffTurf = { value: turfTex3D() };
 			sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vGp;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGp = (modelMatrix * vec4(transformed, 1.0)).xyz;");
 			sh.fragmentShader = sh.fragmentShader
 				.replace("#include <common>", `#include <common>
-					varying vec3 vGp; uniform vec4 ffPitch;
+					varying vec3 vGp; uniform vec4 ffPitch; uniform sampler2D ffTurf;
 					float ffGh (vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 15731.743); }
 					float ffGn (vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ffGh(i), ffGh(i + vec2(1.0, 0.0)), f.x), mix(ffGh(i + vec2(0.0, 1.0)), ffGh(i + vec2(1.0, 1.0)), f.x), f.y); }`)
 				.replace("#include <map_fragment>", `#include <map_fragment>
@@ -444,14 +473,30 @@
 							diffuseColor.rgb *= (0.86 + 0.1 * min(pool, 1.4)) * mix(0.9, 1.0, edge);
 							diffuseColor.rgb *= vec3(0.97, 1.0, 1.04);
 						}`}
-						${detail ? `float near = 1.0 - smoothstep(120.0, 620.0, dist);
-						if (near > 0.0) {
-							float g1 = ffGn(q * vec2(1.9, 0.55)), g2 = ffGn(q * vec2(0.6, 2.3) + 13.0), g3 = ffGn(q * 0.11);
-							diffuseColor.rgb *= 1.0 + near * (0.16 * (g1 * g2 - 0.28) + 0.06 * (g3 - 0.5));
-						}` : ""}
+						// Turf, not felt. A real pitch is never one green: it is clumps of blades a little yellower or bluer,
+						// lighter or darker, at every size from a boot's width to a few metres, and the paint is chalk on
+						// grass, a touch off pure white. All read from one small tiling picture (turfTex3D), so the GPU's
+						// own mip levels fade each size out once it is under a pixel: no shimmer, and a few lookups a pixel.
+						{
+							vec4 n1 = texture2D(ffTurf, q / 90.0 + 0.31);
+							vec4 n2 = texture2D(ffTurf, mat2(0.8, -0.6, 0.6, 0.8) * q / 260.0);
+							vec4 n3 = texture2D(ffTurf, mat2(0.6, 0.8, -0.8, 0.6) * q / 1300.0);
+							float bri = 0.16 * (n1.g - 0.5) + 0.22 * (n2.b - 0.5) + 0.1 * (n2.g - 0.5);
+							float hue = clamp(0.5 + 1.7 * (n3.b - 0.5) + 0.9 * (n2.b - 0.5), 0.0, 1.0);   // dry, yellower clumps against lush, bluer ones
+							${cond.snow ? "float line = 0.0;" : `vec3 s0 = sampledDiffuseColor.rgb;
+							float line = smoothstep(0.6, 0.85, min(s0.r, s0.b) / max(s0.g, 1e-3)) * smoothstep(0.3, 0.55, s0.g);`}
+							vec3 tint = mix(vec3(0.94, 0.99, 1.04), vec3(1.08, 1.03, 0.8), hue);
+							float L = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+							vec3 turf = mix(vec3(L), diffuseColor.rgb, 0.84) * vec3(1.04, 1.0, 0.9) * tint * (1.0 + bri);   // a little less vivid, a little warmer: grass, not a snooker table
+							diffuseColor.rgb = mix(turf, diffuseColor.rgb * (0.93 + 0.1 * (n1.g - 0.5)), line);
+							${detail ? `// close in, the blades themselves (two sizes, turned, so the tiles never line up); far off they
+							// average out to nothing in the mip levels
+							float bl = texture2D(ffTurf, q / 7.0).r * 0.6 + texture2D(ffTurf, mat2(0.94, 0.34, -0.34, 0.94) * q / 12.5 + 0.5).r * 0.4 - 0.5;
+							diffuseColor.rgb *= (1.0 + 0.9 * bl) * mix(vec3(1.0), vec3(1.05, 1.03, 0.86), clamp(bl * 2.5, 0.0, 1.0) * (1.0 - line));` : ""}
+						}
 					}`);
 		};
-		mat.customProgramCacheKey = () => `${prevKey}|ff-grass${kind}${detail ? "d" : ""}${cond.wet ? "w" : ""}${cond.snow ? "s" : ""}${cond.ko === "day" ? "" : "n"}`;
+		mat.customProgramCacheKey = () => `${prevKey}|ff-grass2${kind}${detail ? "d" : ""}${cond.wet ? "w" : ""}${cond.snow ? "s" : ""}${cond.ko === "day" ? "" : "n"}`;
 	}
 	// An afternoon in the sun: the stands' shadow on the grass, painted into the pitch picture once (no cost
 	// per frame). The sun comes over the near stand (as the players' shadows say); the sunlit part of the pitch
