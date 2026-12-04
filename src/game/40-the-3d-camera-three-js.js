@@ -677,6 +677,8 @@
 			G3.scene.remove(G3.stadium);
 			G3.stadium.traverse(o => {
 				if (o.geometry && o.userData.ownGeo) { o.geometry.dispose(); if (o.isInstancedMesh) { o.dispose(); } }
+				if (o.material && o.userData.matOnly) { o.material.dispose(); }   // its own material over a shared texture
+				if (o.isInstancedMesh && o.userData.matOnly) { o.dispose(); }
 				if (o.material && o.userData.ownMat) { if (o.material.map) { o.material.map.dispose(); } if (o.material.emissiveMap) { o.material.emissiveMap.dispose(); } o.material.dispose(); }
 			});
 		}
@@ -1163,8 +1165,7 @@
 			buildCrowd3D(st, { ring, N, nxt, isNear, aisles: aislesOf, rows: P.rows, segLen, seats: seatEach ? { main, near, at } : null });
 		}
 		// The people round the pitch, merged into the far stand's mesh (they never move, and at TV distance a
-		// box reads as a body): stewards in hi-vis behind the far and end boards, facing the crowd, and
-		// photographers kneeling beside each goal in orange bibs, long lenses on the pitch.
+		// box reads as a body): stewards in hi-vis behind the far and end boards, facing the crowd.
 		const hsh3 = n => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
 		const skins3 = [ [ 0.86, 0.66, 0.52 ], [ 0.62, 0.44, 0.33 ], [ 0.36, 0.24, 0.17 ], [ 0.74, 0.55, 0.42 ] ];
 		const part3 = (x, z, fx, fz) => (ox, oy, oz, sx, sy, sz, c) => accBox3(main, x + fz * ox + fx * oz, oy, z - fx * ox + fz * oz, sx, sy, sz, c, Math.atan2(fx, fz));
@@ -1178,24 +1179,36 @@
 			p(-3.8, 19, 0, 1.6, 10, 1.8, dark); p(3.8, 19, 0, 1.6, 10, 1.8, dark);                // the arms
 			p(0, 27.8, 0, 3.2, 3.8, 3.2, skin);                                                  // the head
 		};
-		const photographer3 = (x, z, fx, fz, n) => {
-			const p = part3(x, z, fx, fz), skin = skins3[Math.floor(hsh3(n) * 4)], dark = [ 0.1, 0.11, 0.13 ];
-			p(0, 2.5, -1, 5, 5, 8, dark);                                                        // kneeling: shins on the grass, thighs up
-			p(0, 11, -0.5, 6, 10, 3.6, dark); p(0, 11, -0.4, 6.3, 7, 3.8, [ 0.95, 0.45, 0.1 ]);  // the body and the bib
-			p(0, 18.5, 0, 3, 3.4, 3, skin);                                                      // the head, behind the camera
-			p(0, 18, 2.6, 3, 2.8, 2.4, dark);                                                    // the camera
-			p(0, 18, 7, 2.2, 2.2, 7, hsh3(n + 7) < 0.6 ? [ 0.86, 0.86, 0.82 ] : dark);           // the long lens
-			p(4.5, 1.5, -2, 4, 3, 3, [ 0.15, 0.17, 0.2 ]);                                       // the kit bag
-		};
 		{
 			const nS = Math.max(4, Math.round(FW / 120));
 			for (let k = 0; k < nS; k++) { steward3(40 + (FW - 80) * (k + 0.2 + 0.6 * hsh3(k + 1)) / nS, -19, 0, -1, k); }
 			for (const [ ex, fx ] of [ [ -NET - 19, -1 ], [ FW + NET + 19, 1 ] ]) {
 				for (let k = 0; k < 4; k++) { steward3(ex, FH * (k + 0.5) / 4, fx, 0, k + 40 + fx); }
+			}
+		}
+		// The photographers and a TV camera at each end: where each one goes, how he sits and what he shoots with.
+		// They are the footballers' own body, posed and baked into one still mesh an end when the body arrives (41,
+		// crewInto3D). Along the goal line from just outside the posts toward the corner, between the line and the
+		// boards, each turned to the goalmouth; a TV camera on a tripod further back on one side.
+		{
+			const crew = [], gwH = (GOAL_B - GOAL_T) / 2, per = gfxLevel === "light" ? 2 : 4, step = Math.min(36, (FH / 2 - 236 - gwH) / 3.3 + 30);
+			for (const [ x0, out ] of [ [ 0, -1 ], [ FW, 1 ] ]) {
+				const end = out < 0 ? 0 : 1, aim = [ x0 - out * 130, FH / 2 ];
 				for (const sd of [ -1, 1 ]) {
-					for (let k = 0; k < 4; k++) { photographer3((fx < 0 ? 0 : FW) + fx * (10 + 22 * hsh3(k * 3 + fx)),FH / 2 + sd * (80 + k * 46 + 12 * hsh3(k + sd)), -fx, 0, k * 5 + sd + fx * 20); }
+					for (let k = 0; k < per; k++) {
+						const n = k * 7 + (sd + 1) * 3 + end * 31, h = hsh3(n + 0.5);
+						const x = x0 + out * (7 + 16 * hsh3(n + 2.5)), z = FH / 2 + sd * (gwH + 17 + k * step + 7 * hsh3(n + 4.5));
+						const tx = aim[0] + (hsh3(n + 6.5) - 0.5) * 60, tz = aim[1] + (hsh3(n + 8.5) - 0.5) * 120;
+						crew.push({ end, x, z, dir: Math.atan2(tz - z, tx - x), kind: h < 0.45 ? "kneel" : h < 0.85 ? "stool" : "sit", seed: n });
+					}
+				}
+				if (gfxLevel !== "light") {
+					// the TV camera: on the side of the goal away from the big screen's corner, back near the boards
+					const sd = end ? 1 : -1, x = x0 + out * 33, z = FH / 2 + sd * (gwH + 17 + 1.5 * step);
+					crew.push({ end, x, z, dir: Math.atan2(FH / 2 - z, x0 - out * 60 - x), kind: "tv", seed: 90 + end });
 				}
 			}
+			st.userData.crewAt = crew;
 		}
 		// The four merged meshes: the stands and roof (lit), the lamps and lit windows (unlit), each
 		// in a far and a near part, plus the stays and the floodlights' glow.
@@ -1248,18 +1261,37 @@
 		// The wet pitch reflects these lamps: up to eight, spread along the lists.
 		const lampsAll = [ ...glow, ...nearGlow ], nL = lampsAll.length / 3;
 		wetLamps3().forEach((v, i) => { if (nL) { const k = Math.floor((i + 0.5) * nL / 8) * 3; v.set(lampsAll[k], lampsAll[k + 1], lampsAll[k + 2]); } else { v.set(0, -1e4, 0); } });
-		// 3. The goals: frames merged into one white mesh, and the nets (both in one mesh) with give.
+		// 3. The goals: frames merged into one mesh, and the nets (both in one mesh) with give. Round-cornered
+		// elliptical posts and bar in gloss white, lit (a flat unlit white read as a cut-out strip), on a socket in
+		// the turf; behind them the frame that holds the net: a bar along the grass each side and across the back,
+		// a rear upright each side, and a stay from its top forward to the bar, under the edge of the roof.
 		const cb = 55 * Z3, bb = cb * 0.72, gmid = (GOAL_T + GOAL_B) / 2, gw = GOAL_B - GOAL_T;
-		const frame = acc3(), M = new THREE.Matrix4(), Qn = new THREE.Quaternion(), V = new THREE.Vector3(), Sc = new THREE.Vector3(1, 1, 1), E = new THREE.Euler();
-		const post = new THREE.CylinderGeometry(1.7, 1.7, 1, 10), thin = new THREE.CylinderGeometry(1, 1, 1, 6);
+		const frame = acc3(), M = new THREE.Matrix4(), Qn = new THREE.Quaternion(), V = new THREE.Vector3(), Vy = new THREE.Vector3(), Sc = new THREE.Vector3(1, 1, 1), E = new THREE.Euler();
+		const post = new THREE.CylinderGeometry(1, 1, 1, 18, 1, true), thin = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true), knob = new THREE.SphereGeometry(1, 14, 10);
 		const put = (geo, x, y, z, len, rx) => { M.compose(V.set(x, y, z), Qn.setFromEuler(E.set(rx, 0, 0)), Sc.set(1, len, 1)); accGeo3(frame, geo, "#f7faf5", M); };
+		const PW = 1.45, PD = 1.2, white = "#f4f6f2", steel = "#dfe3e0", sock = "#5d635f";
+		// a tube from a to b, radius r (rd: the depth, for the ellipse; along x)
+		const tube = (geo, a, b, r, col, rd = r) => {
+			V.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = V.length() || 1;
+			Qn.setFromUnitVectors(Vy.set(0, 1, 0), V.divideScalar(L));
+			M.compose(V.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), Qn, Sc.set(rd, L, r)); accGeo3(frame, geo, col, M);
+		};
+		const ball3 = (p, rx, ry, rz, col) => { M.compose(V.set(p[0], p[1], p[2]), Qn.identity(), Sc.set(rx, ry, rz)); accGeo3(frame, knob, col, M); };
 		for (const left of [ true, false ]) {
-			const x0 = left ? 0 : FW, xb = left ? -NET : FW + NET;
-			for (const y of [ GOAL_T, GOAL_B ]) { put(post, x0, cb / 2, y, cb, 0); put(thin, xb, bb / 2, y, bb, 0); }
-			put(post, x0, cb, gmid, gw + 3.4, Math.PI / 2);
-			put(thin, xb, bb, gmid, gw, Math.PI / 2);
-			// The stanchions along the ground to the back of the net.
-			for (const y of [ GOAL_T, GOAL_B ]) { M.compose(V.set((x0 + xb) / 2, 0.8, y), Qn.setFromEuler(E.set(0, 0, Math.PI / 2)), Sc.set(1, NET, 1)); accGeo3(frame, thin, "#d9ded8", M); }
+			const x0 = left ? 0 : FW, out = left ? -1 : 1, xb = x0 + out * NET;
+			for (const y of [ GOAL_T, GOAL_B ]) {
+				tube(post, [ x0, 0, y ], [ x0, cb, y ], PW, white, PD);                                     // the post
+				ball3([ x0, cb, y ], PD, PW, PW, white);                                                    // the rounded corner
+				ball3([ x0, 0, y ], PD + 0.3, 0.2, PW + 0.3, sock);   // its socket in the turf
+				const r0 = 0.62, g0 = [ x0 + out * (PD + 0.4), r0, y ], g1 = [ xb, r0, y ], u1 = [ xb, bb - 2.2, y ], t0 = [ x0 + out * (PD + 0.6), cb - 0.9, y ];
+				tube(thin, g0, g1, r0, steel); ball3(g1, r0, r0, r0, steel);                               // along the grass
+				tube(thin, g1, u1, 0.72, steel); ball3(u1, 0.72, 0.72, 0.72, steel);                        // the rear upright
+				tube(thin, u1, t0, 0.62, steel);                                                            // the stay to the bar
+				tube(thin, [ x0 + out * PD * 0.6, cb - 0.6, y ], t0, 0.5, steel);                          // its bracket
+			}
+			tube(post, [ x0, cb, GOAL_T ], [ x0, cb, GOAL_B ], PW, white, PD);                             // the crossbar
+			tube(thin, [ xb, bb - 2.2, GOAL_T ], [ xb, bb - 2.2, GOAL_B ], 0.72, steel);                   // the rear bar
+			tube(thin, [ xb, 0.62, GOAL_T ], [ xb, 0.62, GOAL_B ], 0.62, steel);                           // the ground bar at the back
 		}
 		// The corner flags, as the TV camera draws them: a thin white pole (1.5 m) and a yellow flag
 		// pointing in along the goal line. Part of the frame mesh, so no extra draw call.
@@ -1271,9 +1303,23 @@
 			}
 		}
 		flagGeo.dispose();
-		post.dispose(); thin.dispose();
-		st.add(meshAcc3(frame, ownMat(new THREE.MeshBasicMaterial({ vertexColors: true }))));
+		post.dispose(); thin.dispose(); knob.dispose();
+		// Lit, with a little light of its own so it stays white at night, and a gloss that catches the floodlights.
+		st.add(meshAcc3(frame, ownMat(new THREE.MeshPhongMaterial({ vertexColors: true, emissive: 0x3a3c3a, specular: 0x666666, shininess: 70 }))));
 		buildNets3D(st, cb, bb, gw);
+		// Soft contact shadows on the grass under the goal frames and the crew behind them (one draw call).
+		if (G3.softTex) {
+			const sh = [];   // [ x, z, length along x, width along z ]
+			for (const [ x0, out ] of [ [ 0, -1 ], [ FW, 1 ] ]) {
+				for (const y of [ GOAL_T, GOAL_B ]) { sh.push([ x0, y, 7, 7 ], [ x0 + out * NET / 2, y, NET + 4, 4 ]); }
+				sh.push([ x0 + out * NET, gmid, 5, gw + 4 ], [ x0 + out * NET * 0.55, gmid, NET * 1.1, gw * 0.9 ]);
+			}
+			for (const c of st.userData.crewAt || []) { if (c.kind === "tv") { sh.push([ c.x + Math.cos(c.dir) * 3, c.z + Math.sin(c.dir) * 3, 17, 15 ]); } else { sh.push([ c.x + Math.cos(c.dir) * 3, c.z + Math.sin(c.dir) * 3, 15, 13 ]); } }
+			const mS = new THREE.InstancedMesh(G3.geo.shadow, new THREE.MeshBasicMaterial({ color: 0x000000, map: G3.softTex, transparent: true, opacity: 0.38, depthWrite: false }), sh.length);
+			sh.forEach(([ x, z, lx, lz ], i) => { M.compose(V.set(x, 0.18, z), Qn.identity(), Sc.set(lx / 2, 1, lz / 2)); mS.setMatrixAt(i, M); });
+			mS.userData.matOnly = true; mS.renderOrder = -1;
+			st.add(mS);
+		}
 		// 4. The dugouts, sunk in front of the near stand.
 		const dw = 190 * Math.sqrt(S);
 		for (const cx of [ FW / 2 - dw * 0.62 - 20, FW / 2 + dw * 0.62 + 20 ]) {
@@ -1438,45 +1484,68 @@
 		G3.stadium = st;
 		G3.scene.add(st);
 		propsInto3D(st);   // (if the kit is not here yet, it goes in when it arrives)
+		crewInto3D(st);    // (and the photographers, when the body is here)
 	}
-	// The nets: a mesh of lines over the roof, the back and the sides of each goal, every knot a
-	// vertex that can move. The frame and the ground hold the edges; a ball in the net pushes the
+	// The nets: a sheet over the roof, the back and the sides of each goal, a knotted mesh painted on it (a
+	// small repeating texture, so up close it is cord and at TV distance a fine white veil), every vertex a knot
+	// that can move. The roof sags between the bar and the rear bar, the back hangs in a belly and lies a little
+	// on the grass, the sides belly out. The frame and the ground hold the edges; a ball in the net pushes the
 	// knots near it back and sets the net swinging, which dies away.
+	function netTex3D () {
+		const c = document.createElement("canvas"); c.width = c.height = 64;
+		const g = c.getContext && c.getContext("2d");
+		if (!g) { return null; }
+		// a diamond mesh: two cords crossing in each cell, a knot where they meet
+		g.strokeStyle = "rgba(255, 255, 255, 1)"; g.lineWidth = 3.6; g.lineCap = "round";
+		for (const [ a, b, cc, d ] of [ [ 0, 0, 64, 64 ], [ 64, 0, 0, 64 ], [ -32, 32, 32, 96 ], [ 32, -32, 96, 32 ], [ 96, 32, 32, 96 ], [ 32, -32, -32, 32 ] ]) { g.beginPath(); g.moveTo(a, b); g.lineTo(cc, d); g.stroke(); }
+		g.fillStyle = "#ffffff";
+		for (const [ x, y ] of [ [ 0, 0 ], [ 64, 0 ], [ 0, 64 ], [ 64, 64 ], [ 32, 32 ] ]) { g.beginPath(); g.arc(x, y, 3.2, 0, Math.PI * 2); g.fill(); }
+		const t = new THREE.CanvasTexture(c);
+		t.wrapS = t.wrapT = THREE.RepeatWrapping;
+		if (G3.renderer && G3.renderer.capabilities.isWebGL2) { t.anisotropy = Math.min(8, G3.renderer.capabilities.getMaxAnisotropy()); }
+		return t;
+	}
 	function buildNets3D (st, cb, bb, gw) {
-		const pos = [], rest = [], nrm = [], wgt = [], idx = [], goalOf = [];
-		const panel = (g, nu, nv, P, n) => {   // P(u, v) -> [ x, y, z ]; n: the way the panel gives
+		const pos = [], rest = [], nrm = [], wgt = [], idx = [], goalOf = [], uv = [], CELL = 2.5;   // a diamond every 2.5 units, about 15 cm
+		const panel = (g, nu, nv, su, sv, P, n) => {   // P(u, v) -> [ x, y, z ]; su, sv: its size (for the mesh); n: the way it gives
 			const b = pos.length / 3;
 			for (let j = 0; j <= nv; j++) {
 				for (let i = 0; i <= nu; i++) {
 					const p = P(i / nu, j / nv);
-					pos.push(...p); rest.push(...p); nrm.push(...n); goalOf.push(g);
+					pos.push(...p); rest.push(...p); nrm.push(...n); goalOf.push(g); uv.push(i / nu * su / CELL, j / nv * sv / CELL);
 					wgt.push(Math.sin(Math.PI * i / nu) * Math.sin(Math.PI * j / nv));
 				}
 			}
-			for (let j = 0; j <= nv; j++) { for (let i = 0; i <= nu; i++) {
+			for (let j = 0; j < nv; j++) { for (let i = 0; i < nu; i++) {
 				const k = b + j * (nu + 1) + i;
-				if (i < nu) { idx.push(k, k + 1); }
-				if (j < nv) { idx.push(k, k + nu + 1); }
+				idx.push(k, k + 1, k + nu + 1, k + 1, k + nu + 2, k + nu + 1);
 			} }
 		};
-		const cols = Math.max(8, Math.round(gw / 14));
+		const cols = Math.max(12, Math.round(gw / 8)), rb = bb - 2.2;
 		[ true, false ].forEach((left, g) => {
-			const x0 = left ? 0 : FW, xb = left ? -NET : FW + NET, out = left ? -1 : 1;
-			const lerp = (a, b, t) => a + (b - a) * t;
-			// The roof of the net: from the crossbar back to the rear bar, sagging a little in the middle.
-			panel(g, cols, 4, (u, v) => [ lerp(x0, xb, v), lerp(cb, bb, v) - Math.sin(Math.PI * u) * Math.sin(Math.PI * v) * 2.5, lerp(GOAL_T, GOAL_B, u) ], [ out * 0.4, 0.9, 0 ]);
-			// The back: hanging from the rear bar to the ground.
-			panel(g, cols, 6, (u, v) => [ xb + out * Math.sin(Math.PI * v) * Math.sin(Math.PI * u) * 2, lerp(bb, 0, v), lerp(GOAL_T, GOAL_B, u) ], [ out, 0, 0 ]);
-			// The sides.
-			for (const [ y, s ] of [ [ GOAL_T, -1 ], [ GOAL_B, 1 ] ]) {
-				panel(g, 4, 6, (u, v) => [ lerp(x0, xb, u), lerp(lerp(cb, bb, u), 0, v), y ], [ 0, 0, s ]);
+			const x0 = left ? 0 : FW, xb = left ? -NET : FW + NET, out = left ? -1 : 1, xf = x0 + out * 1.3;
+			const lerp = (a, b, t) => a + (b - a) * t, s = (t) => Math.sin(Math.PI * t);
+			// The roof: from just behind the crossbar back to the rear bar, sagging in the middle.
+			panel(g, cols, 6, gw, Math.hypot(NET, cb - rb), (u, v) => [ lerp(xf, xb, v), lerp(cb + 0.4, rb + 0.4, v) - s(u) * s(v) * 4.2 - s(v) * 1.2, lerp(GOAL_T, GOAL_B, u) ], [ out * 0.4, 0.9, 0 ]);
+			// The back: hanging from the rear bar in a belly, the bottom lying back on the grass.
+			panel(g, cols, 9, gw, rb + 3, (u, v) => {
+				const lie = Math.max(0, (v - 0.88) / 0.12);
+				return [ xb + out * (s(Math.min(1, v / 0.88)) * (1.6 + 1.6 * s(u)) + lie * 3.5), Math.max(0, lerp(rb + 0.4, 0, Math.min(1, v / 0.88))) + 0.25, lerp(GOAL_T, GOAL_B, u) ];
+			}, [ out, 0, 0 ]);
+			// The sides: from the post back, under the stay, down to the grass.
+			for (const [ y, sd ] of [ [ GOAL_T, -1 ], [ GOAL_B, 1 ] ]) {
+				panel(g, 6, 8, NET, cb, (u, v) => [ lerp(xf, xb, u), lerp(lerp(cb - 0.6, rb, u), 0.3, v), y + sd * (s(u) * s(v) * 1.6 + 0.5) ], [ 0, 0, sd ]);
 			}
 		});
 		const geo = new THREE.BufferGeometry();
 		geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+		geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
 		geo.setIndex(idx);
-		const net = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42 }));
-		net.userData.ownGeo = true; net.userData.ownMat = true;
+		const tex = netTex3D();
+		const net = new THREE.Mesh(geo, tex
+			? new THREE.MeshBasicMaterial({ color: 0xf2f4f0, map: tex, transparent: true, opacity: 0.85, alphaTest: 0.02, side: THREE.DoubleSide, depthWrite: false })
+			: new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.42 }));
+		net.userData.ownGeo = true; net.userData.ownMat = true; net.renderOrder = 1;
 		st.add(net);
 		G3.nets = { net, rest: Float32Array.from(rest), nrm: Float32Array.from(nrm), wgt: Float32Array.from(wgt), goalOf, amp: [ 0, 0 ], ph: [ 0, 0 ], hit: [ null, null ], inside: [ false, false ], moving: false, rip: [ 0, 0 ], rt: [ 0, 0 ], rAt: [ null, null ] };
 	}

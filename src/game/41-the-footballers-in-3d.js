@@ -683,17 +683,8 @@
 		const flags = new T.InstancedMesh(geoAcc3(FA), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), 2);
 		flags.instanceMatrix.setUsage(T.DynamicDrawUsage); flags.frustumCulled = false; flags.count = 0;
 		G3.scene.add(flags);
-		const node = (parent, x, y, z) => { const o = new T.Object3D(); o.position.set(x, y, z); parent.add(o); return o; };
 		const rigs = [];
-		for (let i = 0; i < MAXF3; i++) {
-			const root = new T.Object3D();
-			root.rotation.order = "YXZ";   // lean and roll in his own frame, then face the way he runs
-			const hips = node(root, 0, 15.6, 0), spine = node(hips, 0, 0.6, 0), chest = node(spine, 0, 5.4, 0), neck = node(chest, 0, 3.6, 0), head = node(neck, 0, 1.55, 0);
-			head.scale.setScalar(0.88);   // the head (and its hair, ears and nose) about 1/7.3 of his height, set down on a short neck
-			const sh = [ node(chest, 0, 2.75, -4.35), node(chest, 0, 2.75, 4.35) ], el = sh.map(s => node(s, 0, -5.6, 0)), ha = el.map(e => node(e, 0, -4.95, 0));
-			const hip = [ node(hips, 0, -1.0, -2.45), node(hips, 0, -1.0, 2.45) ], kn = hip.map(h => node(h, 0, -7.3, 0)), an = kn.map(k => node(k, 0, -6.5, 0));
-			rigs.push({ root, hips, spine, chest, neck, head, sh, el, ha, hip, kn, an });
-		}
+		for (let i = 0; i < MAXF3; i++) { rigs.push(rig3D()); }
 		loadBody3D(rigs); loadAnims3D();
 		// Real shadows (Medium and High): one light that throws no light of its own, only the players' shadows,
 		// following the camera so its shadow map is spent on what is in the picture. The grass is painted and
@@ -707,6 +698,17 @@
 		G3.scene.add(catcher);
 		G3.shadow = { light: sl, catcher, size: 0 };
 		G3.fig = { parts, nums, chest, chestCv: cc, chestTex, chestKey: '', names, nameCv: nmc, nameTex, nameKeys: [], rings, blobs, longs, flags, rigs, cnt: {}, n: 0, M: new T.Matrix4(), M2: new T.Matrix4(), C: new T.Color(), V: new T.Vector3(), S: new T.Vector3(), Q: new T.Quaternion(), prevDir: new WeakMap(), yawSt: new WeakMap() };
+	}
+	// One figure's joints (the skeleton the body is skinned to), standing at the origin facing +x.
+	function rig3D () {
+		const T = THREE, node = (parent, x, y, z) => { const o = new T.Object3D(); o.position.set(x, y, z); parent.add(o); return o; };
+		const root = new T.Object3D();
+		root.rotation.order = "YXZ";   // lean and roll in his own frame, then face the way he runs
+		const hips = node(root, 0, 15.6, 0), spine = node(hips, 0, 0.6, 0), chest = node(spine, 0, 5.4, 0), neck = node(chest, 0, 3.6, 0), head = node(neck, 0, 1.55, 0);
+		head.scale.setScalar(0.88);   // the head (and its hair, ears and nose) about 1/7.3 of his height, set down on a short neck
+		const sh = [ node(chest, 0, 2.75, -4.35), node(chest, 0, 2.75, 4.35) ], el = sh.map(s => node(s, 0, -5.6, 0)), ha = el.map(e => node(e, 0, -4.95, 0));
+		const hip = [ node(hips, 0, -1.0, -2.45), node(hips, 0, -1.0, 2.45) ], kn = hip.map(h => node(h, 0, -7.3, 0)), an = kn.map(k => node(k, 0, -6.5, 0));
+		return { root, hips, spine, chest, neck, head, sh, el, ha, hip, kn, an };
 	}
 	// The arm axes, measured: +z on a shoulder swings the arm forward, and +x on the right shoulder
 	// (i = 1) or -x on the left (i = 0) brings it IN across the body. So "out to the side" is OUT3(i).
@@ -1379,6 +1381,8 @@
 				G3.scene.add(m);
 			}
 			G3.fig.body = true;
+			G3.bodyRaw = { nv, pos, nor, jo, we, reg, idx };
+			if (G3.stadium) { crewInto3D(G3.stadium); }   // the photographers behind the goals are this body too
 			// The shaders for the body (and anything else not yet drawn) are built now, in the background, rather than
 			// on the first frame of the match.
 			if (G3.renderer && G3.renderer.compileAsync && G3.cam) { G3.renderer.compileAsync(G3.scene, G3.cam).catch(() => { /* drawn as before */ }); }
@@ -1609,4 +1613,203 @@
 				F.chest.geometry.attributes.aRow.setX(c, kit.team);
 			}
 		}
+	}
+	// ---------- the photographers and the TV cameras behind the goals ----------
+	// The footballers' own body (the same mesh and rig), posed once at a camera and baked into one still mesh
+	// an end, with the kit they shoot with: a long lens on a monopod, a folding stool or a hard case to sit on,
+	// a bag, now and then a laptop; and at each end a TV camera on a tripod with its operator on the pan bars.
+	// Still, so the frame costs no posing or skinning: one draw call an end, culled when that end is out of shot.
+	const CREW_SKIN3 = [ "#f1c9a5", "#e0ac86", "#c98e64", "#9c6a44", "#6b4630", "#e8b996" ];
+	let crewBind3 = null;
+	function crewBones3 (r) { return [ r.hips, r.spine, r.chest, r.neck, r.head, r.sh[0], r.el[0], r.ha[0], r.sh[1], r.el[1], r.ha[1], r.hip[0], r.kn[0], r.an[0], r.hip[1], r.kn[1], r.an[1] ]; }
+	// The arm to a point (the wrist), by a short search over the shoulder's swing and spread and the elbow.
+	function crewReach3 (r, i, target) {
+		const sh = r.sh[i], el = r.el[i], W = new THREE.Vector3();
+		const err = () => { sh.updateMatrixWorld(true); return W.setFromMatrixPosition(r.ha[i].matrixWorld).distanceTo(target); };
+		let best = err(), st = 0.5;
+		const ps = [ [ sh.rotation, "z", -1, 3 ], [ sh.rotation, "x", -1.6, 1.6 ], [ sh.rotation, "y", -1, 1 ], [ el.rotation, "z", 0, 2.6 ] ];
+		for (let it = 0; it < 48 && best > 0.05; it++) {
+			let moved = false;
+			for (const [ o, k, lo, hi ] of ps) {
+				for (const d of [ st, -st ]) {
+					const v0 = o[k], v = Math.min(hi, Math.max(lo, v0 + d));
+					if (v === v0) { continue; }
+					o[k] = v; const e = err();
+					if (e < best) { best = e; moved = true; break; }
+					o[k] = v0;
+				}
+			}
+			if (!moved) { st *= 0.5; if (st < 0.005) { break; } }
+		}
+		sh.updateMatrixWorld(true);
+		return best;
+	}
+	function crewInto3D (st) {
+		const B = G3.bodyRaw, at = st && st.userData.crewAt;
+		if (!B || !at || st.userData.crewIn || st !== G3.stadium) { return; }
+		st.userData.crewIn = true;
+		const t0 = performance.now(), T = THREE, r = rig3D(), bones = crewBones3(r);
+		if (!crewBind3) {
+			resetRig3D(r); r.sh[0].rotation.x = OUT3(0) * Math.PI / 2; r.sh[1].rotation.x = OUT3(1) * Math.PI / 2; r.root.updateMatrixWorld(true);
+			crewBind3 = bones.map(b => b.matrixWorld.clone().invert());
+		}
+		const night = !(cond && cond.ko === "day");
+		const headG = sculpt3D(new T.SphereGeometry(1, 20, 14)), hatG = sculpt3D(new T.SphereGeometry(1, 20, 7, 0, Math.PI * 2, 0, 1.25)), capG = sculpt3D(new T.SphereGeometry(1, 20, 6, 0, Math.PI * 2, 0, 1.05));
+		const earG = new T.SphereGeometry(0.51, 8, 6).scale(0.5, 1.0, 0.32), noseG = noseGeo3();
+		const cylG = new T.CylinderGeometry(1, 1, 1, 12), boxG = new T.BoxGeometry(1, 1, 1), ballG = new T.SphereGeometry(1, 10, 8);
+		const M = new T.Matrix4(), M2 = new T.Matrix4(), N3 = new T.Matrix3(), Q = new T.Quaternion(), V = new T.Vector3(), V2 = new T.Vector3(), S = new T.Vector3(), E = new T.Euler(0, 0, 0, "YXZ"), C = new T.Color();
+		const rgb = c => (Array.isArray(c) ? c : (C.set(c), [ C.r, C.g, C.b ]));
+		const add = (A, geo, m, col) => {
+			const P = geo.attributes.position, Nn = geo.attributes.normal, b = A.P.length / 3, k = rgb(col);
+			N3.getNormalMatrix(m);
+			for (let i = 0; i < P.count; i++) {
+				V.fromBufferAttribute(P, i).applyMatrix4(m); A.P.push(V.x, V.y, V.z);
+				V.fromBufferAttribute(Nn, i).applyMatrix3(N3).normalize(); A.N.push(V.x, V.y, V.z);
+				A.C.push(k[0], k[1], k[2]);
+			}
+			if (geo.index) { const I = geo.index.array; for (let i = 0; i < I.length; i++) { A.I.push(b + I[i]); } }
+			else { for (let i = 0; i < P.count; i++) { A.I.push(b + i); } }
+		};
+		const box = (A, c, l, h, w, yaw, col, pitch = 0) => { M.compose(c, Q.setFromEuler(E.set(0, -yaw, pitch, "YXZ")), S.set(l, h, w)); add(A, boxG, M, col); };
+		const tube = (A, a, b, rad, col) => { V2.subVectors(b, a); const L = V2.length() || 1; Q.setFromUnitVectors(V.set(0, 1, 0), V2.divideScalar(L)); M.compose(V.addVectors(a, b).multiplyScalar(0.5), Q, S.set(rad, L, rad)); add(A, cylG, M, col); };
+		const blob = (A, c, sx, sy, sz, col) => { M.compose(c, Q.identity(), S.set(sx, sy, sz)); add(A, ballG, M, col); };
+		const onHead = (A, geo, local, col) => { M.copy(r.head.matrixWorld).multiply(local); add(A, geo, M, col); };
+		const ends = [ { P: [], N: [], C: [], I: [] }, { P: [], N: [], C: [], I: [] } ];
+		const pos = B.pos, nor = B.nor, jo = B.jo, we = B.we, reg = B.reg;
+		const BM = bones.map(() => new T.Matrix4());
+		for (const c of at) {
+			const A = ends[c.end], h = k => { const v = Math.sin((c.seed + k * 7.31) * 12.9898) * 43758.5453; return v - Math.floor(v); };
+			const tv = c.kind === "tv", f = new T.Vector3(Math.cos(c.dir), 0, Math.sin(c.dir)), rt = new T.Vector3(-Math.sin(c.dir), 0, Math.cos(c.dir)), up = new T.Vector3(0, 1, 0);
+			const at3 = (o, a, b, d) => new T.Vector3().copy(o).addScaledVector(f, a).addScaledVector(up, b).addScaledVector(rt, d);
+			const base = new T.Vector3(c.x, 0, c.z);
+			// How he sits: hips over the seat, thighs up to knees over the feet (the rig's legs: 1 + 7.3 + 6.5 + 0.8).
+			resetRig3D(r);
+			const knee = h(1) < 0.5 ? 0 : 1, seatH = c.kind === "stool" ? 7.6 : c.kind === "sit" ? 7.0 : 0;
+			if (c.kind === "kneel") {
+				r.hips.position.y = 9.4;
+				r.hip[knee].rotation.z = -0.12; r.kn[knee].rotation.z = -1.45; r.an[knee].rotation.z = 0.55;
+				r.hip[1 - knee].rotation.z = 1.45; r.kn[1 - knee].rotation.z = -1.45; r.hip[1 - knee].rotation.y = OUT3(1 - knee) * 0.2;
+				r.spine.rotation.z = -0.22; r.neck.rotation.z = 0.14;
+			} else if (seatH) {
+				r.hips.position.y = seatH;
+				const hz = Math.PI / 2 + Math.asin(Math.min(0.9, (8.3 - seatH) / 7.3));
+				for (let i = 0; i < 2; i++) { r.hip[i].rotation.z = hz; r.kn[i].rotation.z = -hz - 0.15 + 0.1 * i; r.hip[i].rotation.y = OUT3(i) * (0.22 + 0.1 * h(2)); }
+				r.spine.rotation.z = -0.2 - 0.1 * h(3); r.neck.rotation.z = 0.16;
+			} else {
+				for (let i = 0; i < 2; i++) { r.hip[i].rotation.x = OUT3(i) * 0.07; }
+				r.spine.rotation.z = -0.06;
+			}
+			const sc = tv ? 1 : 0.95 + 0.08 * h(4);
+			r.root.position.copy(base); r.root.rotation.y = -c.dir; r.root.scale.setScalar(sc);
+			r.root.updateMatrixWorld(true);
+			// The camera, and the hands on it.
+			const eye = new T.Vector3(HEAD_C3[0] + 1.5, HEAD_C3[1] + 0.3, 0).applyMatrix4(r.head.matrixWorld);
+			const dark = [ 0.05, 0.055, 0.06 ], grey = [ 0.2, 0.21, 0.22 ];
+			if (!tv) {
+				const white = h(5) < 0.55, lensC = white ? [ 0.86, 0.85, 0.8 ] : [ 0.07, 0.07, 0.075 ];
+				box(A, at3(eye, 1.7, -0.3, 0), 2.2, 2.3, 2.9, c.dir, dark);                                          // the body
+				box(A, at3(eye, 1.9, -0.5, 1.6), 1.6, 2.3, 0.9, c.dir, dark);                                        // its grip
+				box(A, at3(eye, 1.1, 1.0, 0), 1.1, 0.8, 1.1, c.dir, dark);                                           // the prism over the eyepiece
+				const L0 = at3(eye, 2.8, -0.4, 0);
+				const seg = (a, b, rad, col) => tube(A, at3(L0, a, 0, 0), at3(L0, b, 0, 0), rad, col);
+				seg(0, 0.6, 0.75, dark); seg(0.6, 2.8, 0.88, lensC); seg(2.8, 3.1, 0.92, [ 0.75, 0.12, 0.1 ]); seg(3.1, 5.0, 1.05, lensC); seg(5.0, 6.4, 1.28, lensC); seg(6.4, 7.9, 1.42, dark);   // the long lens, a red ring, the hood
+				blob(A, at3(L0, 4.2, -1.3, 0), 0.6, 0.6, 0.6, dark);                                                 // the collar's foot
+				const mp = at3(L0, 4.2, -1.4, 0);
+				tube(A, mp, new T.Vector3(mp.x, 0, mp.z), 0.3, dark); blob(A, new T.Vector3(mp.x, 0.2, mp.z), 0.7, 0.35, 0.7, dark);   // the monopod
+				crewReach3(r, 1, at3(eye, 1.4, -1.6, 1.9)); crewReach3(r, 0, at3(L0, 3.6, -1.7, -0.3));
+			} else {
+				const cam = at3(base, 5.6, 26.6, 0);
+				box(A, cam, 6.4, 3.4, 2.7, c.dir, grey);                                                             // the camera body
+				box(A, at3(cam, 0, 2.0, 0), 4.6, 0.5, 0.5, c.dir, dark);                                             // its handle
+				tube(A, at3(cam, 3.2, 0.2, 0), at3(cam, 7.6, 0.2, 0), 1.55, dark);                                   // the broadcast zoom
+				box(A, at3(cam, 8.4, 0.2, 0), 1.6, 3.8, 4.2, c.dir, dark);                                           // its hood
+				box(A, at3(cam, -2.2, 2.6, -0.4), 2.0, 1.8, 2.4, c.dir, dark);                                       // the viewfinder
+				box(A, at3(cam, -1.4, 0.2, 1.5), 1.6, 1.6, 0.4, c.dir, [ 0.14, 0.32, 0.6 ]);                         // the panel on its side
+				const head = at3(base, 5.6, 24.2, 0);
+				box(A, head, 3.0, 1.6, 2.8, c.dir, dark);                                                            // the pan and tilt head
+				for (let k = 0; k < 3; k++) {                                                                        // three legs, two sections each
+					const a = c.dir + Math.PI + (k - 1) * 2.1, foot = at3(base, 5.6, 0, 0).add(V.set(Math.cos(a) * 6.5, 0, Math.sin(a) * 6.5)), mid = new T.Vector3().lerpVectors(head, foot, 0.5);
+					tube(A, at3(head, 0, -0.6, 0), mid, 0.5, grey); tube(A, mid, foot, 0.34, dark);
+					tube(A, at3(base, 5.6, 3.5, 0), new T.Vector3().lerpVectors(head, foot, 0.86), 0.2, grey);       // the spreader
+				}
+				const bars = [ -1, 1 ].map(sd => [ at3(head, -0.8, 0.4, sd * 1.2), at3(base, 1.6, 21.6, sd * 4.9) ]);
+				for (const [ a, b ] of bars) { tube(A, a, b, 0.32, dark); }
+				crewReach3(r, 0, at3(bars[0][1], 0.2, 0.3, 0)); crewReach3(r, 1, at3(bars[1][1], 0.2, 0.3, 0));
+			}
+			// The body, skinned to this pose and painted: a dark jacket, an orange bib over it (the TV man none),
+			// dark trousers and shoes, skin, and black gloves on a cold night for some.
+			for (let i = 0; i < bones.length; i++) { BM[i].multiplyMatrices(bones[i].matrixWorld, crewBind3[i]); }
+			const jacket = [ [ 0.07, 0.08, 0.1 ], [ 0.1, 0.12, 0.2 ], [ 0.2, 0.21, 0.23 ], [ 0.05, 0.05, 0.05 ] ][Math.floor(h(6) * 4)];
+			const bib = tv ? jacket : [ 0.98, 0.42 + 0.06 * h(7), 0.06 ], legs = [ [ 0.05, 0.05, 0.06 ], [ 0.16, 0.17, 0.19 ], [ 0.33, 0.3, 0.23 ], [ 0.1, 0.12, 0.18 ] ][Math.floor(h(8) * 4)];
+			const skin = rgb(CREW_SKIN3[Math.floor(h(9) * CREW_SKIN3.length)]), gloves = night && h(10) < 0.5 ? dark : skin, shoes = [ 0.06, 0.06, 0.07 ];
+			const b0 = A.P.length / 3;
+			for (let v = 0; v < B.nv; v++) {
+				const px = pos[v * 3], py = pos[v * 3 + 1], pz = pos[v * 3 + 2], nx = nor[v * 3], ny = nor[v * 3 + 1], nz = nor[v * 3 + 2];
+				let x = 0, y = 0, z = 0, ax = 0, ay = 0, az = 0;
+				for (let k = 0; k < 4; k++) {
+					const w = we[v * 4 + k] / 255;
+					if (!w) { continue; }
+					const e = BM[jo[v * 4 + k]].elements;
+					x += w * (e[0] * px + e[4] * py + e[8] * pz + e[12]); y += w * (e[1] * px + e[5] * py + e[9] * pz + e[13]); z += w * (e[2] * px + e[6] * py + e[10] * pz + e[14]);
+					ax += w * (e[0] * nx + e[4] * ny + e[8] * nz); ay += w * (e[1] * nx + e[5] * ny + e[9] * nz); az += w * (e[2] * nx + e[6] * ny + e[10] * nz);
+				}
+				const nl = Math.hypot(ax, ay, az) || 1;
+				A.P.push(x, y, z); A.N.push(ax / nl, ay / nl, az / nl);
+				const g = reg[v], col = g === 1 ? bib : g === 5 || g === 7 || g === 8 ? jacket
+					: g === 2 || g === 3 || (g === 0 && py < 14) ? legs : g === 4 ? shoes : g === 6 ? gloves : skin;
+				A.C.push(col[0], col[1], col[2]);
+			}
+			for (let i = 0; i < B.idx.length; i++) { A.I.push(b0 + B.idx[i]); }
+			// The head: skull, ears and nose, and a beanie, a cap (worn back to front at the eyepiece) or his hair.
+			M2.identity(); onHead(A, headG, M2, skin); onHead(A, noseG, M2, skin);
+			for (const sd of [ -1, 1 ]) { onHead(A, earG, M2.makeTranslation(EAR3[0], EAR3[1], sd * EAR3[2]), skin); }
+			const hairC = [ [ 0.06, 0.045, 0.035 ], [ 0.2, 0.13, 0.08 ], [ 0.45, 0.42, 0.4 ] ][Math.floor(h(11) * 3)];
+			const hc = M2.makeTranslation(HEAD_C3[0], HEAD_C3[1], 0).multiply(new T.Matrix4().makeScale(1.08, 1.08, 1.08)).multiply(new T.Matrix4().makeTranslation(-HEAD_C3[0], -HEAD_C3[1], 0));
+			const hat = h(12);
+			if (tv || hat < 0.35) { onHead(A, capG, M2.copy(hc).premultiply(new T.Matrix4().makeTranslation(-0.05, -0.1, 0)), hairC); }
+			else if (night) { onHead(A, hatG, hc, [ [ 0.05, 0.05, 0.06 ], [ 0.12, 0.14, 0.2 ], [ 0.5, 0.12, 0.1 ] ][Math.floor(h(13) * 3)]); }
+			else {
+				const capC = [ [ 0.06, 0.07, 0.1 ], [ 0.85, 0.85, 0.82 ], [ 0.12, 0.2, 0.36 ] ][Math.floor(h(13) * 3)];
+				onHead(A, capG, hc, capC);
+				onHead(A, boxG, M2.makeTranslation(HEAD_C3[0] - 2.3, HEAD_C3[1] + 1.0, 0).multiply(new T.Matrix4().makeRotationZ(0.25)).multiply(new T.Matrix4().makeScale(1.8, 0.18, 2.6)), capC);   // its peak, at the back
+			}
+			if (tv) {   // headphones
+				for (const sd of [ -1, 1 ]) { onHead(A, ballG, M2.makeTranslation(EAR3[0], EAR3[1], sd * (EAR3[2] + 0.35)).multiply(new T.Matrix4().makeScale(0.95, 1.1, 0.45)), dark); }
+				onHead(A, boxG, M2.makeTranslation(HEAD_C3[0], HEAD_C3[1] + 2.5, 0).multiply(new T.Matrix4().makeScale(0.5, 0.3, 3.6)), dark);
+			}
+			// What he sits on, and what lies beside him.
+			if (c.kind === "stool") {
+				box(A, at3(base, -0.6, 6.1, 0), 5.4, 0.5, 6.0, c.dir, [ 0.12, 0.13, 0.15 ]);
+				for (const sd of [ -1, 1 ]) { tube(A, at3(base, -2.8, 0, sd * 2.6), at3(base, 1.6, 5.9, sd * 2.6), 0.22, grey); tube(A, at3(base, 1.6, 0, sd * 2.6), at3(base, -2.8, 5.9, sd * 2.6), 0.22, grey); }
+			} else if (c.kind === "sit") {
+				box(A, at3(base, -0.8, 2.75, 0), 6.0, 5.5, 8.4, c.dir, h(14) < 0.5 ? [ 0.62, 0.64, 0.66 ] : [ 0.1, 0.11, 0.12 ]);   // a hard case
+			}
+			if (!tv) {
+				const sd = h(15) < 0.5 ? -1 : 1;
+				box(A, at3(base, -2.5, 1.7, sd * 7.2), 5.0, 3.4, 3.6, c.dir + 0.3 * sd, [ 0.09, 0.1, 0.11 ]);       // the bag
+				if (h(16) < 0.4) {   // a laptop open on the grass, the pictures going out
+					box(A, at3(base, 3.5, 0.2, -sd * 6.8), 3.0, 0.25, 4.0, c.dir, grey);
+					box(A, at3(base, 1.9, 1.5, -sd * 6.8), 0.2, 2.8, 4.0, c.dir, [ 0.16, 0.2, 0.26 ], -0.3);
+				}
+			} else {
+				tube(A, at3(base, 5.6, 0.3, 0), at3(base, -14, 0.3, 6), 0.3, dark);   // the cable away to the boards
+			}
+		}
+		const mat = new T.MeshLambertMaterial({ vertexColors: true });
+		let first = true;
+		for (const A of ends) {
+			if (!A.P.length) { continue; }
+			const g = new T.BufferGeometry();
+			g.setAttribute("position", new T.Float32BufferAttribute(A.P, 3));
+			g.setAttribute("normal", new T.Float32BufferAttribute(A.N, 3));
+			g.setAttribute("color", new T.Float32BufferAttribute(A.C, 3));
+			g.setIndex(new T.BufferAttribute(new Uint32Array(A.I), 1));
+			g.computeBoundingSphere();
+			const m = new T.Mesh(g, mat);
+			m.userData.ownGeo = true; m.userData.ownMat = first; m.userData.crew = true; first = false;
+			st.add(m);
+		}
+		if (first) { mat.dispose(); }
+		for (const g of [ headG, hatG, capG, earG, noseG, cylG, boxG, ballG ]) { g.dispose(); }
+		G3.crewMs = Math.round(performance.now() - t0);
 	}
