@@ -20587,7 +20587,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		catcher.rotation.x = -Math.PI / 2; catcher.position.set(FW / 2, 0.32, FH / 2); catcher.receiveShadow = true; catcher.renderOrder = -1;
 		G3.scene.add(catcher);
 		G3.shadow = { light: sl, catcher, size: 0 };
-		G3.fig = { parts, nums, chest, chestCv: cc, chestTex, chestKey: '', names, nameCv: nmc, nameTex, nameKeys: [], rings, blobs, longs, flags, rigs, cnt: {}, n: 0, M: new T.Matrix4(), M2: new T.Matrix4(), C: new T.Color(), V: new T.Vector3(), S: new T.Vector3(), Q: new T.Quaternion(), prevDir: new WeakMap(), yawSt: new WeakMap() };
+		G3.fig = { parts, nums, chest, chestCv: cc, chestTex, chestKey: '', names, nameCv: nmc, nameTex, nameKeys: [], faceTex, rings, blobs, longs, flags, rigs, cnt: {}, n: 0, M: new T.Matrix4(), M2: new T.Matrix4(), C: new T.Color(), V: new T.Vector3(), S: new T.Vector3(), Q: new T.Quaternion(), prevDir: new WeakMap(), yawSt: new WeakMap() };
 	}
 	// One figure's joints (the skeleton the body is skinned to), standing at the origin facing +x.
 	function rig3D () {
@@ -21544,27 +21544,48 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			crewBind3 = bones.map(b => b.matrixWorld.clone().invert());
 		}
 		const night = !(cond && cond.ko === "day");
-		const headG = sculpt3D(new T.SphereGeometry(1, 20, 14)), hatG = sculpt3D(new T.SphereGeometry(1, 20, 7, 0, Math.PI * 2, 0, 1.25)), capG = sculpt3D(new T.SphereGeometry(1, 20, 6, 0, Math.PI * 2, 0, 1.05));
+		const headG = sculpt3D(new T.SphereGeometry(1, 32, 22)), hatG = sculpt3D(new T.SphereGeometry(1, 20, 7, 0, Math.PI * 2, 0, 1.25)), capG = sculpt3D(new T.SphereGeometry(1, 20, 6, 0, Math.PI * 2, 0, 1.05));
 		const earG = new T.SphereGeometry(0.51, 8, 6).scale(0.5, 1.0, 0.32), noseG = noseGeo3();
 		const cylG = new T.CylinderGeometry(1, 1, 1, 12), boxG = new T.BoxGeometry(1, 1, 1), ballG = new T.SphereGeometry(1, 10, 8);
 		const M = new T.Matrix4(), M2 = new T.Matrix4(), N3 = new T.Matrix3(), Q = new T.Quaternion(), V = new T.Vector3(), V2 = new T.Vector3(), S = new T.Vector3(), E = new T.Euler(0, 0, 0, "YXZ"), C = new T.Color();
 		const rgb = c => (Array.isArray(c) ? c : (C.set(c), [ C.r, C.g, C.b ]));
-		const add = (A, geo, m, col) => {
-			const P = geo.attributes.position, Nn = geo.attributes.normal, b = A.P.length / 3, k = rgb(col);
+		// cell: the face atlas cell painted on this shape (the head), else none.
+		const add = (A, geo, m, col, cell = -1) => {
+			const P = geo.attributes.position, Nn = geo.attributes.normal, Uv = geo.attributes.uv, b = A.P.length / 3, k = rgb(col);
 			N3.getNormalMatrix(m);
 			for (let i = 0; i < P.count; i++) {
 				V.fromBufferAttribute(P, i).applyMatrix4(m); A.P.push(V.x, V.y, V.z);
 				V.fromBufferAttribute(Nn, i).applyMatrix3(N3).normalize(); A.N.push(V.x, V.y, V.z);
-				A.C.push(k[0], k[1], k[2]);
+				A.C.push(k[0], k[1], k[2]); A.B.push(0, 0, 0, -10);
+				if (cell >= 0 && Uv) { A.U.push((Uv.getX(i) + cell % 4) / 4, (Uv.getY(i) + 15 - Math.floor(cell / 4)) / 16, 1); } else { A.U.push(0, 0, 0); }
 			}
 			if (geo.index) { const I = geo.index.array; for (let i = 0; i < I.length; i++) { A.I.push(b + I[i]); } }
 			else { for (let i = 0; i < P.count; i++) { A.I.push(b + i); } }
 		};
 		const box = (A, c, l, h, w, yaw, col, pitch = 0) => { M.compose(c, Q.setFromEuler(E.set(0, -yaw, pitch, "YXZ")), S.set(l, h, w)); add(A, boxG, M, col); };
+		// A box with its edges and corners rounded off by rad: a four-way split box, its inner rows moved in to rad
+		// from each face and every point pushed out from the inner box by rad, so the normals run smoothly round.
+		const rboxGeo = (l, h, w, rad) => {
+			const g = new T.BoxGeometry(1, 1, 1, 4, 4, 4), P = g.attributes.position, Nn = g.attributes.normal, hs = [ l / 2, h / 2, w / 2 ], q = [ 0, 0, 0 ], n = [ 0, 0, 0 ];
+			for (let i = 0; i < P.count; i++) {
+				for (let a = 0; a < 3; a++) {
+					const t = P.getComponent(i, a) * 2, in0 = Math.max(0, hs[a] - rad), c = Math.abs(t) > 0.75 ? Math.sign(t) * hs[a] : Math.abs(t) > 0.25 ? Math.sign(t) * in0 : 0;
+					q[a] = Math.max(-in0, Math.min(in0, c)); n[a] = c - q[a];
+				}
+				const L = Math.hypot(n[0], n[1], n[2]);
+				if (L > 1e-6) { for (let a = 0; a < 3; a++) { n[a] /= L; } } else { n[0] = Nn.getX(i); n[1] = Nn.getY(i); n[2] = Nn.getZ(i); }
+				P.setXYZ(i, q[0] + n[0] * rad, q[1] + n[1] * rad, q[2] + n[2] * rad); Nn.setXYZ(i, n[0], n[1], n[2]);
+			}
+			return g;
+		};
+		const rbox = (A, c, l, h, w, yaw, col, rad, pitch = 0) => { const g = rboxGeo(l, h, w, rad); M.compose(c, Q.setFromEuler(E.set(0, -yaw, pitch, "YXZ")), S.set(1, 1, 1)); add(A, g, M, col); g.dispose(); };
+		// A handle or strap: half a ring standing on the shape, along its length (or across it: turn 1).
+		const archG = new T.TorusGeometry(1, 0.16, 5, 10, Math.PI);
+		const arch = (A, c, R, th, yaw, col, turn = 0) => { M.compose(c, Q.setFromEuler(E.set(0, -yaw + turn * Math.PI / 2, 0, "YXZ")), S.set(R, R, th / 0.16)); add(A, archG, M, col); };
 		const tube = (A, a, b, rad, col) => { V2.subVectors(b, a); const L = V2.length() || 1; Q.setFromUnitVectors(V.set(0, 1, 0), V2.divideScalar(L)); M.compose(V.addVectors(a, b).multiplyScalar(0.5), Q, S.set(rad, L, rad)); add(A, cylG, M, col); };
 		const blob = (A, c, sx, sy, sz, col) => { M.compose(c, Q.identity(), S.set(sx, sy, sz)); add(A, ballG, M, col); };
-		const onHead = (A, geo, local, col) => { M.copy(r.head.matrixWorld).multiply(local); add(A, geo, M, col); };
-		const ends = [ { P: [], N: [], C: [], I: [] }, { P: [], N: [], C: [], I: [] } ];
+		const onHead = (A, geo, local, col, cell = -1) => { M.copy(r.head.matrixWorld).multiply(local); add(A, geo, M, col, cell); };
+		const ends = [ { P: [], N: [], C: [], B: [], U: [], I: [] }, { P: [], N: [], C: [], B: [], U: [], I: [] } ];
 		const pos = B.pos, nor = B.nor, jo = B.jo, we = B.we, reg = B.reg;
 		const BM = bones.map(() => new T.Matrix4());
 		for (const c of at) {
@@ -21627,10 +21648,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				crewReach3(r, 0, at3(bars[0][1], 0.2, 0.3, 0)); crewReach3(r, 1, at3(bars[1][1], 0.2, 0.3, 0));
 			}
 			// The body, skinned to this pose and painted: a dark jacket, an orange bib over it (the TV man none),
-			// dark trousers and shoes, skin, and black gloves on a cold night for some.
+			// dark trousers and shoes, skin, and black gloves on a cold night for some. The bib is not a colour per
+			// point (its edge would follow the mesh, ragged at the shoulder seam): each point of the shirt carries how far
+			// inside the bib it lies at rest (in from a ring round the upper arm, a short cap sleeve, so the edge sits on the
+			// arm's clean tube and not in the shoulder, which folds when the arms come up to the camera; up from the hem; out
+			// from the neck), on every point, so the edge never snaps to where the regions meet, and the shader paints the
+			// bib where that is above nought: a straight, even edge.
 			for (let i = 0; i < bones.length; i++) { BM[i].multiplyMatrices(bones[i].matrixWorld, crewBind3[i]); }
 			const jacket = [ [ 0.07, 0.08, 0.1 ], [ 0.1, 0.12, 0.2 ], [ 0.2, 0.21, 0.23 ], [ 0.05, 0.05, 0.05 ] ][Math.floor(h(6) * 4)];
-			const bib = tv ? jacket : [ 0.98, 0.42 + 0.06 * h(7), 0.06 ], legs = [ [ 0.05, 0.05, 0.06 ], [ 0.16, 0.17, 0.19 ], [ 0.33, 0.3, 0.23 ], [ 0.1, 0.12, 0.18 ] ][Math.floor(h(8) * 4)];
+			const bib = [ 0.98, 0.42 + 0.06 * h(7), 0.06 ], legs = [ [ 0.05, 0.05, 0.06 ], [ 0.16, 0.17, 0.19 ], [ 0.33, 0.3, 0.23 ], [ 0.1, 0.12, 0.18 ] ][Math.floor(h(8) * 4)];
 			const skin = rgb(CREW_SKIN3[Math.floor(h(9) * CREW_SKIN3.length)]), gloves = night && h(10) < 0.5 ? dark : skin, shoes = [ 0.06, 0.06, 0.07 ];
 			const b0 = A.P.length / 3;
 			for (let v = 0; v < B.nv; v++) {
@@ -21645,13 +21671,16 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				}
 				const nl = Math.hypot(ax, ay, az) || 1;
 				A.P.push(x, y, z); A.N.push(ax / nl, ay / nl, az / nl);
-				const g = reg[v], col = g === 1 ? bib : g === 5 || g === 7 || g === 8 ? jacket
+				const g = reg[v], col = g === 1 || g === 5 || g === 7 || g === 8 ? jacket
 					: g === 2 || g === 3 || (g === 0 && py < 14) ? legs : g === 4 ? shoes : g === 6 ? gloves : skin;
 				A.C.push(col[0], col[1], col[2]);
+				A.B.push(bib[0], bib[1], bib[2], tv ? -10 : Math.min(5.4 - Math.abs(pz), py - 17.3, Math.hypot(pz, px + 0.3) - 1.9 + Math.max(0, 23.5 - py) * 2)); A.U.push(0, 0, 0);
 			}
 			for (let i = 0; i < B.idx.length; i++) { A.I.push(b0 + B.idx[i]); }
 			// The head: skull, ears and nose, and a beanie, a cap (worn back to front at the eyepiece) or his hair.
-			M2.identity(); onHead(A, headG, M2, skin); onHead(A, noseG, M2, skin);
+			// The face: one of the players' painted faces (calm), a brown-eyed one on darker skin, as theirs.
+			const sk = CREW_SKIN3[Math.floor(h(9) * CREW_SKIN3.length)], fv = Math.floor(h(17) * FACES3), cell = parseInt(sk.slice(1, 3), 16) < 0xb0 ? BROWN_EYES3[fv % BROWN_EYES3.length] : fv;
+			M2.identity(); onHead(A, headG, M2, skin, cell); onHead(A, noseG, M2, skin);
 			for (const sd of [ -1, 1 ]) { onHead(A, earG, M2.makeTranslation(EAR3[0], EAR3[1], sd * EAR3[2]), skin); }
 			const hairC = [ [ 0.06, 0.045, 0.035 ], [ 0.2, 0.13, 0.08 ], [ 0.45, 0.42, 0.4 ] ][Math.floor(h(11) * 3)];
 			const hc = M2.makeTranslation(HEAD_C3[0], HEAD_C3[1], 0).multiply(new T.Matrix4().makeScale(1.08, 1.08, 1.08)).multiply(new T.Matrix4().makeTranslation(-HEAD_C3[0], -HEAD_C3[1], 0));
@@ -21672,11 +21701,24 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				box(A, at3(base, -0.6, 6.1, 0), 5.4, 0.5, 6.0, c.dir, [ 0.12, 0.13, 0.15 ]);
 				for (const sd of [ -1, 1 ]) { tube(A, at3(base, -2.8, 0, sd * 2.6), at3(base, 1.6, 5.9, sd * 2.6), 0.22, grey); tube(A, at3(base, 1.6, 0, sd * 2.6), at3(base, -2.8, 5.9, sd * 2.6), 0.22, grey); }
 			} else if (c.kind === "sit") {
-				box(A, at3(base, -0.8, 2.75, 0), 6.0, 5.5, 8.4, c.dir, h(14) < 0.5 ? [ 0.62, 0.64, 0.66 ] : [ 0.1, 0.11, 0.12 ]);   // a hard case
+				// a hard case: rounded, a handle on top, two latches; silver, black or a dull khaki
+				const cc = [ [ 0.62, 0.64, 0.66 ], [ 0.1, 0.11, 0.12 ], [ 0.36, 0.34, 0.27 ], [ 0.5, 0.52, 0.54 ] ][Math.floor(h(14) * 4)].map(x => x * (0.92 + 0.16 * h(18)));
+				rbox(A, at3(base, -0.8, 2.75, 0), 6.0, 5.5, 8.4, c.dir, cc, 0.7);
+				rbox(A, at3(base, -0.8, 3.6, 0), 6.15, 0.35, 8.55, c.dir, cc.map(x => x * 0.7), 0.15);   // the seam of the lid
+				arch(A, at3(base, -0.8, 5.5, 0), 1.1, 0.22, c.dir, dark, 1);
+				for (const sd of [ -1, 1 ]) { box(A, at3(base, 2.2, 3.6, sd * 2.4), 0.3, 0.9, 0.7, c.dir, grey); }
 			}
 			if (!tv) {
 				const sd = h(15) < 0.5 ? -1 : 1;
-				box(A, at3(base, -2.5, 1.7, sd * 7.2), 5.0, 3.4, 3.6, c.dir + 0.3 * sd, [ 0.09, 0.1, 0.11 ]);       // the bag
+				// the bag: soft and rounded, a front pocket, webbing straps over it and a handle on top, in black, charcoal,
+				// navy, olive or brown
+				const bc = [ [ 0.07, 0.075, 0.08 ], [ 0.17, 0.18, 0.19 ], [ 0.08, 0.1, 0.17 ], [ 0.17, 0.18, 0.12 ], [ 0.2, 0.14, 0.09 ] ][Math.floor(h(19) * 5)].map(x => x * (0.85 + 0.3 * h(20)));
+				const by = c.dir + 0.3 * sd, bp = at3(base, -2.5, 1.7, sd * 7.2), bf = new T.Vector3(Math.cos(by), 0, Math.sin(by)), br = new T.Vector3(-Math.sin(by), 0, Math.cos(by));
+				const bat = (a, b, d) => new T.Vector3().copy(bp).addScaledVector(bf, a).addScaledVector(up, b).addScaledVector(br, d);
+				rbox(A, bp, 5.0, 3.4, 3.6, by, bc, 0.75);
+				rbox(A, bat(0, -0.3, 1.95), 3.6, 2.2, 0.8, by, bc.map(x => x * 1.15), 0.35);                    // the front pocket
+				for (const s2 of [ -1, 1 ]) { rbox(A, bat(s2 * 1.4, 0.05, 0), 0.5, 3.5, 3.75, by, bc.map(x => x * 0.55), 0.2); }   // the straps
+				arch(A, bat(0, 1.65, 0), 1.0, 0.2, by, bc.map(x => x * 0.55));                                    // the handle
 				if (h(16) < 0.4) {   // a laptop open on the grass, the pictures going out
 					box(A, at3(base, 3.5, 0.2, -sd * 6.8), 3.0, 0.25, 4.0, c.dir, grey);
 					box(A, at3(base, 1.9, 1.5, -sd * 6.8), 0.2, 2.8, 4.0, c.dir, [ 0.16, 0.2, 0.26 ], -0.3);
@@ -21685,7 +21727,19 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				tube(A, at3(base, 5.6, 0.3, 0), at3(base, -14, 0.3, 6), 0.3, dark);   // the cable away to the boards
 			}
 		}
-		const mat = new T.MeshLambertMaterial({ vertexColors: true });
+		// One material: the bib painted over the jacket by its mask (anti-aliased over a pixel), and the face atlas over
+		// the skin of the heads (fading out with distance, as the players').
+		const mat = new T.MeshLambertMaterial({ vertexColors: true }), faceTex = G3.fig && G3.fig.faceTex;
+		mat.onBeforeCompile = sh => {
+			sh.uniforms.uCrewFace = { value: faceTex || null };
+			sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aBib; attribute vec3 aFace; varying vec4 vBib; varying vec3 vFace; varying float vCrewD;")
+				.replace("#include <project_vertex>", "#include <project_vertex>\nvBib = aBib; vFace = aFace; vCrewD = -mvPosition.z;");
+			sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uCrewFace; varying vec4 vBib; varying vec3 vFace; varying float vCrewD;")
+				.replace("#include <color_fragment>", `#include <color_fragment>
+				{ float bw = max(fwidth(vBib.a), 0.02); diffuseColor.rgb = mix(diffuseColor.rgb, vBib.rgb, smoothstep(-bw, bw, vBib.a)); }
+				${faceTex ? "if (vFace.z > 0.5) { vec4 fx = texture2D(uCrewFace, vFace.xy); diffuseColor.rgb = mix(diffuseColor.rgb, fx.rgb, min(0.92, fx.a * (1.0 + 0.8 * smoothstep(150.0, 450.0, vCrewD))) * (1.0 - smoothstep(1750.0, 2300.0, vCrewD))); }" : ""}`);
+		};
+		mat.customProgramCacheKey = () => (faceTex ? "ff-crew-f" : "ff-crew");
 		let first = true;
 		for (const A of ends) {
 			if (!A.P.length) { continue; }
@@ -21693,6 +21747,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			g.setAttribute("position", new T.Float32BufferAttribute(A.P, 3));
 			g.setAttribute("normal", new T.Float32BufferAttribute(A.N, 3));
 			g.setAttribute("color", new T.Float32BufferAttribute(A.C, 3));
+			g.setAttribute("aBib", new T.Float32BufferAttribute(A.B, 4));
+			g.setAttribute("aFace", new T.Float32BufferAttribute(A.U, 3));
 			g.setIndex(new T.BufferAttribute(new Uint32Array(A.I), 1));
 			g.computeBoundingSphere();
 			const m = new T.Mesh(g, mat);
@@ -21700,7 +21756,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			st.add(m);
 		}
 		if (first) { mat.dispose(); }
-		for (const g of [ headG, hatG, capG, earG, noseG, cylG, boxG, ballG ]) { g.dispose(); }
+		for (const g of [ headG, hatG, capG, earG, noseG, cylG, boxG, ballG, archG ]) { g.dispose(); }
 		G3.crewMs = Math.round(performance.now() - t0);
 	}
 	/* ---------- how the footballers move ----------
