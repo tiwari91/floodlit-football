@@ -20232,6 +20232,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				float sUp = dot(sN, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
 				reflectedLight.indirectDiffuse *= 1.0 - ${(0.16 * k[0]).toFixed(3)} * sNear - ${(0.3 * k[0]).toFixed(3)} * sNear * (1.0 - smoothstep(-0.7, 0.5, sUp));
 				reflectedLight.directDiffuse *= 1.0 + ${(0.3 * k[0]).toFixed(3)} * sNear;   // the key light carries more of the shape
+				reflectedLight.indirectDiffuse *= 1.0 - ${(0.18 * k[0]).toFixed(3)} * (1.0 - sNear) * sFar * (1.0 - smoothstep(-0.7, 0.5, sUp));   // and further out, a gentler sky-above, grass-below
 				vec3 sKey = vec3(0.0); float sSheen = 0.0;
 				#if NUM_DIR_LIGHTS > 0
 				for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
@@ -20239,6 +20240,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					sKey += directionalLights[i].color * smoothstep(-0.3, 0.45, nl);
 					sSheen += pow(max(dot(sN, normalize(L + sV)), 0.0), 16.0) * max(nl, 0.0) * dot(directionalLights[i].color, vec3(0.3, 0.59, 0.11));
 					reflectedLight.directDiffuse += directionalLights[i].color * diffuseColor.rgb * vec3(0.045, 0.014, 0.0) * ${k[1].toFixed(2)} * exp(-nl * nl / 0.06) * sNear;
+					${k[1] > 0 ? `reflectedLight.directDiffuse += directionalLights[i].color * RECIPROCAL_PI * diffuseColor.rgb * vec3(0.8, 0.42, 0.28) * max(pow(max((nl + 0.5) / 1.5, 0.0), 2.0) - max(nl, 0.0), 0.0) * ${(0.5 * k[1]).toFixed(2)} * max(sNear, 0.7 * sFar);` : ""}   // skin: the light wraps past the edge, warm (as through skin), so a face is round at the match camera too
 				}
 				#endif
 				float sRim = pow(1.0 - clamp(dot(sN, sV), 0.0, 1.0), 3.0);
@@ -20559,7 +20561,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const lsg = lsc.getContext && lsc.getContext("2d");
 		if (lsg) { const im = lsg.createImageData(64, 32); for (let y = 0; y < 32; y++) { for (let x = 0; x < 64; x++) { const u = x / 63, v = Math.abs(y / 31 - 0.5) * 2, a = Math.pow(1 - u, 1.4) * (1 - v * v) * Math.min(1, u * 8 + 0.3); im.data[(y * 64 + x) * 4 + 3] = Math.round(255 * a); } } lsg.putImageData(im, 0, 0); }
 		const longs = new T.InstancedMesh(G3.geo.shadow, new T.MeshBasicMaterial({ color: 0x000000, map: lsg ? new T.CanvasTexture(lsc) : null, transparent: true, opacity: lsg ? 0.2 : 0.12, depthWrite: false }), MAXF3 * 4);
-		for (const m of [ rings, blobs, longs ]) { m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; G3.scene.add(m); }
+		// The contact shadow where each boot meets the grass (Medium and High): small and dark, the grass in the
+		// shade of the foot itself, so he stands on the pitch rather than over it.
+		const contacts = new T.InstancedMesh(G3.geo.shadow, new T.MeshBasicMaterial({ color: 0x000000, map: G3.softTex || null, transparent: true, opacity: G3.softTex ? 0.78 : 0.45, depthWrite: false }), MAXF3 * 2);
+		for (const m of [ rings, blobs, longs, contacts ]) { m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; G3.scene.add(m); }
 		rings.setColorAt(0, white);
 		// The assistants' flags, held in the hand: a pole and a red-and-yellow chequered cloth.
 		const FA = acc3();
@@ -20587,7 +20592,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		catcher.rotation.x = -Math.PI / 2; catcher.position.set(FW / 2, 0.32, FH / 2); catcher.receiveShadow = true; catcher.renderOrder = -1;
 		G3.scene.add(catcher);
 		G3.shadow = { light: sl, catcher, size: 0 };
-		G3.fig = { parts, nums, chest, chestCv: cc, chestTex, chestKey: '', names, nameCv: nmc, nameTex, nameKeys: [], faceTex, rings, blobs, longs, flags, rigs, cnt: {}, n: 0, M: new T.Matrix4(), M2: new T.Matrix4(), C: new T.Color(), V: new T.Vector3(), S: new T.Vector3(), Q: new T.Quaternion(), prevDir: new WeakMap(), yawSt: new WeakMap() };
+		G3.fig = { parts, nums, chest, chestCv: cc, chestTex, chestKey: '', names, nameCv: nmc, nameTex, nameKeys: [], faceTex, rings, blobs, longs, contacts, flags, rigs, cnt: {}, n: 0, M: new T.Matrix4(), M2: new T.Matrix4(), C: new T.Color(), V: new T.Vector3(), S: new T.Vector3(), Q: new T.Quaternion(), prevDir: new WeakMap(), yawSt: new WeakMap() };
 	}
 	// One figure's joints (the skeleton the body is skinned to), standing at the origin facing +x.
 	function rig3D () {
@@ -20648,6 +20653,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const dayK = cond && cond.ko === "day";
 		S.light.intensity = v2 ? (dayK ? 1.55 : 1.75) * Math.PI : 0;
 		S.light.color.setHex(dayK ? 0xfff0da : 0xeef3ff);
+		FF_SHADE3.ffNight.value = dayK ? 0 : 1; FF_SHADE3.ffOn.value = window.__ffShadeOff ? 0 : 1;
 		if (!size) { return; }
 		if (S.size !== size) { S.size = size; S.light.shadow.mapSize.set(size, size); if (S.light.shadow.map) { S.light.shadow.map.dispose(); S.light.shadow.map = null; } }
 		const c = G3.cam, d = G3.v.set(0, 0, -1).applyQuaternion(c.quaternion), t = d.y < -0.05 ? -c.position.y / d.y : 900;
@@ -21229,6 +21235,125 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// limbs, hands and boots; the head, face, hair and the number stay as they are. Until it has loaded (or if
 	// it cannot be fetched), the old body is drawn.
 	const BODY_SKIP3 = new Set([ "neck", "torso", "collar", "shorts", "shortLeg", "sleeve", "cuff", "armband", "arm", "hand", "leg", "band", "boot", "sole" ]);
+	// Ambient occlusion for the body, baked once: the body stood with its arms down, and for each point how
+	// much the rest of him (and the head, drawn apart) closes off the sky round it: under the arms, between the
+	// legs, under the chin, in the folds at the waist and the knees. Each point of the surface stands for a small
+	// disc of it, and a disc in front of a point shades it by the solid angle it covers. About 30 ms, once.
+	function bodyAO3D (r, nv, pos, nor, jo, we, idx, reg) {
+		const T = THREE, sk = r.body.skeleton;
+		resetRig3D(r);
+		for (let i = 0; i < 2; i++) { r.sh[i].rotation.x = OUT3(i) * 0.16; r.sh[i].rotation.z = 0.08; r.el[i].rotation.z = 0.35; }   // arms hanging loose, a little bent
+		r.root.updateMatrixWorld(true);
+		const BM = sk.bones.map((b, k) => new T.Matrix4().multiplyMatrices(b.matrixWorld, sk.boneInverses[k]).elements);
+		const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), A = new Float32Array(nv), out = new Float32Array(nv);
+		for (let v = 0; v < nv; v++) {
+			const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2], a = nor[v * 3], b = nor[v * 3 + 1], c = nor[v * 3 + 2];
+			let px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0;
+			for (let k = 0; k < 4; k++) {
+				const w = we[v * 4 + k] / 255;
+				if (!w) { continue; }
+				const e = BM[jo[v * 4 + k]];
+				px += w * (e[0] * x + e[4] * y + e[8] * z + e[12]); py += w * (e[1] * x + e[5] * y + e[9] * z + e[13]); pz += w * (e[2] * x + e[6] * y + e[10] * z + e[14]);
+				nx += w * (e[0] * a + e[4] * b + e[8] * c); ny += w * (e[1] * a + e[5] * b + e[9] * c); nz += w * (e[2] * a + e[6] * b + e[10] * c);
+			}
+			const l = Math.hypot(nx, ny, nz) || 1;
+			P[v * 3] = px; P[v * 3 + 1] = py; P[v * 3 + 2] = pz; N[v * 3] = nx / l; N[v * 3 + 1] = ny / l; N[v * 3 + 2] = nz / l;
+		}
+		for (let t = 0; t < idx.length; t += 3) {
+			const i = idx[t] * 3, j = idx[t + 1] * 3, k = idx[t + 2] * 3;
+			const ux = P[j] - P[i], uy = P[j + 1] - P[i + 1], uz = P[j + 2] - P[i + 2], wx = P[k] - P[i], wy = P[k + 1] - P[i + 1], wz = P[k + 2] - P[i + 2];
+			const ar = Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx) / 6;
+			A[idx[t]] += ar; A[idx[t + 1]] += ar; A[idx[t + 2]] += ar;
+		}
+		const R = 3, R2 = R * R, cells = new Map(), key = (x, y, z) => ((x + 64) * 128 + y + 64) * 128 + z + 64;
+		for (let v = 0; v < nv; v++) { const k = key(Math.floor(P[v * 3] / R), Math.floor(P[v * 3 + 1] / R), Math.floor(P[v * 3 + 2] / R)); let c = cells.get(k); if (!c) { cells.set(k, c = []); } c.push(v); }
+		const hc = new T.Vector3(HEAD_C3[0], HEAD_C3[1] - 0.3, 0).applyMatrix4(r.head.matrixWorld), hr = 2.1 * r.head.scale.x;   // the head, a ball over the neck
+		for (let v = 0; v < nv; v++) {
+			const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2], nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2];
+			const cx = Math.floor(px / R), cy = Math.floor(py / R), cz = Math.floor(pz / R);
+			let occ = 0;
+			for (let i = -1; i <= 1; i++) {
+				for (let j = -1; j <= 1; j++) {
+					for (let k = -1; k <= 1; k++) {
+						const c = cells.get(key(cx + i, cy + j, cz + k));
+						if (!c) { continue; }
+						for (const u of c) {
+							const dx = P[u * 3] - px, dy = P[u * 3 + 1] - py, dz = P[u * 3 + 2] - pz, d2 = dx * dx + dy * dy + dz * dz;
+							if (d2 > R2 || d2 < 1e-3) { continue; }
+							const d = Math.sqrt(d2), ce = (dx * nx + dy * ny + dz * nz) / d;
+							if (ce < 0.08) { continue; }
+							const cr = Math.max(0.25, -(dx * N[u * 3] + dy * N[u * 3 + 1] + dz * N[u * 3 + 2]) / d);
+							occ += A[u] * ce * cr * (1 - d / R) / (Math.PI * d2 + A[u]);
+						}
+					}
+				}
+			}
+			const hx = hc.x - px, hy = hc.y - py, hz = hc.z - pz, hd2 = hx * hx + hy * hy + hz * hz, hd = Math.sqrt(hd2), hce = (hx * nx + hy * ny + hz * nz) / hd;
+			if (hce > 0) { occ += hce * Math.min(1, hr * hr / hd2) * 0.8; }
+			out[v] = Math.max(reg[v] === 6 ? 0.62 : 0.34, 1 - 1.4 * occ);   // (the fingers, curled together, would black out the hand)
+		}
+		return out;
+	}
+	// Render v2 body light (after three.js's standard lighting): the baked occlusion and a darker ground side
+	// on the sky's light (the top of him lit, the underside and the boots in the grass's shade), cloth that is
+	// matte with a soft sheen at the edges and a fine knit close up (the shorts smoother and shinier than the
+	// shirt), skin that lets the light wrap round past the edge with a warm tint, glossier boots, and at night a
+	// thin edge of floodlight from the lamps behind him. Region numbers as paintBody3D's colours.
+	const FF_SHADE3 = { ffNight: { value: 1 }, ffOn: { value: 1 } };   // ffOn 0: the light as before (test hook window.__ffShadeOff, for comparisons)
+	function bodyShade3D (sh) {
+		sh.uniforms.ffNight = FF_SHADE3.ffNight; sh.uniforms.ffOn = FF_SHADE3.ffOn;
+		sh.vertexShader = sh.vertexShader
+			.replace("#include <common>", "#include <common>\nattribute float aAO; attribute float aReg; varying float vAO; varying float vReg; varying vec3 vBp; varying float vWy;")
+			.replace("#include <begin_vertex>", "#include <begin_vertex>\nvAO = aAO; vReg = aReg; vBp = position;")
+			.replace("#include <project_vertex>", "#include <project_vertex>\nvWy = (modelMatrix * vec4(transformed, 1.0)).y;");
+		sh.fragmentShader = sh.fragmentShader
+			.replace("#include <common>", `#include <common>
+				uniform float ffNight; uniform float ffOn; varying float vAO; varying float vReg; varying vec3 vBp; varying float vWy;
+				float ffIs (float k) { return 1.0 - smoothstep(0.35, 0.65, abs(vReg - k)); }`)
+			.replace("#include <color_fragment>", `#include <color_fragment>
+				float fShirt = ffIs(1.0) + ffIs(7.0) + ffIs(8.0), fShorts = ffIs(2.0), fSock = ffIs(3.0), fBoot = ffIs(4.0), fSkin = ffIs(0.0) + ffIs(5.0) * 0.6;
+				float fCloth = clamp(fShirt + fShorts + fSock, 0.0, 1.0) * ffOn; fShirt *= ffOn; fShorts *= ffOn; fSock *= ffOn; fBoot *= ffOn; fSkin *= ffOn;
+				{
+					// the knit: a fine lattice on the shirt and socks, a finer horizontal twill on the shorts, only where
+					// it is bigger than a pixel (fwidth), so it never shimmers at the match cameras
+					float kf = 7.0, kFade = 1.0 - smoothstep(0.25, 0.8, length(fwidth(vBp)) * kf);
+					float knit = sin(vBp.x * kf * 6.2832) * sin(vBp.y * kf * 6.2832) + sin(vBp.y * kf * 6.2832 + 1.3) * sin(vBp.z * kf * 6.2832);
+					float twill = sin((vBp.y * 2.0 + vBp.x + vBp.z) * kf * 1.3 * 6.2832);
+					float tFade = 1.0 - smoothstep(0.25, 0.8, length(fwidth(vBp)) * kf * 1.3 * 2.0);
+					diffuseColor.rgb *= 1.0 + 0.045 * knit * kFade * (fShirt + fSock) + 0.03 * twill * tFade * fShorts;
+				}`)
+			.replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+				roughnessFactor = mix(roughnessFactor, 0.9, clamp(fShirt + fSock, 0.0, 1.0));
+				roughnessFactor = mix(roughnessFactor, 0.6, fShorts);
+				roughnessFactor = mix(roughnessFactor, 0.5, clamp(fSkin, 0.0, 1.0));
+				roughnessFactor = mix(roughnessFactor, 0.32, fBoot);`)
+			.replace("#include <aomap_fragment>", `#include <aomap_fragment>
+				{
+					vec3 bN = normalize(normal), bV = normalize(vViewPosition);
+					float bUp = dot(bN, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), bNV = clamp(dot(bN, bV), 0.0, 1.0);
+					// the grass closes off the sky low down: the boots and ankles, and anything facing down there
+					float bGround = 1.0 - 0.5 * (1.0 - smoothstep(0.2, 4.5, vWy)) * (0.75 - 0.25 * bUp);
+					float bAO = mix(1.0, pow(vAO, 1.5) * bGround, ffOn);
+					reflectedLight.indirectDiffuse *= bAO * mix(1.0, mix(0.48, 1.1, smoothstep(-0.85, 0.9, bUp)), ffOn);
+					reflectedLight.indirectSpecular *= bAO * mix(1.0, 0.3, fCloth);   // cloth gives back no mirror of the sky
+					reflectedLight.directDiffuse *= mix(1.0, bAO, 0.6);
+					reflectedLight.directSpecular *= bAO * mix(1.0, 0.45, fCloth);
+					#if NUM_DIR_LIGHTS > 0
+					float bEdge = pow(1.0 - bNV, 3.0);
+					for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
+						vec3 L = directionalLights[i].direction, lc = directionalLights[i].color * RECIPROCAL_PI;
+						float nl = dot(bN, L);
+						// cloth sheen: the fibres catch the light at the edges, where the cloth turns away
+						reflectedLight.directDiffuse += lc * mix(diffuseColor.rgb, vec3(1.0), 0.35) * bEdge * smoothstep(-0.2, 0.6, nl) * (0.32 * fShirt + 0.2 * fSock + 0.55 * fShorts) * bAO;
+						// skin: light wraps past the edge, warm, as it does through skin
+						float wr = max((nl + 0.5) / 1.5, 0.0);
+						reflectedLight.directDiffuse += lc * diffuseColor.rgb * vec3(0.85, 0.45, 0.3) * max(wr * wr - max(nl, 0.0), 0.0) * 0.55 * clamp(fSkin, 0.0, 1.0);
+						// night: a thin edge of floodlight from the lamps behind him
+						reflectedLight.directDiffuse += lc * mix(diffuseColor.rgb, vec3(1.0), 0.55) * pow(1.0 - bNV, 4.0) * smoothstep(0.0, 0.6, -dot(L, bV)) * 0.55 * ffNight * ffOn * bAO;
+					}
+					#endif
+				}`);
+	}
 	function loadBody3D (rigs) {
 		if (typeof fetch !== "function") { return; }
 		fetch("assets/body.bin?v=fd5a7596").then(r => (r.ok ? r.arrayBuffer() : null)).then(buf => {
@@ -21241,11 +21366,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const pos = take(Float32Array, nv * 3), nor = take(Float32Array, nv * 3), jo = take(Uint8Array, nv * 4), we = take(Uint8Array, nv * 4), reg = take(Uint8Array, nv), idx = take(Uint16Array, ni);
 			const aPos = new T.BufferAttribute(pos, 3), aNor = new T.BufferAttribute(nor, 3), aIdx = new T.BufferAttribute(idx, 1);
 			const aJo = new T.Uint16BufferAttribute(Uint16Array.from(jo), 4), aWe = new T.Float32BufferAttribute(Float32Array.from(we, x => x / 255), 4);
+			// Render v2: how much of the sky each point of him sees (baked once, below) and what it is made of.
+			const aAO = new T.BufferAttribute(new Float32Array(nv).fill(1), 1), aReg = new T.BufferAttribute(Float32Array.from(reg), 1);
 			// Render v2: a physically lit body (soft cloth and skin, the sky's light in the folds); else as before.
 			const v2 = typeof rv2 === "function" && rv2();
 			const mat = v2 ? new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, envMapIntensity: 0.9 }) : new T.MeshLambertMaterial({ vertexColors: true });
 			mat.onBeforeCompile = sh => {
 				sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3);
+				if (v2) { bodyShade3D(sh); }
 				// A keeper's gloves: his hands puffed out along their normals (aPuff is 1 on a gloved hand, 0 elsewhere).
 				sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aPuff;")
 					.replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed += normal * aPuff * 0.55;");
@@ -21256,13 +21384,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				g.setAttribute("position", aPos); g.setAttribute("normal", aNor); g.setAttribute("skinIndex", aJo); g.setAttribute("skinWeight", aWe); g.setIndex(aIdx);
 				g.setAttribute("color", new T.BufferAttribute(new Float32Array(nv * 3), 3));
 				g.setAttribute("aPuff", new T.BufferAttribute(new Float32Array(nv), 1));   // gloves (paintBody3D)
+				if (v2) { g.setAttribute("aAO", aAO); g.setAttribute("aReg", aReg); }
 				g.boundingSphere = new T.Sphere(new T.Vector3(0, 14, 0), 40);
 				// Bind in the T-pose the body was made in: arms straight out to the sides, the root at the origin.
 				resetRig3D(r); r.sh[0].rotation.x = OUT3(0) * Math.PI / 2; r.sh[1].rotation.x = OUT3(1) * Math.PI / 2; r.root.updateMatrixWorld(true);
 				const bones = [ r.hips, r.spine, r.chest, r.neck, r.head, r.sh[0], r.el[0], r.ha[0], r.sh[1], r.el[1], r.ha[1], r.hip[0], r.kn[0], r.an[0], r.hip[1], r.kn[1], r.an[1] ];
 				const m = new T.SkinnedMesh(g, mat);
 				m.bindMode = T.DetachedBindMode; m.bind(new T.Skeleton(bones), new T.Matrix4());
-				m.frustumCulled = false; m.castShadow = true; m.visible = false; m.matrixAutoUpdate = false;
+				m.frustumCulled = false; m.castShadow = true; m.receiveShadow = v2; m.visible = false; m.matrixAutoUpdate = false;   // v2: his own arms and head shade him
 				// Given here, not worked out: the renderer sorts by each mesh's bounding sphere, and working one out for a
 				// skinned mesh runs every vertex through its bones (53 figures: about 20 ms on the first frame of the match).
 				m.boundingSphere = new T.Sphere(new T.Vector3(0, 14, 0), 40);
@@ -21270,6 +21399,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				r.body = m; r.bodyReg = reg; r.bodyKey = "";
 				G3.scene.add(m);
 			}
+			if (v2) { const t0 = performance.now(); aAO.array.set(bodyAO3D(rigs[0], nv, pos, nor, jo, we, idx, reg)); G3.aoMs = performance.now() - t0; aAO.needsUpdate = true; resetRig3D(rigs[0]); }
 			G3.fig.body = true;
 			G3.bodyRaw = { nv, pos, nor, jo, we, reg, idx };
 			if (G3.stadium) { crewInto3D(G3.stadium); }   // the photographers behind the goals are this body too
@@ -21449,6 +21579,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				const lift = clamp(1 - (e[13] - ANK3) / 4.5, 0, 1);
 				if (lift < 0.08 || F.blobs.count >= F.blobs.instanceMatrix.count) { continue; }
 				F.blobs.setMatrixAt(F.blobs.count++, M.compose(V.set(e[12] + fx * 1.1, 0.24, e[14] + fz * 1.1), F.Q.setFromAxisAngle(F.Y || (F.Y = new THREE.Vector3(0, 1, 0)), Math.atan2(-fz, fx)), F.S.set(3.6 * lift, 1, 2.1 * lift)));
+				const tight = clamp(1 - (e[13] - ANK3) / 2.2, 0, 1);   // the tight dark core: only while the boot is on (or just off) the grass
+				if (tight > 0.1 && !window.__ffShadeOff && F.contacts.count < F.contacts.instanceMatrix.count) { F.contacts.setMatrixAt(F.contacts.count++, M.compose(V.set(e[12] + fx * 0.8, 0.27, e[14] + fz * 0.8), F.Q, F.S.set(2.8 * tight + 0.4, 1, 1.5 * tight + 0.2))); }
 			}
 			V.setFromMatrixPosition(rig.root.matrixWorld);
 		}
@@ -22359,7 +22491,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			F.chestKey = ck;
 			const g = F.chestCv.getContext && F.chestCv.getContext("2d");
 			if (g) { paintChest3D(g, 0, KITS[0], YOU); paintChest3D(g, 1, KITS[1], opp); F.chestTex.needsUpdate = true; }
-		} F.rings.count = 0; F.blobs.count = 0; F.longs.count = 0;
+		} F.rings.count = 0; F.blobs.count = 0; F.longs.count = 0; F.contacts.count = 0;
 		const dt = frameDt / 16.7, st3 = state === "play" ? stretcher3() : null, mirAll = WX(1) < WX(0) ? -1 : 1;
 		for (const rg of F.rigs) { rg.mir = mirAll; }   // everyone's left and right (and ground speed) follow the mirrored pitch
 		for (const p of players) {
@@ -22436,7 +22568,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		{ const ha = F.parts.head.geometry.attributes, hr = F.parts.hair.geometry.attributes; ha.aFace.needsUpdate = true; ha.aJaw.needsUpdate = true; hr.aHairA.needsUpdate = true; hr.aHairB.needsUpdate = true; hr.aJaw.needsUpdate = true; }
 		const tg = F.parts.torso.geometry;
 		tg.attributes.aPat.needsUpdate = true; tg.attributes.aCol2.needsUpdate = true;
-		for (const m of [ F.nums, F.rings, F.blobs, F.longs ]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) { m.instanceColor.needsUpdate = true; } }
+		for (const m of [ F.nums, F.rings, F.blobs, F.longs, F.contacts ]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) { m.instanceColor.needsUpdate = true; } }
 		if (F.chest) { F.chest.instanceMatrix.needsUpdate = true; F.chest.geometry.attributes.aRow.needsUpdate = true; }
 		if (F.names) { F.names.instanceMatrix.needsUpdate = true; F.names.geometry.attributes.aCell.needsUpdate = true; }
 		F.nums.geometry.attributes.aCell.needsUpdate = true;
