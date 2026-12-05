@@ -11725,6 +11725,31 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		kick(p, lx + gauss() * err * 0.5, ly + gauss() * err * 0.5, clamp((d / 55 + 2) * cond.passComp, 6, 16)); aiHandOff(p, m, 130);
 		return true;
 	}
+	// Open grass in front of the man on the ball: no opponent level with him or ahead, within reach.
+	function roomAhead (p) {
+		const fwd = attackX(p.team) === FW ? 1 : -1, reach = 150 * Math.sqrt(S);
+		return !players.some(q => q.team !== p.team && (q.x - p.x) * fwd > -10 && dist(q, p) < reach);
+	}
+	// The teammate to lay it off to, or null. In the last third with no one on him, it goes sideways or
+	// forward, never back: a man running at the box does not turn round.
+	function layOffTarget (p, pressure) {
+		const late = !pressure && rel(p.team, p.x) > FW * 0.66;
+		let best = null, bs = -Infinity;
+		for (const m of outfield(p.team)) {
+			if (m === p || (late && rel(p.team, m.x) - rel(p.team, p.x) < -40 * Math.sqrt(S))) { continue; }
+			const d = dist(p, m);
+			if (d < 70 || d > (tr(p, "playmaker") ? 620 : 460) * Math.sqrt(S)) { continue; }
+			const adv = (rel(p.team, m.x) - rel(p.team, p.x)) / 300 * (style[p.team] === "possession" ? 0.5 : style[p.team] === "balanced" ? 1 : 1.6);
+			// Free is free: past a few yards of room, more room counts for nothing, so a man ten yards free behind
+			// him no longer beats one with room ahead. A man with a defender in the lane is a worse ball.
+			const s = adv + Math.min(openness(m), 160 * Math.sqrt(S)) / 120 - laneBlockers(p, m, 1 - p.team) * (adv > 0 ? 1.2 : 0.7) - d / (style[p.team] === "possession" ? 400 : 800);
+			if (offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))) { continue; }   // (judged by his eye for the line)
+			// (A man ahead needs a little more room than one behind: a ball forward to a man with a defender
+			// on his back is the one that gets cut out.)
+			if (openness(m) > (adv > 0 ? 80 * Math.sqrt(S) : 40) && s > bs) { bs = s; best = m; }
+		}
+		return best && (pressure || bs > (style[p.team] === "possession" ? 0.5 : 0.9)) ? best : null;
+	}
 	function aiHandOff (p, m, t) { if (m && m !== p) { ball.intended = m; } if (p.team === 0 && m && m !== p) { handOff(m, t); } }
 	function aiOwnerAct (p) {
 		const cfg = DIFF.normal;   // (how sharp each man is comes from his ratings now, for either side)
@@ -11844,29 +11869,18 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// A good dribbler is happy with a man close and sometimes takes him on instead of laying it off;
 			// a poor one moves it on sooner.
 			const dd = driD(p), pressure = openness(p) < 55 - 10 * dd, carry = dd > 0 && rel(p.team, p.x) > FW * 0.3 && Math.random() < 0.2 * dd;
-			// Possession sides move it on short and often; direct sides look forward.
-			if (!carry && (pressure || Math.random() < (style[p.team] === "possession" ? 0.14 : 0.06) * (1 - 0.4 * dd))) {
-				let best = null, bs = -Infinity;
-				for (const m of outfield(p.team)) {
-					if (m === p) { continue; }
-					const d = dist(p, m);
-					if (d < 70 || d > (tr(p, "playmaker") ? 620 : 460) * Math.sqrt(S)) { continue; }
-					const adv = (rel(p.team, m.x) - rel(p.team, p.x)) / 300 * (style[p.team] === "possession" ? 0.5 : style[p.team] === "balanced" ? 1 : 1.6);
-					// Free is free: past a few yards of room, more room counts for nothing, so a man ten yards free behind
-					// him no longer beats one with room ahead. A man with a defender in the lane is a worse ball.
-					const s = adv + Math.min(openness(m), 160 * Math.sqrt(S)) / 120 - laneBlockers(p, m, 1 - p.team) * (adv > 0 ? 1.2 : 0.7) - d / (style[p.team] === "possession" ? 400 : 800);
-					if (offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))) { continue; }   // (judged by his eye for the line)
-					// (A man ahead needs a little more room than one behind: a ball forward to a man with a defender
-					// on his back is the one that gets cut out.)
-					if (openness(m) > (adv > 0 ? 80 * Math.sqrt(S) : 40) && s > bs) { bs = s; best = m; }
-				}
+			// Possession sides move it on short and often; direct sides look forward. A man with open grass in
+			// front of him in their half keeps going until someone comes to him.
+			const running = rel(p.team, p.x) > FW * 0.5 && roomAhead(p);
+			if (!carry && (pressure || (!running && Math.random() < (style[p.team] === "possession" ? 0.14 : 0.06) * (1 - 0.4 * dd)))) {
 				// Under pressure, look for the open player on the far side: switch the play.
 				if (pressure) {
 					const far = outfield(p.team).filter(m => m !== p && Math.abs(m.y - p.y) > FH * 0.45 && openness(m) > 90 && dist(p, m) < 520 * Math.sqrt(S) &&
 						!(offsideOn() && isOffside(m, offsideLine(p.team))))[0];
 					if (far && Math.random() < 0.5) { loftTo(p, far.x + (attackX(p.team) === FW ? 30 : -30), far.y); aiHandOff(p, far, 170); return null; }
 				}
-				if (best && (pressure || bs > (style[p.team] === "possession" ? 0.5 : 0.9))) { passTo(p, best); aiHandOff(p, best, 100); return null; }
+				const best = layOffTarget(p, pressure);
+				if (best) { passTo(p, best); aiHandOff(p, best, 100); return null; }
 			}
 		}
 		// Dribble toward goal, stepping around a defender in the way.
@@ -26007,7 +26021,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// Test hook (only with ?test in the URL): lets a headless harness step the sim and read it.
 	if (/[?&]test\b/.test(location.search)) {
 		window.__ff = {
-			get state () { return state; }, set state (v) { state = v; }, set hold (v) { testHold = !!v; }, get frame () { return frame; }, get ctrl () { return ctrl; }, get players () { return players; },
+			get state () { return state; }, set state (v) { state = v; }, set hold (v) { testHold = !!v; }, get frame () { return frame; }, get ctrl () { return ctrl; }, get players () { return players; }, get style () { return style; }, attackX, roomAhead, layOffTarget,
 			get ball () { return ball; }, get score () { return score; }, get possFrames () { return possFrames; }, get possTeam () { return possTeam; },
 			get goalTimer () { return goalTimer; }, get timeLeft () { return timeLeft; }, set timeLeft (v) { timeLeft = v; }, get freeze () { return freeze; }, get FW () { return FW; }, get FH () { return FH; }, get GOAL_T () { return GOAL_T; }, get GOAL_B () { return GOAL_B; }, woodworkHit, celebPlan, faceCell: faceCell3D, headInfo () { return { ear: EAR3, fade: FACE_FADE3, pale: FACE_PALE3, centre: HEAD_C3, styles: HAIR_STYLES3 }; }, recvKind, gainBallTest (p) { gainBall(p); }, get matchLen () { return matchLen; },
 			get manualLock () { return manualLock; }, get receiver () { return receiver; }, get cond () { return cond; }, get celeb () { return typeof celeb === "undefined" ? null : celeb; },
