@@ -64,10 +64,8 @@
 		let touch = false; try { touch = window.matchMedia("(pointer: coarse)").matches; } catch (e) { touch = false; }
 		if (!el || touch || watchFix || store.get("ff-coach") === "1") { return; }
 		store.set("ff-coach", "1");
-		const b = aboveRadar(10, true);
-		if (b && parseFloat(b) > 96) { el.style.bottom = b; }   // never on the minimap's top edge
 		el.hidden = false;
-		coachTimer = setTimeout(hideCoachMark, 15000);
+		coachTimer = setTimeout(hideCoachMark, 9000);   // bottom left by the key hints, and gone in nine seconds
 	}
 	$("coachClose").addEventListener("click", e => { hideCoachMark(); e.currentTarget.blur(); canvas.focus?.(); });
 	window.addEventListener("keydown", e => { if ((e.code === "KeyD" || e.code === "KeyS") && !$("coachMark").hidden) { clearTimeout(coachTimer); coachTimer = setTimeout(hideCoachMark, 1200); } });
@@ -270,6 +268,7 @@
 			ovStats.append(cell);
 		}
 		overlay.hidden = false;
+		ovButton.focus({ preventScroll: true });   // Enter or Space starts the match from the keyboard (focus was left on the page, and Space scrolled it)
 	}
 
 	// Silverware: the captain lifts the trophy on the card while fireworks go up over the ground.
@@ -413,6 +412,10 @@
 		ltTimer = setTimeout(() => { el.hidden = true; }, 4500);
 	}
 	function renderHud () {
+		// Pause and Subs only while a match is on: not on the kick-off card or after full time.
+		const on = state !== "intro" && state !== "full";
+		pauseBtn.hidden = !on;
+		const sb = $("subsBtn"); if (sb && !on) { sb.hidden = true; } else if (sb) { sb.hidden = mode === "tutorial"; }
 		renderMomentum();
 		renderSimBtn();
 		const p = players[ctrl];

@@ -6,6 +6,7 @@
 	let bcLineT = 0, bcBoardT = 0, subNo = [ 0, 0 ], stall = 0, addedDone = [ false, false ], tickPlan = null, tickKey = "", tickNew = new Map();
 	let addedN = 0;   // the minutes added on, shown by the clock while they are played
 	const tickerUp = () => ($("bcTicker").hidden ? 0 : 24);   // canvas hints sit above the ticker
+	const ROLE_WORD = { gk: "Goalkeeper", def: "Defender", mid: "Midfielder", fwd: "Forward" };   // an unnamed side (a friendly) still reads as a team sheet
 	function hideLineups () { clearTimeout(bcLineT); $("bcLineups").hidden = true; }
 	function showLineups () {
 		if (bulkSim || mode === "tutorial" || mode === "corners") { return; }
@@ -20,7 +21,7 @@
 			const sh = SHAPES[fmtKey] && teamShape[t] && SHAPES[fmtKey][teamShape[t]] ? SHAPES[fmtKey][teamShape[t]].label.split(" ")[0] : "";
 			col.append(el("div", "bc-team", t === 0 ? YOU.name : opp.name), el("div", "bc-shape", sh || FMT.label));
 			const ol = el("ol");
-			for (const p of team(t)) { const li = el("li"); li.append(el("b", "", String(p.num || "")), el("span", "", p.name || (p.role === "gk" ? "Keeper" : "Player"))); ol.append(li); }
+			for (const p of team(t)) { const li = el("li"); li.append(el("b", "", String(p.num || "")), el("span", "", p.name || ROLE_WORD[p.role] || "Player")); ol.append(li); }
 			col.append(ol);
 			box.append(col);
 		}

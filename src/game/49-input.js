@@ -21,6 +21,7 @@
 			return;
 		}
 		if ((state === "play" || state === "goal") && GAME_KEYS.has(e.code)) { e.preventDefault(); }
+		else if (!overlay.hidden && /^(Space|Arrow)/.test(e.code) && !(e.target && e.target.closest && e.target.closest("input, select, textarea, button, a, [role=tab], [role=menu]"))) { e.preventDefault(); }   // a match card is up (kick-off, half time, full time, paused): the page never scrolls the pitch out of view
 		if (e.repeat) { return; }
 		if (e.code === "KeyC") { setCam(nextCam(), true); toast(CAM_NAME[camMode], "#f2b52e"); return; }
 		if (e.code === "KeyF") { setBig(!(document.body && document.body.classList.contains("big"))); return; }
@@ -261,6 +262,7 @@
 		lastHud = "";
 		resize();
 		if (on) { $("pitchwrap").scrollIntoView?.({ block: "start", behavior: reduceMotion ? "auto" : "smooth" }); }
+		else if (state === "play") { pause(); }   // the menu pushes half the pitch out of view: the match waits while you use it
 	}
 	$("bigBtn").addEventListener("click", e => { setBig(!(document.body && document.body.classList.contains("big"))); e.currentTarget.blur(); });
 	// Phones: the settings, league table and help sit behind More, closed until asked for.
@@ -284,7 +286,7 @@
 	function closeCamMenu (focusBack) {
 		if (camMenu.hidden) { return; }
 		camMenu.hidden = true; camToggle.setAttribute("aria-expanded", "false");
-		if (focusBack) { camToggle.focus(); } else { canvas.focus?.(); }
+		if (focusBack && state !== "play") { camToggle.focus(); } else { camToggle.blur(); canvas.focus?.(); }   // in play the keys go back to the game, never left on the button
 	}
 	camToggle.addEventListener("click", () => {
 		if (!camMenu.hidden) { closeCamMenu(false); return; }

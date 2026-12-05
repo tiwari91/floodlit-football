@@ -767,8 +767,9 @@
 			showOverlay("Tutorial", "Learn the controls one step at a time. The coach at the top tells you what to do, and it moves on as soon as you've done it. The other team stands still (except when you practise tackling) and the clock doesn't run. Nothing here counts toward your season.", "Start tutorial");
 			return;
 		}
-		const newHere = store.get("ff-tut-done") ? "" : "New here? Try the Tutorial button at the top first. ";
+		const newHere = store.get("ff-tut-done") ? "" : "New here? Learn the controls first (the button below). ";
 		showOverlay("Friendly · practice match", `${newHere}A practice match: the result doesn't count toward your season. ${keyMen()}Conditions: ${conditionsText()}. You kick off, attacking the goal on the right. Move with the arrows. S passes, W plays a through ball, D shoots, Q hits a long ball to the striker, A tackles, E sprints.`, "Kick off");
+		$("ovLearn").hidden = !newHere;   // the tutorial, one click from here (the Tutorial tab is hidden behind Show menu on the big pitch)
 			$("ovSim").textContent = "Simulate match";
 			$("ovSim").hidden = false;
 		}

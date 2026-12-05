@@ -587,8 +587,9 @@
 		ctx.strokeStyle = "rgba(0, 0, 0, 0.6)"; ctx.lineWidth = 1;
 		ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.stroke();
 	}
-	const CAM_LABEL = { top: "Camera: overhead", tv: "Camera: TV", "3d": "Camera: 3D" };
-	const CAM_NAME = { top: "Overhead camera", tv: "TV camera", "3d": "3D close camera" };
+	// One set of names: the menu says "3D close", "TV broadcast", "Overhead"; the button and the toast use the same words.
+	const CAM_LABEL = { top: "Camera: Overhead", tv: "Camera: TV broadcast", "3d": "Camera: 3D close" };
+	const CAM_NAME = { top: "Overhead camera", tv: "TV broadcast camera", "3d": "3D close camera" };
 	const nextCam = () => (camMode === "top" ? "tv" : camMode === "tv" && webglOK ? "3d" : "top");
 	// chosen: the player picked this camera (button or C), so remember it. Defaults and the
 	// fallback when 3D cannot be shown are not saved, so 3D comes back once it can.

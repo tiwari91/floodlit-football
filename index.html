@@ -1279,7 +1279,7 @@
 
 /* First-match coach mark: one line over the pitch, shown once, gone on a click, a shot or a pass. */
 .coachmark {
-	position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 4;
+	position: absolute; left: 12px; bottom: 50px; z-index: 4;   /* bottom left, just above the key hints: off the play and off the minimap */
 	display: flex; align-items: center; gap: 14px; padding: 10px 10px 10px 16px;
 	background: rgba(10, 14, 20, 0.9); border: 1px solid rgba(242, 181, 46, 0.55); border-radius: 6px;
 	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); color: #f4f6f2; font: 600 15px Barlow, Arial, sans-serif;
@@ -1288,7 +1288,7 @@
 .coachmark[hidden], .pitchwrap:has(.overlay:not([hidden])) .coachmark { display: none; }
 .coachmark kbd { display: inline-block; min-width: 20px; padding: 1px 6px; margin: 0 2px; border-radius: 3px; background: #f4f6f2; color: #10161c; font: 700 13px Barlow, Arial, sans-serif; text-align: center; }
 .coachmark button { pointer-events: auto; padding: 5px 12px; font-size: 13px; }
-.coachmark.lightask { bottom: auto; top: 64px; gap: 10px; white-space: normal; max-width: calc(100% - 32px); }
+.coachmark.lightask { left: 50%; transform: translateX(-50%); bottom: auto; top: 64px; gap: 10px; white-space: normal; max-width: calc(100% - 32px); }
 
 /* The replay wipe: a skewed band in the house amber with a dark core, crossing the picture in half a second. */
 .wipe { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
@@ -5163,8 +5163,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			showOverlay("Tutorial", "Learn the controls one step at a time. The coach at the top tells you what to do, and it moves on as soon as you've done it. The other team stands still (except when you practise tackling) and the clock doesn't run. Nothing here counts toward your season.", "Start tutorial");
 			return;
 		}
-		const newHere = store.get("ff-tut-done") ? "" : "New here? Try the Tutorial button at the top first. ";
+		const newHere = store.get("ff-tut-done") ? "" : "New here? Learn the controls first (the button below). ";
 		showOverlay("Friendly · practice match", `${newHere}A practice match: the result doesn't count toward your season. ${keyMen()}Conditions: ${conditionsText()}. You kick off, attacking the goal on the right. Move with the arrows. S passes, W plays a through ball, D shoots, Q hits a long ball to the striker, A tackles, E sprints.`, "Kick off");
+		$("ovLearn").hidden = !newHere;   // the tutorial, one click from here (the Tutorial tab is hidden behind Show menu on the big pitch)
 			$("ovSim").textContent = "Simulate match";
 			$("ovSim").hidden = false;
 		}
@@ -14625,10 +14626,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		let touch = false; try { touch = window.matchMedia("(pointer: coarse)").matches; } catch (e) { touch = false; }
 		if (!el || touch || watchFix || store.get("ff-coach") === "1") { return; }
 		store.set("ff-coach", "1");
-		const b = aboveRadar(10, true);
-		if (b && parseFloat(b) > 96) { el.style.bottom = b; }   // never on the minimap's top edge
 		el.hidden = false;
-		coachTimer = setTimeout(hideCoachMark, 15000);
+		coachTimer = setTimeout(hideCoachMark, 9000);   // bottom left by the key hints, and gone in nine seconds
 	}
 	$("coachClose").addEventListener("click", e => { hideCoachMark(); e.currentTarget.blur(); canvas.focus?.(); });
 	window.addEventListener("keydown", e => { if ((e.code === "KeyD" || e.code === "KeyS") && !$("coachMark").hidden) { clearTimeout(coachTimer); coachTimer = setTimeout(hideCoachMark, 1200); } });
@@ -14831,6 +14830,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			ovStats.append(cell);
 		}
 		overlay.hidden = false;
+		ovButton.focus({ preventScroll: true });   // Enter or Space starts the match from the keyboard (focus was left on the page, and Space scrolled it)
 	}
 
 	// Silverware: the captain lifts the trophy on the card while fireworks go up over the ground.
@@ -14974,6 +14974,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		ltTimer = setTimeout(() => { el.hidden = true; }, 4500);
 	}
 	function renderHud () {
+		// Pause and Subs only while a match is on: not on the kick-off card or after full time.
+		const on = state !== "intro" && state !== "full";
+		pauseBtn.hidden = !on;
+		const sb = $("subsBtn"); if (sb && !on) { sb.hidden = true; } else if (sb) { sb.hidden = mode === "tutorial"; }
 		renderMomentum();
 		renderSimBtn();
 		const p = players[ctrl];
@@ -18342,8 +18346,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		ctx.strokeStyle = "rgba(0, 0, 0, 0.6)"; ctx.lineWidth = 1;
 		ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.stroke();
 	}
-	const CAM_LABEL = { top: "Camera: overhead", tv: "Camera: TV", "3d": "Camera: 3D" };
-	const CAM_NAME = { top: "Overhead camera", tv: "TV camera", "3d": "3D close camera" };
+	// One set of names: the menu says "3D close", "TV broadcast", "Overhead"; the button and the toast use the same words.
+	const CAM_LABEL = { top: "Camera: Overhead", tv: "Camera: TV broadcast", "3d": "Camera: 3D close" };
+	const CAM_NAME = { top: "Overhead camera", tv: "TV broadcast camera", "3d": "3D close camera" };
 	const nextCam = () => (camMode === "top" ? "tv" : camMode === "tv" && webglOK ? "3d" : "top");
 	// chosen: the player picked this camera (button or C), so remember it. Defaults and the
 	// fallback when 3D cannot be shown are not saved, so 3D comes back once it can.
@@ -24710,6 +24715,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	let bcLineT = 0, bcBoardT = 0, subNo = [ 0, 0 ], stall = 0, addedDone = [ false, false ], tickPlan = null, tickKey = "", tickNew = new Map();
 	let addedN = 0;   // the minutes added on, shown by the clock while they are played
 	const tickerUp = () => ($("bcTicker").hidden ? 0 : 24);   // canvas hints sit above the ticker
+	const ROLE_WORD = { gk: "Goalkeeper", def: "Defender", mid: "Midfielder", fwd: "Forward" };   // an unnamed side (a friendly) still reads as a team sheet
 	function hideLineups () { clearTimeout(bcLineT); $("bcLineups").hidden = true; }
 	function showLineups () {
 		if (bulkSim || mode === "tutorial" || mode === "corners") { return; }
@@ -24724,7 +24730,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const sh = SHAPES[fmtKey] && teamShape[t] && SHAPES[fmtKey][teamShape[t]] ? SHAPES[fmtKey][teamShape[t]].label.split(" ")[0] : "";
 			col.append(el("div", "bc-team", t === 0 ? YOU.name : opp.name), el("div", "bc-shape", sh || FMT.label));
 			const ol = el("ol");
-			for (const p of team(t)) { const li = el("li"); li.append(el("b", "", String(p.num || "")), el("span", "", p.name || (p.role === "gk" ? "Keeper" : "Player"))); ol.append(li); }
+			for (const p of team(t)) { const li = el("li"); li.append(el("b", "", String(p.num || "")), el("span", "", p.name || ROLE_WORD[p.role] || "Player")); ol.append(li); }
 			col.append(ol);
 			box.append(col);
 		}
@@ -25475,6 +25481,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			return;
 		}
 		if ((state === "play" || state === "goal") && GAME_KEYS.has(e.code)) { e.preventDefault(); }
+		else if (!overlay.hidden && /^(Space|Arrow)/.test(e.code) && !(e.target && e.target.closest && e.target.closest("input, select, textarea, button, a, [role=tab], [role=menu]"))) { e.preventDefault(); }   // a match card is up (kick-off, half time, full time, paused): the page never scrolls the pitch out of view
 		if (e.repeat) { return; }
 		if (e.code === "KeyC") { setCam(nextCam(), true); toast(CAM_NAME[camMode], "#f2b52e"); return; }
 		if (e.code === "KeyF") { setBig(!(document.body && document.body.classList.contains("big"))); return; }
@@ -25715,6 +25722,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		lastHud = "";
 		resize();
 		if (on) { $("pitchwrap").scrollIntoView?.({ block: "start", behavior: reduceMotion ? "auto" : "smooth" }); }
+		else if (state === "play") { pause(); }   // the menu pushes half the pitch out of view: the match waits while you use it
 	}
 	$("bigBtn").addEventListener("click", e => { setBig(!(document.body && document.body.classList.contains("big"))); e.currentTarget.blur(); });
 	// Phones: the settings, league table and help sit behind More, closed until asked for.
@@ -25738,7 +25746,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function closeCamMenu (focusBack) {
 		if (camMenu.hidden) { return; }
 		camMenu.hidden = true; camToggle.setAttribute("aria-expanded", "false");
-		if (focusBack) { camToggle.focus(); } else { canvas.focus?.(); }
+		if (focusBack && state !== "play") { camToggle.focus(); } else { camToggle.blur(); canvas.focus?.(); }   // in play the keys go back to the game, never left on the button
 	}
 	camToggle.addEventListener("click", () => {
 		if (!camMenu.hidden) { closeCamMenu(false); return; }
@@ -25957,7 +25965,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	$("howtoBtn").addEventListener("click", e => { e.currentTarget.blur(); openHowto(); });
 	$("ovHelp").addEventListener("click", () => openHowto());
 	// The welcome card's walk-through: the tutorial, then straight back to matchday 1.
-	$("ovLearn").addEventListener("click", e => { e.currentTarget.blur(); store.set("ff-tut-return", "league"); setMode("tutorial"); });
+	$("ovLearn").addEventListener("click", e => { e.currentTarget.blur(); store.set("ff-tut-return", mode === "league" ? "league" : ""); setMode("tutorial"); });
 	$("howtoClose").addEventListener("click", closeHowto);
 	$("howtoDone").addEventListener("click", closeHowto);
 	$("howto").addEventListener("click", e => { if (e.target === e.currentTarget) { closeHowto(); } });
