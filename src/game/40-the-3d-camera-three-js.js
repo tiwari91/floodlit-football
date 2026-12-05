@@ -190,11 +190,11 @@
 			G3.ballShadow = flat3D(g.shadow, 0x000000, G3.softTex ? 0.62 : 0.4);
 			if (G3.softTex) { G3.ballShadow.material.map = G3.softTex; }
 			G3.scene.add(G3.ball, G3.ballShadow);
-			// The markers painted on the grass: pass ring, your ring and arrow, the offside line, the
+			// The markers painted on the grass: pass ring (white, so only your man wears amber), your ring and arrow, the offside line, the
 			// referee's spray and the wall, the keeper's ring, the tutorial's ring.
 			const amber = 0xf2b52e;
 			const mk = {
-				pass: flat3D(g.ring, amber, 0.95), me: flat3D(g.ring, amber, 0.95), meFill: flat3D(g.disc, amber, 0.2), arrow: flat3D(g.arrow, amber, 1),
+				pass: flat3D(g.ring, 0xffffff, 0.8), me: flat3D(g.ring, amber, 0.95), meFill: flat3D(g.disc, amber, 0.2), arrow: flat3D(g.arrow, amber, 1),
 				cone: new THREE.Mesh(g.cone, mat3D("#f2b52e", false)), offside: flat3D(g.box, 0xde4f5a, 0.55), fk: flat3D(g.thinRing, 0xffffff, 0.5),
 				wall: flat3D(g.box, 0xffffff, 0.8), keeper: flat3D(g.thinRing, 0xffffff, 0.3), tut: flat3D(g.ring, amber, 0.9), tutFill: flat3D(g.disc, amber, 0.25),
 				next: flat3D(g.ring, 0xffffff, 0.42)

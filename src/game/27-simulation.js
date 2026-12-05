@@ -526,6 +526,7 @@
 				}
 				continue;
 			}
+			if (inFlare(p)) { continue; }   // squaring up, or going over to it: the flare-up walks him (29a)
 			// AI slide tackles: a defender alongside the carrier sometimes goes to ground.
 			if (p.slideCd > 0) { p.slideCd--; }
 			if (p.slideAI > 0) {

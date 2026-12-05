@@ -67,6 +67,9 @@
 		for (const q of players) { q.vx = q.vy = 0; q.lunge = 0; q.tx = undefined; }
 		ball.owner = taker; ball.z = 0; ball.vz = 0; ball.vx = ball.vy = 0;
 		taker.hold = 0; taker.think = 20; taker.kickCd = 0;
+		// He stands over the ball: a slide, fall, dive or kick he was in the middle of ends here (the man nearest an
+		// offside is often the one who just went to ground, and he was put on the spot still sitting).
+		taker.slideAI = taker.fall = taker.dive = taker.kickA = taker.windUp = taker.pokeA = taker.plant = 0;
 		passStreak[1 - taker.team] = 0;   // the ball went dead: the other side's run is over
 		possTeam = taker.team;
 		lastTouch = taker.team;

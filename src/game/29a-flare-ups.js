@@ -64,21 +64,31 @@
 		const vic = team(1 - p.team).filter(q => q.role !== "gk").sort((a, b) => dist(a, p) - dist(b, p))[0];
 		return vic && dist(vic, p) < 60 ? flareUp(p, vic, false, "", { tackle: true }) : null;
 	}
+	// In a flare-up the flare-up walks him, not the match: the match leaves him alone (27). The man on the ball
+	// and the one you control play on.
+	function inFlare (p) { return p.flare > 0 && p.role !== "gk" && ball.owner !== p && !(p.team === 0 && players.indexOf(p) === ctrl); }
 	// Each frame: the two face off and lean in; the others drift toward them. Called from the commentary tick.
+	// The step is also his speed, so his legs walk at the pace he really moves.
 	function flareTick () {
 		for (const p of players) {
 			if (!(p.flare > 0)) { continue; }
 			p.flare--;
-			const w = p.flareWith, g = p.flareGather;
+			const w = p.flareWith, g = p.flareGather, mine = inFlare(p);
+			let mx = 0, my = 0, a = null;
 			if (w && players.includes(w)) {
-				const d = dist(p, w), a = Math.atan2(w.y - p.y, w.x - p.x);
-				p.dir = a;
-				if (d > 16) { p.x += Math.cos(a) * Math.min(1.2, (d - 16) / 2); p.y += Math.sin(a) * Math.min(1.2, (d - 16) / 2); }
+				const d = dist(p, w), k = Math.min(1.2, (d - 16) / 2);
+				a = Math.atan2(w.y - p.y, w.x - p.x);
+				if (d > 16) { mx = Math.cos(a) * k; my = Math.sin(a) * k; }
 			} else if (g) {
-				const d = Math.hypot(g.x - p.x, g.y - p.y), a = Math.atan2(g.y - p.y, g.x - p.x);
-				p.dir = a;
-				if (d > 34) { p.x += Math.cos(a) * 0.9; p.y += Math.sin(a) * 0.9; }
+				const d = Math.hypot(g.x - p.x, g.y - p.y);
+				a = Math.atan2(g.y - p.y, g.x - p.x);
+				if (d > 34) { mx = Math.cos(a) * 0.9; my = Math.sin(a) * 0.9; }
 			}
+			// He stops at a shoulder's width from anyone (the players keep 26 apart): walking on into a man who
+			// pushes him back is running on the spot.
+			const nx = p.x + mx, ny = p.y + my;
+			if (players.some(q => q !== p && Math.hypot(q.x - nx, q.y - ny) < 27 && Math.hypot(q.x - nx, q.y - ny) < dist(q, p))) { mx = my = 0; }
+			if (mine && a !== null) { p.dir = a; p.x += mx; p.y += my; p.vx = mx; p.vy = my; }
 			if (p.flare <= 0) { p.flareWith = null; p.flareGather = null; }
 		}
 	}

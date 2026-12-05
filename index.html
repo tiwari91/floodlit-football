@@ -12430,6 +12430,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				}
 				continue;
 			}
+			if (inFlare(p)) { continue; }   // squaring up, or going over to it: the flare-up walks him (29a)
 			// AI slide tackles: a defender alongside the carrier sometimes goes to ground.
 			if (p.slideCd > 0) { p.slideCd--; }
 			if (p.slideAI > 0) {
@@ -13068,6 +13069,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		for (const q of players) { q.vx = q.vy = 0; q.lunge = 0; q.tx = undefined; }
 		ball.owner = taker; ball.z = 0; ball.vz = 0; ball.vx = ball.vy = 0;
 		taker.hold = 0; taker.think = 20; taker.kickCd = 0;
+		// He stands over the ball: a slide, fall, dive or kick he was in the middle of ends here (the man nearest an
+		// offside is often the one who just went to ground, and he was put on the spot still sitting).
+		taker.slideAI = taker.fall = taker.dive = taker.kickA = taker.windUp = taker.pokeA = taker.plant = 0;
 		passStreak[1 - taker.team] = 0;   // the ball went dead: the other side's run is over
 		possTeam = taker.team;
 		lastTouch = taker.team;
@@ -13298,21 +13302,31 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const vic = team(1 - p.team).filter(q => q.role !== "gk").sort((a, b) => dist(a, p) - dist(b, p))[0];
 		return vic && dist(vic, p) < 60 ? flareUp(p, vic, false, "", { tackle: true }) : null;
 	}
+	// In a flare-up the flare-up walks him, not the match: the match leaves him alone (27). The man on the ball
+	// and the one you control play on.
+	function inFlare (p) { return p.flare > 0 && p.role !== "gk" && ball.owner !== p && !(p.team === 0 && players.indexOf(p) === ctrl); }
 	// Each frame: the two face off and lean in; the others drift toward them. Called from the commentary tick.
+	// The step is also his speed, so his legs walk at the pace he really moves.
 	function flareTick () {
 		for (const p of players) {
 			if (!(p.flare > 0)) { continue; }
 			p.flare--;
-			const w = p.flareWith, g = p.flareGather;
+			const w = p.flareWith, g = p.flareGather, mine = inFlare(p);
+			let mx = 0, my = 0, a = null;
 			if (w && players.includes(w)) {
-				const d = dist(p, w), a = Math.atan2(w.y - p.y, w.x - p.x);
-				p.dir = a;
-				if (d > 16) { p.x += Math.cos(a) * Math.min(1.2, (d - 16) / 2); p.y += Math.sin(a) * Math.min(1.2, (d - 16) / 2); }
+				const d = dist(p, w), k = Math.min(1.2, (d - 16) / 2);
+				a = Math.atan2(w.y - p.y, w.x - p.x);
+				if (d > 16) { mx = Math.cos(a) * k; my = Math.sin(a) * k; }
 			} else if (g) {
-				const d = Math.hypot(g.x - p.x, g.y - p.y), a = Math.atan2(g.y - p.y, g.x - p.x);
-				p.dir = a;
-				if (d > 34) { p.x += Math.cos(a) * 0.9; p.y += Math.sin(a) * 0.9; }
+				const d = Math.hypot(g.x - p.x, g.y - p.y);
+				a = Math.atan2(g.y - p.y, g.x - p.x);
+				if (d > 34) { mx = Math.cos(a) * 0.9; my = Math.sin(a) * 0.9; }
 			}
+			// He stops at a shoulder's width from anyone (the players keep 26 apart): walking on into a man who
+			// pushes him back is running on the spot.
+			const nx = p.x + mx, ny = p.y + my;
+			if (players.some(q => q !== p && Math.hypot(q.x - nx, q.y - ny) < 27 && Math.hypot(q.x - nx, q.y - ny) < dist(q, p))) { mx = my = 0; }
+			if (mine && a !== null) { p.dir = a; p.x += mx; p.y += my; p.vx = mx; p.vy = my; }
 			if (p.flare <= 0) { p.flareWith = null; p.flareGather = null; }
 		}
 	}
@@ -18491,11 +18505,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			G3.ballShadow = flat3D(g.shadow, 0x000000, G3.softTex ? 0.62 : 0.4);
 			if (G3.softTex) { G3.ballShadow.material.map = G3.softTex; }
 			G3.scene.add(G3.ball, G3.ballShadow);
-			// The markers painted on the grass: pass ring, your ring and arrow, the offside line, the
+			// The markers painted on the grass: pass ring (white, so only your man wears amber), your ring and arrow, the offside line, the
 			// referee's spray and the wall, the keeper's ring, the tutorial's ring.
 			const amber = 0xf2b52e;
 			const mk = {
-				pass: flat3D(g.ring, amber, 0.95), me: flat3D(g.ring, amber, 0.95), meFill: flat3D(g.disc, amber, 0.2), arrow: flat3D(g.arrow, amber, 1),
+				pass: flat3D(g.ring, 0xffffff, 0.8), me: flat3D(g.ring, amber, 0.95), meFill: flat3D(g.disc, amber, 0.2), arrow: flat3D(g.arrow, amber, 1),
 				cone: new THREE.Mesh(g.cone, mat3D("#f2b52e", false)), offside: flat3D(g.box, 0xde4f5a, 0.55), fk: flat3D(g.thinRing, 0xffffff, 0.5),
 				wall: flat3D(g.box, 0xffffff, 0.8), keeper: flat3D(g.thinRing, 0xffffff, 0.3), tut: flat3D(g.ring, amber, 0.9), tutFill: flat3D(g.disc, amber, 0.25),
 				next: flat3D(g.ring, 0xffffff, 0.42)
@@ -23506,7 +23520,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		if (playing && me && ball.owner === me) {
 			const t = passTarget(me);
-			if (t) { mk.pass.visible = true; mk.pass.position.set(WX(t.x), 0.5, t.y); mk.pass.scale.set(24, 1, 24); mk.pass.rotation.y = reduceMotion ? 0 : frame * 0.02; }
+			if (t) { mk.pass.visible = true; mk.pass.position.set(WX(t.x), 0.5, t.y); mk.pass.scale.set(19, 1, 19); mk.pass.rotation.y = reduceMotion ? 0 : frame * 0.02; }
 			if (offsideOn()) {
 				const line = offsideLine(0);
 				if (line > FW / 2 + 1) { mk.offside.visible = true; mk.offside.position.set(WX(line), 0.4, FH / 2); mk.offside.scale.set(2.2, 0.5, FH); }
@@ -26021,7 +26035,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// Test hook (only with ?test in the URL): lets a headless harness step the sim and read it.
 	if (/[?&]test\b/.test(location.search)) {
 		window.__ff = {
-			get state () { return state; }, set state (v) { state = v; }, set hold (v) { testHold = !!v; }, get frame () { return frame; }, get ctrl () { return ctrl; }, get players () { return players; }, get style () { return style; }, attackX, roomAhead, layOffTarget,
+			get state () { return state; }, set state (v) { state = v; }, set hold (v) { testHold = !!v; }, get frame () { return frame; }, get ctrl () { return ctrl; }, get players () { return players; }, get style () { return style; }, attackX, awardFreeKick, roomAhead, layOffTarget,
 			get ball () { return ball; }, get score () { return score; }, get possFrames () { return possFrames; }, get possTeam () { return possTeam; },
 			get goalTimer () { return goalTimer; }, get timeLeft () { return timeLeft; }, set timeLeft (v) { timeLeft = v; }, get freeze () { return freeze; }, get FW () { return FW; }, get FH () { return FH; }, get GOAL_T () { return GOAL_T; }, get GOAL_B () { return GOAL_B; }, woodworkHit, celebPlan, faceCell: faceCell3D, headInfo () { return { ear: EAR3, fade: FACE_FADE3, pale: FACE_PALE3, centre: HEAD_C3, styles: HAIR_STYLES3 }; }, recvKind, gainBallTest (p) { gainBall(p); }, get matchLen () { return matchLen; },
 			get manualLock () { return manualLock; }, get receiver () { return receiver; }, get cond () { return cond; }, get celeb () { return typeof celeb === "undefined" ? null : celeb; },

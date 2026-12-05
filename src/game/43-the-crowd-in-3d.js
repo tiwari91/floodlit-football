@@ -864,7 +864,7 @@
 		}
 		if (playing && me && ball.owner === me) {
 			const t = passTarget(me);
-			if (t) { mk.pass.visible = true; mk.pass.position.set(WX(t.x), 0.5, t.y); mk.pass.scale.set(24, 1, 24); mk.pass.rotation.y = reduceMotion ? 0 : frame * 0.02; }
+			if (t) { mk.pass.visible = true; mk.pass.position.set(WX(t.x), 0.5, t.y); mk.pass.scale.set(19, 1, 19); mk.pass.rotation.y = reduceMotion ? 0 : frame * 0.02; }
 			if (offsideOn()) {
 				const line = offsideLine(0);
 				if (line > FW / 2 + 1) { mk.offside.visible = true; mk.offside.position.set(WX(line), 0.4, FH / 2); mk.offside.scale.set(2.2, 0.5, FH); }
