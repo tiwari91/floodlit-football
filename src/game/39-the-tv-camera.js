@@ -587,7 +587,7 @@
 		ctx.strokeStyle = "rgba(0, 0, 0, 0.6)"; ctx.lineWidth = 1;
 		ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.stroke();
 	}
-	const CAM_LABEL = { top: "Camera: overhead", tv: "Camera: TV", "3d": "Camera: 3D close" };
+	const CAM_LABEL = { top: "Camera: overhead", tv: "Camera: TV", "3d": "Camera: 3D" };
 	const CAM_NAME = { top: "Overhead camera", tv: "TV camera", "3d": "3D close camera" };
 	const nextCam = () => (camMode === "top" ? "tv" : camMode === "tv" && webglOK ? "3d" : "top");
 	// chosen: the player picked this camera (button or C), so remember it. Defaults and the
@@ -597,10 +597,15 @@
 		if (!CAM_LABEL[m]) { m = "top"; }
 		camMode = m;
 		if (chosen) { store.set(CAM_KEY, m); track(`camera-${m}`); }
-		const b = $("camBtn");
-		b.textContent = CAM_LABEL[m];
-		b.title = webglOK ? "Switch camera (C): overhead, TV or 3D close" : "Switch camera (C): overhead or TV";
-		b.setAttribute("aria-pressed", String(m !== "top"));
+		// The two pickers: the select in the settings and the Camera button on the pitch with its menu.
+		const sel = $("camSel"), t = $("camToggle");
+		for (const o of sel.options) { o.disabled = o.value === "3d" && !webglOK; }
+		sel.value = m;
+		t.textContent = CAM_LABEL[m];
+		for (const b of $("camMenu").querySelectorAll("[data-cam]")) {
+			b.setAttribute("aria-checked", String(b.dataset.cam === m));
+			b.disabled = b.dataset.cam === "3d" && !webglOK;
+		}
 		show3D(view3D());
 	}
 

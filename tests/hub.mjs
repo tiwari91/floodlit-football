@@ -5,7 +5,7 @@ const { check, done } = tally();
 const browser = await launch();
 const TABS = [ "overview", "squad", "league", "cups", "transfers", "club", "settings", "help" ];
 // What each panel must show once it is open.
-const KEY = { overview: [ "lgNext", "lgDrama" ], squad: [ "lineup", "sqBody", "autoPick" ], league: [ "lgBody", "lgUpcoming", "lgForecast", "clubGrid" ], cups: [ "lgExtras" ], transfers: [ "winMarket", "mkTabs" ], club: [ "coachPanel", "staffList", "winUpgrades", "assist" ], settings: [ "lgNew", "lgEdit", "lgLeagues", "format", "level", "camBtn", "soundBtn" ], help: [ "panel-help" ] };
+const KEY = { overview: [ "lgNext", "lgDrama" ], squad: [ "lineup", "sqBody", "autoPick" ], league: [ "lgBody", "lgUpcoming", "lgForecast", "clubGrid" ], cups: [ "lgExtras" ], transfers: [ "winMarket", "mkTabs" ], club: [ "coachPanel", "staffList", "winUpgrades", "assist" ], settings: [ "lgNew", "lgEdit", "lgLeagues", "format", "level", "camSel", "soundBtn" ], help: [ "panel-help" ] };
 const ready = page => page.waitForFunction(() => window.__ff && window.__ff.league && window.__ff.league.club && window.__ff.showTab, null, { timeout: 60000 });
 const seen = id => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0; };
 try {

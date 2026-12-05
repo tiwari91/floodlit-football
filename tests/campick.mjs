@@ -1,0 +1,33 @@
+// Run: node tests/campick.mjs   The Camera button on the pitch opens a menu of the three cameras; picking one
+// switches to it, closes the menu, keeps the settings select in step and is remembered. Escape closes the menu.
+import { launch, serve, tally } from "./_env.mjs";
+const server = serve(8845), browser = await launch();
+process.on("exit", () => server.stop());
+const { check, done } = tally();
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+await ctx.addInitScript(() => { try { if (!sessionStorage.getItem("seeded")) { localStorage.setItem("ff-cam2", "3d"); localStorage.setItem("ff-mode", "friendly"); localStorage.setItem("ff-coach-done", "1"); sessionStorage.setItem("seeded", "1"); } } catch (e) { /* none */ } });
+const page = await ctx.newPage(), errs = [];
+page.on("pageerror", e => errs.push("pageerror: " + e.message));
+await page.goto(server.url + "?test", { timeout: 90000 }); await page.waitForSelector("#ovButton"); await page.click("#ovButton");
+await page.waitForFunction(() => window.__ff && window.__ff.state === "play", null, { timeout: 90000 });
+const st = () => page.evaluate(() => ({ cam: window.__ff.camMode, open: !document.getElementById("camMenu").hidden, label: document.getElementById("camToggle").textContent, sel: document.getElementById("camSel").value, checked: [ ...document.querySelectorAll("#camMenu [aria-checked=true]") ].map(b => b.dataset.cam), saved: localStorage.getItem("ff-cam2") }));
+check("the Camera button shows the camera in use", (await st()).label === "Camera: 3D", JSON.stringify(await st()));
+await page.click("#camToggle");
+let s = await st();
+check("clicking it opens the menu with the current camera marked", s.open && s.checked.join() === "3d", JSON.stringify(s));
+await page.click("#camMenu [data-cam=tv]");
+s = await st();
+check("picking TV switches to it, closes the menu, and the settings select and the save follow", s.cam === "tv" && !s.open && s.sel === "tv" && s.saved === "tv" && s.label === "Camera: TV", JSON.stringify(s));
+await page.click("#camToggle"); await page.keyboard.press("ArrowDown"); await page.keyboard.press("Enter");
+s = await st();
+check("the arrow keys and Enter pick from the menu", s.cam === "top" && !s.open, JSON.stringify(s));
+await page.click("#camToggle"); await page.keyboard.press("Escape");
+s = await st();
+check("Escape closes the menu without changing the camera", !s.open && s.cam === "top", JSON.stringify(s));
+await page.selectOption("#camSel", "3d");
+s = await st();
+check("the settings select switches the camera too", s.cam === "3d" && s.label === "Camera: 3D" && s.checked.join() === "3d", JSON.stringify(s));
+await page.reload(); await page.waitForSelector("#ovButton");
+check("the pick is remembered after a reload", (await page.evaluate(() => document.getElementById("camSel").value)) === "3d");
+check("no page errors", errs.length === 0, errs.join(" | "));
+await browser.close(); done();

@@ -1717,7 +1717,7 @@
 				F.longs.setMatrixAt(F.longs.count++, M.compose(V.set(x + dx / d * len * 0.5, 0.15, z + dz / d * len * 0.5), F.Q.setFromAxisAngle(F.Y || (F.Y = new THREE.Vector3(0, 1, 0)), -Math.atan2(dz, dx)), F.S.set(len * 0.5, 1, 3.4)));
 			}
 		}
-		if (kit.ring) {
+		if (kit.ring && !cutaway3D()) {   // the game's markers are not on the grass in a broadcast close-up
 			const r = F.rings.count++;
 			F.rings.setMatrixAt(r, M.compose(V.set(x, 0.25, z), F.Q.identity(), F.S.set(12, 1, 12)));
 			F.rings.setColorAt(r, C.set(kit.ring));

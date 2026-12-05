@@ -278,7 +278,31 @@
 	// Leave the tab or the window and the match waits for you.
 	document.addEventListener("visibilitychange", () => { if (document.hidden && state === "play") { pause(); } });
 	window.addEventListener("blur", () => { if (state === "play" && document.hasFocus && !document.hasFocus()) { pause(); } });
-	$("camBtn").addEventListener("click", e => { setCam(nextCam(), true); e.currentTarget.blur(); toast(CAM_NAME[camMode], "#f2b52e"); });
+	$("camSel").addEventListener("change", e => { setCam(e.currentTarget.value, true); e.currentTarget.blur(); toast(CAM_NAME[camMode], "#f2b52e"); });
+	// The Camera button on the pitch: a small menu of the three cameras, each with a line on what it is for.
+	const camMenu = $("camMenu"), camToggle = $("camToggle");
+	function closeCamMenu (focusBack) {
+		if (camMenu.hidden) { return; }
+		camMenu.hidden = true; camToggle.setAttribute("aria-expanded", "false");
+		if (focusBack) { camToggle.focus(); } else { canvas.focus?.(); }
+	}
+	camToggle.addEventListener("click", () => {
+		if (!camMenu.hidden) { closeCamMenu(false); return; }
+		camMenu.hidden = false; camToggle.setAttribute("aria-expanded", "true");
+		(camMenu.querySelector("[aria-checked=true]") || camMenu.querySelector("[data-cam]")).focus();
+	});
+	camMenu.addEventListener("click", e => {
+		const b = e.target.closest("[data-cam]");
+		if (!b || b.disabled) { return; }
+		setCam(b.dataset.cam, true); toast(CAM_NAME[camMode], "#f2b52e"); closeCamMenu(false);
+	});
+	camMenu.addEventListener("keydown", e => {
+		const items = [ ...camMenu.querySelectorAll("[data-cam]:not(:disabled)") ], i = items.indexOf(document.activeElement);
+		if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeCamMenu(true); }
+		else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus(); }
+		else if (e.key !== "Enter" && e.key !== " " && e.key !== "Tab") { e.stopPropagation(); }   // the game's keys stay out of the menu
+	});
+	document.addEventListener("pointerdown", e => { if (!camMenu.hidden && !camMenu.contains(e.target) && e.target !== camToggle) { closeCamMenu(false); } });
 	setCam(camMode);
 	$("offsideBtn").addEventListener("click", e => {
 		offsideRule = !offsideRule;

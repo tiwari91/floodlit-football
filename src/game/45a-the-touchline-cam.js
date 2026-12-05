@@ -44,6 +44,43 @@
 		ctx.beginPath(); ctx.arc(x1, y1, r1, a + Math.PI / 2, a - Math.PI / 2); ctx.arc(x2, y2, r2, a - Math.PI / 2, a + Math.PI / 2); ctx.closePath(); ctx.fill();
 	}
 	const tlcHash = n => { let h = (n * 2654435761) >>> 0; h ^= h >>> 13; h = Math.imul(h, 1274126177) >>> 0; return (h >>> 0) / 4294967296; };
+	// The touchline cam in the 3D view: a second camera on the grass in front of the technical area,
+	// filming the real 3D manager (posed and gesturing by staff3D) into the corner box. The 2D overlay
+	// then adds only the frame, the bubble and the caption. Returns true when it drew this frame.
+	const TLC_FOV3 = 26;
+	function tlcRender3D () {
+		G3.tlcReal = false;
+		if (!tlc || !G3.renderer || state === "intro" || state === "full" || cutaway3D()) { return false; }
+		const el = performance.now() - tlc.t0;
+		if (el > TLC_MS) { return false; }
+		const sf = staff3[tlc.team], m = sf && sf.mgr;
+		if (!m || !m.x) { return false; }
+		const T = THREE;
+		if (!G3.tlcCam) { G3.tlcCam = new T.PerspectiveCamera(TLC_FOV3, 300 / 170, 4, 9000); }
+		const c = G3.tlcCam, sw = endsSwapped(), bx = ball ? (sw ? FW - ball.x : ball.x) : FW / 2;
+		// Out on the grass, a little to the side the play is on (he faces the ball), at chest height;
+		// a slow push in over the cut, as a handheld operator would.
+		const push = reduceMotion ? 0 : Math.min(1, el / TLC_MS) * 14, side = clamp((bx - m.x) * 0.12, -34, 34);
+		const sway = reduceMotion ? 0 : Math.sin(el / 700) * 1.2;
+		c.position.set(m.x + side + sway, 23, m.y - 104 + push);
+		c.lookAt(m.x + side * 0.15, 18 + sway * 0.3, m.y);
+		// The box, in the 3D canvas's pixels: the 2D overlay is drawn in SW x SH units times its scale.
+		const R = G3.renderer, sz = R.getSize(new T.Vector2()), kx = sz.x / (canvas.width / scale), ky = sz.y / (canvas.height / scale);
+		const w = 300, h = 170, fadeIn = Math.min(1, el / 180), x0 = SW - w - 16 + (1 - fadeIn) * 24, y0 = SH - h - 16 - tickerUp();
+		const vx = Math.round(x0 * kx), vw = Math.round(w * kx), vh = Math.round(h * ky), vy = Math.round(sz.y - (y0 + h) * ky);
+		c.aspect = vw / Math.max(1, vh); c.updateProjectionMatrix();
+		// The near stand is behind him: show it for this render only.
+		const near = [ G3.nearStand, ...(G3.nearRoof || []), G3.crowd && G3.crowd.near, G3.crowd && G3.crowd.nearHi ].filter(Boolean);
+		const was = near.map(o => o.visible);
+		for (const o of near) { o.visible = true; }
+		R.setScissorTest(true); R.setScissor(vx, vy, vw, vh); R.setViewport(vx, vy, vw, vh);
+		try { R.render(G3.scene, c); } finally {
+			R.setScissorTest(false); R.setViewport(0, 0, sz.x, sz.y);
+			near.forEach((o, i) => { o.visible = was[i]; });
+		}
+		G3.tlcReal = true;
+		return true;
+	}
 	function drawTouchlineCam () {
 		if (!tlc) { return; }
 		const el = performance.now() - tlc.t0;
@@ -56,8 +93,11 @@
 		ctx.globalAlpha = a;
 		ctx.translate(x0 + (1 - fadeIn) * 24, y0);
 		// The frame and a soft drop shadow, like a broadcast box.
-		ctx.fillStyle = "rgba(0, 0, 0, 0.45)"; ctx.fillRect(4, 5, w, h);
+		const real = view3D() && G3.tlcReal;   // the 3D camera filmed him: only the box's dressing is drawn here
+		ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+		if (real) { ctx.fillRect(w, 5, 4, h); ctx.fillRect(4, h, w - 4, 5); } else { ctx.fillRect(4, 5, w, h); }
 		ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
+		if (!real) {
 		// The stand behind: rows of fans in the home colours, out of focus.
 		const sky = ctx.createLinearGradient(0, 0, 0, h * 0.55);
 		sky.addColorStop(0, "#0b1016"); sky.addColorStop(1, "#1a2028");
@@ -152,9 +192,10 @@
 			const open = tlc.pose === "anguish" ? 2.5 : 3.5 + (mo ? Math.abs(pump) * 3 : 2);
 			ctx.fillStyle = "#3b1210"; ctx.beginPath(); ctx.ellipse(hx + 0.5, hy + 6, 4, open, 0, 0, Math.PI * 2); ctx.fill();
 		}
+		}
 		// What he's shouting, in a bubble by his head.
 		ctx.font = "800 13px Barlow, Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-		const tw = Math.min(w - 20, ctx.measureText(tlc.line).width + 16), bx = Math.max(10 + tw / 2, Math.min(w - 10 - tw / 2, 178)), by = 20 + (mo ? Math.sin(t * 9) * 1.2 : 0);
+		const tw = Math.min(w - 20, ctx.measureText(tlc.line).width + 16), bx = Math.max(10 + tw / 2, Math.min(w - 10 - tw / 2, real ? w * 0.5 : 178)), by = 20 + (mo ? Math.sin(t * 9) * 1.2 : 0);
 		ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
 		ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx - tw / 2, by - 11, tw, 22, 6) : ctx.rect(bx - tw / 2, by - 11, tw, 22); ctx.fill();
 		ctx.beginPath(); ctx.moveTo(bx + 10, by + 10); ctx.lineTo(bx + 22, by + 24); ctx.lineTo(bx + 20, by + 10); ctx.closePath(); ctx.fill();

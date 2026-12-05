@@ -1059,11 +1059,11 @@
 	.bargroup button, .bargroup select { height: 32px; box-sizing: border-box; line-height: 1; }
 	.bargroup select { padding-top: 0; padding-bottom: 0; font-size: 13px; }
 	.bargroup button { padding: 6px 10px; font-size: 13px; }
-	.bargroup button[aria-pressed="true"]:not(#camBtn) { border-color: #3f8f5a; box-shadow: inset 3px 0 0 #3f8f5a; }
+	.bargroup button[aria-pressed="true"] { border-color: #3f8f5a; box-shadow: inset 3px 0 0 #3f8f5a; }
 	/* Every on/off toggle carries a state dot: filled green when on, a hollow ring and muted text when off. */
-	.bargroup button[aria-pressed]:not(#camBtn)::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; vertical-align: 0; background: #5fe08f; box-shadow: 0 0 0 2px rgba(95, 224, 143, 0.25); }
-	.bargroup button[aria-pressed="false"]:not(#camBtn) { color: var(--muted, #9aa59d); }
-	.bargroup button[aria-pressed="false"]:not(#camBtn)::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+	.bargroup button[aria-pressed]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; vertical-align: 0; background: #5fe08f; box-shadow: 0 0 0 2px rgba(95, 224, 143, 0.25); }
+	.bargroup button[aria-pressed="false"] { color: var(--muted, #9aa59d); }
+	.bargroup button[aria-pressed="false"]::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 
 	.intl-note { margin: 6px 0 10px; font-size: 13px; color: var(--amber); }
 	.bar .note { color: var(--amber); font-size: 13px; font-weight: 600; }
@@ -1385,6 +1385,20 @@
 	/* Beside the menu button, not under it: under it, it sat on the weather and tactic tags the pitch draws there. */
 	.mc-toggle { position: absolute; top: 10px; right: 106px; z-index: 4; padding: 5px 10px; font-size: 13px; background: rgba(7, 12, 10, 0.82); border: 1px solid var(--rule); border-radius: 4px; color: var(--chalk, #eef6ea); }
 	.mc-toggle[aria-expanded="true"] { border-color: var(--opp-text); }
+	/* The Camera button sits left of Match info (or where Match info would be, before kick-off). */
+	.cam-toggle { position: absolute; top: 10px; right: 206px; z-index: 4; padding: 5px 10px; font-size: 13px; background: rgba(7, 12, 10, 0.82); border: 1px solid var(--rule); border-radius: 4px; color: var(--chalk, #eef6ea); }
+	.mc-toggle[hidden] + .cam-toggle, .mc-toggle[hidden] + .cam-toggle + .cam-menu { right: 106px; }
+	.cam-toggle[aria-expanded="true"] { border-color: var(--amber); }
+	.cam-menu { position: absolute; top: 44px; right: 206px; z-index: 6; display: grid; gap: 2px; width: 280px; padding: 6px; background: rgba(7, 12, 10, 0.94); border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+	.cam-menu[hidden] { display: none; }
+	.cam-menu button { display: grid; gap: 2px; text-align: left; padding: 8px 10px 8px 30px; position: relative; background: transparent; border: 0; border-radius: 4px; color: var(--chalk, #eef6ea); cursor: pointer; }
+	.cam-menu button:hover, .cam-menu button:focus-visible { background: rgba(255, 255, 255, 0.08); outline: none; }
+	.cam-menu button:focus-visible { box-shadow: inset 0 0 0 2px var(--amber); }
+	.cam-menu button::before { content: ""; position: absolute; left: 10px; top: 12px; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--muted, #9aa59d); }
+	.cam-menu button[aria-checked="true"]::before { background: var(--amber); box-shadow: 0 0 0 2px rgba(242, 181, 46, 0.3); }
+	.cam-menu button b { font-size: 14px; }
+	.cam-menu button span { font-size: 12px; color: var(--muted, #9aa59d); }
+	.cam-menu button:disabled { opacity: 0.45; cursor: not-allowed; }
 	.mc { position: absolute; top: 78px; right: 10px; z-index: 7; width: min(290px, calc(100% - 20px)); max-height: calc(100% - 130px); display: flex; flex-direction: column;
 		background: rgba(9, 14, 12, 0.9); border: 1px solid var(--rule); border-top: 3px solid var(--opp); border-radius: 6px; color: var(--chalk, #eef6ea); font-size: 13px; line-height: 1.35;
 		box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45); backdrop-filter: blur(3px); }
@@ -1419,6 +1433,7 @@
 	.mc-shead { border-bottom: 1px solid var(--rule); padding-bottom: 3px; margin-bottom: 2px; }
 	@media (max-width: 640px) {
 		.mc-toggle { top: 40px; right: 10px; padding: 3px 8px; font-size: 11px; }
+		.cam-toggle, .cam-menu { display: none; }
 		.mc { top: 68px; right: 6px; width: min(240px, 64%); max-height: calc(100% - 84px); font-size: 12px; }
 	}
 	.mk-f { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }

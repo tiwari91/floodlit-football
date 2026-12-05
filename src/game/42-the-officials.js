@@ -121,6 +121,14 @@
 		});
 	}
 	// Every figure this frame: the players, then the officials.
+	// On the manager's run and the celebration the long lens looks from out on the pitch: a player standing in
+	// that line would fill the picture, so he is not drawn for those few seconds (a real director would cut away).
+	function inBossLine3D (x, z) {
+		if (G3.shot !== "boss" && G3.shot !== "celeb") { return false; }
+		const ex = G3.eye.x, ez = G3.eye.z, lx = G3.look.x - ex, lz = G3.look.z - ez, L = Math.hypot(lx, lz) || 1;
+		const along = ((x - ex) * lx + (z - ez) * lz) / L, off = Math.abs((x - ex) * lz - (z - ez) * lx) / L;
+		return along > -10 && along < L - 40 && off < 30 + along * 0.14;
+	}
 	function drawFigures3D (WX, WD) {
 		const F = G3.fig;
 		for (const k in F.parts) { F.cnt[k] = 0; }
@@ -157,6 +165,7 @@
 		for (const rg of F.rigs) { rg.mir = mirAll; }   // everyone's left and right (and ground speed) follow the mirrored pitch
 		for (const p of players) {
 			if (F.n >= MAXF3) { break; }
+			if (inBossLine3D(WX(p.x), p.y)) { continue; }
 			const rig = F.rigs[F.n], pd = F.prevDir.get(p), wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 			// The body turns, it doesn't snap: the simulation may swing his facing round in one frame, so
 			// the figure eases toward it (a quick exponential, capped near 9 rad/s), with the head and chest
@@ -201,7 +210,7 @@
 		const rk = refKit();
 		F.flags.count = 0;
 		officials3.forEach((o, k) => {
-			if (F.n >= MAXF3) { return; }
+			if (F.n >= MAXF3 || inBossLine3D(WX(o.x), o.y)) { return; }
 			const rig = F.rigs[F.n];
 			pose3D(rig, o, WX(o.x), o.y, WD(o.dir), 0, 0);
 			if (o.stageY) { rig.root.position.y += o.stageY; }

@@ -582,7 +582,8 @@
 	}
 	// Which shot the broadcast is on: wide from the gantry between the action, tight behind a
 	// set piece, otherwise following the ball along the near stand.
-	const FOLLOW_FOV = 40;
+	const BOSS_FOV3 = 15, CELEB_FOV3 = 12;   // the manager's run and the celebration: long lenses
+	const FOLLOW_FOV = 34, FOLLOW_H3 = 0.36, FOLLOW_BACK3 = 0.74, FOLLOW_DEPTH3 = 0.45;   // the gameplay camera's lens, height and distance back (shares of the pitch's depth), and how far it follows the ball across
 	// The kick-off sweep: at the start of each half the camera swings in from high over a corner of
 	// the ground and comes down to the broadcast position while the 3-2-1 runs, arriving with the
 	// whistle. Not with reduced motion.
@@ -622,18 +623,21 @@
 		const o = ball.owner;
 		const boss = state === "goal" ? bossRun3D() : null;
 		if (boss) {
-			// The manager's run: cut to him from the pitch, low, with the near stand behind him.
-			out.kind = "boss";
-			out.eye.set(boss.x - (boss.vx || 0) * 18 + (boss.vx >= 0 ? -38 : 38), 24, boss.y - 92);
-			out.look.set(boss.x + (boss.vx || 0) * 8, 15, boss.y);
+			// The manager's run: a long lens from well out on the pitch, low, panning with him, so he fills a
+			// good part of the picture and the near stand behind him is squeezed into a wall of fans. A
+			// player who wanders into that line is left out of the picture (see drawFigures3D).
+			out.kind = "boss"; out.fov = BOSS_FOV3;
+			out.eye.set(boss.x - (boss.vx || 0) * 30 + (boss.vx >= 0 ? -70 : 70), 30, boss.y - 330);
+			out.look.set(boss.x + (boss.vx || 0) * 14, 17, boss.y);
 			return out;
 		}
 		if (celebTracking()) {
-			// The celebration: a low camera out on the pitch, tracking the scorer with the fans behind him.
+			// The celebration: a long lens out on the pitch, low, tracking the scorer, with the fans behind him
+			// squeezed into a wall (a wide lens close in made the front rows huge).
 			const h = celeb.hero, nearSide = h.y > FH / 2;
-			out.kind = "celeb";
-			out.eye.set(WX(clamp(h.x + (h.x < FW / 2 ? 120 : -120), 30, FW - 30)), 42, clamp(h.y + (nearSide ? -230 : 230), 20, FH - 20));
-			out.look.set(WX(h.x), 16, h.y + (nearSide ? 30 : -30));
+			out.kind = "celeb"; out.fov = CELEB_FOV3;
+			out.eye.set(WX(clamp(h.x + (h.x < FW / 2 ? 190 : -190), 30, FW - 30)), 46, h.y + (nearSide ? -420 : 420));
+			out.look.set(WX(h.x), 18, h.y + (nearSide ? 20 : -20));
 			return out;
 		}
 		if (stretcher && state === "play") {
@@ -659,13 +663,15 @@
 		// The near touchline is closest to the lens, so the view is narrowest there. Clamp the camera
 		// against that width, not the mid-pitch width, so it can travel far enough to keep the near
 		// corner flags and both goals in shot.
-		const eyeH = FH * 0.5, eyeZ = FH * 1.32, lookZ = FH * 0.5;
+		// A gameplay camera in the main stand, close enough that the players read as people: it looks at a
+		// point that follows the ball part of the way across the pitch, and stands that far back from it.
+		const lookZ = FH / 2 + (ty - FH / 2) * FOLLOW_DEPTH3, eyeH = FH * FOLLOW_H3, eyeZ = lookZ + FH * FOLLOW_BACK3;
 		const tanX = Math.tan(FOLLOW_FOV * Math.PI / 360) * G3.cam.aspect;
-		const half = Math.hypot(eyeH, eyeZ - lookZ) * tanX, halfNear = Math.hypot(eyeH, eyeZ - FH) * tanX;
+		const half = Math.hypot(eyeH, eyeZ - lookZ) * tanX, halfNear = Math.hypot(eyeH, Math.max(1, eyeZ - FH)) * tanX;
 		tx = half * 2 >= FW ? FW / 2 : clamp(tx, halfNear - MX * 0.55, FW - halfNear + MX * 0.55);
 		out.kind = "follow";
 		out.eye.set(WX(tx), eyeH, eyeZ);
-		out.look.set(WX(tx), 0, ty);
+		out.look.set(WX(tx), 4, lookZ + (ty - lookZ) * 0.5);
 		return out;
 	}
 	// The TV camera: high in the main stand on the halfway side with a longer lens, like the broadcast
@@ -1178,7 +1184,7 @@
 		try {
 			if (typeof ceremony3D === "function" && ceremony3D()) { return true; }   // a trophy presentation draws its own frame (44a)
 			if (replayOn()) { restore = applyReplay(); }
-			try { sync3D(); if (window.__ffCam3D) { window.__ffCam3D(G3, THREE); } shadowFollow3D(); const q = gpuBegin3D(); G3.renderer.render(G3.scene, G3.cam); gpuEnd3D(q); } finally { if (restore) { restore(); } }
+			try { sync3D(); if (window.__ffCam3D) { window.__ffCam3D(G3, THREE); } shadowFollow3D(); const q = gpuBegin3D(); G3.renderer.render(G3.scene, G3.cam); tlcRender3D(); gpuEnd3D(q); } finally { if (restore) { restore(); } }
 			hud3D();
 			if (threeToldLoading) { threeToldLoading = false; fx = fx.filter(f => !(f.toast && f.label === "Loading 3D view")); }
 		} catch (e) {

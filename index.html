@@ -1081,11 +1081,11 @@
 	.bargroup button, .bargroup select { height: 32px; box-sizing: border-box; line-height: 1; }
 	.bargroup select { padding-top: 0; padding-bottom: 0; font-size: 13px; }
 	.bargroup button { padding: 6px 10px; font-size: 13px; }
-	.bargroup button[aria-pressed="true"]:not(#camBtn) { border-color: #3f8f5a; box-shadow: inset 3px 0 0 #3f8f5a; }
+	.bargroup button[aria-pressed="true"] { border-color: #3f8f5a; box-shadow: inset 3px 0 0 #3f8f5a; }
 	/* Every on/off toggle carries a state dot: filled green when on, a hollow ring and muted text when off. */
-	.bargroup button[aria-pressed]:not(#camBtn)::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; vertical-align: 0; background: #5fe08f; box-shadow: 0 0 0 2px rgba(95, 224, 143, 0.25); }
-	.bargroup button[aria-pressed="false"]:not(#camBtn) { color: var(--muted, #9aa59d); }
-	.bargroup button[aria-pressed="false"]:not(#camBtn)::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+	.bargroup button[aria-pressed]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; vertical-align: 0; background: #5fe08f; box-shadow: 0 0 0 2px rgba(95, 224, 143, 0.25); }
+	.bargroup button[aria-pressed="false"] { color: var(--muted, #9aa59d); }
+	.bargroup button[aria-pressed="false"]::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 
 	.intl-note { margin: 6px 0 10px; font-size: 13px; color: var(--amber); }
 	.bar .note { color: var(--amber); font-size: 13px; font-weight: 600; }
@@ -1407,6 +1407,20 @@
 	/* Beside the menu button, not under it: under it, it sat on the weather and tactic tags the pitch draws there. */
 	.mc-toggle { position: absolute; top: 10px; right: 106px; z-index: 4; padding: 5px 10px; font-size: 13px; background: rgba(7, 12, 10, 0.82); border: 1px solid var(--rule); border-radius: 4px; color: var(--chalk, #eef6ea); }
 	.mc-toggle[aria-expanded="true"] { border-color: var(--opp-text); }
+	/* The Camera button sits left of Match info (or where Match info would be, before kick-off). */
+	.cam-toggle { position: absolute; top: 10px; right: 206px; z-index: 4; padding: 5px 10px; font-size: 13px; background: rgba(7, 12, 10, 0.82); border: 1px solid var(--rule); border-radius: 4px; color: var(--chalk, #eef6ea); }
+	.mc-toggle[hidden] + .cam-toggle, .mc-toggle[hidden] + .cam-toggle + .cam-menu { right: 106px; }
+	.cam-toggle[aria-expanded="true"] { border-color: var(--amber); }
+	.cam-menu { position: absolute; top: 44px; right: 206px; z-index: 6; display: grid; gap: 2px; width: 280px; padding: 6px; background: rgba(7, 12, 10, 0.94); border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+	.cam-menu[hidden] { display: none; }
+	.cam-menu button { display: grid; gap: 2px; text-align: left; padding: 8px 10px 8px 30px; position: relative; background: transparent; border: 0; border-radius: 4px; color: var(--chalk, #eef6ea); cursor: pointer; }
+	.cam-menu button:hover, .cam-menu button:focus-visible { background: rgba(255, 255, 255, 0.08); outline: none; }
+	.cam-menu button:focus-visible { box-shadow: inset 0 0 0 2px var(--amber); }
+	.cam-menu button::before { content: ""; position: absolute; left: 10px; top: 12px; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--muted, #9aa59d); }
+	.cam-menu button[aria-checked="true"]::before { background: var(--amber); box-shadow: 0 0 0 2px rgba(242, 181, 46, 0.3); }
+	.cam-menu button b { font-size: 14px; }
+	.cam-menu button span { font-size: 12px; color: var(--muted, #9aa59d); }
+	.cam-menu button:disabled { opacity: 0.45; cursor: not-allowed; }
 	.mc { position: absolute; top: 78px; right: 10px; z-index: 7; width: min(290px, calc(100% - 20px)); max-height: calc(100% - 130px); display: flex; flex-direction: column;
 		background: rgba(9, 14, 12, 0.9); border: 1px solid var(--rule); border-top: 3px solid var(--opp); border-radius: 6px; color: var(--chalk, #eef6ea); font-size: 13px; line-height: 1.35;
 		box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45); backdrop-filter: blur(3px); }
@@ -1441,6 +1455,7 @@
 	.mc-shead { border-bottom: 1px solid var(--rule); padding-bottom: 3px; margin-bottom: 2px; }
 	@media (max-width: 640px) {
 		.mc-toggle { top: 40px; right: 10px; padding: 3px 8px; font-size: 11px; }
+		.cam-toggle, .cam-menu { display: none; }
 		.mc { top: 68px; right: 6px; width: min(240px, 64%); max-height: calc(100% - 84px); font-size: 12px; }
 	}
 	.mk-f { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
@@ -1642,6 +1657,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		<div class="coachmark lightask" id="lightAsk" role="dialog" aria-label="Graphics suggestion" hidden><span>Switch to Light graphics to keep things cooler?</span><button id="lightAskYes" type="button" class="primary">Switch</button><button id="lightAskNo" type="button">Not now</button></div>
 		<button class="menutoggle" id="menuToggle" type="button" aria-pressed="true" title="Show or hide the page menu and settings (F)">Show menu</button>
 		<button class="mc-toggle" id="mcToggle" type="button" aria-expanded="false" aria-controls="matchCentre" title="The other side and the live match stats (O)" hidden>Match info</button>
+		<button class="cam-toggle" id="camToggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="camMenu" title="Pick the camera (C cycles them)">Camera: 3D</button>
+		<div class="cam-menu" id="camMenu" role="menu" aria-label="Camera" hidden>
+			<button type="button" role="menuitemradio" aria-checked="false" data-cam="3d"><b>3D close</b><span>Low in the main stand, players big. Follows the ball.</span></button>
+			<button type="button" role="menuitemradio" aria-checked="false" data-cam="tv"><b>TV broadcast</b><span>High in the main stand, as on television.</span></button>
+			<button type="button" role="menuitemradio" aria-checked="false" data-cam="top"><b>Overhead</b><span>The whole pitch from above. Best for tactics.</span></button>
+		</div>
 		<aside class="mc" id="matchCentre" aria-label="Match centre" hidden>
 			<div class="mc-head"><div class="mc-tabs" role="group" aria-label="Show"><button type="button" data-mc="opp" aria-pressed="true">Opponent</button><button type="button" data-mc="stats" aria-pressed="false">Live stats</button></div><button type="button" class="mc-close" id="mcClose" aria-label="Close match info" title="Close (O)">&times;</button></div>
 			<div class="mc-body" id="mcBody"></div>
@@ -1975,8 +1996,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				<option value="aggressive">Aggressive</option>
 				</select>
 				</div>
-				<span class="row-label">Camera</span>
-				<div class="row-ctl"><button id="camBtn" type="button" aria-pressed="false" title="Camera (C): click to cycle overhead, TV and 3D">Camera: overhead</button></div>
+				<label class="row-label" for="camSel">Camera</label>
+				<div class="row-ctl">
+				<select id="camSel" title="Camera (C cycles them)">
+				<option value="3d">3D close</option>
+				<option value="tv">TV broadcast</option>
+				<option value="top">Overhead</option>
+				</select>
+				</div>
 				<label class="row-label" for="gfx" title="How much the 3D view draws: crowd density and detail, floodlight shadows, sharpness and smoothing. Light also draws 30 frames a second, for a laptop that runs warm">Graphics</label>
 				<div class="row-ctl">
 				<select id="gfx">
@@ -18310,7 +18337,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		ctx.strokeStyle = "rgba(0, 0, 0, 0.6)"; ctx.lineWidth = 1;
 		ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.stroke();
 	}
-	const CAM_LABEL = { top: "Camera: overhead", tv: "Camera: TV", "3d": "Camera: 3D close" };
+	const CAM_LABEL = { top: "Camera: overhead", tv: "Camera: TV", "3d": "Camera: 3D" };
 	const CAM_NAME = { top: "Overhead camera", tv: "TV camera", "3d": "3D close camera" };
 	const nextCam = () => (camMode === "top" ? "tv" : camMode === "tv" && webglOK ? "3d" : "top");
 	// chosen: the player picked this camera (button or C), so remember it. Defaults and the
@@ -18320,10 +18347,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (!CAM_LABEL[m]) { m = "top"; }
 		camMode = m;
 		if (chosen) { store.set(CAM_KEY, m); track(`camera-${m}`); }
-		const b = $("camBtn");
-		b.textContent = CAM_LABEL[m];
-		b.title = webglOK ? "Switch camera (C): overhead, TV or 3D close" : "Switch camera (C): overhead or TV";
-		b.setAttribute("aria-pressed", String(m !== "top"));
+		// The two pickers: the select in the settings and the Camera button on the pitch with its menu.
+		const sel = $("camSel"), t = $("camToggle");
+		for (const o of sel.options) { o.disabled = o.value === "3d" && !webglOK; }
+		sel.value = m;
+		t.textContent = CAM_LABEL[m];
+		for (const b of $("camMenu").querySelectorAll("[data-cam]")) {
+			b.setAttribute("aria-checked", String(b.dataset.cam === m));
+			b.disabled = b.dataset.cam === "3d" && !webglOK;
+		}
 		show3D(view3D());
 	}
 
@@ -21697,7 +21729,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				F.longs.setMatrixAt(F.longs.count++, M.compose(V.set(x + dx / d * len * 0.5, 0.15, z + dz / d * len * 0.5), F.Q.setFromAxisAngle(F.Y || (F.Y = new THREE.Vector3(0, 1, 0)), -Math.atan2(dz, dx)), F.S.set(len * 0.5, 1, 3.4)));
 			}
 		}
-		if (kit.ring) {
+		if (kit.ring && !cutaway3D()) {   // the game's markers are not on the grass in a broadcast close-up
 			const r = F.rings.count++;
 			F.rings.setMatrixAt(r, M.compose(V.set(x, 0.25, z), F.Q.identity(), F.S.set(12, 1, 12)));
 			F.rings.setColorAt(r, C.set(kit.ring));
@@ -22556,6 +22588,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		});
 	}
 	// Every figure this frame: the players, then the officials.
+	// On the manager's run and the celebration the long lens looks from out on the pitch: a player standing in
+	// that line would fill the picture, so he is not drawn for those few seconds (a real director would cut away).
+	function inBossLine3D (x, z) {
+		if (G3.shot !== "boss" && G3.shot !== "celeb") { return false; }
+		const ex = G3.eye.x, ez = G3.eye.z, lx = G3.look.x - ex, lz = G3.look.z - ez, L = Math.hypot(lx, lz) || 1;
+		const along = ((x - ex) * lx + (z - ez) * lz) / L, off = Math.abs((x - ex) * lz - (z - ez) * lx) / L;
+		return along > -10 && along < L - 40 && off < 30 + along * 0.14;
+	}
 	function drawFigures3D (WX, WD) {
 		const F = G3.fig;
 		for (const k in F.parts) { F.cnt[k] = 0; }
@@ -22592,6 +22632,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		for (const rg of F.rigs) { rg.mir = mirAll; }   // everyone's left and right (and ground speed) follow the mirrored pitch
 		for (const p of players) {
 			if (F.n >= MAXF3) { break; }
+			if (inBossLine3D(WX(p.x), p.y)) { continue; }
 			const rig = F.rigs[F.n], pd = F.prevDir.get(p), wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 			// The body turns, it doesn't snap: the simulation may swing his facing round in one frame, so
 			// the figure eases toward it (a quick exponential, capped near 9 rad/s), with the head and chest
@@ -22636,7 +22677,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const rk = refKit();
 		F.flags.count = 0;
 		officials3.forEach((o, k) => {
-			if (F.n >= MAXF3) { return; }
+			if (F.n >= MAXF3 || inBossLine3D(WX(o.x), o.y)) { return; }
 			const rig = F.rigs[F.n];
 			pose3D(rig, o, WX(o.x), o.y, WD(o.dir), 0, 0);
 			if (o.stageY) { rig.root.position.y += o.stageY; }
@@ -23253,7 +23294,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	}
 	// Which shot the broadcast is on: wide from the gantry between the action, tight behind a
 	// set piece, otherwise following the ball along the near stand.
-	const FOLLOW_FOV = 40;
+	const BOSS_FOV3 = 15, CELEB_FOV3 = 12;   // the manager's run and the celebration: long lenses
+	const FOLLOW_FOV = 34, FOLLOW_H3 = 0.36, FOLLOW_BACK3 = 0.74, FOLLOW_DEPTH3 = 0.45;   // the gameplay camera's lens, height and distance back (shares of the pitch's depth), and how far it follows the ball across
 	// The kick-off sweep: at the start of each half the camera swings in from high over a corner of
 	// the ground and comes down to the broadcast position while the 3-2-1 runs, arriving with the
 	// whistle. Not with reduced motion.
@@ -23293,18 +23335,21 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const o = ball.owner;
 		const boss = state === "goal" ? bossRun3D() : null;
 		if (boss) {
-			// The manager's run: cut to him from the pitch, low, with the near stand behind him.
-			out.kind = "boss";
-			out.eye.set(boss.x - (boss.vx || 0) * 18 + (boss.vx >= 0 ? -38 : 38), 24, boss.y - 92);
-			out.look.set(boss.x + (boss.vx || 0) * 8, 15, boss.y);
+			// The manager's run: a long lens from well out on the pitch, low, panning with him, so he fills a
+			// good part of the picture and the near stand behind him is squeezed into a wall of fans. A
+			// player who wanders into that line is left out of the picture (see drawFigures3D).
+			out.kind = "boss"; out.fov = BOSS_FOV3;
+			out.eye.set(boss.x - (boss.vx || 0) * 30 + (boss.vx >= 0 ? -70 : 70), 30, boss.y - 330);
+			out.look.set(boss.x + (boss.vx || 0) * 14, 17, boss.y);
 			return out;
 		}
 		if (celebTracking()) {
-			// The celebration: a low camera out on the pitch, tracking the scorer with the fans behind him.
+			// The celebration: a long lens out on the pitch, low, tracking the scorer, with the fans behind him
+			// squeezed into a wall (a wide lens close in made the front rows huge).
 			const h = celeb.hero, nearSide = h.y > FH / 2;
-			out.kind = "celeb";
-			out.eye.set(WX(clamp(h.x + (h.x < FW / 2 ? 120 : -120), 30, FW - 30)), 42, clamp(h.y + (nearSide ? -230 : 230), 20, FH - 20));
-			out.look.set(WX(h.x), 16, h.y + (nearSide ? 30 : -30));
+			out.kind = "celeb"; out.fov = CELEB_FOV3;
+			out.eye.set(WX(clamp(h.x + (h.x < FW / 2 ? 190 : -190), 30, FW - 30)), 46, h.y + (nearSide ? -420 : 420));
+			out.look.set(WX(h.x), 18, h.y + (nearSide ? 20 : -20));
 			return out;
 		}
 		if (stretcher && state === "play") {
@@ -23330,13 +23375,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// The near touchline is closest to the lens, so the view is narrowest there. Clamp the camera
 		// against that width, not the mid-pitch width, so it can travel far enough to keep the near
 		// corner flags and both goals in shot.
-		const eyeH = FH * 0.5, eyeZ = FH * 1.32, lookZ = FH * 0.5;
+		// A gameplay camera in the main stand, close enough that the players read as people: it looks at a
+		// point that follows the ball part of the way across the pitch, and stands that far back from it.
+		const lookZ = FH / 2 + (ty - FH / 2) * FOLLOW_DEPTH3, eyeH = FH * FOLLOW_H3, eyeZ = lookZ + FH * FOLLOW_BACK3;
 		const tanX = Math.tan(FOLLOW_FOV * Math.PI / 360) * G3.cam.aspect;
-		const half = Math.hypot(eyeH, eyeZ - lookZ) * tanX, halfNear = Math.hypot(eyeH, eyeZ - FH) * tanX;
+		const half = Math.hypot(eyeH, eyeZ - lookZ) * tanX, halfNear = Math.hypot(eyeH, Math.max(1, eyeZ - FH)) * tanX;
 		tx = half * 2 >= FW ? FW / 2 : clamp(tx, halfNear - MX * 0.55, FW - halfNear + MX * 0.55);
 		out.kind = "follow";
 		out.eye.set(WX(tx), eyeH, eyeZ);
-		out.look.set(WX(tx), 0, ty);
+		out.look.set(WX(tx), 4, lookZ + (ty - lookZ) * 0.5);
 		return out;
 	}
 	// The TV camera: high in the main stand on the halfway side with a longer lens, like the broadcast
@@ -23849,7 +23896,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		try {
 			if (typeof ceremony3D === "function" && ceremony3D()) { return true; }   // a trophy presentation draws its own frame (44a)
 			if (replayOn()) { restore = applyReplay(); }
-			try { sync3D(); if (window.__ffCam3D) { window.__ffCam3D(G3, THREE); } shadowFollow3D(); const q = gpuBegin3D(); G3.renderer.render(G3.scene, G3.cam); gpuEnd3D(q); } finally { if (restore) { restore(); } }
+			try { sync3D(); if (window.__ffCam3D) { window.__ffCam3D(G3, THREE); } shadowFollow3D(); const q = gpuBegin3D(); G3.renderer.render(G3.scene, G3.cam); tlcRender3D(); gpuEnd3D(q); } finally { if (restore) { restore(); } }
 			hud3D();
 			if (threeToldLoading) { threeToldLoading = false; fx = fx.filter(f => !(f.toast && f.label === "Loading 3D view")); }
 		} catch (e) {
@@ -24782,6 +24829,43 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		ctx.beginPath(); ctx.arc(x1, y1, r1, a + Math.PI / 2, a - Math.PI / 2); ctx.arc(x2, y2, r2, a - Math.PI / 2, a + Math.PI / 2); ctx.closePath(); ctx.fill();
 	}
 	const tlcHash = n => { let h = (n * 2654435761) >>> 0; h ^= h >>> 13; h = Math.imul(h, 1274126177) >>> 0; return (h >>> 0) / 4294967296; };
+	// The touchline cam in the 3D view: a second camera on the grass in front of the technical area,
+	// filming the real 3D manager (posed and gesturing by staff3D) into the corner box. The 2D overlay
+	// then adds only the frame, the bubble and the caption. Returns true when it drew this frame.
+	const TLC_FOV3 = 26;
+	function tlcRender3D () {
+		G3.tlcReal = false;
+		if (!tlc || !G3.renderer || state === "intro" || state === "full" || cutaway3D()) { return false; }
+		const el = performance.now() - tlc.t0;
+		if (el > TLC_MS) { return false; }
+		const sf = staff3[tlc.team], m = sf && sf.mgr;
+		if (!m || !m.x) { return false; }
+		const T = THREE;
+		if (!G3.tlcCam) { G3.tlcCam = new T.PerspectiveCamera(TLC_FOV3, 300 / 170, 4, 9000); }
+		const c = G3.tlcCam, sw = endsSwapped(), bx = ball ? (sw ? FW - ball.x : ball.x) : FW / 2;
+		// Out on the grass, a little to the side the play is on (he faces the ball), at chest height;
+		// a slow push in over the cut, as a handheld operator would.
+		const push = reduceMotion ? 0 : Math.min(1, el / TLC_MS) * 14, side = clamp((bx - m.x) * 0.12, -34, 34);
+		const sway = reduceMotion ? 0 : Math.sin(el / 700) * 1.2;
+		c.position.set(m.x + side + sway, 23, m.y - 104 + push);
+		c.lookAt(m.x + side * 0.15, 18 + sway * 0.3, m.y);
+		// The box, in the 3D canvas's pixels: the 2D overlay is drawn in SW x SH units times its scale.
+		const R = G3.renderer, sz = R.getSize(new T.Vector2()), kx = sz.x / (canvas.width / scale), ky = sz.y / (canvas.height / scale);
+		const w = 300, h = 170, fadeIn = Math.min(1, el / 180), x0 = SW - w - 16 + (1 - fadeIn) * 24, y0 = SH - h - 16 - tickerUp();
+		const vx = Math.round(x0 * kx), vw = Math.round(w * kx), vh = Math.round(h * ky), vy = Math.round(sz.y - (y0 + h) * ky);
+		c.aspect = vw / Math.max(1, vh); c.updateProjectionMatrix();
+		// The near stand is behind him: show it for this render only.
+		const near = [ G3.nearStand, ...(G3.nearRoof || []), G3.crowd && G3.crowd.near, G3.crowd && G3.crowd.nearHi ].filter(Boolean);
+		const was = near.map(o => o.visible);
+		for (const o of near) { o.visible = true; }
+		R.setScissorTest(true); R.setScissor(vx, vy, vw, vh); R.setViewport(vx, vy, vw, vh);
+		try { R.render(G3.scene, c); } finally {
+			R.setScissorTest(false); R.setViewport(0, 0, sz.x, sz.y);
+			near.forEach((o, i) => { o.visible = was[i]; });
+		}
+		G3.tlcReal = true;
+		return true;
+	}
 	function drawTouchlineCam () {
 		if (!tlc) { return; }
 		const el = performance.now() - tlc.t0;
@@ -24794,8 +24878,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		ctx.globalAlpha = a;
 		ctx.translate(x0 + (1 - fadeIn) * 24, y0);
 		// The frame and a soft drop shadow, like a broadcast box.
-		ctx.fillStyle = "rgba(0, 0, 0, 0.45)"; ctx.fillRect(4, 5, w, h);
+		const real = view3D() && G3.tlcReal;   // the 3D camera filmed him: only the box's dressing is drawn here
+		ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+		if (real) { ctx.fillRect(w, 5, 4, h); ctx.fillRect(4, h, w - 4, 5); } else { ctx.fillRect(4, 5, w, h); }
 		ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
+		if (!real) {
 		// The stand behind: rows of fans in the home colours, out of focus.
 		const sky = ctx.createLinearGradient(0, 0, 0, h * 0.55);
 		sky.addColorStop(0, "#0b1016"); sky.addColorStop(1, "#1a2028");
@@ -24890,9 +24977,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const open = tlc.pose === "anguish" ? 2.5 : 3.5 + (mo ? Math.abs(pump) * 3 : 2);
 			ctx.fillStyle = "#3b1210"; ctx.beginPath(); ctx.ellipse(hx + 0.5, hy + 6, 4, open, 0, 0, Math.PI * 2); ctx.fill();
 		}
+		}
 		// What he's shouting, in a bubble by his head.
 		ctx.font = "800 13px Barlow, Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-		const tw = Math.min(w - 20, ctx.measureText(tlc.line).width + 16), bx = Math.max(10 + tw / 2, Math.min(w - 10 - tw / 2, 178)), by = 20 + (mo ? Math.sin(t * 9) * 1.2 : 0);
+		const tw = Math.min(w - 20, ctx.measureText(tlc.line).width + 16), bx = Math.max(10 + tw / 2, Math.min(w - 10 - tw / 2, real ? w * 0.5 : 178)), by = 20 + (mo ? Math.sin(t * 9) * 1.2 : 0);
 		ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
 		ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx - tw / 2, by - 11, tw, 22, 6) : ctx.rect(bx - tw / 2, by - 11, tw, 22); ctx.fill();
 		ctx.beginPath(); ctx.moveTo(bx + 10, by + 10); ctx.lineTo(bx + 22, by + 24); ctx.lineTo(bx + 20, by + 10); ctx.closePath(); ctx.fill();
@@ -25639,7 +25727,31 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// Leave the tab or the window and the match waits for you.
 	document.addEventListener("visibilitychange", () => { if (document.hidden && state === "play") { pause(); } });
 	window.addEventListener("blur", () => { if (state === "play" && document.hasFocus && !document.hasFocus()) { pause(); } });
-	$("camBtn").addEventListener("click", e => { setCam(nextCam(), true); e.currentTarget.blur(); toast(CAM_NAME[camMode], "#f2b52e"); });
+	$("camSel").addEventListener("change", e => { setCam(e.currentTarget.value, true); e.currentTarget.blur(); toast(CAM_NAME[camMode], "#f2b52e"); });
+	// The Camera button on the pitch: a small menu of the three cameras, each with a line on what it is for.
+	const camMenu = $("camMenu"), camToggle = $("camToggle");
+	function closeCamMenu (focusBack) {
+		if (camMenu.hidden) { return; }
+		camMenu.hidden = true; camToggle.setAttribute("aria-expanded", "false");
+		if (focusBack) { camToggle.focus(); } else { canvas.focus?.(); }
+	}
+	camToggle.addEventListener("click", () => {
+		if (!camMenu.hidden) { closeCamMenu(false); return; }
+		camMenu.hidden = false; camToggle.setAttribute("aria-expanded", "true");
+		(camMenu.querySelector("[aria-checked=true]") || camMenu.querySelector("[data-cam]")).focus();
+	});
+	camMenu.addEventListener("click", e => {
+		const b = e.target.closest("[data-cam]");
+		if (!b || b.disabled) { return; }
+		setCam(b.dataset.cam, true); toast(CAM_NAME[camMode], "#f2b52e"); closeCamMenu(false);
+	});
+	camMenu.addEventListener("keydown", e => {
+		const items = [ ...camMenu.querySelectorAll("[data-cam]:not(:disabled)") ], i = items.indexOf(document.activeElement);
+		if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeCamMenu(true); }
+		else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus(); }
+		else if (e.key !== "Enter" && e.key !== " " && e.key !== "Tab") { e.stopPropagation(); }   // the game's keys stay out of the menu
+	});
+	document.addEventListener("pointerdown", e => { if (!camMenu.hidden && !camMenu.contains(e.target) && e.target !== camToggle) { closeCamMenu(false); } });
 	setCam(camMode);
 	$("offsideBtn").addEventListener("click", e => {
 		offsideRule = !offsideRule;
@@ -25872,7 +25984,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			[ `Tactic: ${MENTALITY[mentality[0] + 1]}`, false, () => setMentality(0, mentality[0] >= 2 ? -1 : mentality[0] + 1, false) ],
 			[ LINES[line[0]], false, () => { const ks = Object.keys(LINES), sel = $("line"); sel.value = ks[(ks.indexOf(line[0]) + 1) % ks.length]; sel.dispatchEvent(new Event("change")); } ],
 			[ TACKLING[tackling[0]], false, () => { const ks = Object.keys(TACKLING), sel = $("tackling"); sel.value = ks[(ks.indexOf(tackling[0]) + 1) % ks.length]; sel.dispatchEvent(new Event("change")); } ],
-			[ $("camBtn").textContent, false, () => $("camBtn").click() ],
+			[ CAM_LABEL[camMode], false, () => setCam(nextCam(), true) ],
 			[ AUTO_SWITCH[autoSwitchMode], false, () => { const keys = Object.keys(AUTO_SWITCH); autoSwitchSel.value = keys[(keys.indexOf(autoSwitchMode) + 1) % keys.length]; autoSwitchSel.dispatchEvent(new Event("change")); } ],
 			[ soundOn ? "Sound on" : "Sound off", soundOn, () => soundBtn.click() ],
 			[ musicOn ? "Music on" : "Music off", musicOn, () => $("musicBtn").click() ],
@@ -26056,7 +26168,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// Test hook (only with ?test in the URL): lets a headless harness step the sim and read it.
 	if (/[?&]test\b/.test(location.search)) {
 		window.__ff = {
-			get state () { return state; }, set state (v) { state = v; }, set hold (v) { testHold = !!v; }, get frame () { return frame; }, get ctrl () { return ctrl; }, get players () { return players; }, get style () { return style; }, attackX, awardFreeKick, roomAhead, layOffTarget,
+			get state () { return state; }, set state (v) { state = v; }, set goalTimer (v) { goalTimer = v; }, set hold (v) { testHold = !!v; }, get frame () { return frame; }, get ctrl () { return ctrl; }, get players () { return players; }, get style () { return style; }, attackX, awardFreeKick, roomAhead, layOffTarget,
 			get ball () { return ball; }, get score () { return score; }, get possFrames () { return possFrames; }, get possTeam () { return possTeam; },
 			get goalTimer () { return goalTimer; }, get timeLeft () { return timeLeft; }, set timeLeft (v) { timeLeft = v; }, get freeze () { return freeze; }, get FW () { return FW; }, get FH () { return FH; }, get GOAL_T () { return GOAL_T; }, get GOAL_B () { return GOAL_B; }, woodworkHit, celebPlan, faceCell: faceCell3D, headInfo () { return { ear: EAR3, fade: FACE_FADE3, pale: FACE_PALE3, centre: HEAD_C3, styles: HAIR_STYLES3 }; }, recvKind, gainBallTest (p) { gainBall(p); }, get matchLen () { return matchLen; },
 			get manualLock () { return manualLock; }, get receiver () { return receiver; }, get cond () { return cond; }, get celeb () { return typeof celeb === "undefined" ? null : celeb; },

@@ -116,7 +116,7 @@
 			[ `Tactic: ${MENTALITY[mentality[0] + 1]}`, false, () => setMentality(0, mentality[0] >= 2 ? -1 : mentality[0] + 1, false) ],
 			[ LINES[line[0]], false, () => { const ks = Object.keys(LINES), sel = $("line"); sel.value = ks[(ks.indexOf(line[0]) + 1) % ks.length]; sel.dispatchEvent(new Event("change")); } ],
 			[ TACKLING[tackling[0]], false, () => { const ks = Object.keys(TACKLING), sel = $("tackling"); sel.value = ks[(ks.indexOf(tackling[0]) + 1) % ks.length]; sel.dispatchEvent(new Event("change")); } ],
-			[ $("camBtn").textContent, false, () => $("camBtn").click() ],
+			[ CAM_LABEL[camMode], false, () => setCam(nextCam(), true) ],
 			[ AUTO_SWITCH[autoSwitchMode], false, () => { const keys = Object.keys(AUTO_SWITCH); autoSwitchSel.value = keys[(keys.indexOf(autoSwitchMode) + 1) % keys.length]; autoSwitchSel.dispatchEvent(new Event("change")); } ],
 			[ soundOn ? "Sound on" : "Sound off", soundOn, () => soundBtn.click() ],
 			[ musicOn ? "Music on" : "Music off", musicOn, () => $("musicBtn").click() ],
