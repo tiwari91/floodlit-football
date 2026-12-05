@@ -1094,6 +1094,13 @@
 	.quick { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: 100%; padding-top: 2px; }
 	.quick button { padding: 4px 9px; font-size: 12px; }
 	.quick button.on { border-color: #3f8f5a; box-shadow: inset 3px 0 0 #3f8f5a; }
+	.quick { flex-direction: column; align-items: center; gap: 8px; }
+	.quick-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
+	.quick-row[hidden] { display: none; }
+	.quick-h { flex-basis: 100%; text-align: center; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted, #9aa59d); }
+	.quick-row.team button { font-size: 13px; padding: 6px 12px; }
+	.quick .quick-more { background: transparent; border: 0; color: var(--muted, #9aa59d); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; padding: 2px 6px; }
+	.quick .quick-more:hover, .quick .quick-more:focus-visible { color: var(--chalk, #eef6ea); }
 
 	/* First matches: the keys, right on the kick-off card. */
 	.keystrip { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 12px; font-size: 13px; color: var(--text); }
@@ -1616,7 +1623,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 
 /* Full-time feedback (18r) */
 .fb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); }
-.fb .fb-q { font-size: 13px; color: var(--muted, #9fb3a6); margin-right: 4px; }
+.fb { justify-content: center; }
+.fb .fb-q { font-size: 13px; color: var(--muted, #9fb3a6); flex-basis: 100%; text-align: center; }   /* the question on its own line, the answers in one row under it */
 .fb button { font-size: 13px; padding: 5px 12px; }
 .fb .fb-off { background: transparent; border-color: transparent; color: var(--muted, #9fb3a6); font-size: 12px; }
 .fb textarea { flex: 1 1 100%; min-height: 44px; font: inherit; font-size: 13px; padding: 8px; border-radius: 6px; background: rgba(0,0,0,0.25); color: inherit; border: 1px solid rgba(255,255,255,0.15); resize: vertical; }
@@ -14783,6 +14791,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 
 	function showOverlay (title, text, btn, statRows) {
 		hideLineups();   // never stack the kick-off line-ups over a half-time or full-time card
+		hideBoard();   // nor the official's board (added time could still be up when the whistle went)
+		fx = fx.filter(f => !f.toast);   // nor a pop-up from the play ("5 passes in a row") peeking over the card
 		ovTitle.textContent = title;
 		ovText.textContent = text;
 		ovText.classList.remove("lines");
@@ -24739,6 +24749,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		clearTimeout(bcLineT);
 		bcLineT = setTimeout(hideLineups, 4500);
 	}
+	function hideBoard () { clearTimeout(bcBoardT); $("bcBoard").hidden = true; }
 	function board (rows, ms) {
 		if (bulkSim || mode === "tutorial") { return; }
 		const b = $("bcBoard");
@@ -25991,7 +26002,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 
 	// Quick settings on the pause and half-time cards: each one is the bar's own button,
 	// so there is one source of truth for every setting.
-	function renderQuick () {
+	let quickOpen = false;   // the Settings group on the pause card: closed until asked for (kept for the session)
+	function renderQuick (refocus) {
 		const q = $("ovQuick");
 		const items = [
 			[ `Tactic: ${MENTALITY[mentality[0] + 1]}`, false, () => setMentality(0, mentality[0] >= 2 ? -1 : mentality[0] + 1, false) ],
@@ -26005,13 +26017,24 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			[ highContrast ? "Kit contrast on" : "Kit contrast off", highContrast, () => $("contrastBtn").click() ],
 			[ `Graphics: ${gfxLabel()}`, false, () => { const ks = [ "auto", ...Object.keys(GFX3) ], cur = gfxAuto.on ? "auto" : gfxLevel; setGfx(ks[(ks.indexOf(cur) + 1) % ks.length], true); } ]
 		];
-		q.replaceChildren(...items.map(([ label, on, act ]) => {
+		// Two groups: the three team calls you make at a break, in view; the rest (camera, sound, graphics...)
+		// behind "Settings", so the card is not a wall of ten look-alike buttons.
+		const btn = ([ label, on, act ], i) => {
 			const b = document.createElement("button");
-			b.type = "button"; b.textContent = label; b.className = on ? "on" : "";
-			b.addEventListener("click", () => { act(); fx = fx.filter(f => !f.toast); renderQuick(); });
+			b.type = "button"; b.textContent = label; b.className = on ? "on" : ""; b.dataset.k = String(i);
+			b.addEventListener("click", () => { act(); fx = fx.filter(f => !f.toast); renderQuick(b.dataset.k); });
 			return b;
-		}));
+		};
+		const row = (title, list, cls, at) => { const r = document.createElement("div"); r.className = `quick-row ${cls}`; if (title) { const h = document.createElement("span"); h.className = "quick-h"; h.textContent = title; r.append(h); } r.append(...list.map((it, i) => btn(it, at + i))); return r; };
+		const more = document.createElement("button");
+		more.type = "button"; more.className = "quick-more"; more.setAttribute("aria-expanded", String(quickOpen));
+		more.textContent = quickOpen ? "Settings ▴" : "Settings ▾";
+		more.addEventListener("click", () => { quickOpen = !quickOpen; renderQuick(); q.querySelector(".quick-more").focus(); });
+		const team = row("Your team", items.slice(0, 3), "team", 0), rest = row("", items.slice(3), "rest", 3);
+		rest.hidden = !quickOpen;
+		q.replaceChildren(team, more, rest);
 		q.hidden = false;
+		if (refocus) { const again = q.querySelector(`button[data-k="${refocus}"]`); (again || more).focus(); }
 	}
 
 	$("musicBtn").addEventListener("click", e => {

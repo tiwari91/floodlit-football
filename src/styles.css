@@ -1072,6 +1072,13 @@
 	.quick { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: 100%; padding-top: 2px; }
 	.quick button { padding: 4px 9px; font-size: 12px; }
 	.quick button.on { border-color: #3f8f5a; box-shadow: inset 3px 0 0 #3f8f5a; }
+	.quick { flex-direction: column; align-items: center; gap: 8px; }
+	.quick-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
+	.quick-row[hidden] { display: none; }
+	.quick-h { flex-basis: 100%; text-align: center; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted, #9aa59d); }
+	.quick-row.team button { font-size: 13px; padding: 6px 12px; }
+	.quick .quick-more { background: transparent; border: 0; color: var(--muted, #9aa59d); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; padding: 2px 6px; }
+	.quick .quick-more:hover, .quick .quick-more:focus-visible { color: var(--chalk, #eef6ea); }
 
 	/* First matches: the keys, right on the kick-off card. */
 	.keystrip { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 12px; font-size: 13px; color: var(--text); }
@@ -1594,7 +1601,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 
 /* Full-time feedback (18r) */
 .fb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); }
-.fb .fb-q { font-size: 13px; color: var(--muted, #9fb3a6); margin-right: 4px; }
+.fb { justify-content: center; }
+.fb .fb-q { font-size: 13px; color: var(--muted, #9fb3a6); flex-basis: 100%; text-align: center; }   /* the question on its own line, the answers in one row under it */
 .fb button { font-size: 13px; padding: 5px 12px; }
 .fb .fb-off { background: transparent; border-color: transparent; color: var(--muted, #9fb3a6); font-size: 12px; }
 .fb textarea { flex: 1 1 100%; min-height: 44px; font: inherit; font-size: 13px; padding: 8px; border-radius: 6px; background: rgba(0,0,0,0.25); color: inherit; border: 1px solid rgba(255,255,255,0.15); resize: vertical; }

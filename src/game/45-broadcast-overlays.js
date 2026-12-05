@@ -30,6 +30,7 @@
 		clearTimeout(bcLineT);
 		bcLineT = setTimeout(hideLineups, 4500);
 	}
+	function hideBoard () { clearTimeout(bcBoardT); $("bcBoard").hidden = true; }
 	function board (rows, ms) {
 		if (bulkSim || mode === "tutorial") { return; }
 		const b = $("bcBoard");

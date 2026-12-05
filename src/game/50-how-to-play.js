@@ -110,7 +110,8 @@
 
 	// Quick settings on the pause and half-time cards: each one is the bar's own button,
 	// so there is one source of truth for every setting.
-	function renderQuick () {
+	let quickOpen = false;   // the Settings group on the pause card: closed until asked for (kept for the session)
+	function renderQuick (refocus) {
 		const q = $("ovQuick");
 		const items = [
 			[ `Tactic: ${MENTALITY[mentality[0] + 1]}`, false, () => setMentality(0, mentality[0] >= 2 ? -1 : mentality[0] + 1, false) ],
@@ -124,13 +125,24 @@
 			[ highContrast ? "Kit contrast on" : "Kit contrast off", highContrast, () => $("contrastBtn").click() ],
 			[ `Graphics: ${gfxLabel()}`, false, () => { const ks = [ "auto", ...Object.keys(GFX3) ], cur = gfxAuto.on ? "auto" : gfxLevel; setGfx(ks[(ks.indexOf(cur) + 1) % ks.length], true); } ]
 		];
-		q.replaceChildren(...items.map(([ label, on, act ]) => {
+		// Two groups: the three team calls you make at a break, in view; the rest (camera, sound, graphics...)
+		// behind "Settings", so the card is not a wall of ten look-alike buttons.
+		const btn = ([ label, on, act ], i) => {
 			const b = document.createElement("button");
-			b.type = "button"; b.textContent = label; b.className = on ? "on" : "";
-			b.addEventListener("click", () => { act(); fx = fx.filter(f => !f.toast); renderQuick(); });
+			b.type = "button"; b.textContent = label; b.className = on ? "on" : ""; b.dataset.k = String(i);
+			b.addEventListener("click", () => { act(); fx = fx.filter(f => !f.toast); renderQuick(b.dataset.k); });
 			return b;
-		}));
+		};
+		const row = (title, list, cls, at) => { const r = document.createElement("div"); r.className = `quick-row ${cls}`; if (title) { const h = document.createElement("span"); h.className = "quick-h"; h.textContent = title; r.append(h); } r.append(...list.map((it, i) => btn(it, at + i))); return r; };
+		const more = document.createElement("button");
+		more.type = "button"; more.className = "quick-more"; more.setAttribute("aria-expanded", String(quickOpen));
+		more.textContent = quickOpen ? "Settings ▴" : "Settings ▾";
+		more.addEventListener("click", () => { quickOpen = !quickOpen; renderQuick(); q.querySelector(".quick-more").focus(); });
+		const team = row("Your team", items.slice(0, 3), "team", 0), rest = row("", items.slice(3), "rest", 3);
+		rest.hidden = !quickOpen;
+		q.replaceChildren(team, more, rest);
 		q.hidden = false;
+		if (refocus) { const again = q.querySelector(`button[data-k="${refocus}"]`); (again || more).focus(); }
 	}
 
 	$("musicBtn").addEventListener("click", e => {
