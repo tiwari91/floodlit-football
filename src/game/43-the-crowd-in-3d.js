@@ -689,8 +689,14 @@
 		const dist = cover / tanX, eyeH = dist * Math.sin(elev), back = dist * Math.cos(elev);
 		const half = cover, halfNear = Math.hypot(eyeH, back - FH / 2) * tanX;
 		const wantX = half * 2 >= FW ? FW / 2 : clamp(bx, Math.min(FW / 2, halfNear - MX * 0.55), Math.max(FW / 2, FW - halfNear + MX * 0.55));
-		const wantZ = FH * (tall ? 0.5 : 0.66) + (clamp(by, 0, FH) - FH / 2) * (tall ? 0.6 : k > 1.01 ? 0.25 : TV_FOLLOW3);   // centred a little toward the near side; on a desktop screen it is closer in (players big enough to read, the near touchline may leave the picture) and follows the ball's depth further, so play near either touchline stays in shot
-		const wantT = tall ? 0 : smooth3(clamp((FH * 0.32 - by) / (FH * 0.3), 0, 1));
+		const wantZ0 = FH * (tall ? 0.5 : 0.66) + (clamp(by, 0, FH) - FH / 2) * (tall ? 0.6 : k > 1.01 ? 0.25 : TV_FOLLOW3);   // centred a little toward the near side; on a desktop screen it is closer in (players big enough to read, the near touchline may leave the picture) and follows the ball's depth further, so play near either touchline stays in shot
+		const wantT0 = tall ? 0 : smooth3(clamp((FH * 0.32 - by) / (FH * 0.3), 0, 1));
+		// The bottom of the picture stays on the surround behind the near boards: the near stand is left out of
+		// this shot, and past the surround there is only the sky under the end stands (a white gap in the corner
+		// with the ball near the near touchline). zMax is where the camera can stand for that.
+		const down = Math.atan2(eyeH - wantT0 * TV_TILT_H, back + wantT0 * TV_TILT_Z) + fov * Math.PI / 360;
+		const zMax = FH + 13 + TV_NEAR_SPARE3 - back + (down < Math.PI / 2 - 0.01 ? eyeH / Math.tan(down) : 0);
+		const wantT = wantT0, wantZ = Math.min(wantZ0, zMax);
 		const now = performance.now();
 		if (G3.shot !== "tv" || now - TVC.at > 1000 || reduceMotion) { TVC.x = wantX; TVC.z = wantZ; TVC.tilt = wantT; }   // a cut into the shot
 		else {
@@ -710,7 +716,7 @@
 		out.look.set(WX(TVC.x), TVC.tilt * TV_TILT_H, TVC.z - TVC.tilt * TV_TILT_Z);
 		return out;
 	}
-	const TV_TILT_H = 60, TV_TILT_Z = 40;
+	const TV_TILT_H = 60, TV_TILT_Z = 40, TV_NEAR_SPARE3 = 60;   // how far past the foot of the near boards the TV picture may reach: the boards and a strip of the surround, the rest is pitch
 	const shotWant = { kind: "", eye: null, look: null };
 	function camera3D () {
 		if (!shotWant.eye) { shotWant.eye = new THREE.Vector3(); shotWant.look = new THREE.Vector3(); }
