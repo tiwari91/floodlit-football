@@ -18712,7 +18712,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function grassShader3D (mat, gs, detail) {
 		const mow = gs && cond.surfaceKey !== "turf" && gs.mow !== "rings" ? gs.mow : "stripes";
 		const kind = mow === "checks" ? 2 : mow === "diag" ? 3 : mow === "rings" ? 0 : 1;
-		const bands = Math.round(FW / (mow === "wide" ? 200 : 100)), prev = mat.onBeforeCompile, prevKey = prev ? mat.customProgramCacheKey() : "";
+		const bands = Math.round(FW / (mow === "wide" ? 200 : 100)), prev = mat.onBeforeCompile, prevKey = prev ? mat.customProgramCacheKey() : "", night = cond.ko !== "day";
 		mat.onBeforeCompile = (sh, r) => {
 			if (prev) { prev(sh, r); }
 			sh.uniforms.ffPitch = { value: new THREE.Vector4(FW, FH, FW / bands, FW / 14) }; sh.uniforms.ffTurf = { value: turfTex3D() };
@@ -18721,14 +18721,22 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				.replace("#include <common>", `#include <common>
 					varying vec3 vGp; uniform vec4 ffPitch; uniform sampler2D ffTurf;
 					float ffGh (vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 15731.743); }
-					float ffGn (vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ffGh(i), ffGh(i + vec2(1.0, 0.0)), f.x), mix(ffGh(i + vec2(0.0, 1.0)), ffGh(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+					float ffGn (vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ffGh(i), ffGh(i + vec2(1.0, 0.0)), f.x), mix(ffGh(i + vec2(0.0, 1.0)), ffGh(i + vec2(1.0, 1.0)), f.x), f.y); }
+					float ffSq (float p) { return clamp(sin(6.2832 * p) * 3.0, -1.0, 1.0); }`)
 				.replace("#include <map_fragment>", `#include <map_fragment>
 					{
 						vec2 q = vGp.xz; vec3 V = cameraPosition - vGp; float dist = length(V); vec2 v2 = normalize(V.xz + vec2(1e-4));
 						float inP = step(0.0, q.x) * step(q.x, ffPitch.x) * step(0.0, q.y) * step(q.y, ffPitch.y), sheen = 0.0;
+						${night ? `// Under floodlights the light comes from all four corners at once, so the stripes read softly: their
+						// edges blend over a few metres, and from low down (where a mown band seen end-on in the
+						// distance opened into a hard wedge of light or dark) they fade toward one even green.
+						${kind === 1 ? "sheen = -ffSq(q.x / ffPitch.z * 0.5) * v2.y;" : ""}
+						${kind === 2 ? "float cp = 0.5 - 0.5 * ffSq(q.x / (ffPitch.x / 12.0) * 0.5) * ffSq(q.y / (ffPitch.y / 8.0) * 0.5); sheen = mix(v2.x, v2.y, cp);" : ""}
+						${kind === 3 ? "vec2 dq = q - ffPitch.xy * 0.5; float u = (dq.x + dq.y) * 0.7071; sheen = ffSq(u / ffPitch.w * 0.5) * dot(v2, vec2(-0.7071, 0.7071));" : ""}
+						sheen *= 0.75 * mix(0.25, 1.0, smoothstep(0.05, 0.4, V.y / max(dist, 1.0)));` : `
 						${kind === 1 ? "sheen = (mod(floor(q.x / ffPitch.z), 2.0) * 2.0 - 1.0) * v2.y;" : ""}
 						${kind === 2 ? "float cp = mod(floor(q.x / (ffPitch.x / 12.0)) + floor(q.y / (ffPitch.y / 8.0)), 2.0); sheen = cp > 0.5 ? v2.y : v2.x;" : ""}
-						${kind === 3 ? "vec2 dq = q - ffPitch.xy * 0.5; float u = (dq.x + dq.y) * 0.7071; sheen = (1.0 - 2.0 * mod(floor(u / ffPitch.w), 2.0)) * dot(v2, vec2(-0.7071, 0.7071));" : ""}
+						${kind === 3 ? "vec2 dq = q - ffPitch.xy * 0.5; float u = (dq.x + dq.y) * 0.7071; sheen = (1.0 - 2.0 * mod(floor(u / ffPitch.w), 2.0)) * dot(v2, vec2(-0.7071, 0.7071));" : ""}`}
 						diffuseColor.rgb *= 1.0 + 0.075 * sheen * inP;
 						// What a season does to a pitch, seen from the gantry: big soft patches lighter and darker, and the
 						// worn ground in both goalmouths, round the penalty spots and in the centre circle (yellowed in the
@@ -18750,14 +18758,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 							vec3 worn = ${cond.wet || cond.snow ? "vec3(0.36, 0.29, 0.19)" : "diffuseColor.rgb * vec3(1.18, 1.02, 0.58)"};
 							diffuseColor.rgb = mix(diffuseColor.rgb, worn, wear * ${cond.wet ? "0.7" : "0.5"});
 						}
-						${cond.ko === "day" ? "" : `// Under the floodlights: softly brighter pools where the banks of lamps aim (four, over the
-						// quarters of the pitch), a cooler white, and the grass dimmer towards the stands.
+						${cond.ko === "day" ? "" : `// Under the floodlights: an evenly lit pitch, only a little brighter where the banks of lamps aim
+						// (four, over the quarters of the pitch), a cooler white, and the grass a touch dimmer towards the stands.
 						{
 							vec2 u = q / ffPitch.xy;
 							float pool = 0.0;
 							for (int k = 0; k < 4; k++) { vec2 a = vec2(k < 2 ? 0.27 : 0.73, (k == 0 || k == 2) ? 0.3 : 0.7); vec2 dd = (u - a) * vec2(1.0, 1.35); pool += exp(-dot(dd, dd) / 0.045); }
 							float edge = smoothstep(0.0, 0.16, min(min(u.x, 1.0 - u.x), min(u.y, 1.0 - u.y)) + 0.04);
-							diffuseColor.rgb *= (0.86 + 0.1 * min(pool, 1.4)) * mix(0.9, 1.0, edge);
+							diffuseColor.rgb *= (0.885 + 0.065 * min(pool, 1.4)) * mix(0.93, 1.0, edge);
 							diffuseColor.rgb *= vec3(0.97, 1.0, 1.04);
 						}`}
 						// Turf, not felt. A real pitch is never one green: it is clumps of blades a little yellower or bluer,
@@ -19288,13 +19296,19 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				// The lamp bank, turned to the centre spot and tipped down at it.
 				const ry = Math.atan2(FW / 2 - cx, FH / 2 - cz), fx = Math.sin(ry), fz = Math.cos(ry);
 				accBox3(T, cx, PH + 14, cz, 74, 40, 5, [ 0.16, 0.17, 0.19 ], ry, 0.42);
-				for (let a = 0; a < 3; a++) {
-					for (let b = 0; b < 6; b++) {
-						const lx = (b - 2.5) * 11.5, ly = (a - 1) * 11.5, tilt = 0.42, cy = PH + 14 + ly * Math.cos(tilt), off = 3 - ly * Math.sin(tilt);
-						const px = cx + Math.cos(ry) * lx + fx * off, pz = cz - Math.sin(ry) * lx + fz * off;
-						const rx = Math.cos(ry) * 4.4, rz = -Math.sin(ry) * 4.4, up = 4.4 * Math.cos(tilt), back = -4.4 * Math.sin(tilt);
-						accQuad3(TL, [ px - rx, cy - up, pz - rz - fz * back ], [ px + rx, cy - up, pz + rz - fz * back ], [ px + rx, cy + up, pz + rz + fz * back ], [ px - rx, cy + up, pz - rz + fz * back ], lampC, [ fx, 0, fz ]);
-					}
+				// a lamp on the bank's face: centre (lx, ly) across and up it, half-size h, d out from the face
+				const lampQ = (lx, ly, h, d, col) => {
+					const tilt = 0.42, cy = PH + 14 + ly * Math.cos(tilt), off = d - ly * Math.sin(tilt);
+					const px = cx + Math.cos(ry) * lx + fx * off, pz = cz - Math.sin(ry) * lx + fz * off;
+					const rx = Math.cos(ry) * h[0], rz = -Math.sin(ry) * h[0], up = h[1] * Math.cos(tilt), back = -h[1] * Math.sin(tilt);
+					accQuad3(TL, [ px - rx, cy - up, pz - rz - fz * back ], [ px + rx, cy - up, pz + rz - fz * back ], [ px + rx, cy + up, pz + rz + fz * back ], [ px - rx, cy + up, pz - rz + fz * back ], col, [ fx, 0, fz ]);
+				};
+				if (cond.ko === "day") {
+					for (let a = 0; a < 3; a++) { for (let b = 0; b < 6; b++) { lampQ((b - 2.5) * 11.5, (a - 1) * 11.5, [ 4.4, 4.4 ], 3, lampC); } }
+				} else {
+					// Switched on: the whole face aglow between the lamps, and four rows of eight, packed tight.
+					lampQ(0, 0, [ 35.5, 18.5 ], 2.7, lampC.map(v => v * 0.34));
+					for (let a = 0; a < 4; a++) { for (let b = 0; b < 8; b++) { lampQ((b - 3.5) * 8.7, (a - 1.5) * 8.9, [ 3.8, 3.8 ], 3, lampC.map(v => v * 1.15)); } }
 				}
 				G.push(cx + fx * 9, PH + 14, cz + fz * 9);
 			}
@@ -19545,6 +19559,40 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			st.add(m); if (isNearSide) { G3.nearRoof.push(m); }
 		};
 		bloom(glow, false); bloom(nearGlow, true);
+		// At night, Medium and High, at grounds lit from pylons: the light in the air under each bank, a faint
+		// cone of haze down toward its quarter of the pitch. Soft all round (no edge: it fades along its length,
+		// at the lamp and toward its sides, as seen from the camera), barely there on a clear night, plainer
+		// in rain, snow or fog, where the air is full of drops to catch it. One draw call a side.
+		const beams = (pts, isNearSide) => {
+			if (!pts.length || roofLights || !Q.bloom || cond.ko === "day") { return; }
+			const pos = [], nor = [], tt = [], idx = [], cone = new THREE.CylinderGeometry(9, 150, 1, 20, 6, true), cp = cone.attributes.position, cn = cone.attributes.normal;
+			const Mb = new THREE.Matrix4(), Nb = new THREE.Matrix3(), Vb = new THREE.Vector3(), Yb = new THREE.Vector3(0, 1, 0), Qb = new THREE.Quaternion();
+			for (let i = 0; i < pts.length; i += 3) {
+				const a = Vb.set(pts[i], pts[i + 1], pts[i + 2]).clone(), aim = new THREE.Vector3(FW / 2 + (a.x < FW / 2 ? -1 : 1) * FW * 0.22, 0, FH / 2 + (a.z < FH / 2 ? -1 : 1) * FH * 0.2);
+				const dir = aim.clone().sub(a), L = dir.length() * 0.8;
+				Qb.setFromUnitVectors(Yb, dir.normalize().negate());   // the cylinder's top (narrow end) at the lamp
+				Mb.compose(a.clone().addScaledVector(dir, -L / 2), Qb, new THREE.Vector3(1, L, 1)); Nb.getNormalMatrix(Mb);
+				const b = pos.length / 3;
+				for (let k = 0; k < cp.count; k++) {
+					Vb.fromBufferAttribute(cp, k); tt.push(0.5 - Vb.y); Vb.applyMatrix4(Mb); pos.push(Vb.x, Vb.y, Vb.z);
+					Vb.fromBufferAttribute(cn, k).applyMatrix3(Nb).normalize(); nor.push(Vb.x, Vb.y, Vb.z);
+				}
+				for (let k = 0; k < cone.index.count; k++) { idx.push(b + cone.index.getX(k)); }
+			}
+			cone.dispose();
+			const g = new THREE.BufferGeometry();
+			g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("aT", new THREE.Float32BufferAttribute(tt, 1)); g.setIndex(idx);
+			const k = cond.fog ? 0.2 : cond.snow ? 0.15 : cond.wet ? 0.14 : 0.07;
+			const mat = new THREE.ShaderMaterial({
+				uniforms: { uCol: { value: new THREE.Color(...wetLampCol3).multiplyScalar(k) } },
+				vertexShader: "attribute float aT; varying float vT; varying vec3 vN, vV; void main () { vT = aT; vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
+				fragmentShader: "uniform vec3 uCol; varying float vT; varying vec3 vN, vV; void main () { float e = abs(dot(normalize(vN), normalize(vV))); float a = smoothstep(0.0, 0.4, e) * smoothstep(0.0, 0.12, vT) * pow(1.0 - vT, 1.6); gl_FragColor = vec4(uCol * a, 1.0); }",
+				blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false, side: THREE.DoubleSide, fog: false
+			});
+			const m = own(new THREE.Mesh(g, mat), true); m.renderOrder = 1;
+			st.add(m); if (isNearSide) { G3.nearRoof.push(m); }
+		};
+		beams(glow, false); beams(nearGlow, true);
 		// The wet pitch reflects these lamps: up to eight, spread along the lists.
 		const lampsAll = [ ...glow, ...nearGlow ], nL = lampsAll.length / 3;
 		wetLamps3().forEach((v, i) => { if (nL) { const k = Math.floor((i + 0.5) * nL / 8) * 3; v.set(lampsAll[k], lampsAll[k + 1], lampsAll[k + 2]); } else { v.set(0, -1e4, 0); } });
@@ -20653,6 +20701,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const dayK = cond && cond.ko === "day";
 		S.light.intensity = v2 ? (dayK ? 1.55 : 1.75) * Math.PI : 0;
 		S.light.color.setHex(dayK ? 0xfff0da : 0xeef3ff);
+		// At night the real shadow is one of four (the bank behind the near-left corner): as faint as the
+		// three drawn ones from the other masts, never one dark sun shadow.
+		S.light.shadow.intensity = dayK ? 1 : 0.5;
 		FF_SHADE3.ffNight.value = dayK ? 0 : 1; FF_SHADE3.ffOn.value = window.__ffShadeOff ? 0 : 1;
 		if (!size) { return; }
 		if (S.size !== size) { S.size = size; S.light.shadow.mapSize.set(size, size); if (S.light.shadow.map) { S.light.shadow.map.dispose(); S.light.shadow.map = null; } }
@@ -21585,7 +21636,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			V.setFromMatrixPosition(rig.root.matrixWorld);
 		}
 		// Real shadows replace the painted sun shadow; at night the faint star from the four floodlight
-		// pylons stays painted round them (one real light is enough; four would cost four shadow passes).
+		// pylons stays painted round them, three drawn and the fourth the real one (one real light is
+		// enough; four would cost four shadow passes).
 		const real = realShadow3D(), night = !(cond && cond.ko === "day");
 		const ns = real && !night ? 0 : gfx3().shadows - 1;
 		if (ns > 0 && air < 20 && !night) {
@@ -21596,8 +21648,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			F.longs.material.opacity = real ? 0.24 : 0.12;
 			for (let k = 0; k < 4; k++) {
 				if (ns < 4 && k % 2) { continue; }   // Medium: the two lights on one diagonal
+				if (real && k === 3) { continue; }   // the near-left mast's shadow is the real one (shadowFollow3D)
 				const lx = k === 0 || k === 3 ? -160 : FW + 160, lz = k < 2 ? -160 : FH + 160;
-				const dx = x - lx, dz = z - lz, d = Math.hypot(dx, dz) || 1, len = clamp(28 * d / 950, 9, 36);
+				const dx = x - lx, dz = z - lz, d = Math.hypot(dx, dz) || 1, len = clamp(34 * d / 950, 14, 44);   // the further the mast, the lower its light and the longer the shadow
 				F.longs.setMatrixAt(F.longs.count++, M.compose(V.set(x + dx / d * len * 0.5, 0.15, z + dz / d * len * 0.5), F.Q.setFromAxisAngle(F.Y || (F.Y = new THREE.Vector3(0, 1, 0)), -Math.atan2(dz, dx)), F.S.set(len * 0.5, 1, 3.4)));
 			}
 		}

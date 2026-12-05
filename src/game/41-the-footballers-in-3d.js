@@ -763,6 +763,9 @@
 		const dayK = cond && cond.ko === "day";
 		S.light.intensity = v2 ? (dayK ? 1.55 : 1.75) * Math.PI : 0;
 		S.light.color.setHex(dayK ? 0xfff0da : 0xeef3ff);
+		// At night the real shadow is one of four (the bank behind the near-left corner): as faint as the
+		// three drawn ones from the other masts, never one dark sun shadow.
+		S.light.shadow.intensity = dayK ? 1 : 0.5;
 		FF_SHADE3.ffNight.value = dayK ? 0 : 1; FF_SHADE3.ffOn.value = window.__ffShadeOff ? 0 : 1;
 		if (!size) { return; }
 		if (S.size !== size) { S.size = size; S.light.shadow.mapSize.set(size, size); if (S.light.shadow.map) { S.light.shadow.map.dispose(); S.light.shadow.map = null; } }
@@ -1695,7 +1698,8 @@
 			V.setFromMatrixPosition(rig.root.matrixWorld);
 		}
 		// Real shadows replace the painted sun shadow; at night the faint star from the four floodlight
-		// pylons stays painted round them (one real light is enough; four would cost four shadow passes).
+		// pylons stays painted round them, three drawn and the fourth the real one (one real light is
+		// enough; four would cost four shadow passes).
 		const real = realShadow3D(), night = !(cond && cond.ko === "day");
 		const ns = real && !night ? 0 : gfx3().shadows - 1;
 		if (ns > 0 && air < 20 && !night) {
@@ -1706,8 +1710,9 @@
 			F.longs.material.opacity = real ? 0.24 : 0.12;
 			for (let k = 0; k < 4; k++) {
 				if (ns < 4 && k % 2) { continue; }   // Medium: the two lights on one diagonal
+				if (real && k === 3) { continue; }   // the near-left mast's shadow is the real one (shadowFollow3D)
 				const lx = k === 0 || k === 3 ? -160 : FW + 160, lz = k < 2 ? -160 : FH + 160;
-				const dx = x - lx, dz = z - lz, d = Math.hypot(dx, dz) || 1, len = clamp(28 * d / 950, 9, 36);
+				const dx = x - lx, dz = z - lz, d = Math.hypot(dx, dz) || 1, len = clamp(34 * d / 950, 14, 44);   // the further the mast, the lower its light and the longer the shadow
 				F.longs.setMatrixAt(F.longs.count++, M.compose(V.set(x + dx / d * len * 0.5, 0.15, z + dz / d * len * 0.5), F.Q.setFromAxisAngle(F.Y || (F.Y = new THREE.Vector3(0, 1, 0)), -Math.atan2(dz, dx)), F.S.set(len * 0.5, 1, 3.4)));
 			}
 		}
