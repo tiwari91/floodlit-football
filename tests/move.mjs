@@ -79,26 +79,37 @@ const anim = await page.evaluate(() => {
 	const F = window.__ff, W = n => n.getWorldPosition(n.position.clone()), out = {};
 	for (let i = 0; i < 3000 && (F.state !== "play" || F.setPiece || F.restartWalk); i++) { F.step(1); }
 	F.freeze = 0;
-	const p = F.outfield(0)[2], keep = [ p.x, p.y, p.vx, p.vy, p.dir, p.stride, p.runAmt, p.shuf ], owner = F.ball.owner;
-	Object.assign(p, { kickA: 0, windUp: 0, lunge: 0, slideAI: 0, fall: 0, celebA: 0, jump: 0, dive: 0, plant: 0, recv: 0, jockW: 0, shieldW: 0, sta: 1, sprintAmt: 0 });
-	F.ball.owner = null; F.ball.x = 30; F.ball.y = 30; F.ball.z = 0;
-	// Skating: a planted sole's ground speed against his own, running forward and backpedalling.
-	for (const [ name, vx, dir ] of [ [ "run", 2.6, 0 ], [ "back", 1.3, Math.PI ] ]) {
-		p.x = F.FW / 2; p.y = F.FH / 2; p.dir = dir; p.vx = vx; p.vy = 0; p.stride = 0; p.runAmt = 0.6; p.shuf = name === "back" ? 1 : 0;
-		const g = p.build, hist = [];
-		for (let f = 0; f < 90; f++) {
-			p.stride += Math.PI * 2 * (0.95 + 0.5 * vx) / g.stride * (1 + 0.35 * p.shuf) / 60; p.x += vx;
-			const r = F.poseProbe(p, 1);
-			hist.push([ 0, 1 ].map(i => { const v = r.an[i].position.clone().set(0.8, -0.8, 0); r.an[i].localToWorld(v); return [ v.x, v.y, v.z ]; }));
+	// Every outfielder on both sides: each is built differently (his stride, and his height and breadth, which
+	// the drawn figure is scaled by), so one man passing says little about the next. The worst of them counts.
+	const owner = F.ball.owner; F.ball.owner = null; F.ball.x = 30; F.ball.y = 30; F.ball.z = 0;
+	const skate = p => {
+		const keep = [ p.x, p.y, p.vx, p.vy, p.dir, p.stride, p.runAmt, p.shuf ], res = {};
+		const saved = {}; for (const k of [ "kickA", "windUp", "lunge", "slideAI", "fall", "celebA", "jump", "dive", "plant", "recv", "jockW", "shieldW", "sta", "sprintAmt" ]) { saved[k] = p[k]; }
+		Object.assign(p, { kickA: 0, windUp: 0, lunge: 0, slideAI: 0, fall: 0, celebA: 0, jump: 0, dive: 0, plant: 0, recv: 0, jockW: 0, shieldW: 0, sta: 1, sprintAmt: 0 });
+		// Skating: a planted sole's ground speed against his own, running forward and backpedalling.
+		for (const [ name, vx, dir ] of [ [ "run", 2.6, 0 ], [ "back", 1.3, Math.PI ] ]) {
+			p.x = F.FW / 2; p.y = F.FH / 2; p.dir = dir; p.vx = vx; p.vy = 0; p.stride = 0; p.runAmt = 0.6; p.shuf = name === "back" ? 1 : 0;
+			const g = p.build, hist = [];
+			for (let f = 0; f < 150; f++) {   // two seconds after settling: four or five footfalls of each boot, whatever his cadence
+				p.stride += Math.PI * 2 * (0.95 + 0.5 * vx) / g.stride * (1 + 0.35 * p.shuf) / 60; p.x += vx;
+				const r = F.poseProbe(p, 1);
+				hist.push([ 0, 1 ].map(i => { const v = r.an[i].position.clone().set(0.8, -0.8, 0); r.an[i].localToWorld(v); return [ v.x, v.y, v.z ]; }));
+			}
+			let n = 0, slip = 0;
+			for (let f = 31; f < hist.length; f++) { for (let i = 0; i < 2; i++) { if (hist[f][i][1] < 0.3 && hist[f - 1][i][1] < 0.3) { n++; slip += Math.hypot(hist[f][i][0] - hist[f - 1][i][0], hist[f][i][2] - hist[f - 1][i][2]); } } }
+			res[name] = { planted: n, slip: +(slip / Math.max(1, n) / vx).toFixed(2) };
 		}
-		let n = 0, slip = 0;
-		for (let f = 31; f < hist.length; f++) { for (let i = 0; i < 2; i++) { if (hist[f][i][1] < 0.3 && hist[f - 1][i][1] < 0.3) { n++; slip += Math.hypot(hist[f][i][0] - hist[f - 1][i][0], hist[f][i][2] - hist[f - 1][i][2]); } } }
-		out[name] = { planted: n, slip: +(slip / Math.max(1, n) / vx).toFixed(2) };
-	}
-	[ p.x, p.y, p.vx, p.vy, p.dir, p.stride, p.runAmt, p.shuf ] = keep; F.ball.owner = owner;
+		[ p.x, p.y, p.vx, p.vy, p.dir, p.stride, p.runAmt, p.shuf ] = keep; Object.assign(p, saved);
+		return res;
+	};
+	const all = [ ...F.outfield(0), ...F.outfield(1) ].map(p => ({ who: p.name, ...skate(p) }));
+	const worst = k => all.reduce((a, b) => (b[k].slip > a[k].slip ? b : a));
+	out.run = { ...worst("run").run, who: worst("run").who }; out.back = { ...worst("back").back, who: worst("back").who };
+	out.fewest = Math.min(...all.map(a => Math.min(a.run.planted, a.back.planted))); out.men = all.length;
+	F.ball.owner = owner;
 	return out;
 });
-check("running and backpedalling, a planted boot stays put (sliding under a sixth of his speed)", anim.run.planted > 10 && anim.run.slip < 0.17 && anim.back.planted > 10 && anim.back.slip < 0.17, JSON.stringify(anim));
+check("running and backpedalling, a planted boot stays put for every outfielder (sliding under a sixth of his speed)", anim.men >= 18 && anim.fewest > 10 && anim.run.slip < 0.17 && anim.back.slip < 0.17, JSON.stringify(anim));
 const strike = await page.evaluate(() => {
 	const F = window.__ff, out = {};
 	for (let i = 0; i < 3000 && (F.state !== "play" || F.setPiece || F.restartWalk); i++) { F.step(1); }
