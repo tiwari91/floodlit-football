@@ -772,7 +772,7 @@
 		for (let y = 0; y < h; y += 4) { g.fillRect(0, y, w, 1); }
 		S.tex.needsUpdate = true;
 	}
-	const BALL_R_PER_DIST = 0.003;   // ball radius per unit of camera distance, between the clamps
+	const BALL_R_PER_DIST = 0.003, BALL_R_MIN3 = 1.9;   // ball radius per unit of camera distance, between the clamps; close up its true size (a man is about 30 tall, so a 22 cm ball is 1.85 across the middle from its centre)
 	// Where the ball is drawn while the keeper holds it: between his gloves (the rig as just posed), a
 	// little in front of them, blended from where the simulation has it by how far he has gathered it
 	// (holdW3). After he lets it go (a throw or a punt) it eases from the last held spot onto its path.
@@ -806,12 +806,12 @@
 		drawFigures3D(WX, WD);
 		animateCrowd3D();
 		// The ball, at its true height, rolling; its shadow stays on the grass.
-		// Near true size close up (a little bigger than a head), growing with the camera's distance so it
+		// True size close up (about as big as a head), growing with the camera's distance so it
 		// never shrinks to a speck from the gantry.
 		// Taken on the chest or the thigh, the ball is drawn dropping from where he met it to his feet.
 		const ow = ball.owner, rs = ow && (ow.recvK === "chest" || ow.recvK === "thigh") && ow.gotAt !== undefined ? frame - ow.gotAt : 99;
 		let h = Math.max(0, ball.z || 0, rs >= 0 && rs < 14 ? (ow.recvZ || 0) * Math.pow(1 - rs / 14, 2) : 0), bx = WX(ball.x), bz = ball.y;
-		const br = G3.ballR = clamp(G3.cam.position.distanceTo(G3.v.set(bx, h * Z3, bz)) * BALL_R_PER_DIST, 2.4, 5);
+		const br = G3.ballR = clamp(G3.cam.position.distanceTo(G3.v.set(bx, h * Z3, bz)) * BALL_R_PER_DIST, BALL_R_MIN3, 5);
 		// In the keeper's hands it is drawn between his gloves (heldBall3D), coming up from the grass as he
 		// gathers it, and for a few frames after he lets it go it eases from there onto its true path.
 		const held = heldBall3D(ow, br, [ bx, h * Z3 + br, bz ]);

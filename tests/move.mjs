@@ -84,8 +84,8 @@ const anim = await page.evaluate(() => {
 	const owner = F.ball.owner; F.ball.owner = null; F.ball.x = 30; F.ball.y = 30; F.ball.z = 0;
 	const skate = p => {
 		const keep = [ p.x, p.y, p.vx, p.vy, p.dir, p.stride, p.runAmt, p.shuf ], res = {};
-		const saved = {}; for (const k of [ "kickA", "windUp", "lunge", "slideAI", "fall", "celebA", "jump", "dive", "plant", "recv", "jockW", "shieldW", "sta", "sprintAmt" ]) { saved[k] = p[k]; }
-		Object.assign(p, { kickA: 0, windUp: 0, lunge: 0, slideAI: 0, fall: 0, celebA: 0, jump: 0, dive: 0, plant: 0, recv: 0, jockW: 0, shieldW: 0, sta: 1, sprintAmt: 0 });
+		const saved = {}; for (const k of [ "kickA", "windUp", "lunge", "slideAI", "fall", "celebA", "jump", "dive", "plant", "recv", "jockW", "shieldW", "sta", "sprintAmt", "legK" ]) { saved[k] = p[k]; }
+		Object.assign(p, { kickA: 0, windUp: 0, lunge: 0, slideAI: 0, fall: 0, celebA: 0, jump: 0, dive: 0, plant: 0, recv: 0, jockW: 0, shieldW: 0, sta: 1, sprintAmt: 0, legK: 1 });
 		// Skating: a planted sole's ground speed against his own, running forward and backpedalling.
 		for (const [ name, vx, dir ] of [ [ "run", 2.6, 0 ], [ "back", 1.3, Math.PI ] ]) {
 			p.x = F.FW / 2; p.y = F.FH / 2; p.dir = dir; p.vx = vx; p.vy = 0; p.stride = 0; p.runAmt = 0.6; p.shuf = name === "back" ? 1 : 0;
@@ -214,7 +214,7 @@ const aim = await page.evaluate(() => new Promise(res => {
 	requestAnimationFrame(tick);
 }));
 check("kicking, the drawn body faces where the ball goes (the turn smoothing steps aside)", aim.med < 0.3, JSON.stringify(aim));
-check("players run in their own styles, and the 3D ball stays between true size and gantry size", feel.styles >= 8 && feel.ballR >= 2.4 && feel.ballR <= 5, JSON.stringify(feel));
+check("players run in their own styles, and the 3D ball stays between true size and gantry size", feel.styles >= 8 && feel.ballR >= 1.9 && feel.ballR <= 5, JSON.stringify(feel));
 // Matchday dressing: the home ends get a banner and waving flags; a home goal throws ticker tape.
 const dress = await page.evaluate(async () => {
 	const F = window.__ff, G = F.G3; const flags = G.endFlags ? G.endFlags.length : 0, banners = G.endBanners ? G.endBanners.length : 0;
