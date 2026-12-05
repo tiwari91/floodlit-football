@@ -98,8 +98,8 @@ const ov = await page.evaluate(async () => {
 	await wait(2300);
 	const gone = bn.hidden || +getComputedStyle(bn).opacity < 0.05;
 	F.board([ [ "Added time", "add", "+3" ] ], 3000);
-	const cv = document.querySelector(".pitchwrap canvas").getBoundingClientRect(), bd = document.getElementById("bcBoard").getBoundingClientRect();
-	const tagBottom = 88 * cv.height / (document.querySelector(".pitchwrap canvas").height / F.scale);
+	const cv = document.getElementById("pitch").getBoundingClientRect(), bd = document.getElementById("bcBoard").getBoundingClientRect();
+	const tagBottom = 88 * cv.height / (document.getElementById("pitch").height / F.scale);
 	return { cls, clear, early, gone, boardTop: bd.top - cv.top, tagBottom };
 });
 check("a goal banner shows alone (no line-ups or tip over it), then clears within ~2.7 s", /\bgoal\b/.test(ov.cls) && ov.clear && ov.early > 0.5 && ov.gone, JSON.stringify(ov));

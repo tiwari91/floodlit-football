@@ -653,9 +653,13 @@
 				if (sp > 0.6) { p.dir = turnToward(p.dir, Math.atan2(p.vy, p.vx), 0.2); }
 			} else {
 				const toBall = Math.atan2(ball.y - p.y, ball.x - p.x), mv = Math.atan2(p.vy, p.vx);
-				const away = Math.abs(Math.atan2(Math.sin(mv - toBall), Math.cos(mv - toBall))) > 1.9;
-				const look = sp < 1.5 || (away && sp < 2.3) || p.role === "gk";
-				p.dir = turnToward(p.dir, look || sp < 0.3 ? toBall : mv, look ? 0.12 : 0.2);
+				const off = Math.atan2(Math.sin(mv - toBall), Math.cos(mv - toBall)), away = Math.abs(off) > 1.9;
+				// Dropping off: a real player backpedals only at a jog. Quicker than that he opens his hips and runs
+				// side-on with his eyes on the ball, and flat out he turns and runs (a backwards sprint looked fake).
+				const back = away && p.role !== "gk" && sp >= BACKPEDAL_MAX;
+				const look = !back && (sp < 1.5 || away || p.role === "gk");
+				const side = back && sp < TURN_AND_RUN ? toBall + Math.sign(off) * (Math.abs(off) - SIDE_ON) : null;   // side-on: mv turned SIDE_ON back toward the ball
+				p.dir = turnToward(p.dir, side !== null ? side : look || sp < 0.3 ? toBall : mv, look ? 0.12 : 0.2);
 			}
 		}
 
@@ -689,6 +693,7 @@
 	// How much of his speed a man's legs show: where he really went this frame. Pushed back by another man (the
 	// players keep apart) or put back on the ring at a free kick, his legs ran at full speed on the spot. Only the
 	// drawing uses it (stepLimbs, gait3): his speed itself is untouched, so he still works his way round a man.
+	const BACKPEDAL_MAX = 1.15, TURN_AND_RUN = 1.95, SIDE_ON = 1.25;   // dropping off: backpedal below this speed, side-on up to the next, then turn and run; side-on is this far (rad) off his run
 	function matchSpeed () {
 		for (const p of players) {
 			const sp = Math.hypot(p.vx, p.vy), mv = p.px === undefined ? sp : Math.hypot(p.x - p.px, p.y - p.py);
