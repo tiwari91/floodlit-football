@@ -5,8 +5,9 @@
 	// quarter) so the feet keep pace with the ground instead of skating. Moving sideways or
 	// backwards he shuffles: shorter, quicker steps with the knees bent.
 	function stepLimbs () {
+		matchSpeed();
 		for (const p of players) {
-			const spd = Math.hypot(p.vx, p.vy), g = build(p);
+			const spd = Math.hypot(p.vx, p.vy) * (p.legK === undefined ? 1 : p.legK), g = build(p);   // what his legs show (matchSpeed)
 			const fwd = spd > 0.3 ? (p.vx * Math.cos(p.dir) + p.vy * Math.sin(p.dir)) / spd : 1;
 			p.shuf = (p.shuf || 0) + ((spd > 0.3 && fwd < 0.35 ? 1 : 0) - (p.shuf || 0)) * 0.15;
 			// Waiting for a pass he doesn't stand stock still: small steps to set his feet.
@@ -234,6 +235,9 @@
 		if (shoot && shoot.next && frame >= shoot.next) { nextShootCorner(); }
 		if (freeze > 0 && freezeKind === "review") {
 			if (review) { review.n++; }
+			// The match stops for the review: everyone pulls up and stands (they had kept their speed, legs frozen mid-stride).
+			for (const p of players) { p.vx = p.vy = 0; }
+			stepLimbs();
 			if (--freeze <= 0) { finishReview(); }
 			return;
 		}
@@ -680,6 +684,16 @@
 		syncOwnedBall();
 		stepBall();
 		contest();
+	}
+
+	// How much of his speed a man's legs show: where he really went this frame. Pushed back by another man (the
+	// players keep apart) or put back on the ring at a free kick, his legs ran at full speed on the spot. Only the
+	// drawing uses it (stepLimbs, gait3): his speed itself is untouched, so he still works his way round a man.
+	function matchSpeed () {
+		for (const p of players) {
+			const sp = Math.hypot(p.vx, p.vy), mv = p.px === undefined ? sp : Math.hypot(p.x - p.px, p.y - p.py);
+			p.legK = sp > 0.3 && mv < sp && mv < 30 ? mv / sp : 1;   // (not across a jump: a set piece placing him is no running)
+		}
 	}
 
 	function separate () {

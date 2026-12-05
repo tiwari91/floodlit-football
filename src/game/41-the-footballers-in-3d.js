@@ -983,7 +983,8 @@
 		const gSet = gk && ballNear > 0 && !down && jump <= 0 && fall < 0 && dive < 0 && !(p.kickA > 0) ? ballNear * (1 - a) : 0;
 		if (gSet > 0) { go.crouch += 2.6 * gSet; go.wide += 1.3 * gSet; go.toe[0] -= 0.15 * gSet; go.toe[1] -= 0.15 * gSet; }   // up on the balls of his feet
 		// The legs: each foot set down and carried through (see gait3), the hips as high as the planted feet allow.
-		const G = r.gait = gait3(rm ? Object.assign(Object.create(p), { vx: 0, vy: 0 }) : p, ph, dir, r.mir || 1, go);
+		const lk = p.legK === undefined ? 1 : p.legK;   // held back by a man or on the ring: the legs show where he really went
+		const G = r.gait = gait3(rm ? Object.assign(Object.create(p), { vx: 0, vy: 0 }) : lk < 1 ? Object.assign(Object.create(p), { vx: (p.vx || 0) * lk, vy: (p.vy || 0) * lk }) : p, ph, dir, r.mir || 1, go);
 		legsTo3(r, G);
 		// Each touch on the run: the foot coming through reaches on and flicks the ball ahead.
 		if (!rm && ball && ball.owner === p && !acting && p.touchPh !== undefined && a > 0.2) {
