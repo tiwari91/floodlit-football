@@ -13982,6 +13982,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				o.kickCd = 40;
 				if (!sliding) { q.pokeA = POKE_N3; }   // the leg goes in for it (drawn, see poke3 in pose3D)
 				gainBall(q);
+				// A slide wins it from the grass: the boot knocks it on a few yards and he takes it once he is
+				// back up. (He used to keep it at his feet and dribble on while still sitting down.)
+				if (sliding && ball.owner === q) {
+					const a = q.dir || 0;
+					ball.owner = null; ball.lastBy = q; ball.kickedAt = frame; ball.z = 0; ball.vz = 0;
+					ball.vx = Math.cos(a) * 3.4 + o.vx * 0.2; ball.vy = Math.sin(a) * 3.4 + o.vy * 0.2;
+					q.kickCd = (q.lunge > 0 ? q.lunge : q.slideAI || 0) + 14;
+				}
 				tallyBy(q, "tackle");
 				swing(q.team, 0.08);
 				if (isHuman) { burst(q.x, q.y, "Won it"); sfx("tackle"); stats.tackles++; } else if (q.team === 1) { oppStats.tackles++; } else { stats.aiTackles = (stats.aiTackles || 0) + 1; }
