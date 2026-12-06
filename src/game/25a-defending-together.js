@@ -136,6 +136,7 @@
 	// by squeezing across behind its own man (defendPlan), and three of a back four round the ball left a striker free.
 	function coverMan (t, pool, spot) {
 		const u = Math.sqrt(S), at = { x: spot[0], y: spot[1] };
-		const c = pool.filter(p => p.role !== "def" && rel(t, p.x) < rel(t, ball.x) + 40 && dist(p, ball) < 420 * u).sort((a, b) => (dist(a, at) - (a.job === "second" ? 50 * u : 0)) - (dist(b, at) - (b.job === "second" ? 50 * u : 0)))[0];
+		const near = rel(t, ball.x) < FMT.box + 100 * S;   // (round the box a defender does cover: there is no line left to hold)
+		const c = pool.filter(p => (near || p.role !== "def") && rel(t, p.x) < rel(t, ball.x) + 40 && dist(p, ball) < 420 * u).sort((a, b) => (dist(a, at) - (a.job === "second" ? 50 * u : 0)) - (dist(b, at) - (b.job === "second" ? 50 * u : 0)))[0];
 		return c || null;
 	}
