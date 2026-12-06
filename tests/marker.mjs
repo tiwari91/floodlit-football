@@ -26,4 +26,4 @@ check("standing, the marker is over his head (about 46 up)", stand > 43 && stand
 check("on the grass, the marker comes down near him (under 32 up)", down < 32, String(down));
 check("back on his feet, it rises again", back > 43, String(back));
 check("no page errors", errs.length === 0, errs.join(" | "));
-await browser.close(); done();
+await browser.close(); process.exit(done() ? 1 : 0);

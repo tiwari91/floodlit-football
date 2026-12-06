@@ -35,4 +35,4 @@ check("the band is narrow, not half the shorts", r.sOut < r.sN * 0.3, JSON.strin
 check("the bottom of each boot is a sole in another colour", r.bLowOdd > r.bLow * 0.8, JSON.stringify(r));
 check("the side of the boot has a flash", r.bSide > 10 && r.bSide < r.bN * 0.3, JSON.stringify(r));
 check("no page errors", errs.length === 0, errs.join(" | "));
-await browser.close(); done();
+await browser.close(); process.exit(done() ? 1 : 0);
