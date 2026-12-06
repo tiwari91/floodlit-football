@@ -391,7 +391,7 @@
 				reflectedLight.directDiffuse += sKey * mix(diffuseColor.rgb, vec3(1.0), 0.4) * sRim * ${(0.26 * k[2]).toFixed(3)} * max(sNear, 0.85 * sFar);
 				${k[1] > 0 ? `// skin shines a little (sweat under the lights), and dark skin shows it most: without that highlight on
 				// the brow, the nose and the cheekbones, a dark face under floodlights was a flat near-black shape
-				sSheen *= 1.5 + 2.6 * (1.0 - smoothstep(0.03, 0.22, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))));` : ""}
+				sSheen *= 1.3 + 1.3 * (1.0 - smoothstep(0.03, 0.22, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))));` : ""}
 				reflectedLight.directDiffuse += vec3(1.0, 0.95, 0.88) * sSheen * ${(0.045 * k[3]).toFixed(4)} * max(sNear, 0.6 * sFar);
 			}`);
 	}
@@ -426,7 +426,7 @@
 			// (The body's own neck is a short tube, open at the top, its rim sloping from low at the throat to high at the
 			// nape and standing up as spikes either side of the old narrow throat. This is a round column just wider than
 			// that rim: it starts inside the tube and carries its line on up into the skull, so the neck is one smooth shape.)
-			throat: () => loft3D([ [ 0.3, 0.86, 0.7, 0.9, -0.04 ], [ 0.75, 0.98, 0.93, 0.98, 0.04 ], [ 1.05, 1.03, 0.98, 0.98, 0.08 ], [ 1.45, 1.05, 0.99, 1.0, 0.08 ], [ 1.85, 1.06, 0.97, 0.99, 0.1 ], [ 2.3, 1.04, 0.93, 0.96, 0.12 ], [ 2.9, 0.95, 0.85, 0.9, 0.12 ] ], 24, 2),   // a footballer's neck: thick, flaring into the trapezius at the base, not a stalk
+			throat: () => loft3D([ [ 0.45, 0.8, 0.5, 0.85, -0.1 ], [ 0.82, 0.97, 0.9, 0.98, 0.03 ], [ 1.05, 1.03, 0.98, 0.98, 0.08 ], [ 1.45, 1.05, 0.99, 1.0, 0.08 ], [ 1.85, 1.06, 0.97, 0.99, 0.1 ], [ 2.3, 1.04, 0.93, 0.96, 0.12 ], [ 2.9, 0.95, 0.85, 0.9, 0.12 ] ], 24, 2),   // a footballer's neck: thick, flaring into the trapezius at the base, not a stalk
 			head: () => sculpt3D(new T.SphereGeometry(1, 48, 36)),
 		ear: () => earGeo3(),
 		nose: () => noseGeo3(),
