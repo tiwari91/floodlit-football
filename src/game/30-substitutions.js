@@ -554,6 +554,8 @@
 				// Not every save sticks: a hard shot or a wet ball can be spilled back into play.
 				if (Math.random() < 0.1 + (speed > 14 ? 0.06 : 0) + 0.7 * (1 - cond.handling)) { spill(taker, cond.wet ? "Spilled" : "Parried"); return; }
 			}
+			// A man on the grass mid-slide does not stop a loose ball at his feet: it comes off his boot.
+			if (taker && taker.role !== "gk" && (taker.slideAI > 0 || taker.lunge > 0)) { knockOn(taker, ball.vx, ball.vy); return; }
 			if (taker) { gainBall(taker); }
 			return;
 		}
@@ -597,12 +599,7 @@
 				gainBall(q);
 				// A slide wins it from the grass: the boot knocks it on a few yards and he takes it once he is
 				// back up. (He used to keep it at his feet and dribble on while still sitting down.)
-				if (sliding && ball.owner === q) {
-					const a = q.dir || 0;
-					ball.owner = null; ball.lastBy = q; ball.kickedAt = frame; ball.z = 0; ball.vz = 0;
-					ball.vx = Math.cos(a) * 3.4 + o.vx * 0.2; ball.vy = Math.sin(a) * 3.4 + o.vy * 0.2;
-					q.kickCd = (q.lunge > 0 ? q.lunge : q.slideAI || 0) + 14;
-				}
+				if (sliding && ball.owner === q) { knockOn(q, o.vx, o.vy); }
 				tallyBy(q, "tackle");
 				swing(q.team, 0.08);
 				if (isHuman) { burst(q.x, q.y, "Won it"); sfx("tackle"); stats.tackles++; } else if (q.team === 1) { oppStats.tackles++; } else { stats.aiTackles = (stats.aiTackles || 0) + 1; }
@@ -804,6 +801,14 @@
 		if (rnd() < heavy) { return "heavy"; }
 		if (c.back && c.space && !c.human) { return "turn"; }
 		return c.spd < 7 && (c.seed < 0.4 || c.play) ? "sole" : "inside";
+	}
+	// The ball off a sliding man's boot: on a few yards along his slide (with a little of the pace it had), and
+	// he cannot touch it again until he is back up.
+	function knockOn (q, vx, vy) {
+		const a = q.dir || 0;
+		ball.owner = null; ball.lastBy = q; ball.kickedAt = frame; ball.z = 0; ball.vz = 0;
+		ball.vx = Math.cos(a) * 3.4 + vx * 0.2; ball.vy = Math.sin(a) * 3.4 + vy * 0.2;
+		q.kickCd = (q.lunge > 0 ? q.lunge : q.slideAI || 0) + 14;
 	}
 	function gainBall (p) {
 		// A pass the other side has won (cut out, or picked up after it ran astray): frustration (37a).

@@ -10,6 +10,26 @@ const page = await ctx.newPage(), errs = [];
 page.on("pageerror", e => errs.push("pageerror: " + e.message));
 await page.goto(server.url + "?test", { timeout: 90000 }); await page.waitForSelector("#ovButton"); await page.click("#ovButton");
 await page.waitForFunction(() => window.__ff && window.__ff.state === "play" && window.__ff.freeze <= 0, null, { timeout: 90000 });
+// A loose ball rolling into a man mid-slide: he knocks it on too, he does not stop it at his feet. (Only while he
+// is still sliding: a man you take over stops his slide and may then take it.)
+const loose = await page.evaluate(() => {
+	const F = window.__ff, b = F.ball;
+	let owned = 0, touched = 0, tries = 0;
+	for (let t = 0; t < 40 && tries < 12; t++) {
+		if (F.state !== "play" || F.freeze > 0) { F.step(1); continue; }
+		const q = F.players.find((p, i) => i !== F.ctrl && p.role !== "gk");
+		b.owner = null; b.z = 0; b.vz = 0; b.vx = 1.2; b.vy = 0; b.shot = false; b.kickedAt = -99; b.intended = null;
+		q.kickCd = 0; q.slideAI = 20; q.x = b.x; q.y = b.y;
+		F.step(1);
+		if (q.slideAI <= 0) { continue; }   // taken over (or the play stopped): not a slide any more
+		tries++;
+		if (b.owner === q) { owned++; }
+		if (b.lastBy === q) { touched++; }
+		q.slideAI = 0;
+	}
+	return { owned, touched, tries };
+});
+check("a loose ball into a man mid-slide is knocked on, never kept", loose.tries >= 6 && loose.owned === 0 && loose.touched === loose.tries, JSON.stringify(loose));
 const r = await page.evaluate(() => {
 	const F = window.__ff, out = { slides: 0, owned: 0, knocked: 0 }, seen = new Set();
 	for (let f = 0; f < 9000; f++) {
