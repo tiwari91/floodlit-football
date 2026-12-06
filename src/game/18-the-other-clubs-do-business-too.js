@@ -151,6 +151,11 @@
 	// below the keeper's handling (a normal club's forwards are level with its keeper; ten up or down is a mismatch),
 	const finGap = p => A(p, "sho") - A(team(1 - p.team).find(q => q.role === "gk"), "def");
 	const finQ = p => { const g = finGap(p); return clamp(FIN_0 - g * (g < 0 ? FIN_KLO : FIN_K), FIN_MIN, 3); };   // (outclassed finishers fall away faster)
+	// how far a shot strays grows with the distance it is struck from (a miss is an angle off his line: from the
+	// edge of the area he is a little sharper than before, from thirty yards a good deal wilder) and when a man is
+	// on him as he strikes it (no time to set himself). d: his distance from the goal.
+	const SPREAD_0 = 0.35, SPREAD_K = 0.45, SPREAD_PRESS = 0.25;
+	const shotStray = (p, d) => clamp(SPREAD_0 + SPREAD_K * d / FMT.box, 0.7, 1.7) * (1 + SPREAD_PRESS * clamp((60 - openness(p)) / 40, 0, 1));
 	// a carrier's close control (passing and pace) against a challenge,
 	const shieldMul = o => clamp(1 - ((A(o, "pas") + A(o, "pac")) / 2 - 71) * 0.04, 0.5, 1.6);
 	// how far a computer-run pass strays (everyone takes the same beat to make up his mind: a quicker one for good passers only rushed them).

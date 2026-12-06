@@ -89,5 +89,19 @@ const vol = await fly(null, 0.8, 5, 32);
 check("a ball met out of the air is struck as a volley", vol.every(r => r.kind === "volley"), vol.map(r => r.kind).join(","));
 check("and leaves from where the boot met it, not from the grass", vol.every(r => r.z1 > 8), vol.map(r => r.z1.toFixed(1)).join(","));
 
+// How far the computer's shot strays (18): further with the distance it is struck from, and with a man on him.
+const stray = await page.evaluate(() => {
+	const F = window.__ff, p = F.outfield(0).find(q => q.role === "fwd"), them = F.outfield(1), at = [];
+	const set = (x, y) => { p.x = x; p.y = y; };
+	for (const q of them) { q.x = F.FW / 2; q.y = 30; }   // nobody near him
+	const gx = F.attackX(0);
+	set(gx - 200, F.FH / 2); at.push(F.shotStray(p, 200));
+	set(gx - 450, F.FH / 2); at.push(F.shotStray(p, 450));
+	them[0].x = p.x + 15; them[0].y = p.y; at.push(F.shotStray(p, 450));
+	return at;
+});
+check("a shot from thirty yards strays further than one from the edge of the area", stray[1] > stray[0] * 1.4, stray.map(v => v.toFixed(2)).join("/"));
+check("and further still with a man on him as he strikes it", stray[2] > stray[1] * 1.1, stray.map(v => v.toFixed(2)).join("/"));
+
 check("no page errors", errs.length === 0, errs.join(" | "));
 await browser.close(); process.exit(done() ? 1 : 0);

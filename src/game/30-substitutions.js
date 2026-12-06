@@ -566,7 +566,10 @@
 						if (body && ball.z > 30) { save *= 1 - SHOT_HIGH * clamp((ball.z - 30) / 25, 0, 1); }   // under the bar is the hardest to reach
 						if (ball.pen && ball.pen.gk === p) { if (!ball.pen.saved) { continue; } }
 						else if (ball.beaten === p) { continue; }
-						if (!(ball.pen && ball.pen.gk === p) && Math.random() > save * 1.2) { ball.beaten = p; continue; }
+						// A keeper who has seen it all the way from distance is set for it: the shot he gets to from
+						// thirty yards is rarely the one that beats him; a strike from close in is all reflexes.
+						const seen = ball.pen ? 0 : clamp((frame - (ball.kickedAt ?? frame) - SEEN_0) / SEEN_T, 0, 1);
+						if (!(ball.pen && ball.pen.gk === p) && Math.random() > 1 - Math.max(0, 1 - save * 1.2) * (1 - SEEN_K * seen)) { ball.beaten = p; continue; }
 					}
 					else {
 						// Outfielders don't catch a hard ball; defenders may get in the way of it.
@@ -652,6 +655,9 @@
 		}
 	}
 
+	// A keeper sees a shot coming (contest): from SEEN_0 frames after the strike he is getting set, and by SEEN_T more
+	// the chance of the ball beating him once he reaches it is down by SEEN_K.
+	const SEEN_0 = 10, SEEN_T = 20, SEEN_K = 0.7;
 	const TACKLE_TRY = 0.03, TACKLE_MISS = 16;   // the computer's standing tackle: how often the leg goes in (a frame, in reach), and the frames a miss costs him
 	// A header at goal: better finishers place it; everyone else just gets it on target, maybe.
 	function header (p) {

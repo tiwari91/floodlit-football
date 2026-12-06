@@ -486,7 +486,9 @@
 				const fin = (finQ(p) + Math.max(0, 0.75 - staOf(p)) * 0.8) * (tr(p, "poacher") && inAttackBox(p) ? 0.7 : 1);
 				// He picks the corner away from the keeper; how close he gets to it is his finishing.
 				const gkO = team(1 - p.team).find(q => q.role === "gk"), side = gkO && Math.abs(gkO.y - FH / 2) > 6 ? (gkO.y < FH / 2 ? 1 : -1) : (Math.random() < 0.5 ? 1 : -1);
-				const aim = FH / 2 + side * FMT.goal * 0.32 + (Math.random() * 2 - 1) * (14 + (60 + 45 * edge(1 - p.team)) * fin * (p.team === 1 ? lv.shot : 1)) * GH;
+				// A miss is an angle off his line, so the further out he is, the further from his corner it ends up;
+				// a man closed down snatches at it (shotStray).
+				const aim = FH / 2 + side * FMT.goal * 0.32 + (Math.random() * 2 - 1) * (14 + (60 + 45 * edge(1 - p.team)) * fin * (p.team === 1 ? lv.shot : 1)) * GH * shotStray(p, dg);
 				// With time and room close in, a finisher passes it into the corner rather than hitting it (22a).
 				const calm = dg < 230 * range && openness(p) > 48 && Math.random() < clamp(0.45 + (A(p, "sho") - 66) * 0.012, 0.15, 0.7);
 				shootAt(p, clamp(0.55 + Math.random() * 0.45 + (A(p, "sho") - 66) * 0.008, 0.4, 1), aim, { calm });
