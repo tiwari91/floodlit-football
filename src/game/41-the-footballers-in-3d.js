@@ -1603,6 +1603,15 @@
 	// Paint a body's kit by region (from the converter): 0 skin, 1 shirt, 2 shorts, 3 socks, 4 boots, 5 arm below
 	// the sleeve, 6 hand, 7 the trim (collar, cuffs, sock tops), 8 the captain's band. The shirt takes its club's pattern from where each point sits on the body at rest,
 	// by the same rules as the old shirt's shader (pat: PATTERN3; second: its other colour).
+	// The small kit details at rest-pose positions (x forward, y up, z out to the side): a band round the hem of
+	// each leg of the shorts (cols[9]; not a side stripe, as the flat side of the shorts swings out when he runs),
+	// and on each boot a sole and a flash on its outer side (cols[10]).
+	// Returns the colour for a point that is part of a detail, or null.
+	function kitDetail3D (region, x, y, z, rgb) {
+		const az = Math.abs(z);
+		if (region === 2) { return y < 10.75 ? rgb[9] : null; }
+		return y < -0.05 || (az > 2.85 && y > 0.25 && y < 0.9 && x > -0.9 && x < 2.2) ? rgb[10] : null;
+	}
 	function paintBody3D (rig, cols, pat, second) {
 		const key = `${cols.join("|")}|${pat}|${second}`;
 		if (rig.bodyKey === key) { return; }
@@ -1618,6 +1627,7 @@
 				const km = pat === 1 ? Math.sin(Math.atan2(z, x) * 5) >= 0 : pat === 2 ? Math.sin(y * 1.7) >= 0 : pat === 3 ? z >= 0 : pat === 4 ? Math.abs(y - 4.7 + z * 0.95) < 1.5 : (Math.abs(z) > 2.7 && y < 8.3) || y > 8.4;
 				if (km) { c = c2; }
 			}
+			else if (reg[v] === 2 || reg[v] === 4) { c = kitDetail3D(reg[v], P.getX(v), P.getY(v), P.getZ(v), rgb) || c; }
 			a.setXYZ(v, c[0], c[1], c[2]);
 		}
 		a.needsUpdate = true;
@@ -1641,7 +1651,9 @@
 			// the shirt pulled up over his head: a bare chest and arms (the head parts draw the shirt round his head)
 			const sh = rig.shirtHead, top = sh ? skin : kit.shirt;
 			const arm = kit.sleeves && !sh ? kit.shirt : skin, band = kit.captain && !sh ? (deltaE(kit.shirt, "#f4f1e6") < 25 ? "#1d2330" : "#f4f1e6") : arm;   // the captain's band: white, or dark on a white shirt
-			paintBody3D(rig, [ skin, top, kit.shorts, kit.socks || kit.shirt, kit.boots || "#1a1a1a", arm, kit.gloves || skin, sh ? skin : trim3D(kit), band ], sh ? 0 : kit.pattern || 0, kit.second);
+			const boots = kit.boots || "#1a1a1a", trim = trim3D(kit);
+			const stripe = deltaE(kit.shorts, trim) > 20 ? trim : deltaE(kit.shorts, kit.shirt) > 20 ? kit.shirt : lum(kit.shorts) > 0.5 ? "#1d2330" : "#f4f1e6";   // the trim, else the shirt, else white or dark
+			paintBody3D(rig, [ skin, top, kit.shorts, kit.socks || kit.shirt, boots, arm, kit.gloves || skin, sh ? skin : trim, band, stripe, lum(boots) > 0.5 ? "#26292c" : "#e4e6e8" ], sh ? 0 : kit.pattern || 0, kit.second);
 		}
 		for (const [ name, joint, side ] of PART_PLAN3) {
 			if (body && BODY_SKIP3.has(name)) { continue; }

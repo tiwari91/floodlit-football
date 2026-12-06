@@ -21643,6 +21643,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// Paint a body's kit by region (from the converter): 0 skin, 1 shirt, 2 shorts, 3 socks, 4 boots, 5 arm below
 	// the sleeve, 6 hand, 7 the trim (collar, cuffs, sock tops), 8 the captain's band. The shirt takes its club's pattern from where each point sits on the body at rest,
 	// by the same rules as the old shirt's shader (pat: PATTERN3; second: its other colour).
+	// The small kit details at rest-pose positions (x forward, y up, z out to the side): a band round the hem of
+	// each leg of the shorts (cols[9]; not a side stripe, as the flat side of the shorts swings out when he runs),
+	// and on each boot a sole and a flash on its outer side (cols[10]).
+	// Returns the colour for a point that is part of a detail, or null.
+	function kitDetail3D (region, x, y, z, rgb) {
+		const az = Math.abs(z);
+		if (region === 2) { return y < 10.75 ? rgb[9] : null; }
+		return y < -0.05 || (az > 2.85 && y > 0.25 && y < 0.9 && x > -0.9 && x < 2.2) ? rgb[10] : null;
+	}
 	function paintBody3D (rig, cols, pat, second) {
 		const key = `${cols.join("|")}|${pat}|${second}`;
 		if (rig.bodyKey === key) { return; }
@@ -21658,6 +21667,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				const km = pat === 1 ? Math.sin(Math.atan2(z, x) * 5) >= 0 : pat === 2 ? Math.sin(y * 1.7) >= 0 : pat === 3 ? z >= 0 : pat === 4 ? Math.abs(y - 4.7 + z * 0.95) < 1.5 : (Math.abs(z) > 2.7 && y < 8.3) || y > 8.4;
 				if (km) { c = c2; }
 			}
+			else if (reg[v] === 2 || reg[v] === 4) { c = kitDetail3D(reg[v], P.getX(v), P.getY(v), P.getZ(v), rgb) || c; }
 			a.setXYZ(v, c[0], c[1], c[2]);
 		}
 		a.needsUpdate = true;
@@ -21681,7 +21691,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// the shirt pulled up over his head: a bare chest and arms (the head parts draw the shirt round his head)
 			const sh = rig.shirtHead, top = sh ? skin : kit.shirt;
 			const arm = kit.sleeves && !sh ? kit.shirt : skin, band = kit.captain && !sh ? (deltaE(kit.shirt, "#f4f1e6") < 25 ? "#1d2330" : "#f4f1e6") : arm;   // the captain's band: white, or dark on a white shirt
-			paintBody3D(rig, [ skin, top, kit.shorts, kit.socks || kit.shirt, kit.boots || "#1a1a1a", arm, kit.gloves || skin, sh ? skin : trim3D(kit), band ], sh ? 0 : kit.pattern || 0, kit.second);
+			const boots = kit.boots || "#1a1a1a", trim = trim3D(kit);
+			const stripe = deltaE(kit.shorts, trim) > 20 ? trim : deltaE(kit.shorts, kit.shirt) > 20 ? kit.shirt : lum(kit.shorts) > 0.5 ? "#1d2330" : "#f4f1e6";   // the trim, else the shirt, else white or dark
+			paintBody3D(rig, [ skin, top, kit.shorts, kit.socks || kit.shirt, boots, arm, kit.gloves || skin, sh ? skin : trim, band, stripe, lum(boots) > 0.5 ? "#26292c" : "#e4e6e8" ], sh ? 0 : kit.pattern || 0, kit.second);
 		}
 		for (const [ name, joint, side ] of PART_PLAN3) {
 			if (body && BODY_SKIP3.has(name)) { continue; }
@@ -23604,7 +23616,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			mk.me.position.set(x, 0.45, z); mk.me.scale.set(22, 1, 22);
 			mk.meFill.position.set(x, 0.4, z); mk.meFill.scale.set(22, 1, 22);
 			mk.arrow.position.set(x, 0.5, z); mk.arrow.rotation.y = -WD(me.dir);
-			mk.cone.position.set(x, 46 + (reduceMotion ? 0 : Math.sin(frame * 0.15) * 1.5), z);
+			mk.cone.position.set(x, MARK_UP3 - MARK_DROP3 * markLow3(me) + (reduceMotion ? 0 : Math.sin(frame * 0.15) * 1.5), z);
 		}
 		if (playing && !receiver && !(ball.owner && ball.owner.team === 0) && !inHands(ball.owner)) {   // who S switches you to: a dashed ring at his feet
 			const m = nextSwitchTarget();
@@ -23751,6 +23763,19 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		ctx.fillStyle = "#eef2ec"; ctx.fillText(txt, q.x, q.y - h / 2 - 1);
 		ctx.globalAlpha = 1;
 	}
+	// The marker cone over your man sits just over his head (46 up) when he stands. On the grass (a slide, the
+	// get-up after it, a fall or a dive) it comes down by MARK_DROP3 with him, eased so it glides rather than jumps;
+	// at standing height over a man sitting near the camera it floated far above him, pointing at empty grass.
+	// The name plate (10 higher) follows it.
+	const MARK_UP3 = 46, MARK_DROP3 = 20;
+	function markLow3 (p) {
+		const ctrlMe = players.indexOf(p) === ctrl;
+		const down = p.slideAI > 0 || (ctrlMe && p.lunge > 0) || p.fall > 0 || p.dive > 0;
+		const gettingUp = (ctrlMe && p.lungeCd > 17 && p.lungeCd <= 31) || (p.slideCd > 94 && p.slideCd <= 108);
+		const want = down ? 1 : gettingUp ? 0.6 : 0;
+		G3.markLow = (G3.markLow || 0) + (want - (G3.markLow || 0)) * (reduceMotion ? 1 : 0.25);
+		return G3.markLow;
+	}
 	// The HUD over the 3D picture: everything the 2D cameras write in words and marks.
 	// Shots that are not about your man: the kick-off sweep, a goal and its celebration, the manager's run, the stretcher. His
 	// ring, cone, plate and the off-screen arrow stay off them (close in, they were drawn huge over the scene).
@@ -23776,7 +23801,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		if (playing && !cutaway3D()) { tags3D(me); ctx.textAlign = "center"; ctx.textBaseline = "middle"; }
 		if (me && !cutaway3D()) {
-			const foot = proj3D(me.x, me.y, 0), top = proj3D(me.x, me.y, 56);
+			const foot = proj3D(me.x, me.y, 0), top = proj3D(me.x, me.y, MARK_UP3 + 10 - MARK_DROP3 * G3.markLow);
 			if (foot) {
 				drawSprintBar(me, foot.x, foot.y + Math.max(5, 7 * foot.k), Math.max(22, 30 * foot.k));
 				if (me.lungeCd > 0 && ball.owner !== me) {   // tackle recharging

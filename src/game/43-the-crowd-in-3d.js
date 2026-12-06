@@ -864,7 +864,7 @@
 			mk.me.position.set(x, 0.45, z); mk.me.scale.set(22, 1, 22);
 			mk.meFill.position.set(x, 0.4, z); mk.meFill.scale.set(22, 1, 22);
 			mk.arrow.position.set(x, 0.5, z); mk.arrow.rotation.y = -WD(me.dir);
-			mk.cone.position.set(x, 46 + (reduceMotion ? 0 : Math.sin(frame * 0.15) * 1.5), z);
+			mk.cone.position.set(x, MARK_UP3 - MARK_DROP3 * markLow3(me) + (reduceMotion ? 0 : Math.sin(frame * 0.15) * 1.5), z);
 		}
 		if (playing && !receiver && !(ball.owner && ball.owner.team === 0) && !inHands(ball.owner)) {   // who S switches you to: a dashed ring at his feet
 			const m = nextSwitchTarget();
@@ -1011,6 +1011,19 @@
 		ctx.fillStyle = "#eef2ec"; ctx.fillText(txt, q.x, q.y - h / 2 - 1);
 		ctx.globalAlpha = 1;
 	}
+	// The marker cone over your man sits just over his head (46 up) when he stands. On the grass (a slide, the
+	// get-up after it, a fall or a dive) it comes down by MARK_DROP3 with him, eased so it glides rather than jumps;
+	// at standing height over a man sitting near the camera it floated far above him, pointing at empty grass.
+	// The name plate (10 higher) follows it.
+	const MARK_UP3 = 46, MARK_DROP3 = 20;
+	function markLow3 (p) {
+		const ctrlMe = players.indexOf(p) === ctrl;
+		const down = p.slideAI > 0 || (ctrlMe && p.lunge > 0) || p.fall > 0 || p.dive > 0;
+		const gettingUp = (ctrlMe && p.lungeCd > 17 && p.lungeCd <= 31) || (p.slideCd > 94 && p.slideCd <= 108);
+		const want = down ? 1 : gettingUp ? 0.6 : 0;
+		G3.markLow = (G3.markLow || 0) + (want - (G3.markLow || 0)) * (reduceMotion ? 1 : 0.25);
+		return G3.markLow;
+	}
 	// The HUD over the 3D picture: everything the 2D cameras write in words and marks.
 	// Shots that are not about your man: the kick-off sweep, a goal and its celebration, the manager's run, the stretcher. His
 	// ring, cone, plate and the off-screen arrow stay off them (close in, they were drawn huge over the scene).
@@ -1036,7 +1049,7 @@
 		}
 		if (playing && !cutaway3D()) { tags3D(me); ctx.textAlign = "center"; ctx.textBaseline = "middle"; }
 		if (me && !cutaway3D()) {
-			const foot = proj3D(me.x, me.y, 0), top = proj3D(me.x, me.y, 56);
+			const foot = proj3D(me.x, me.y, 0), top = proj3D(me.x, me.y, MARK_UP3 + 10 - MARK_DROP3 * G3.markLow);
 			if (foot) {
 				drawSprintBar(me, foot.x, foot.y + Math.max(5, 7 * foot.k), Math.max(22, 30 * foot.k));
 				if (me.lungeCd > 0 && ball.owner !== me) {   // tackle recharging
