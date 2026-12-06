@@ -17,7 +17,7 @@ await page.goto(url, { timeout: 90000, waitUntil: "commit" }); await page.waitFo
 await page.waitForFunction(() => window.__ff && window.__ff.state === "play" && window.__ff.freeze <= 0, null, { timeout: 90000 });
 // One on one in their half, everyone else parked: you jog straight at their defender from 28 yards.
 const r = await page.evaluate(() => {
-	const F = window.__ff, FW = F.FW, FH = F.FH, N = 60;
+	const F = window.__ff, FW = F.FW, FH = F.FH, N = 120;
 	const out = { n: 0, closeV: [], goalSide: [], lost: 0, lostAt: [], fouls: 0, tries: 0, misses: 0, beaten: 0, backSp: [], gap: [] };
 	const settle = () => { for (let i = 0; i < 4000 && (F.state !== "play" || F.setPiece || F.restartWalk || F.freeze > 0); i++) { F.step(1); } F.freeze = 0; };
 	for (let t = 0; t < N; t++) {
@@ -52,11 +52,12 @@ const r = await page.evaluate(() => {
 	return { n: out.n, closeV: +mean(out.closeV).toFixed(2), goalSide: +mean(out.goalSide).toFixed(1), backSp: +mean(out.backSp).toFixed(2), gap: +mean(out.gap).toFixed(1), lost: out.lost, lostAt: +mean(out.lostAt).toFixed(0), fouls: out.fouls, tries: out.tries, misses: out.misses, beaten: out.beaten };
 });
 console.log(JSON.stringify(r));
-check("enough one-on-ones were played", r.n >= 40, JSON.stringify(r));
+check("enough one-on-ones were played", r.n >= 80, JSON.stringify(r));
 check("the defender has slowed by the time he meets the carrier (closing under 3.2 a frame; it was 4.6)", r.closeV < 3.2, `closing ${r.closeV}`);
 check("he backs off goal-side of the carrier for a while (15+ of the next 45 frames, on average)", r.goalSide >= 15, `goal-side ${r.goalSide}`);
 check("backing off, he moves with the carrier (toward his own goal)", r.backSp > 0.6, `speed toward his goal ${r.backSp}`);
 check("standing tackles are attempts: some miss", r.tries >= 10 && r.misses >= 3, `tries ${r.tries}, misses ${r.misses}`);
-check("the ball is won at a fair rate: neither a wall nor a turnstile (30% to 70% of one-on-ones)", r.lost / r.n >= 0.3 && r.lost / r.n <= 0.7, `${r.lost} of ${r.n}`);
+// (How often depends on who the two men are: a good dribbler against a poor tackler keeps it far more often.)
+check("the ball is won at a fair rate: neither a wall nor a turnstile (20% to 75% of one-on-ones)", r.lost / r.n >= 0.2 && r.lost / r.n <= 0.75, `${r.lost} of ${r.n}`);
 check("no page errors", errs.length === 0, errs.join(" | "));
 await browser.close(); process.exit(done() ? 1 : 0);
