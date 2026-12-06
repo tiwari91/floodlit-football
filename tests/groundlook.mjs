@@ -41,24 +41,28 @@ const read = (page, cam) => page.evaluate(cam => {
 }, cam);
 {
 	const { ctx, page } = await open("high");
-	const info = await page.evaluate(() => { const F = window.__ff, G = F.G3, im = G.ground.material.map.image; return { tex: im.width, ww: G.ground.geometry.parameters.width, FW: F.FW, FH: F.FH }; });
+	const info = await page.evaluate(() => { const F = window.__ff, G = F.G3, im = G.ground.material.map.image; return { tex: im.width, ww: G.ground.geometry.parameters.width, FW: F.FW, FH: F.FH, mow: G.mow }; });
 	check("High paints the pitch at twice the size", info.tex >= info.ww * 1.9, JSON.stringify(info));
-	// Straight down on the boundary between two mown bands, a quarter of the way up the pitch (clear of the lines
-	// and the worn middle): the picture is about 150 units wide, the boundary down its middle.
-	const band = 100, bx = Math.round(info.FW * 0.3 / band) * band, z = info.FH * 0.27;
-	const top = await read(page, { fov: 30, eye: [ bx, 280, z ], look: [ bx, 0, z ], up: [ 0, 0, -1 ] });
+	// Zoomed in from broadcast height on the boundary between two mown bands, looking along it (clear of the lines
+	// and the worn middle): the picture is about three and a half bands wide, the boundary down its middle.
+	const diag = info.mow === "diag", wide = info.mow === "wide", band = diag ? info.FW / 14 : wide ? info.FW / Math.round(info.FW / 200) : info.FW / Math.round(info.FW / 100);
+	const nx = diag ? Math.SQRT1_2 : 1, nz = diag ? Math.SQRT1_2 : 0, tx = -nz, tz = nx;   // across the bands, and along them
+	const P = diag ? [ info.FW / 2 + nx * band * 2 - tx * 150, info.FH / 2 + nz * band * 2 - tz * 150 ] : [ Math.round(info.FW * 0.3 / band) * band, info.FH * 0.6 ];
+	const bx = P[0], z = P[1], back = 760, eye = [ bx + tx * back, 420, z + tz * back ];
+	const top = await read(page, { fov: 12 * band / 100, eye, look: [ bx, 0, z ] });
+	const striped = diag || wide || info.mow === "stripes";
 	const n = top.cols.length, avg = (a, b) => top.cols.slice(Math.floor(a * n), Math.floor(b * n)).reduce((s, v) => s + v, 0) / (Math.floor(b * n) - Math.floor(a * n));
-	const left = avg(0.08, 0.3), right = avg(0.7, 0.92), lo = Math.min(left, right), hi = Math.max(left, right);
-	check("two neighbouring mown bands differ by a tenth or more in brightness", hi / lo >= 1.1, `${left.toFixed(1)} against ${right.toFixed(1)}`);
+	const left = avg(0.27, 0.45), right = avg(0.55, 0.73), lo = Math.min(left, right), hi = Math.max(left, right);
+	check("two neighbouring mown bands differ by a tenth or more in brightness", !striped || hi / lo >= 1.1, `${info.mow}: ${left.toFixed(1)} against ${right.toFixed(1)}`);
 	// the width of the change: from a quarter to three quarters of the way between the two levels
 	const sm = top.cols.map((v, i) => { let s = 0, c = 0; for (let k = -3; k <= 3; k++) { if (top.cols[i + k] !== undefined) { s += top.cols[i + k]; c++; } } return s / c; });
 	const up = right > left, q1 = lo + (hi - lo) * 0.25, q3 = lo + (hi - lo) * 0.75;
 	let a = -1, b = -1;
 	for (let i = Math.floor(n * 0.25); i < n * 0.75; i++) { const v = up ? sm[i] : sm[n - 1 - i]; if (a < 0 && v >= q1) { a = i; } if (b < 0 && v >= q3) { b = i; } }
-	const unitsPerPx = 2 * 280 * Math.tan(15 * Math.PI / 180) * (top.w / top.h) / top.w, edge = Math.abs(b - a) * unitsPerPx;
-	check("the edge of a band is a few units wide (under 7), not a blur", a >= 0 && b >= 0 && edge < 7, `${edge.toFixed(1)} units`);
+	const unitsPerPx = 2 * Math.hypot(420, back) * Math.tan(6 * band / 100 * Math.PI / 180) / top.h, edge = Math.abs(b - a) * unitsPerPx;
+	check("the edge of a band is a few units wide (under 7), not a blur", !striped || (a >= 0 && b >= 0 && edge < 7), `${edge.toFixed(1)} units`);
 	// Low over the grass, looking along it: the turf within about 60 units has a grain.
-	const low = await read(page, { fov: 40, eye: [ bx + 50, 7, z + 40 ], look: [ bx + 50, 0, z - 10 ] });
+	const low = await read(page, { fov: 40, eye: [ bx + 50, 7, info.FH * 0.27 + 40 ], look: [ bx + 50, 0, info.FH * 0.27 - 10 ] });
 	check("close to the camera the turf has a grain of blades", low.grain > 0.035, low.grain.toFixed(4));
 	// and from the broadcast height it does not sparkle: the grain has averaged out
 	const far = await read(page, { fov: 30, eye: [ info.FW * 0.3, 420, info.FH + 520 ], look: [ info.FW * 0.3, 0, info.FH * 0.4 ] });

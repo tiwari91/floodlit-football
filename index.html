@@ -19033,6 +19033,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function grassShader3D (mat, gs, detail) {
 		const mow = gs && cond.surfaceKey !== "turf" && gs.mow !== "rings" ? gs.mow : "stripes";
 		const kind = mow === "checks" ? 2 : mow === "diag" ? 3 : mow === "rings" ? 0 : 1;
+		G3.mow = mow;
 		const bands = Math.round(FW / (mow === "wide" ? 200 : 100)), prev = mat.onBeforeCompile, prevKey = prev ? mat.customProgramCacheKey() : "", night = cond.ko !== "day";
 		mat.onBeforeCompile = (sh, r) => {
 			if (prev) { prev(sh, r); }
@@ -19109,11 +19110,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 							${detail ? `// close in, the blades themselves (two sizes, turned, so the tiles never line up); far off they
 							// average out to nothing in the mip levels
 							float bl = texture2D(ffTurf, q / 7.0).r * 0.6 + texture2D(ffTurf, mat2(0.94, 0.34, -0.34, 0.94) * q / 12.5 + 0.5).r * 0.4 - 0.5;
-							diffuseColor.rgb *= (1.0 + 0.9 * bl) * mix(vec3(1.0), vec3(1.05, 1.03, 0.86), clamp(bl * 2.5, 0.0, 1.0) * (1.0 - line));` : ""}
+							// and within a few strides of a low camera, a coarser set (blades standing nearer the lens) and a
+							// stronger hand, so the turf at his feet is grass and not baize
+							float nearB = 1.0 - smoothstep(30.0, 170.0, dist);
+							bl += nearB * 0.55 * (texture2D(ffTurf, mat2(0.5, 0.87, -0.87, 0.5) * q / 3.4 + 0.27).r - 0.5);
+							diffuseColor.rgb *= (1.0 + (0.9 + 0.7 * nearB) * bl) * mix(vec3(1.0), vec3(1.05, 1.03, 0.86), clamp(bl * 2.5, 0.0, 1.0) * (1.0 - line));` : ""}
 						}
 					}`);
 		};
-		mat.customProgramCacheKey = () => `${prevKey}|ff-grass3${kind}${detail ? "d" : ""}${cond.wet ? "w" : ""}${cond.snow ? "s" : ""}${cond.ko === "day" ? "" : "n"}`;
+		mat.customProgramCacheKey = () => `${prevKey}|ff-grass4${kind}${detail ? "d" : ""}${cond.wet ? "w" : ""}${cond.snow ? "s" : ""}${cond.ko === "day" ? "" : "n"}`;
 	}
 	// An afternoon in the sun: the stands' shadow on the grass, painted into the pitch picture once (no cost
 	// per frame). The sun comes over the near stand (as the players' shadows say); the sunlit part of the pitch

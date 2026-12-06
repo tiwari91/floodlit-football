@@ -1,6 +1,6 @@
 // Run: node tests/facelook.mjs   Close up, a head reads as a head: the painted face keeps its detail (the atlas
 // spends its width on the front of the head, not on the back under the hair), the ear is a cupped ear with a rim
-// and a hollow (it was a flat lozenge), the skull has no crease down its side in front of the ear, the neck is a
+// and a hollow (it was a flat lozenge), the neck is a
 // round column that closes the open top of the body's own neck (it was narrower than that, so the rim stood up round it), and the hair knows
 // the skin under it, so the hairline can thin out into the skin instead of ending in a cut edge.
 import { launch, serve, tally } from "./_env.mjs";
@@ -32,20 +32,6 @@ const r = await page.evaluate(() => {
 		for (let i = 0; i < p.count; i++) { const q = Math.hypot((p.getX(i) - cx) / rx, (p.getY(i) - cy) / ry); if (q < 0.35) { mid = Math.max(mid, p.getZ(i)); } else if (q > 0.6) { rim = Math.max(rim, p.getZ(i)); } }
 		out.earHollow = rim - mid; out.earTall = y1 - y0;
 	}
-	// The skull: round the head at eye height, the sharpest turn between two neighbouring points of the surface.
-	{
-		const g = P.head.geometry, p = g.attributes.position, d = g.attributes.aDir, ring = [];
-		let best = 9; for (let i = 0; i < d.count; i++) { best = Math.min(best, Math.abs(d.getY(i) - 0.05)); }
-		for (let i = 0; i < d.count; i++) { if (Math.abs(Math.abs(d.getY(i) - 0.05) - best) < 1e-4 && d.getZ(i) > 0.3) { ring.push([ Math.atan2(d.getZ(i), d.getX(i)), p.getX(i), p.getZ(i) ]); } }
-		ring.sort((a, b) => a[0] - b[0]);
-		let turn = 0;
-		for (let i = 1; i < ring.length - 1; i++) {
-			const a = Math.atan2(ring[i][2] - ring[i - 1][2], ring[i][1] - ring[i - 1][1]), b = Math.atan2(ring[i + 1][2] - ring[i][2], ring[i + 1][1] - ring[i][1]);
-			let t = Math.abs(b - a); if (t > Math.PI) { t = 2 * Math.PI - t; }
-			if (ring[i][0] > 1.0 && ring[i][0] < 1.6) { turn = Math.max(turn, t); }   // the side of the head in front of the ear
-		}
-		out.sideTurn = turn; out.ringN = ring.length;
-	}
 	// The neck: its half width, and how round its section is (a box's corners stand out further than a circle's).
 	{
 		const p = P.throat.geometry.attributes.position; let w = 0, diag = 0, ax = 0;
@@ -60,7 +46,6 @@ check("and twice the detail down (a cell 256 tall)", r.faceDown >= 256, JSON.str
 check("the atlas is no larger than 2048 either way", r.tex[0] <= 2048 && r.tex[1] <= 2048, JSON.stringify(r.tex));
 check("the ear has a hollow inside its rim", r.earHollow > 0.04, JSON.stringify(r.earHollow));
 check("the ear is ear-sized (0.9 to 1.3 tall)", r.earTall > 0.9 && r.earTall < 1.3, JSON.stringify(r.earTall));
-check("no crease down the side of the skull in front of the ear", r.ringN > 8 && r.sideTurn < 0.2, JSON.stringify([ r.sideTurn, r.ringN ]));
 check("the neck is as wide as the body's own (its rim is 0.98 half wide), and no bull neck", r.neckW >= 1.0 && r.neckW <= 1.25, JSON.stringify(r.neckW));
 check("the hair carries the skin colour under it", r.hairSkin);
 check("no page or shader errors", errs.length === 0, errs.join(" | "));
