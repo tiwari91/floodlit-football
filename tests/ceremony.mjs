@@ -40,6 +40,16 @@ const drawRate = page => page.evaluate(async () => { const F = window.__ff, d0 =
 	const before = await mem(page);
 	const started = await page.evaluate(() => { const F = window.__ff; F.celebrateTrophy("league trophy"); return F.ceremonyInfo(); });
 	check("the ceremony starts after a title is won", started.on && started.phase === "stage" && started.team >= 5 && started.tEnd > 25 && started.tEnd < 62, JSON.stringify(started));
+	// One man on the steps at a time: nobody is on the treads or the top step (the deck by the stage's edge) while
+	// another is, and the next man reaches the top only once the one before has turned and walked off from the presenter.
+	const line = await page.evaluate(() => {
+		const F = window.__ff, P = F.ceremonyPlan(), T = F.ceremonyInfo().tLift, both = [], early = [];
+		const inZone = s => s.stairs !== undefined || (s.h > 0 && s.x < P.left + 10);
+		for (let t = 0; t < T; t += 0.05) { const z = F.ceremonySpots(t).filter(inZone); if (z.length > 1) { both.push([ +t.toFixed(2), z.map(s => s.i) ]); } }
+		for (let k = 1; k < P.men.length; k++) { const a = P.men[k - 1], b = P.men[k]; if (b.stairs1 < a.stopEnd) { early.push([ b.i, +(a.stopEnd - b.stairs1).toFixed(2) ]); } }
+		return { men: P.men.length, both: both.slice(0, 5), nBoth: both.length, early, tEnd: +F.ceremonyInfo().tEnd.toFixed(1) };
+	});
+	check("one man on the steps at a time; the next reaches the top only after the one before has turned and walked off", line.men >= 5 && line.nBoth === 0 && line.early.length === 0, JSON.stringify(line));
 	const shot = async (name, t) => {
 		const d0 = await page.evaluate(t => { window.__ff.ceremonySeek(t); return window.__ff.drawn; }, t); await sleep(1100);
 		// The captions and the phase follow the pictures: on a machine too busy to draw, wait for a few to be drawn.

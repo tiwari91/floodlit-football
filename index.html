@@ -24838,6 +24838,7 @@ function blockTry3 (p, dir, m) {
 	   turns to the crowd with it and walks along the front of the stage to his place in the group. The captain
 	   comes last, takes the trophy off its plinth, carries it to the middle of the group and lifts it. */
 	const CER_WALK = 24, CER_STEP_T = 0.34, CER_STOP = 1.8, CER_GRAB = 1.5;   // walking pace (units a second), seconds a tread, the stop at the presenter, taking the trophy
+	const CER_CLEAR = 0.15;   // seconds between the man before walking off from the presenter and the next reaching the top of the steps
 	const CER_IDLE_A = [ "hips", "folded", "back", "chat", "bounce", "loose", "front", "folded", "chat", "hips", "bounce" ];
 	const CER_IDLE_B = [ "loose", "hips", "chat", "front", "folded", "hips", "bounce", "loose", "back", "folded", "chat" ];
 	const CER_STAGE_A = [ "hips", "loose", "folded", "front", "hips", "loose", "back", "folded", "loose", "hips", "front" ];
@@ -24848,7 +24849,7 @@ function blockTry3 (p, dir, m) {
 	function planCeremony (C) {
 		const { W, D, H } = CER_STAGE, sx = C.sx, sz = C.sz, mine = C.team, N = mine.length, left = sx - W / 2, top = H + 0.4;
 		C.left = left; C.top = top; C.frontZ = sz + D / 2; C.laneS = sz + 13; C.laneP = sz + 6; C.laneF = sz + 17;   // the steps' lane, the presenter's, the walk along the front
-		C.presX = left + 42; C.plinth = [ left + 66, sz + 3 ]; C.centre = [ sx, sz + 13 ];
+		C.presX = left + 32; C.plinth = [ left + 66, sz + 3 ]; C.centre = [ sx, sz + 13 ];
 		const gap = clamp(26 / N, 2.3, 2.9), tLine = 2.6, stopX = C.presX - 15;
 		// The group on the stage: two rows either side of the captain's place, filled from the far end first so
 		// nobody walks through a man already standing there.
@@ -24856,8 +24857,10 @@ function blockTry3 (p, dir, m) {
 		const all = [ [ 15, 0 ], [ -15, 0 ], [ 9, 1 ], [ -9, 1 ], [ 33, 0 ], [ -33, 0 ], [ 27, 1 ], [ -27, 1 ], [ 45, 1 ], [ -45, 1 ], [ 51, 0 ], [ 63, 1 ] ];
 		const spots = all.slice(0, others.length).sort((a, b) => b[0] - a[0]).map(([ dx, row ]) => [ sx + dx, row ? sz - 10 : sz + 2 ]);
 		C.plan = new Map(); C.order = [];
+		let prev = null;
 		mine.forEach((p, i) => {
-			const start = tLine + i * gap, isCapt = p === C.capt, seed = Math.random(), j = others.indexOf(p);
+			let start = tLine + i * gap;
+			const isCapt = p === C.capt, seed = Math.random(), j = others.indexOf(p);
 			const pl = { p, i, start, isCapt, seed, rate: 0.85 + 0.4 * Math.random(), ph0: Math.random() * 40, per: 7 + 5 * Math.random(), jx: (Math.random() - 0.5) * 2.4, jz: (Math.random() - 0.5) * 4.4, qFace: (Math.random() - 0.5) * 0.3,
 				lead: i % 2, idleA: CER_IDLE_A[i % 11], idleB: CER_IDLE_B[i % 11], stageA: CER_STAGE_A[i % 11], stageB: i % 2 ? "wave" : "medal", show: CER_SHOW[i % CER_SHOW.length], party: CER_PARTY[i % CER_PARTY.length], bus: CER_BUS[i % CER_BUS.length],
 				hopPer: 0.56 + 0.2 * Math.random(), hopPh: Math.random(), hopA: i % 4 === 3 ? 0 : 2.6 + 3 * Math.random(), delay: Math.random() * 0.3, P: { g: [] } };
@@ -24868,15 +24871,26 @@ function blockTry3 (p, dir, m) {
 			const pts = [ [ q0[0], q0[1] ], [ left - 25, C.laneS ], [ left + 5, C.laneS, "stairs" ], [ stopX, C.laneP ], [ stopX, C.laneP, "stop", isCapt ? CER_STOP - 0.3 : CER_STOP ], [ stopX + 5, C.laneF ] ];
 			if (isCapt) { pts.push([ C.plinth[0], C.plinth[1] + 9.5 ], [ C.plinth[0], C.plinth[1] + 9.5, "grab", CER_GRAB ], [ C.centre[0], C.centre[1] ]); pl.spot = C.centre; }
 			else { pl.spot = spots[j]; pts.push([ pl.spot[0] - 5, C.laneF ], [ pl.spot[0], pl.spot[1] ]); }
-			const legs = []; let t = start;
-			for (let k = 1; k < pts.length; k++) {
-				const a = pts[k - 1], b = pts[k], kind = b[2] || "walk";
-				const dur = kind === "stairs" ? 6 * CER_STEP_T : kind === "walk" ? Math.hypot(b[0] - a[0], b[1] - a[1]) / CER_WALK : b[3];
-				legs.push({ a, b, t0: t, t1: t + dur, kind }); t += dur;
+			const lay = t0 => {
+				const legs = []; let t = t0;
+				for (let k = 1; k < pts.length; k++) {
+					const a = pts[k - 1], b = pts[k], kind = b[2] || "walk";
+					const dur = kind === "stairs" ? 6 * CER_STEP_T : kind === "walk" ? Math.hypot(b[0] - a[0], b[1] - a[1]) / CER_WALK : b[3];
+					legs.push({ a, b, t0: t, t1: t + dur, kind }); t += dur;
+				}
+				return { legs, t };
+			};
+			let { legs, t } = lay(start);
+			// He waits at the head of the line until the man before him has had his medal, turned to the crowd and
+			// set off along the stage: only then does he reach the top of the steps (one man on them at a time).
+			if (prev) {
+				const late = prev.stopEnd + CER_CLEAR - legs.find(l => l.kind === "stairs").t1;
+				if (late > 0) { start += late; ({ legs, t } = lay(start)); }
 			}
+			pl.start = start;
 			const stop = legs.find(l => l.kind === "stop"), stairs = legs.find(l => l.kind === "stairs"), grab = legs.find(l => l.kind === "grab");
 			Object.assign(pl, { legs, end: t, stopAt: stop.t0, stopEnd: stop.t1, medalAt: stop.t0 + 1.25, stairs0: stairs.t0, stairs1: stairs.t1, grabAt: grab ? grab.t0 : 0, endFace: Math.PI / 2 + (isCapt ? 0 : clamp((sx - pl.spot[0]) / 120, -0.35, 0.35)) });
-			C.plan.set(p, pl); C.order.push(pl);
+			C.plan.set(p, pl); C.order.push(pl); prev = pl;
 		});
 		const cp = C.plan.get(C.capt);
 		C.tTrophy = cp.grabAt + 0.6;   // in his hands
@@ -25138,6 +25152,9 @@ function blockTry3 (p, dir, m) {
 		if (t > cer.tParade) { cer.fired.parade = true; throwConfetti3D(cer.confetti, busX(cer, t) + 80, 140, cer.sz, 400, 0, true); }
 		return true;
 	}
+	// The test hook's view of the medal line: each man's times, and where every man is (cerSpot) at time t.
+	function ceremonyPlan () { return cer ? { left: cer.left, top: cer.top, presX: cer.presX, men: cer.order.map(({ i, isCapt, start, stairs0, stairs1, stopAt, stopEnd, medalAt, end }) => ({ i, isCapt, start, stairs0, stairs1, stopAt, stopEnd, medalAt, end })) } : null; }
+	function ceremonySpots (t) { return cer ? cer.order.map(pl => { const s = cerSpot(cer, pl.p, t); return { i: pl.i, x: s.x, z: s.z, h: s.h, stairs: s.stairs }; }) : null; }
 	function ceremonyCam (eye, look, fov) { if (cer) { cer.camTest = eye ? { eye, look, fov } : null; } }
 	function ceremonyInfo () {
 		const C = cer;
@@ -27007,7 +27024,7 @@ function blockTry3 (p, dir, m) {
 	// Offside, the two commentators and the chants.
 	if (window.__ff) { Object.assign(window.__ff, { kickTest (p, x, y, sp, restart) { if (restart) { deadBall = { kind: restart, taker: p }; } ball.owner = null; kick(p, x, y, sp); }, aerialTest (t) { lastTouch = t; return aerial(); }, chantLogTest () { return chantLog.slice(); }, CALLERS, COLOUR, GOAL_SHOUT, goalShout }); }
 	if (window.__ff) { Object.assign(window.__ff, { shotKind, shotFlight, shootAt, header, headPass, clearance, flickOn, headPower, GRAV, finQ }); }   // the strike and the header (22a)
-	if (window.__ff) { Object.assign(window.__ff, { trophyCeremony, ceremonySeek, ceremonyInfo, ceremonyCam, endCeremony, queueTrophy, trophyDue, lastCeremony: () => lastCeremony }); }
+	if (window.__ff) { Object.assign(window.__ff, { trophyCeremony, ceremonySeek, ceremonyInfo, ceremonyPlan, ceremonySpots, ceremonyCam, endCeremony, queueTrophy, trophyDue, lastCeremony: () => lastCeremony }); }
 	if (window.__ff) { Object.assign(window.__ff, { setOpponent, yourKit, matchGround, welcomeCall, openMatchCentre, closeMatchCentre, formOf, makeSub, subPool, startSubWalk, applause, subPerf, youStrTest (v) { YOU.str = v; }, logGoalTest (t, n) { (t === 0 ? matchGoals : matchGoalsOpp).push(n); } }); Object.defineProperties(window.__ff, { subWalks: { get: () => subWalks }, lastApplause: { get: () => lastApplause } }); }
 	if (window.__ff) { Object.assign(window.__ff, { ensureCont, contNight, contFixture, contSimAll, contQualify, contNext, contSeed, setCcStart, ccPath, ccGroups, ccTable, ccAgg, ccWinner, renderCont, CC_NIGHTS, currentFixture, simulateMine, restoreGuest, saveLeague, renderLeague }); }
 
