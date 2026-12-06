@@ -761,31 +761,32 @@
 	// proj (x, y) -> screen point, from the camera drawing them: with it, the hints fade back while a
 	// player stands under them (judged against last frame's box), so they never hide a man in the corner.
 	let hintsBox = null, hintsFade = 1;
-	function drawHints (proj) {
-		if (!hintsOn || coarse || state !== "play" || freeze > 0) { hintsBox = null; return; }
+	// The controls that work for you right now, as [ key, what it does ] pairs (null: none to show).
+	function hintItems () {
 		const me = human();
-		if (!me) { return; }
+		if (!me) { return null; }
 		const P = padOn;   // show controller buttons once a controller is in use
 		let items;
 		if (me.role === "gk" && ball.owner === me) {
 			items = [ [ P ? "Stick" : "Arrows", "Aim" ], [ P ? "A" : "S", "Roll it out" ], [ P ? "Y" : "W", "Into a runner" ], [ P ? "RB" : "Q", "Kick long" ] ];
 		} else if (setPiece && setPiece.taker === me && ball.owner === me) {
+			// A direct free kick with a wall in front of it (in range of goal, 30) is the only one W lifts over
+			// the wall (22): further out there is no wall, and it is played like any other free kick.
 			items = setPiece.kind === "throw"
 				? [ [ P ? "Stick" : "Arrows", "Aim" ], [ P ? "A" : "S", "Short throw" ], [ P ? "RB" : "Q", "Long throw" ] ]
 				: setPiece.kind === "pen" ? [ [ P ? "Stick" : "↑ ↓", "Pick a side" ], [ P ? "B" : "D", "Take the penalty" ] ]
-				: setPiece.kind === "free" && setPiece.indirect ? [ [ P ? "A" : "S", setPiece.layoff ? "Lay it off (indirect)" : "Pass (indirect)" ], [ P ? "RB" : "Q", "Long ball" ], [ P ? "B" : "D", "Shoot: needs a touch first" ] ]
-				: setPiece.kind === "free" ? (shotInRange(me)
-					? [ [ P ? "Stick" : "↑ ↓", "Pick a corner" ], [ P ? "Y" : "W", "Curl it over the wall" ], [ P ? "B" : "D", "Drive it low" ], [ P ? "A" : "S", setPiece.layoff ? "Lay it off" : "Pass" ] ]
-					: [ [ P ? "Stick" : "Arrows", "Aim" ], [ P ? "A" : "S", "Pass" ], [ P ? "RB" : "Q", "Long ball" ], [ P ? "B" : "D", "Shoot" ] ])
+				: setPiece.kind === "free" && setPiece.indirect ? [ [ P ? "A" : "S", setPiece.layoff ? "Lay it off (indirect)" : "Pass (indirect)" ], [ P ? "RB" : "Q", longLabel(me) ], [ P ? "B" : "D", "Shoot: needs a touch first" ] ]
+				: setPiece.kind === "free" ? (fkOverWall()
+					? [ [ P ? "Stick" : "↑ ↓", "Pick a side of the goal" ], [ P ? "Y" : "W", "Curl it over the wall" ], [ P ? "B" : "D", "Drive it low" ], [ P ? "A" : "S", setPiece.layoff ? "Lay it off" : "Pass" ] ]
+					: [ [ P ? "Stick" : "Arrows", "Aim" ], [ P ? "A" : "S", "Pass" ], [ P ? "RB" : "Q", longLabel(me) ], [ P ? "B" : "D", "Shoot" ] ])
 				: setPiece.kind === "corner" ? [ [ P ? "A" : "S", "Near post (in-swinger)" ], [ P ? "RB" : "Q", "Far post (out-swinger)" ], [ P ? "Y" : "W", "Penalty spot" ] ]
-				: [ [ P ? "Stick" : "Arrows", "Aim" ], [ P ? "A" : "S", "Short" ], [ P ? "RB" : "Q", "Long" ] ];
+				: [ [ P ? "A" : "S", "Short" ], [ P ? "RB" : "Q", "Long" ] ];
 		} else if (setPiece && setPiece.kind === "pen" && setPiece.team === 1) {
 			items = [ [ P ? "Stick" : "↑ ↓", "Hold to pick your keeper's dive" ] ];
 		} else if (ball.owner === me && charging && aimY !== null && shotInRange(me)) {
 			items = [ [ P ? "Stick" : "↑ ↓", "Aim in the goal" ], [ P ? "Release B" : "Release D", "Shoot (harder = wider)" ] ];
 		} else if (ball.owner === me) {
-			const chip = shotInRange(me) && !isWide(me.y, 0.2) && Math.hypot(FW - me.x, FH / 2 - me.y) < 480 * Math.sqrt(S);
-			items = [ [ P ? "A" : "S", "Pass" ], [ P ? "Y" : "W", "Through ball" ], [ P ? "B" : "D", "Shoot, hold for power" ], [ P ? "RB" : "Q", chip ? "Chip the keeper" : rel(0, me.x) > FW * 0.68 && isWide(me.y) ? "Cross" : "Long ball" ], [ P ? "RT" : "E", "Sprint" ] ];
+			items = [ [ P ? "A" : "S", "Pass" ], [ P ? "Y" : "W", "Through ball" ], [ P ? "B" : "D", "Shoot, hold for power" ], [ P ? "RB" : "Q", longLabel(me) ], [ P ? "RT" : "E", "Sprint" ] ];
 		} else if (ball.owner && ball.owner.team === 0) {
 			items = [ [ P ? "A" : "S", "Switch" ], [ P ? "RT" : "E", "Sprint" ] ];
 		} else {
@@ -793,6 +794,12 @@
 			const far = !ball.owner || ball.owner.team !== 1 || dist(me, ball.owner) >= 95;
 			items = [ [ P ? "X" : "A", close ? "Shoulder tackle" : far ? "Hold: close him down" : "Slide tackle" ], [ P ? "A" : "S", "Switch player" ], [ P ? "RT" : "E", "Sprint" ] ];
 		}
+		return items;
+	}
+	function drawHints (proj) {
+		if (!hintsOn || coarse || state !== "play" || freeze > 0) { hintsBox = null; return; }
+		const items = hintItems();
+		if (!items) { return; }
 		ctx.font = "600 12px Barlow, Arial, sans-serif";
 		ctx.textBaseline = "middle";
 		ctx.textAlign = "left";

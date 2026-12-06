@@ -150,12 +150,16 @@
 		return best || passTarget(p);
 	}
 
+	// A direct free kick with a wall to beat (set up in range of goal, 30): W lifts it over the wall.
+	const fkOverWall = () => !!(setPiece && setPiece.kind === "free" && !setPiece.indirect && setPiece.wall && setPiece.wall.length);
+	// What Q does for a man on the ball in open play (humanLong below): the label for the hints.
+	const longLabel = p => (shotInRange(p) && !isWide(p.y, 0.2) && Math.hypot(FW - p.x, FH / 2 - p.y) < 480 * Math.sqrt(S) ? "Chip the keeper" : rel(0, p.x) > FW * 0.68 && isWide(p.y) ? "Cross" : "Long ball");
 	function humanThrough () {
 		const p = human();
 		if (ball.owner !== p) { return; }
 		if (tut) { tut.flags.through = true; }
 		if (setPiece && setPiece.taker === p) {
-			if (setPiece.kind === "free" && shotInRange(p)) { liftShot(p); return; }
+			if (fkOverWall()) { liftShot(p); return; }
 			takeSetPiece(p, false, "through");
 			return;
 		}
