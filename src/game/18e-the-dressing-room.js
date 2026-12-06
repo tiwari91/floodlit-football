@@ -21,8 +21,8 @@
 		lg.drama = d;
 		const c = lg.club;
 		if (c && Array.isArray(c.squad)) {
-			const here = new Set([ ...c.squad, ...(c.bench || []) ].filter(Boolean).map(p => p.name));
-			d.issues = d.issues.filter(i => i.kind === "signing" || PRESSURE_NOBODY[i.kind] || here.has(i.name));   // he has gone: so has the problem
+			const here = [ ...c.squad, ...(c.bench || []) ].filter(Boolean);
+			d.issues = d.issues.filter(i => i.kind === "signing" || PRESSURE_NOBODY[i.kind] || findPl(here, i.pid || i.name));   // he has gone: so has the problem
 			for (const pl of [ ...c.squad, ...(c.bench || []) ]) {
 				if (!pl) { continue; }
 				if (!Number.isFinite(pl.temper)) { pl.temper = temperOf(pl); }
@@ -35,7 +35,8 @@
 		}
 		return d;
 	}
-	const clubPlayer = name => (league && league.club ? [ ...league.club.squad, ...league.club.bench ].find(p => p.name === name) : null);
+	// One of your players, by id (an issue from before ids: by his name, if nobody else has it).
+	const clubPlayer = who => (league && league.club ? findPl([ ...league.club.squad, ...league.club.bench ], who) : null);
 	const roomWord = r => (r >= 75 ? "Happy" : r >= 55 ? "Settled" : r >= 35 ? "Tense" : "Mutinous");
 	// Nudges his form (the last five ratings) up or down, which feeds the form bonus in a match.
 	function nudgeForm (pl, d) {
@@ -49,9 +50,9 @@
 	}
 	function addIssue (kind, pl, text, o = {}) {
 		const d = ensureDrama(league);
-		if (d.issues.some(i => i.name === pl.name && i.kind === kind)) { return null; }
+		if (d.issues.some(i => i.kind === kind && (i.pid && pl.id ? i.pid === pl.id : i.name === pl.name))) { return null; }
 		if (kind !== "contract" && kind !== "signing" && d.issues.filter(i => i.kind !== "contract" && i.kind !== "signing").length >= ISSUE_CAP) { return null; }
-		const issue = { id: ++d.seq, kind, name: pl.name, text, ...o };
+		const issue = { id: ++d.seq, kind, name: pl.name, ...(pl.id ? { pid: pl.id } : {}), text, ...o };   // (id: the issue's; pid: the player's)
 		d.issues.push(issue);
 		return issue;
 	}
@@ -76,7 +77,7 @@
 	function resolveIssue (id, choice) {
 		const d = ensureDrama(league), c = league.club, issue = d.issues.find(i => i.id === id);
 		if (!issue) { return null; }
-		const pl = clubPlayer(issue.name);
+		const pl = clubPlayer(issue.pid || issue.name);
 		d.issues = d.issues.filter(i => i !== issue);
 		let note = "";
 		if (PRESSURE_KINDS[issue.kind]) { note = resolvePressure(issue, choice); }
@@ -99,7 +100,7 @@
 				note = `You refused ${pl.name}'s transfer request. He stays, and he isn't happy (morale ${pl.morale}).`;
 			}
 		} else if (issue.kind === "signing") {
-			const i = c.market.findIndex(m => m.name === issue.name);
+			const i = c.market.indexOf(findPl(c.market, issue.pid || issue.name));
 			if (choice === "offer" && i >= 0) { signPlayer(i, issue.offer); return lastDeal; }
 			note = choice === "offer" ? `${issue.name} is no longer on the market.` : `You've moved on from ${issue.name}.`;
 		} else {
@@ -145,7 +146,7 @@
 		const out = [];
 		if (pl.morale < 45) { out.push(`he is unhappy (morale ${pl.morale})`); }
 		if ((pl.benched || 0) >= 3 && pl.age > 20 && pl.pos !== "gk") { out.push(`he hasn't played in ${pl.benched} games`); }
-		if ((league.bidsIn || []).some(b => b.name === pl.name && getStr(b.club) > yourStr())) { out.push("a bigger club has bid for him"); }
+		if ((league.bidsIn || []).some(b => bidIsFor(b, pl) && getStr(b.club) > yourStr())) { out.push("a bigger club has bid for him"); }
 		const rows = standings(), pos = rows.findIndex(r => r.id === 0) + 1, top = [ ...c.squad, ...c.bench ].map(ovrNow).sort((a, b) => b - a)[2] || 0;
 		if (league.round >= 8 && pos > rows.length / 2 && pl.age <= 29 && ovrNow(pl) >= top && ovrNow(pl) >= 72) { out.push("he wants to play at a higher level than the club's"); }
 		return out;
@@ -175,7 +176,7 @@
 		const d = ensureDrama(league), c = league.club, made = [], fmt = league.fmt, slots = slotsFor(fmt);
 		const all = [ ...c.squad, ...c.bench ];
 		for (const pl of all) {
-			const on = played.has(pl.name), role = roleOf(pl, c), t = temperOf(pl);
+			const on = playedIn(played, pl), role = roleOf(pl, c), t = temperOf(pl);
 			pl.benched = on ? 0 : (pl.benched || 0) + 1;
 			if (pl.promised > 0) { pl.promised--; if (!on && pl.promised === 0 && pl.benched >= 2) { pl.morale = clamp(pl.morale - 12, 5, 100); pl.wantsOut = true; const x = addIssue("request", pl, `${pl.name} says you promised him games and didn't keep your word. He wants to leave.`); if (x) { made.push(x); } } }
 			// Weeks of low morale (or a refused renewal): a transfer request.
@@ -202,7 +203,7 @@
 		// Played out of position: the first time he grumbles, after that (or straight away if he's a hot-head) he refuses.
 		slots.forEach(i => {
 			const pl = c.squad[i], slotPos = roleOfSlot(fmt, i);
-			if (!pl || !played.has(pl.name) || !slotPos || slotPos === pl.pos || pl.pos === "gk" || slotPos === "gk") { return; }
+			if (!pl || !playedIn(played, pl) || !slotPos || slotPos === pl.pos || pl.pos === "gk" || slotPos === "gk") { return; }
 			pl.oopN = (pl.oopN || 0) + 1;
 			const refuse = pl.oopN >= 3 || (pl.oopN >= 2 && temperOf(pl) >= 55) || pl.posPromise;
 			if (pl.posPromise) { pl.morale = clamp(pl.morale - 10, 5, 100); d.room = clamp(d.room - 3, 0, 100); pl.posPromise = false; }
@@ -216,7 +217,7 @@
 		});
 		// A hammering: someone has a go in the dressing room after the game.
 		if (ga - gf >= 3) {
-			const loud = slots.map(i => c.squad[i]).filter(p => p && played.has(p.name)).sort((a, b) => temperOf(b) - temperOf(a))[0];
+			const loud = slots.map(i => c.squad[i]).filter(p => p && playedIn(played, p)).sort((a, b) => temperOf(b) - temperOf(a))[0];
 			if (loud) {
 				d.room = clamp(d.room - 6, 0, 100);
 				const x = addIssue("row", loud, `After the ${gf}-${ga}, ${loud.name} had a go at his teammates and at your tactics. The dressing room heard every word.`);
@@ -320,23 +321,23 @@
 		htRow = null;
 		if (!league || !league.club || (!leagueMatch && !o.force) || (leagueMatch && leagueMatch.intl) || tut) { return null; }   // not on international duty
 		const rnd = o.rnd || Math.random, behind = score[1] - score[0], c = league.club;
-		const clubOf = name => [ ...c.squad, ...c.bench ].find(q => q.name === name);
-		const onPitch = team(0).filter(p => p.role !== "gk" && clubOf(p.name));
+		const clubOf = key => findPl([ ...c.squad, ...c.bench ], key);   // (by keyOf: his id)
+		const onPitch = team(0).filter(p => p.role !== "gk" && clubOf(keyOf(p)));
 		const star = wentOff.map(clubOf).find(pl => pl && roleOf(pl, c) === "key");
 		let who = null, text = "";
 		if (star && rnd() < 0.5 * temperOf(star) / 70) {
 			who = { pl: star, p: null };
 			text = `${star.name} kicked a water bottle across the dressing room. He's furious you took him off and wants to know why.`;
 		} else if (behind >= 1) {
-			const loud = onPitch.slice().sort((a, b) => temperOf(clubOf(b.name)) - temperOf(clubOf(a.name)))[0];
-			const pl = loud && clubOf(loud.name);
+			const loud = onPitch.slice().sort((a, b) => temperOf(clubOf(keyOf(b))) - temperOf(clubOf(keyOf(a))))[0];
+			const pl = loud && clubOf(keyOf(loud));
 			if (pl && rnd() < (behind >= 2 ? 0.45 : 0.15) * temperOf(pl) / 70) {
 				who = { pl, p: loud };
 				text = `${pl.name} has lost it in the dressing room at ${score[0]}-${score[1]} down. He's having a go at his teammates and at your tactics.`;
 			}
 		}
 		if (!who) { return null; }
-		htRow = { name: who.pl.name, p: who.p, text, done: false };
+		htRow = { name: who.pl.name, pid: who.pl.id, p: who.p, text, done: false };
 		const box = el("div", "ht-row"); box.id = "htRow";
 		box.style.cssText = "margin:10px 0 6px;padding:8px 12px;font-size:0.92em;border-left:3px solid #e0533c;background:rgba(224,83,60,0.08);text-align:left";
 		const row = el("div", "drama-choices"); row.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:8px";
@@ -357,10 +358,10 @@
 	const HT_EFFECTS = { talk: [ 5, 1, 2 ], back: [ -5, 2, -1 ], fine: [ -10, 3, -2 ], drop: [ -12, 0, 0 ] };
 	function resolveHalfTime (choice) {
 		if (!htRow || htRow.done || !HT_EFFECTS[choice]) { return null; }
-		const d = ensureDrama(league), c = league.club, pl = [ ...c.squad, ...c.bench ].find(q => q.name === htRow.name), e = HT_EFFECTS[choice];
+		const d = ensureDrama(league), c = league.club, pl = findPl([ ...c.squad, ...c.bench ], htRow.pid || htRow.name), e = HT_EFFECTS[choice];
 		if (!pl) { return null; }
 		htRow.done = true;
-		const t = temperOf(pl), p = htRow.p && players.includes(htRow.p) && htRow.p.name === pl.name ? htRow.p : null;
+		const t = temperOf(pl), p = htRow.p && players.includes(htRow.p) && keyOf(htRow.p) === keyOf(pl) ? htRow.p : null;
 		let dm = e[0], df = e[2];
 		if (choice === "talk" && t < 40) { dm += 3; }
 		if (choice === "fine" && t >= 75) { dm -= 4; df -= 1; }
@@ -386,5 +387,5 @@
 		const box = $("htRow");
 		if (box) { box.querySelectorAll("button").forEach(b => { b.disabled = true; }); box.append(el("p", "fine", note)); }
 		if (typeof saveLeague === "function") { saveLeague(); }
-		return { note, morale: pl.morale, room: d.room, attr: p ? { ...p.attr } : null, onPitch: !!(p && players.includes(p) && p.name === pl.name) };
+		return { note, morale: pl.morale, room: d.room, attr: p ? { ...p.attr } : null, onPitch: !!(p && players.includes(p) && keyOf(p) === keyOf(pl)) };
 	}

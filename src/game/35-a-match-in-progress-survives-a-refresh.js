@@ -42,12 +42,13 @@
 		if (Array.isArray(v.off)) { for (const [ t, i ] of v.off) { const p = find(t, i); if (p) { sendOff(p); } } }
 		if (Array.isArray(v.sta)) { for (const [ t, i, s ] of v.sta) { const p = find(t, i); if (p && Number.isFinite(s)) { p.sta = clamp(s / 100, 0.25, 1); } } }
 		subWin = [ clamp(Number(v.youWin) || 0, 0, 3), clamp(Number(v.cpuWin) || 0, 0, 3) ];
+		// (Your men's records are by keyOf, their ids; a match saved before ids has names, which still read.)
 		if (Array.isArray(v.cards)) { matchCards = v.cards.filter(c => c && typeof c.name === "string"); }
 		if (Array.isArray(v.hurt)) { matchInjuries = v.hurt.filter(n => typeof n === "string"); }
 		if (v.hurtInfo && typeof v.hurtInfo === "object") { for (const [ n, i ] of Object.entries(v.hurtInfo)) { if (i && typeof i.type === "string" && Number.isFinite(i.games)) { matchInjInfo[n] = { type: i.type, games: clamp(i.games, 1, 12), serious: !!i.serious }; } } }
 		if (Array.isArray(v.log)) { matchLog = v.log.filter(e => e && typeof e.text === "string").slice(0, 200); }
 		if (Array.isArray(v.goals)) { matchGoals = v.goals.filter(n => typeof n === "string"); }
-		if (Array.isArray(v.subs)) { for (const [ i, n ] of v.subs) { const p = find(0, i), pl = subPool().find(q => q.name === n); if (p && pl) { makeSub(p, pl, true); } } }
+		if (Array.isArray(v.subs)) { for (const [ i, n ] of v.subs) { const p = find(0, i), pl = findPl(subPool(), n); if (p && pl) { makeSub(p, pl, true); } } }
 		kickoff(lastConceded);
 		state = "paused";
 		showOverlay("Welcome back", `Your match is where you left it: ${leftIsYou ? score[0] : score[1]}–${leftIsYou ? score[1] : score[0]}, ${fmtClock(timeLeft, matchLen).replace(/^0(?=\d:)/, "")} to play.`, "Resume");
@@ -122,16 +123,17 @@
 
 	// Your players' ratings for the match: goals, tackles, cards, the result, clean sheets.
 	function rateMatch (h, a) {
+		// (Keyed by keyOf, his id: two men of one name are rated apart.)
 		const out = {}, res = h > a ? 0.6 : h < a ? -0.6 : 0, byName = tally.byName || {};
-		const names = new Set([ ...team(0).map(p => p.name), ...wentOff ]);
-		for (const n of names) {
+		const keys = new Set([ ...team(0).filter(p => p.name).map(keyOf), ...wentOff ]);
+		for (const n of keys) {
 			if (!n) { continue; }
-			const p = team(0).find(q => q.name === n), role = p ? p.role : "mid", st = byName[n] || {};
+			const p = team(0).find(q => keyOf(q) === n), role = p ? p.role : "mid", st = byName[n] || {};
 			let r = 6.6 + res + (Math.random() * 2 - 1) * 0.45;
 			r += 1.1 * matchGoals.filter(g => g === n).length + 0.12 * Math.min(8, st.tackle || 0) + 0.15 * Math.min(4, st.air || 0);
 			if ((role === "gk" || role === "def") && a === 0) { r += 0.6; }
 			if (role === "gk" || role === "def") { r -= 0.25 * Math.max(0, a - 1); }
-			for (const c of matchCards) { if (c.name === n) { r -= c.kind === "y" ? 0.4 : 1.6; } }
+			for (const c of matchCards) { if ((c.id || c.name) === n) { r -= c.kind === "y" ? 0.4 : 1.6; } }
 			if (wentOff.includes(n) || cameOn.includes(n)) { r = 6.6 + (r - 6.6) * 0.7; }
 			out[n] = Math.round(clamp(r, 3.5, 9.8) * 10) / 10;
 		}
@@ -141,7 +143,7 @@
 	function endMatch () {
 		clearLive();
 		lastRatings = leagueMatch ? rateMatch(score[0], score[1]) : {};
-		if (!simulated) { matchSta = {}; for (const p of team(0)) { if (p.name) { matchSta[p.name] = staOf(p); } } }
+		if (!simulated) { matchSta = {}; for (const p of team(0)) { if (p.name) { matchSta[keyOf(p)] = staOf(p); } } }
 		state = "full";
 		banner.hidden = true;
 		charging = false;
@@ -181,7 +183,8 @@
 		}
 		if (!simulated) {
 			const best = Object.entries(lastRatings).sort((x, y) => y[1] - x[1])[0];
-			if (best) { nudge += ` Man of the match: ${best[0]} (${best[1].toFixed(1)}).`; }
+			const sq = matchSquad(), man = best && sq ? findPl([ ...sq.squad, ...sq.bench ], best[0]) : null;
+			if (best) { nudge += ` Man of the match: ${man ? man.name : best[0]} (${best[1].toFixed(1)}).`; }
 			nudge += ` ${coachReview()}`;
 		}
 		updateNextNote();

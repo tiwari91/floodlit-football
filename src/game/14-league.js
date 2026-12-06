@@ -88,7 +88,8 @@
 			gone = rolloverClub(club);
 			league.assistReport = null;   // the deals are settled now; the assistant's note says how
 			if (league.assistShort) {   // the unpaid deals are settled by the summer: kept on standard terms, or gone
-				const names = league.assistShort.names, kept = names.filter(n => (club.resigned || []).includes(n)), lost = names.filter(n => gone.includes(n));
+				const sh = league.assistShort, names = sh.names || [], byId = Array.isArray(sh.ids) && sh.ids.length === names.length;   // (a save from before ids: by name)
+				const kept = names.filter((n, k) => (byId ? (club.resignedIds || []).includes(sh.ids[k]) : (club.resigned || []).includes(n))), lost = names.filter((n, k) => (byId ? (gone.ids || []).includes(sh.ids[k]) : gone.includes(n)));
 				league.assistShort = null;
 				league.assistNote = `${league.assistNote || "Assistant (summer):"}${kept.length ? ` The club kept ${kept.join(", ")} on standard terms anyway.` : ""}${lost.length ? ` Out of contract and gone: ${lost.join(", ")}.` : ""}`;
 			}
@@ -215,11 +216,12 @@
 		if (typeof contractAlerts === "function" && (league.round === JANUARY || league.round === league.fixtures.length - 10 || league.round === league.fixtures.length - 2)) { contractAlerts(); }
 		}
 		// Knocks from this match: out for one to three games, and off the team sheet.
-		const byName = n => [ ...league.club.squad, ...league.club.bench ].find(pl => pl.name === n);
-		for (const n of matchGoals) { const pl = byName(n); if (pl) { pl.goals = (pl.goals || 0) + 1; } }
-		for (const n of new Set([ ...team(0).map(p => p.name), ...wentOff ])) { const pl = byName(n); if (pl) { pl.apps = (pl.apps || 0) + 1; } }
+		// (The match keeps your men by keyOf, their ids: two of one name are two men.)
+		const byKey = k => findPl([ ...league.club.squad, ...league.club.bench ], k);
+		for (const n of matchGoals) { const pl = byKey(n); if (pl) { pl.goals = (pl.goals || 0) + 1; } }
+		for (const n of new Set([ ...team(0).map(keyOf), ...wentOff ])) { const pl = byKey(n); if (pl) { pl.apps = (pl.apps || 0) + 1; } }
 		for (const n of matchInjuries) {
-			const pl = byName(n), info = matchInjInfo[n] || rollInjury(Math.random() < 0.3);
+			const pl = byKey(n), info = matchInjInfo[n] || rollInjury(Math.random() < 0.3);
 			if (pl) { pl.inj = Math.max(pl.inj || 0, info.games); pl.injType = info.type; pl.wasStarter = true; }
 		}
 		matchInjInfo = {};
@@ -228,14 +230,14 @@
 		// fifteenth three (a fifth or tenth after its deadline costs nothing).
 		league.banned = [];
 		for (const c of matchCards) {
-			const pl = byName(c.name);
+			const pl = byKey(c.id || c.name);
 			if (!pl) { continue; }
 			if (c.kind === "y") { pl.ycount = (pl.ycount || 0) + 1; }
 			const n = pl.ycount || 0, ban = banFor(c.kind, n, lm.round + 1);
 			if (ban) { pl.ban = Math.max(pl.ban || 0, ban); pl.wasStarter = true; league.banned.push(`${pl.name} (${ban} game${ban === 1 ? "" : "s"}, ${c.kind === "y" ? `${n} yellow cards` : c.kind === "r2" ? "two yellows" : "straight red"})`); }
 		}
 		matchCards = [];
-		league.injured = matchInjuries.map(byName).filter(Boolean).map(pl => `${pl.name} (${pl.injType ? pl.injType + ", " : ""}${pl.inj} game${pl.inj === 1 ? "" : "s"})`);
+		league.injured = matchInjuries.map(byKey).filter(Boolean).map(pl => `${pl.name} (${pl.injType ? pl.injType + ", " : ""}${pl.inj} game${pl.inj === 1 ? "" : "s"})`);
 		matchInjuries = [];
 		// Hurt starters come off the team sheet; ones back from a knock go straight back on it.
 		if (injuredStarters().length || league.recovered.length) { autoPick(!!league.club.autoRotate, true); }

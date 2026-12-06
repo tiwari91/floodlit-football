@@ -86,7 +86,7 @@
 		const order = lastYear.slice().sort((a, b) => plans.get(b).worth - plans.get(a).worth);
 		const sign = (pl, pn, terms) => {
 			const deal = renewDeal(pl, c, terms);
-			if (!deal.ok) { if (deal.refusal && !rep.unsigned.some(u => u.name === pl.name)) { rep.unsigned.push({ name: pl.name, key: true, text: deal.why }); } return false; }
+			if (!deal.ok) { if (deal.refusal && !rep.unsigned.some(u => u.id === pl.id)) { rep.unsigned.push({ id: pl.id, name: pl.name, key: true, text: deal.why }); } return false; }
 			rep.renewed.push(`${who(pl)}: ${seasons(terms.years)} at ${wageWeek(pl.wage)}${terms.fee ? `, ${money(terms.fee)} to sign` : ", no signing-on fee and a bigger rise instead"}`);
 			done.push(`renewed ${pl.name} for ${seasons(terms.years)}`);
 			return true;
@@ -113,12 +113,12 @@
 		for (const pl of short) {
 			const pn = plans.get(pl);
 			const fate = atRisk(pl) ? "He leaves on a free in the summer unless you act." : "If he stays happy he signs the club's standard two-year deal in the summer anyway.";
-			rep.unsigned.push({ name: pl.name, key: pn.key && atRisk(pl), text: `${who(pl)}: ${endsWhen(when === "summer")}. A new deal needs ${money(pn.fee)} to sign and ${spare > 0 ? `only ${money(spare)} is free` : "there's no money free"}. ${fate}` });
+			rep.unsigned.push({ id: pl.id, name: pl.name, key: pn.key && atRisk(pl), text: `${who(pl)}: ${endsWhen(when === "summer")}. A new deal needs ${money(pn.fee)} to sign and ${spare > 0 ? `only ${money(spare)} is free` : "there's no money free"}. ${fate}` });
 		}
 		for (const pl of order) {
 			const pn = plans.get(pl);
 			if (pn.keep) { continue; }
-			if (pn.sulk) { rep.unsigned.push({ name: pl.name, key: roleOf(pl, c) === "key" || roleOf(pl, c) === "first", text: `${who(pl)}: ${endsWhen(when === "summer")}. He's ${pn.why}. Play him more to win him round, or he leaves on a free.` }); }
+			if (pn.sulk) { rep.unsigned.push({ id: pl.id, name: pl.name, key: roleOf(pl, c) === "key" || roleOf(pl, c) === "first", text: `${who(pl)}: ${endsWhen(when === "summer")}. He's ${pn.why}. Play him more to win him round, or he leaves on a free.` }); }
 			else { rep.leaving.push(`${who(pl)}: ${pn.why}, so he leaves on a free in the summer`); }
 		}
 		rep.unsigned.sort((a, b) => b.key - a.key);
@@ -128,9 +128,9 @@
 			else if (!windowOpen()) { rep.next.push(`Sell a squad player when the window opens ${league.round < JANUARY ? "in January" : "at the end of the season"} to pay for the new deals.`); }
 			if (reserve > 0 && c.budget > 0.05) { rep.next.push(`Spend the ${money(Math.min(c.budget, reserve))} kept back for wages on them.`); }
 			rep.next.push("Or offer the deals yourself from the squad list.");
-			if (league) { league.assistShort = reserve > 0 ? { names: short.map(pl => pl.name), need, have: round1(Math.max(0, c.budget)), reserve } : null; }
+			if (league) { league.assistShort = reserve > 0 ? { names: short.map(pl => pl.name), ids: short.map(pl => pl.id), need, have: round1(Math.max(0, c.budget)), reserve } : null; }
 		} else if (league) { league.assistShort = null; }
-		if (rep.unsigned.some(u => !short.some(pl => pl.name === u.name))) { rep.next.push("Unhappy players come round with games and good results; a word in the squad list (his role) helps."); }
+		if (rep.unsigned.some(u => !short.some(pl => pl.id === u.id))) { rep.next.push("Unhappy players come round with games and good results; a word in the squad list (his role) helps."); }
 		if (league) { league.assistReport = rep.renewed.length || rep.unsigned.length || rep.leaving.length || rep.sold.length ? rep : null; }
 		for (const u of rep.unsigned) { done.push(`not renewed: ${u.name}`); }
 		for (const l of rep.leaving) { done.push(`leaving: ${l.split(" (")[0]}`); }
@@ -177,7 +177,7 @@
 		if (!c) { return []; }
 		const due = keyPlayers(c);
 		if (!due.length) { return []; }
-		const names = due.map(pl => `${pl.name} (${ovrNow(pl)})`), rep = league.assistReport, stuck = rep ? rep.unsigned.filter(u => due.some(pl => pl.name === u.name)).map(u => u.name) : [];
+		const names = due.map(pl => `${pl.name} (${ovrNow(pl)})`), rep = league.assistReport, stuck = rep ? rep.unsigned.filter(u => due.some(pl => (u.id ? pl.id === u.id : pl.name === u.name))).map(u => u.name) : [];
 		const plan = assistMode !== "off" && assistDoes("contracts")
 			? stuck.length ? `the assistant can't sign ${listNames(stuck)} yet, see Your team` : "the assistant is sorting their deals"
 			: "offer new deals from the squad list, or the club tries to keep them on in the summer if the money is there";
@@ -214,12 +214,12 @@
 		// Bids: cash in when the money is well over his value and he is not a key man, or he is past 31 and
 		// the price is fair; never the only keeper. Anything else is turned down.
 		for (const b of (lg.bidsIn || []).slice()) {
-			const pl = [ ...c.squad, ...c.bench ].find(p => p.name === b.name);
+			const pl = bidPlayer(b);
 			if (!pl) { continue; }
 			const role = roleOf(pl, c), lastGk = pl.pos === "gk" && ![ ...c.squad, ...c.bench ].some(q => q !== pl && q.pos === "gk");
 			const sell = !lastGk && ((b.fee >= valueOf(pl) * 1.15 && role !== "key") || (pl.age >= 32 && b.fee >= valueOf(pl) * 0.9));
-			if (sell) { sellPlayer(pl.name, b.fee, b.club); done.push(`sold ${pl.name} to ${TEAMS[b.club].name} for ${money(b.fee)}`); }
-			else { rejectBid(pl.name); done.push(`turned down ${TEAMS[b.club].name} for ${pl.name}`); }
+			if (sell) { sellPlayer(pl.id, b.fee, b.club); done.push(`sold ${pl.name} to ${TEAMS[b.club].name} for ${money(b.fee)}`); }
+			else { rejectBid(pl.id); done.push(`turned down ${TEAMS[b.club].name} for ${pl.name}`); }
 		}
 		return done;
 	}
@@ -286,8 +286,9 @@
 		return why.join("; ");
 	}
 	// Open a player's contract row in the squad list and bring it into view.
-	function showContract (name) {
-		openPl = name || null;
+	function showContract (who) {
+		const pl = league && league.club ? findPl([ ...league.club.squad, ...league.club.bench ], who) : null;
+		openPl = pl ? pl.id : null;
 		renderClub();
 		const row = $("sqBody") && $("sqBody").querySelector("tr.detail");
 		if (row && row.scrollIntoView) { row.scrollIntoView({ block: "center", behavior: "smooth" }); }
@@ -316,7 +317,7 @@
 		const sh = league.assistShort;
 		if (sh && sh.names.length && sh.have > 0.05) { btn(`Spend the wage money (${money(Math.min(sh.have, sh.reserve))})`, () => assistRenewAnyway()); }
 		for (const s of rep.sell || []) { btn(`Sell ${s.name} (${money(s.fee)})`, () => { sellPlayer(s.name, s.fee, s.club); assistRun("after the sale", true); }, !windowOpen()); }
-		if (rep.unsigned.length) { btn("Show in the squad list", () => showContract(rep.unsigned[0].name)); }
+		if (rep.unsigned.length) { btn("Show in the squad list", () => showContract(rep.unsigned[0].id || rep.unsigned[0].name)); }
 		if (sh && sh.names.length) { btn("Leave them for now", () => { league.assistShort = null; rep.next = [ "You chose to leave the unsigned deals for now. The assistant asks again when the money changes." ]; saveLeague(); renderAssistNote(); }); }
 		if (ask.childElementCount) { p.append(ask); }
 	}

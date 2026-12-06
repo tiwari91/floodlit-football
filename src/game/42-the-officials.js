@@ -189,8 +189,8 @@
 			F.captFor = players;
 			F.capt = [ 0, 1 ].map(t => outfield(t).reduce((a, q) => (!a || A(q, "pas") + A(q, "def") > A(a, "pas") + A(a, "def") ? q : a), null));
 			const ms = league && league.club ? matchSquad() : null, sq = ms ? [ ...ms.squad, ...ms.bench ] : [];
-			const mine = new Map(outfield(0).map(q => [ sq.find(pl => pl.name === q.name), q ]).filter(([ pl ]) => pl));
-			const ic = intlSide && league.intl && league.intl.capt ? [ ...mine.keys() ].find(pl => pl.name === league.intl.capt) : null;   // the national side's own captain (18j)
+			const mine = new Map(outfield(0).map(q => [ findPl(sq, keyOf(q)), q ]).filter(([ pl ]) => pl));
+			const ic = intlSide && league.intl && league.intl.capt ? [ ...mine.keys() ].find(pl => keyOf(pl) === league.intl.capt) : null;   // the national side's own captain (18j), by id
 			const best = ic || pickCaptain([ ...mine.keys() ]);
 			if (best) { F.capt[0] = mine.get(best); }
 			// Theirs, in a league match, by form: the last five ratings (see rateCpuRound), eased in the same way.

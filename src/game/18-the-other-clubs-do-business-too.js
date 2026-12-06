@@ -38,27 +38,29 @@
 		lg.bidsIn = [];
 		// A listed player (or one who won't renew) always draws an offer, a little under his value.
 		for (const pl of [ ...c.squad, ...c.bench ].filter(p => p.listed || p.leaving)) {
-			lg.bidsIn.push({ name: pl.name, club: others[Math.floor(Math.random() * others.length)], fee: round1(Math.max(0.2, valueOf(pl) * (0.8 + Math.random() * 0.3))) });
+			lg.bidsIn.push({ id: pl.id, name: pl.name, club: others[Math.floor(Math.random() * others.length)], fee: round1(Math.max(0.2, valueOf(pl) * (0.8 + Math.random() * 0.3))) });
 		}
 		for (let k = 0; k < nb; k++) {
 			const pl = yours[Math.floor(Math.random() * Math.min(6, yours.length))];
-			if (!pl || lg.bidsIn.some(b => b.name === pl.name)) { continue; }
+			if (!pl || lg.bidsIn.some(b => bidIsFor(b, pl))) { continue; }
 			const club = others[Math.floor(Math.random() * others.length)];
-			lg.bidsIn.push({ name: pl.name, club, fee: round1(Math.max(0.3, valueOf(pl) * (0.85 + Math.random() * 0.45))) });
+			lg.bidsIn.push({ id: pl.id, name: pl.name, club, fee: round1(Math.max(0.3, valueOf(pl) * (0.85 + Math.random() * 0.45))) });
 		}
 		lg.transferNews = [ ...news.map(n => `${when}: ${n}`), ...(lg.transferNews || []) ].slice(0, 10);
 	}
-	// Sell one of yours: to a bidder, or to whoever the market finds (a little under his value).
-	function sellPlayer (name, fee, club) {
-		const c = league.club, inSq = c.squad.findIndex(p => p.name === name), inB = c.bench.findIndex(p => p.name === name);
-		if ((inSq < 0 && inB < 0) || !windowOpen()) { return; }
-		const pl = inSq >= 0 ? c.squad[inSq] : c.bench[inB];
+	// A bid is for one man: by his id (a bid from before ids, by his name).
+	const bidIsFor = (b, pl) => !!b && !!pl && (b.id ? b.id === pl.id : b.name === pl.name);
+	const bidPlayer = b => [ ...league.club.squad, ...league.club.bench ].find(p => bidIsFor(b, p)) || null;
+	// Sell one of yours (by id, or the player himself): to a bidder, or to whoever the market finds (a little under his value).
+	function sellPlayer (who, fee, club) {
+		const c = league.club, pl = findPl([ ...c.squad, ...c.bench ], who), inSq = c.squad.indexOf(pl), inB = c.bench.indexOf(pl);
+		if (!pl || !windowOpen()) { return; }
 		if (inSq >= 0 && pl.pos === "gk" && ![ ...c.squad, ...c.bench ].some(q => q !== pl && q.pos === "gk")) { lastDeal = `Sign another keeper before you sell ${pl.name}.`; afterClubChange(); return; }
 		const no = typeof sellRefusal === "function" ? sellRefusal(pl, club) : null;
 		if (no) { lastDeal = no.why; afterClubChange(); return; }
 		if (inSq >= 0) { c.squad.splice(inSq, 1); } else { c.bench.splice(inB, 1); }
 		c.budget = round1(c.budget + fee);
-		league.bidsIn = (league.bidsIn || []).filter(b => b.name !== name);
+		league.bidsIn = (league.bidsIn || []).filter(b => !bidIsFor(b, pl));
 		if (Number.isInteger(club)) { const slot = POS_OF_SLOT.indexOf(pl.pos) > 0 ? POS_OF_SLOT.indexOf(pl.pos) + Math.floor(Math.random() * 2) : 1; league.cpuIn = league.cpuIn || {}; league.cpuIn[club] = [ ...(league.cpuIn[club] || []), { slot: clamp(slot, 1, 10), pl: (typeof carryEdits === "function" ? carryEdits : (_, k) => k)(pl, { name: pl.name, pos: pl.pos, pac: pl.pac, sho: pl.sho, pas: pl.pas, def: pl.def, age: pl.age, nat: pl.nat }) } ]; league.cpuIn[club] = capIn(league.cpuIn[club]); league.clubStr[club] = clamp(league.clubStr[club] + 0.1, 1, 5); }
 		refillSquad(c);
 		openPl = null;
@@ -66,11 +68,11 @@
 		c.log = [ ...(c.log || []), lastDeal ].slice(-10);
 		afterClubChange();
 	}
-	function rejectBid (name) {
-		const lg = league, b = (lg.bidsIn || []).find(x => x.name === name);
+	function rejectBid (who) {
+		const lg = league, pl = findPl([ ...lg.club.squad, ...lg.club.bench ], who), b = (lg.bidsIn || []).find(x => pl ? bidIsFor(x, pl) : x.name === who);
 		if (!b) { return; }
 		lg.bidsIn = lg.bidsIn.filter(x => x !== b);
-		const pl = [ ...lg.club.squad, ...lg.club.bench ].find(p => p.name === name);
+		const name = b.name;
 		// A move to a bigger club turned down: he takes it badly.
 		if (pl && pl.wantsOut) { pl.morale = clamp(pl.morale - 15, 5, 100); lastDeal = `You turned down ${TEAMS[b.club].name} for ${name}, and he'd asked to leave. He's furious (morale ${pl.morale}).`; }
 		else if (pl && getStr(b.club) > yourStr()) { pl.morale = clamp(pl.morale - 8, 5, 100); lastDeal = `You turned down ${TEAMS[b.club].name} for ${name}; he wanted the move (morale ${pl.morale}).`; }
@@ -83,20 +85,20 @@
 		const fee = round1(Math.max(0.1, valueOf(pl) * 0.85));
 		const b = el("button", "", `Sell to ${TEAMS[club].short || TEAMS[club].name} (${money(fee)})`);
 		b.type = "button";
-		b.addEventListener("click", () => sellPlayer(pl.name, fee, club));
+		b.addEventListener("click", () => sellPlayer(pl.id, fee, club));
 		return b;
 	}
 	function renderBids () {
 		const ul = $("bidsIn"), lg = league, open = windowOpen();
 		ul.replaceChildren();
-		const bids = open ? (lg.bidsIn || []).filter(b => [ ...lg.club.squad, ...lg.club.bench ].some(p => p.name === b.name)) : [];
+		const bids = open ? (lg.bidsIn || []).filter(b => bidPlayer(b)) : [];
 		$("bidsTitle").hidden = !bids.length;
 		for (const b of bids) {
-			const li = el("li"), pl = [ ...lg.club.squad, ...lg.club.bench ].find(p => p.name === b.name);
+			const li = el("li"), pl = bidPlayer(b);
 			li.append(el("span", "pos", POS_LABEL[pl.pos]), el("span", "who", `${TEAMS[b.club].name} bid ${money(b.fee)} for ${b.name}`));
 			const btns = el("span", "bids");
-			const a = el("button", "", "Accept"); a.type = "button"; a.addEventListener("click", () => sellPlayer(b.name, b.fee, b.club));
-			const r = el("button", "", "Reject"); r.type = "button"; r.addEventListener("click", () => rejectBid(b.name));
+			const a = el("button", "", "Accept"); a.type = "button"; a.addEventListener("click", () => sellPlayer(pl.id, b.fee, b.club));
+			const r = el("button", "", "Reject"); r.type = "button"; r.addEventListener("click", () => rejectBid(pl.id));
 			btns.append(a, r); li.append(btns);
 			li.append(el("span", "ratings", `OVR ${ovrOf(pl)} · ${pl.age} · valued at ${money(valueOf(pl))}`));
 			ul.append(li);
@@ -120,6 +122,7 @@
 				: cpu ? ratingsOf(cpu) : null;
 			p.name = p.team === 0 && club ? club.squad[slots[p.idx]].name : cpu && p.team === 1 ? cpu.name : "";   // (your friendly side stays nameless)
 			const pl = p.team === 0 && club ? club.squad[slots[p.idx]] : cpu;
+			p.pid = pl && pl.id ? pl.id : null;   // who he is (his name is only what is shown)
 			ensureTraitP(p, pl || (p.team === 0 && !club ? { name: `you${p.idx}`, pos: FMT.roles[p.idx] } : null));
 			p.sta = p.team === 0 && club ? clamp(fitOf(pl) / 100, 0.45, 1) : 0.96 + Math.random() * 0.04;
 			p.endure = pl ? endureOf(pl) : 1; p.nudged = false;

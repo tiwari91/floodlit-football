@@ -55,16 +55,44 @@ const run = fn => page.evaluate(fn);
 // 1. The ball held in midfield, in the middle: a flat, narrow back four with the midfield close in front of it.
 const central = await run(() => {
 	const F = window.__ff, T = window.T; T.settle();
-	const sp = [], wd = [], gap = [];
-	T.hold(0.5, 0.5, 420, f => { if (f > 300) { const l = T.line(), m = T.inShape("mid").map(T.depth); sp.push(l.spread); wd.push(l.width); if (m.length) { gap.push(T.avg(m) - l.med); } } });
-	return { n: T.reds("def").length, spread: T.r1(T.avg(sp)), width: T.r1(T.avg(wd)), gap: T.r1(T.avg(gap)), depth: T.r1(T.line().med) };
+	const sp = [], wd = [];
+	T.hold(0.5, 0.5, 420, f => { if (f > 300) { const l = T.line(); sp.push(l.spread); wd.push(l.width); } });
+	return { n: T.reds("def").length, spread: T.r1(T.avg(sp)), width: T.r1(T.avg(wd)), depth: T.r1(T.line().med) };
 });
 console.log("ball in the middle of midfield:", JSON.stringify(central));
 // (Under 3 m: a centre-back with a striker on his shoulder stands half a stride deeper, and a full-back keeps a trace of
 // his formation's stagger, so a line with men to pick up measured 2.5 to 2.9 m now and then, on main as well.)
 check("the back line stands in a line (under 3 m between its deepest and its highest man)", central.spread < 3, `${central.spread} m`);
 check("the back line is narrow with the ball in the middle (24 to 36 m across)", central.width >= 24 && central.width <= 36, `${central.width} m`);
-check("the midfield (the men not sent to the ball) is 9 to 16 m in front of the back line", central.gap >= 9 && central.gap <= 16, `${central.gap} m`);
+// The midfield's own depth, in every formation red can play: red put into each shape in turn, your men level with the
+// ball, so none of red's midfielders has a man to mark or a striker's lane to screen. (Those jobs put a midfielder
+// where your man is, as close as 2 m in front of the line by design, and your men were wherever the last play left
+// them: with them in the measure it read 8.6 to 14.4 m from one run to the next, the opponent's formation, picked
+// from its style, moving it as much again.)
+const gaps = await run(() => {
+	const F = window.__ff, T = window.T, FW = F.FW, was = F.shapeOfTeam(1), out = {};
+	// (A midfielder's slot is his line's depth plus 0.7 of his formation's stagger: a number ten ahead of the holding pair.
+	// That is taken off, so the line reads the same whichever of them have gone to the ball.)
+	T.stagger = q => (F.FW - q.bx - F.teamShapeInfo(1).base.mid) * 0.7 / T.M;
+	const level = q => [ q.role === "def" ? FW * 0.3 : FW * 0.47, q.by ];
+	for (const key of F.shapeKeys()) {
+		if (!F.reshapeTest(1, key)) { continue; }
+		T.settle();
+		const gap = [], jobs = {};
+		T.hold(0.5, 0.5, 540, f => {
+			if (f <= 300) { return; }   // (five seconds to walk into the new shape first)
+			const m = T.inShape("mid");
+			for (const q of m) { jobs[q.job || "slot"] = 1; }
+			if (m.length) { gap.push(T.avg(m.map(q => T.depth(q) - T.stagger(q))) - T.line().med); }
+		}, level);
+		out[key] = { gap: T.r1(T.avg(gap)), n: gap.length, jobs: Object.keys(jobs).join("/") };
+	}
+	F.reshapeTest(1, was); T.settle();
+	return out;
+});
+console.log("the midfield in front of the back line, by red's formation:", JSON.stringify(gaps));
+const shapes = Object.keys(gaps), off = shapes.filter(k => !(gaps[k].gap >= 9 && gaps[k].gap <= 16 && gaps[k].n >= 200));
+check("the midfield (the men not sent to the ball) is 9 to 16 m in front of the back line, in every formation", shapes.length >= 5 && off.length === 0, shapes.map(k => `${k} ${gaps[k].gap} m`).join(", "));
 
 // 2. The ball out by the touchline: the whole line slides across, and the far full-back comes in off his touchline.
 const wide = await run(() => {

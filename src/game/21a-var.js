@@ -52,7 +52,7 @@
 		score[V.scorer] = Math.max(0, score[V.scorer] - 1);
 		tally.goals[V.scorer] = Math.max(0, tally.goals[V.scorer] - 1);
 		for (let i = matchLog.length - 1; i >= 0; i--) { if (matchLog[i].kind === "goal" && matchLog[i].team === V.scorer) { matchLog.splice(i, 1); break; } }
-		const list = V.scorer === 0 ? matchGoals : matchGoalsOpp, at = list.lastIndexOf(V.by.name);
+		const list = V.scorer === 0 ? matchGoals : matchGoalsOpp, at = list.lastIndexOf(V.scorer === 0 ? keyOf(V.by) : V.by.name);
 		if (at >= 0) { list.splice(at, 1); }
 		logEvent(V.scorer, "var", `${who}: goal ruled out by VAR (${V.kind === "offside" ? "offside" : "foul in the build-up"})`);
 		caption("Goal ruled out", "review", V.kind === "offside" ? `Offside by ${cm(V.d)}` : "Foul in the build-up", who, V.scorer);

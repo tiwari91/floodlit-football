@@ -362,11 +362,14 @@ const cu = await page.evaluate(() => {
 	document.getElementById("intlAuto").click();
 	const rows = () => [ ...box.querySelectorAll(".intl-selist li") ];
 	const head = box.querySelector(".intl-sel .eyebrow").textContent, first = rows()[0].textContent, n0 = F.intlCalled(F.league).length;
-	const playing = () => new Set([ ...F.intlCallUp(F.league).xi, ...F.intlCallUp(F.league).bench ].map(e => e.pl.name));
-	const victim = F.intlCalled(F.league).find(n => F.intlCallUp(F.league).xi.some(e => e.pl.name === n && !e.gen));
-	rows().find(r => r.querySelector(".who").textContent.startsWith(victim + " · ")).querySelector("button").click();
+	// (The squad is kept by id: intlCalled gives ids, the list shows names.)
+	const playing = () => new Set([ ...F.intlCallUp(F.league).xi, ...F.intlCallUp(F.league).bench ].map(e => e.pl.id));
+	const victim = F.intlCalled(F.league).find(n => F.intlCallUp(F.league).xi.some(e => e.pl.id === n && !e.gen));
+	// His row by place in the list, not by name: two eligible men can share a name.
+	const at = F.intlEligible(F.league).findIndex(e => e.pl.id === victim);
+	rows()[at].querySelector("button").click();
 	const out = !playing().has(victim), n1 = F.intlCalled(F.league).length, sel = I.sel.length;
-	rows().find(r => r.querySelector(".who").textContent.startsWith(victim + " · ")).querySelector("button").click();
+	rows()[at].querySelector("button").click();
 	return { head, first, n0, victim, out, n1, sel, back: F.intlCalled(F.league).includes(victim), total: rows().length };
 });
 check("Squad selection lists the eligible players with position, rating, club, form and fitness; the manager drops and calls up, max 23, a player dropped cannot play and the next best takes his place", /called up/.test(cu.head) && /form/.test(cu.first) && /fit \d+%/.test(cu.first) && cu.n0 <= 23 && cu.n0 >= 11 && cu.out && cu.n1 === cu.n0 && cu.back, JSON.stringify(cu));
@@ -535,7 +538,7 @@ const short = await page.evaluate(() => {
 	const F = window.__ff, I = F.league.intl;
 	if (!I || !I.nat) { return { skip: true }; }
 	const keep = { out: I.out, sel: I.sel, xi: I.xi };
-	const names = F.intlEligible(F.league).map(e => e.pl.name);
+	const names = F.intlEligible(F.league).map(e => e.pl.id);   // (the lists are kept by id)
 	I.out = names.slice(3); I.sel = []; I.xi = [];
 	const a = F.intlCallUp(F.league), b = F.intlCallUp(F.league);
 	const res = { xi: a.xi.length, bench: a.bench.length, gk2: a.bench.some(e => e.pl.pos === "gk"), gen: a.bench.filter(e => e.gen).length, same: a.bench.map(e => e.pl.name).join() === b.bench.map(e => e.pl.name).join() };

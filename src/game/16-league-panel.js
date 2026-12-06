@@ -277,9 +277,9 @@
 			if (pl.morale < 45) { nameTd.append(el("span", "inj", "unhappy")); }
 			if (pl.adapt > 0) { nameTd.append(el("span", "oop", "settling in")); }
 			if (pl.contract <= 1) { nameTd.append(el("span", "oop", "last year")); }
-			const more = el("button", "more", openPl === pl.name ? "▴" : "⋯");
-			more.type = "button"; more.title = "Contract, role and morale"; more.setAttribute("aria-expanded", String(openPl === pl.name));
-			more.addEventListener("click", ev => { ev.stopPropagation(); openPl = openPl === pl.name ? null : pl.name; renderClub(); });
+			const more = el("button", "more", openPl === pl.id ? "▴" : "⋯");
+			more.type = "button"; more.title = "Contract, role and morale"; more.setAttribute("aria-expanded", String(openPl === pl.id));
+			more.addEventListener("click", ev => { ev.stopPropagation(); openPl = openPl === pl.id ? null : pl.id; renderClub(); });
 			nameTd.append(more);
 			const pc = el("td", "club"); pc.append(el("span", "pos", POS_LABEL[pl.pos]));
 			const fitTd = el("td"), bar = el("span", "fitbar"), fill = el("i"), fv = fitOf(pl);
@@ -291,7 +291,7 @@
 			tr.append(el("td", "", list === "squad" ? String(FORMATS["11"].nums[i]) : "–"), nameTd, pc, fitTd,
 				el("td", "wide", String(e.pac)), el("td", "wide", String(e.sho)), el("td", "wide", String(e.pas)), el("td", "wide", String(e.dri)), el("td", "wide", String(e.def)), el("td", "wide", String(e.phy)), el("td", "ovr", String(o)));
 			sq.append(tr);
-			if (openPl === pl.name) {
+			if (openPl === pl.id) {
 				const dr = el("tr", "detail"), td = el("td");
 				td.colSpan = 9;
 				const role = roleOf(pl, c), box = el("div", "pl-detail");
@@ -300,11 +300,11 @@
 				const rs = el("select"); rs.setAttribute("aria-label", `Squad role for ${pl.name}`);
 				for (const [ k, v ] of [ [ "", `Role: ${ROLES[role]} (auto)` ], ...Object.entries(ROLES).map(([ k2, v2 ]) => [ k2, `Role: ${v2}` ]) ]) { const o2 = el("option", "", v); o2.value = k; rs.append(o2); }
 				rs.value = pl.role || "";
-				rs.addEventListener("change", () => setRole(pl.name, rs.value));
+				rs.addEventListener("change", () => setRole(pl.id, rs.value));
 				box.append(rs);
 				const rn = el("button", "", `New contract (${money(round1(valueOf(pl) * 0.15))})`); rn.type = "button";
-				rn.disabled = pl.contract >= 4; rn.addEventListener("click", () => renewPlayer(pl.name)); box.append(rn);
-				if (list === "bench") { const rl = el("button", "", `Release (pay-off ${money(Math.round(wageOf(pl) * pl.contract * 0.5 * 1000) / 1000)})`); rl.type = "button"; rl.addEventListener("click", () => releasePlayer(pl.name)); box.append(rl); }
+				rn.disabled = pl.contract >= 4; rn.addEventListener("click", () => renewPlayer(pl.id)); box.append(rn);
+				if (list === "bench") { const rl = el("button", "", `Release (pay-off ${money(Math.round(wageOf(pl) * pl.contract * 0.5 * 1000) / 1000)})`); rl.type = "button"; rl.addEventListener("click", () => releasePlayer(pl.id)); box.append(rl); }
 				if (typeof sellButton === "function") { const sb = sellButton(pl); if (sb) { box.append(sb); } }
 				if (typeof loanOutButton === "function") { const lb = loanOutButton(pl); if (lb) { box.append(lb); } }   // 18o
 				if (pl.loan) { box.append(el("span", "", `On loan from ${pl.loan.from} this season.`)); }
@@ -442,16 +442,16 @@
 	// The week after a league match: morale follows results and minutes, new signings settle in,
 	// wages go out, the TV money comes in and, after a home game, the gate money.
 	function weeklyClub (lm, gf, ga) {
-		const c = league.club, played = new Set([ ...team(0).map(p => p.name), ...wentOff ]);
+		const c = league.club, played = new Set([ ...team(0).map(keyOf), ...wentOff ]);
 		const res = gf > ga ? 3 : gf < ga ? -3 : 0;
 		for (const pl of [ ...c.squad, ...c.bench ]) {
 			ensurePlayer(pl);
-			const on = played.has(pl.name), role = roleOf(pl, c);
+			const on = playedIn(played, pl), role = roleOf(pl, c), k = keyOf(pl);
 			let d = res + (on ? 1.5 : { key: -4, first: -2, rotation: -0.5, prospect: 0 }[role]);
-			if (on && matchGoals.includes(pl.name)) { d += 2 * matchGoals.filter(n => n === pl.name).length; }
+			if (on && matchGoals.includes(k)) { d += 2 * matchGoals.filter(n => n === k).length; }
 			if (pl.contract <= 1 && role === "key") { d -= 1; }
 			pl.morale = clamp(Math.round(pl.morale + d + (65 - pl.morale) * 0.04), 5, 100);
-			if (Number.isFinite(lastRatings[pl.name])) { pl.form = [ ...(Array.isArray(pl.form) ? pl.form : []), lastRatings[pl.name] ].slice(-5); pl.rsum = (pl.rsum || 0) + lastRatings[pl.name]; pl.rn = (pl.rn || 0) + 1; }   // the season's ratings, for the armband
+			if (Number.isFinite(lastRatings[k])) { pl.form = [ ...(Array.isArray(pl.form) ? pl.form : []), lastRatings[k] ].slice(-5); pl.rsum = (pl.rsum || 0) + lastRatings[k]; pl.rn = (pl.rn || 0) + 1; }   // the season's ratings, for the armband
 			if (pl.adapt > 0) { pl.adapt = Math.max(0, pl.adapt - (on ? 1 : 0.5)); }
 		}
 		const wages = squadWages(c) / SEASON_ROUNDS, gate = lm.home ? (0.05 + 0.015 * yourStr()) * GATE_SHARE : 0;
@@ -510,12 +510,12 @@
 			if (pl.contract > 0) { continue; }
 			// Out of contract: a happy player under 34 signs on for two more at a little more money; the rest go.
 			// The assistant may have decided to let him go on a free (pl.letGo).
-			if (pl.morale >= 50 && pl.age < 34 && !pl.leaving && !(pl.letGo && typeof assistDoes === "function" && assistMode !== "off" && assistDoes("contracts"))) { pl.contract = oneYearOnly(pl) ? 1 : 2; pl.wage = Math.round(wageOf(pl) * 1.1 * 1000) / 1000; kept.push(pl.name); } else { gone.push(pl.name); }
+			if (pl.morale >= 50 && pl.age < 34 && !pl.leaving && !(pl.letGo && typeof assistDoes === "function" && assistMode !== "off" && assistDoes("contracts"))) { pl.contract = oneYearOnly(pl) ? 1 : 2; pl.wage = Math.round(wageOf(pl) * 1.1 * 1000) / 1000; kept.push(pl); } else { gone.push(pl); }
 		}
-		if (gone.length) { c.squad = c.squad.filter(p => !gone.includes(p.name)); c.bench = c.bench.filter(p => !gone.includes(p.name)); }
+		if (gone.length) { c.squad = c.squad.filter(p => !gone.includes(p)); c.bench = c.bench.filter(p => !gone.includes(p)); }
 		if (gone.length || c.bench.length < 5) { refillSquad(c); }
-		c.resigned = kept;
-		return gone;
+		c.resigned = kept.map(pl => pl.name); c.resignedIds = kept.map(pl => pl.id);
+		return Object.assign(gone.map(pl => pl.name), { ids: gone.map(pl => pl.id) });   // the names, for the news (and their ids)
 	}
 	// The deal itself: a signing-on fee, a rise, two more seasons (five at most). Shared by the Renew
 	// button and the assistant; says why when he won't or the club can't.
@@ -534,14 +534,15 @@
 		pl.morale = clamp(pl.morale + 8, 0, 100);
 		return { ok: true, fee, why: `${pl.name} signs a new contract to ${pl.contract} seasons (${money(fee)} signing-on, ${wageWeek(pl.wage)}).` };
 	}
-	function renewPlayer (name) {
-		const c = league.club, pl = [ ...c.squad, ...c.bench ].find(q => q.name === name);
+	// (These take the player's id, or the player himself: never his name, which another man may share.)
+	function renewPlayer (who) {
+		const c = league.club, pl = findPl([ ...c.squad, ...c.bench ], who);
 		if (!pl) { return; }
 		lastDeal = renewDeal(pl, c).why;
 		afterClubChange();
 	}
-	function releasePlayer (name) {
-		const c = league.club, i = c.bench.findIndex(q => q.name === name);
+	function releasePlayer (who) {
+		const c = league.club, i = c.bench.indexOf(findPl(c.bench, who));
 		if (i < 0) { return; }
 		const pl = c.bench[i], pay = Math.round(wageOf(pl) * pl.contract * 0.5 * 1000) / 1000;
 		c.bench.splice(i, 1);
@@ -550,11 +551,11 @@
 		lastDeal = `${pl.name} released; his contract was paid off for ${money(pay)}.`;
 		afterClubChange();
 	}
-	function setRole (name, role) {
-		const pl = [ ...league.club.squad, ...league.club.bench ].find(q => q.name === name);
+	function setRole (who, role) {
+		const pl = findPl([ ...league.club.squad, ...league.club.bench ], who);
 		if (!pl) { return; }
 		pl.role = ROLES[role] ? role : "";
 		saveLeague(); renderClub();
 	}
-	let openPl = null;   // whose details are open in the squad table
+	let openPl = null;   // whose details are open in the squad table (his id)
 

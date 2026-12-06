@@ -158,15 +158,17 @@
 		return pool.length ? pool.reduce((a, q) => (ovrOf(q) < ovrOf(a) ? q : a)) : null;
 	}
 	const releaseCost = pl => Math.round(wageOf(pl) * pl.contract * 0.5 * 1000) / 1000;
-	let promoteAsk = null;   // the youngster whose swap is waiting for a yes
-	function promoteYouth (name, swap = false) {
-		const c = league.club, acad = ensureAcademy(c), i = acad.findIndex(pl => pl.name === name);
+	let promoteAsk = null;   // the youngster (his id) whose swap is waiting for a yes
+	// (These take the youngster's id, or the player himself.)
+	function promoteYouth (who, swap = false) {
+		const c = league.club, acad = ensureAcademy(c), i = acad.indexOf(findPl(acad, who));
 		if (i < 0) { return false; }
+		const name = acad[i].name;
 		acad[i].academy = true;   // brought up at the club: homegrown (18n)
 		let out = null;
 		if (c.bench.length >= BENCH) {
 			out = promoteSwapFor(acad[i]);
-			if (!swap || !out) { promoteAsk = out ? name : null; if (!out) { lastDeal = `The bench is full: release or sell someone before you promote ${name}.`; } afterClubChange(); return false; }
+			if (!swap || !out) { promoteAsk = out ? acad[i].id : null; if (!out) { lastDeal = `The bench is full: release or sell someone before you promote ${name}.`; } afterClubChange(); return false; }
 			const pay = releaseCost(out);
 			c.bench.splice(c.bench.indexOf(out), 1);
 			c.budget = Math.round((c.budget - pay) * 1000) / 1000;
@@ -180,10 +182,10 @@
 		afterClubChange();
 		return true;
 	}
-	function releaseYouth (name) {
-		const c = league.club, acad = ensureAcademy(c), i = acad.findIndex(pl => pl.name === name);
+	function releaseYouth (who) {
+		const c = league.club, acad = ensureAcademy(c), i = acad.indexOf(findPl(acad, who));
 		if (i < 0) { return false; }
-		acad.splice(i, 1);
+		const [ { name } ] = acad.splice(i, 1);
 		lastDeal = `${name} released from the academy.`;
 		afterClubChange();
 		return true;
@@ -240,14 +242,14 @@
 			const full = league.club.bench.length >= BENCH, out = full ? promoteSwapFor(pl) : null;
 			const pr = el("button", "", full ? "Promote…" : "Promote"); pr.type = "button"; pr.disabled = full && !out;
 			pr.title = !full ? "Move him to the first-team bench" : out ? `The bench is full: he would take ${out.name}'s place` : "The bench is full";
-			pr.addEventListener("click", () => promoteYouth(pl.name));
-			const rl = el("button", "", "Release"); rl.type = "button"; rl.addEventListener("click", () => releaseYouth(pl.name));
+			pr.addEventListener("click", () => promoteYouth(pl.id));
+			const rl = el("button", "", "Release"); rl.type = "button"; rl.addEventListener("click", () => releaseYouth(pl.id));
 			const acts = el("span", "acts"); acts.append(pr, rl);
 			li.append(acts);
-			if (promoteAsk === pl.name && out) {
+			if (promoteAsk === pl.id && out) {
 				const ask = el("div", "ask");
 				ask.append(el("span", "", `The bench is full (${league.club.bench.length}/${BENCH}). Promote ${pl.name} in place of ${out.name} (${POS_LABEL[out.pos]}, OVR ${ovrOf(out)}, ${out.age})? His contract is paid off: ${money(releaseCost(out))}.`));
-				const yes = el("button", "primary", `Promote, release ${out.name}`); yes.type = "button"; yes.addEventListener("click", () => promoteYouth(pl.name, true));
+				const yes = el("button", "primary", `Promote, release ${out.name}`); yes.type = "button"; yes.addEventListener("click", () => promoteYouth(pl.id, true));
 				const no = el("button", "", "Cancel"); no.type = "button"; no.addEventListener("click", () => { promoteAsk = null; afterClubChange(); });
 				ask.append(yes, no);
 				li.append(ask);

@@ -25,6 +25,23 @@
 
 	// A stable id for each player, so edits can follow him (see 18g). Not from the seeded rnd: that would shift the computer's squads.
 	function newPid () { return `p${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 8)}`; }
+	// Who a record is about: his id (pl.id; a man on the pitch carries his as p.pid), never his name: two men can share one.
+	const pidOf = x => (x && typeof x === "object" ? x.pid || x.id || "" : "");
+	// The key a match keeps your men's goals, cards, knocks, minutes and ratings under: his id (a man without one, his name).
+	const keyOf = x => pidOf(x) || (x && x.name) || "";
+	// Was he on (a set of keys)? A set of names, from a caller of old, still reads.
+	const playedIn = (set, pl) => !!pl && (set.has(keyOf(pl)) || set.has(pl.name));
+	// One player of a list, by id (or the player himself). A name is still read, for a record from before players had
+	// ids, but only when nobody else in the list has it.
+	function findPl (list, key) {
+		const all = (list || []).filter(p => p && typeof p === "object");
+		if (!key) { return null; }
+		if (typeof key === "object") { return all.includes(key) ? key : null; }
+		const byId = all.find(p => p.id === key);
+		if (byId) { return byId; }
+		const same = all.filter(p => p.name === key);
+		return same.length === 1 ? same[0] : null;
+	}
 	const OVR_W = { gk: [ 0, 0, 0, 1 ], def: [ 0.25, 0.05, 0.2, 0.5 ], mid: [ 0.2, 0.2, 0.4, 0.2 ], fwd: [ 0.3, 0.35, 0.2, 0.15 ] };
 	// st: the style to generate in (05a): { lg: the league's country, nat: his own }. Left out, the current
 	// league's; false, none at all.

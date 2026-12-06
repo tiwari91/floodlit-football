@@ -55,7 +55,7 @@
 		}
 		// A star left out again confronts you.
 		for (const pl of [ ...c.squad, ...c.bench ]) {
-			if (!pl || played.has(pl.name) || pl.injured || roleOf(pl, c) !== "key") { continue; }
+			if (!pl || playedIn(played, pl) || pl.injured || roleOf(pl, c) !== "key") { continue; }
 			const t = temperOf(pl);
 			if (pl.benched >= 2 && t >= 60 && pl.morale < 55 && rnd() < 0.3 + (t - 60) / 100) {
 				if (add("confront", pl, `${pl.name} stormed into your office after being left out again. He says he's the best player at the club, he won't sit on your bench, and he refused to warm up.`)) {
@@ -68,7 +68,7 @@
 		const hot = [ ...c.squad, ...c.bench ].filter(p => p && temperOf(p) >= 60 && !p.injured).sort((a, b) => temperOf(b) - temperOf(a));
 		if (hot.length >= 2 && rnd() < clamp(0.04 + (70 - d.room) / 300 + (res === "L" ? 0.06 : 0), 0.02, 0.35)) {
 			const [ a, b ] = hot;
-			if (add("training", a, `${a.name} and ${b.name} came to blows at training. Their teammates had to pull them apart, and the whole squad saw it.`, { other: b.name })) {
+			if (add("training", a, `${a.name} and ${b.name} came to blows at training. Their teammates had to pull them apart, and the whole squad saw it.`, { other: b.name, otherId: b.id })) {
 				d.room = clamp(d.room - 4, 0, 100); a.morale = clamp(a.morale - 3, 5, 100); b.morale = clamp(b.morale - 3, 5, 100);
 			}
 		}
@@ -115,7 +115,7 @@
 	};
 	// What each choice does (from 18e's resolveIssue). Returns the line for the log.
 	function resolvePressure (issue, choice) {
-		const d = ensureDrama(league), c = league.club, pl = clubPlayer(issue.name), mood = (k, v) => { d[k] = clamp(Math.round(d[k] + v), 0, 100); };
+		const d = ensureDrama(league), c = league.club, pl = clubPlayer(issue.pid || issue.name), mood = (k, v) => { d[k] = clamp(Math.round(d[k] + v), 0, 100); };
 		const starters = slotsFor(league.fmt).map(i => c.squad[i]).filter(Boolean);
 		if (issue.kind === "fans") {
 			if (choice === "apologise") { mood("fans", 8); mood("room", -2); mood("board", 1); return "You apologised to the fans and promised better. They'll give you a little time."; }
@@ -159,7 +159,7 @@
 			pl.listed = true; pl.wantsOut = true; mood("room", 1); return `${pl.name} is on the transfer list. Clubs will bid for him when a window is open.`;
 		}
 		if (issue.kind === "training") {
-			const other = clubPlayer(issue.other), both = [ pl, other ].filter(Boolean), hit = (p, m, f) => { if (p) { p.morale = clamp(p.morale + m, 5, 100); nudgeForm(p, f); } };
+			const other = clubPlayer(issue.otherId || issue.other), both = [ pl, other ].filter(Boolean), hit = (p, m, f) => { if (p) { p.morale = clamp(p.morale + m, 5, 100); nudgeForm(p, f); } };
 			if (choice === "a") { hit(pl, -8, -0.3); hit(other, 2, 0); mood("room", 2); return `You came down on ${pl.name}. ${issue.other} feels he was in the right.`; }
 			if (choice === "b") { hit(other, -8, -0.3); hit(pl, 2, 0); mood("room", 2); return `You came down on ${issue.other}. ${pl.name} feels he was in the right.`; }
 			if (choice === "both") { for (const p of both) { hit(p, -6, -0.2); } mood("room", 3); return `Both ${pl.name} and ${issue.other} have been fined. The squad know where the line is.`; }
@@ -175,8 +175,8 @@
 		if (typeof crowdBoo === "function") { crowdBoo(d.fans < 35 ? 1.4 : 1); }
 		toast(d.fans < 35 ? `The fans boo at full time: "${fansWord(d.fans)}"` : "Boos from the stands at full time", "#e05a4f");
 	}
-	function fansAtSub (outName) {
-		const d = league && league.drama, pl = leagueMatch && !leagueMatch.intl ? clubPlayer(outName) : null;
+	function fansAtSub (outName, outKey = outName) {
+		const d = league && league.drama, pl = leagueMatch && !leagueMatch.intl ? clubPlayer(outKey) : null;
 		if (!pl || !d || !Number.isFinite(d.fans) || d.fans >= 55 || roleOf(pl, league.club) !== "key") { return; }
 		if (typeof crowdBoo === "function") { crowdBoo(0.8); }
 		toast(`Boos as ${outName} goes off`, "#e05a4f");
@@ -206,8 +206,9 @@
 	// sacking talk, a bust-up, a hammering, a hero) and the other stories under it. Shown in the League panel.
 	function writePaper (d, made, gf, ga, home, derby = false) {
 		const lm = leagueMatch || {}, opp = TEAMS[lm.opp] ? TEAMS[lm.opp].name : "the visitors", me = YOU.short || YOU.name, kinds = new Set(made.map(i => i.kind));
-		const scorer = matchGoals.length ? matchGoals.slice().sort((a, b) => matchGoals.filter(n => n === b).length - matchGoals.filter(n => n === a).length)[0] : null;
-		const n = scorer ? matchGoals.filter(x => x === scorer).length : 0, sur = s => String(s || "").split(" ").pop().toUpperCase();
+		const top = matchGoals.length ? matchGoals.slice().sort((a, b) => matchGoals.filter(n => n === b).length - matchGoals.filter(n => n === a).length)[0] : null;
+		const n = top ? matchGoals.filter(x => x === top).length : 0, sur = s => String(s || "").split(" ").pop().toUpperCase();
+		const scorer = top ? (clubPlayer(top) || { name: top }).name : null;   // (the goals are kept by his id)
 		const life = made.find(i => i.kind === "life"), conf = made.find(i => i.kind === "confront"), fight = made.find(i => i.kind === "training");
 		let head;
 		if (d.voted && d.board < 20) { head = "CHAIRMAN BACKS UNDER-FIRE BOSS"; }

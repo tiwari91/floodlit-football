@@ -33,7 +33,8 @@
 	function ensureIds (c) {
 		if (!c || typeof c !== "object") { return; }
 		const seen = new Set();
-		for (const pl of [ ...(c.squad || []), ...(c.bench || []), ...(c.academy || []), ...(c.market || []) ]) {
+		const out = Array.isArray(c.loanedOut) ? c.loanedOut.map(L => L && L.pl) : [];
+		for (const pl of [ ...(c.squad || []), ...(c.bench || []), ...(c.academy || []), ...out, ...(c.market || []) ]) {
 			if (!pl || typeof pl !== "object") { continue; }
 			if (typeof pl.id !== "string" || !pl.id || seen.has(pl.id)) { pl.id = newPid(); }
 			seen.add(pl.id);
@@ -227,9 +228,12 @@
 			if (!pl.lk) { was("lk"); const l = lookFromName(old); pl.lk = { skin: l.skin, hair: l.hair, style: l.style, face: l.face }; }
 			if (!pl.foot) { was("foot"); pl.foot = footFromName(old); }
 			if (league) {
-				for (const b of league.bidsIn || []) { if (b.name === old) { b.name = out.name; } }
-				if (league.assistShort && Array.isArray(league.assistShort.names)) { league.assistShort.names = league.assistShort.names.map(n => (n === old ? out.name : n)); }
-				if (league.drama && Array.isArray(league.drama.issues)) { for (const i of league.drama.issues) { if (i && i.name === old) { i.name = out.name; } } }   // the dressing room (18e) knows him by name
+				// (They know him by id; the name they show is his.)
+				const him = (id, name) => (id ? id === pl.id : name === old);
+				for (const b of league.bidsIn || []) { if (him(b.id, b.name)) { b.name = out.name; } }
+				const sh = league.assistShort;
+				if (sh && Array.isArray(sh.names)) { sh.names = sh.names.map((n, k) => (him(Array.isArray(sh.ids) ? sh.ids[k] : null, n) ? out.name : n)); }
+				if (league.drama && Array.isArray(league.drama.issues)) { for (const i of league.drama.issues) { if (i && him(i.pid, i.name)) { i.name = out.name; } } }   // the dressing room (18e)
 			}
 		}
 		for (const k of PLAYER_EDIT_KEYS) {

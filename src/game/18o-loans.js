@@ -18,11 +18,11 @@
 		b.type = "button";
 		b.disabled = c.squad.length + c.bench.length <= LOAN_MIN_SQUAD;
 		b.title = b.disabled ? `Keep at least ${LOAN_MIN_SQUAD} players` : "Another club pays his wages; he comes back next summer improved";
-		b.addEventListener("click", () => loanOut(pl.name));
+		b.addEventListener("click", () => loanOut(pl.id));
 		return b;
 	}
-	function loanOut (name) {
-		const c = league.club, pl = [ ...c.squad, ...c.bench ].find(p => p.name === name);
+	function loanOut (who) {   // (his id, or the player himself)
+		const c = league.club, pl = findPl([ ...c.squad, ...c.bench ], who);
 		if (!pl || !windowOpen()) { return; }
 		const others = league.members.filter(id => id !== 0), to = others[hashStr(pl.name + league.season) % others.length];
 		c.squad = c.squad.filter(p => p !== pl); c.bench = c.bench.filter(p => p !== pl);

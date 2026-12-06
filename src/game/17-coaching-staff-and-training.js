@@ -84,7 +84,7 @@
 			if (pl.inj > 0) { continue; }
 			if (!pl.xp || typeof pl.xp !== "object") { pl.xp = {}; }
 			const age = pl.age, young = age <= 21 ? 1.6 : age <= 24 ? 1.2 : age <= 28 ? 0.8 : age <= 31 ? 0.4 : 0.15;
-			const room = clamp((pl.pot - ovrOf(pl)) / 6, 0.1, 1), youth = tr.focus === "youth" ? (age <= 21 ? 1.8 : 0.5) : 1, match = played.has(pl.name) ? 1.3 : 1;
+			const room = clamp((pl.pot - ovrOf(pl)) / 6, 0.1, 1), youth = tr.focus === "youth" ? (age <= 21 ? 1.8 : 0.5) : 1, match = playedIn(played, pl) ? 1.3 : 1;
 			const keys = pl.pos === "gk" ? [ "def", "pas" ] : [ "pac", "sho", "pas", "def" ];
 			for (const k of keys) {
 				const g = 0.013 * young * load * (1 + staffLvl(c, coachFor(pl, k)) * 0.22) * (FOCUS[k] || 1) * room * youth * match;
@@ -190,11 +190,11 @@
 			if (was && !(pl.inj > 0) && !(pl.ban > 0) && pl.wasStarter) { league.recovered.push(pl.name); pl.wasStarter = false; }
 		}
 		// Played: the harder the match ran him into the ground, the more it takes out of him.
-		const spent = (pl, dflt) => (Number.isFinite(matchSta[pl.name]) ? -(4 + (1 - matchSta[pl.name]) * 20) : dflt);
+		const spent = (pl, dflt) => (Number.isFinite(matchSta[keyOf(pl)]) ? -(4 + (1 - matchSta[keyOf(pl)]) * 20) : dflt);
 		// Over Christmas and New Year (18p) the games come two or three days apart: less time to recover.
 		const rest = typeof isFestive === "function" && league && isFestive(league.round) ? 0.55 : 1;
 		c.squad.forEach((pl, i) => { pl.fit = clamp(fitOf(pl) + (used.has(i) ? spent(pl, -10) - (rest < 1 ? 4 : 0) : Math.round(22 * rest)), 40, 100); });
-		c.bench.forEach(pl => { pl.fit = clamp(fitOf(pl) + (cameOn.includes(pl.name) ? Math.round((spent(pl, 10) + 14) * rest) : Math.round(22 * rest)), 40, 100); });
+		c.bench.forEach(pl => { pl.fit = clamp(fitOf(pl) + (cameOn.includes(keyOf(pl)) ? Math.round((spent(pl, 10) + 14) * rest) : Math.round(22 * rest)), 40, 100); });
 		matchSta = {};
 	}
 
@@ -324,10 +324,10 @@
 	}
 	// Rest tired starters; returns how many were taken out.
 	function rotateTired (quiet = false) {
-		const before = tiredStarters().map(pl => pl.name);
+		const before = tiredStarters();
 		autoPick(true, quiet);
-		const nowIn = new Set(slotsFor(league.fmt).map(i => league.club.squad[i].name));
-		return before.filter(n => !nowIn.has(n));
+		const nowIn = new Set(slotsFor(league.fmt).map(i => league.club.squad[i]));
+		return before.filter(pl => !nowIn.has(pl)).map(pl => pl.name);   // (the men, not their names: two can share one)
 	}
 
 	// Starters under this fitness are flagged before a match: pace and sharpness drop off below it.
@@ -377,7 +377,7 @@
 			if (!TEAMS[id] || (q.club !== "" && String(id) !== String(q.club))) { continue; }
 			cpuSquad(id, getStr(id)).forEach((pl, slot) => {
 				if (!pl || (name && !pl.name.toLowerCase().includes(name)) || (q.pos && pl.pos !== q.pos) || ovrOf(pl) < (q.min || 0)) { return; }
-				const held = league.club.market.find(m => m.name === pl.name && m.cpuClub === id), ask = held ? askOf(held) : round1(priceOf(pl) * 1.2);
+				const held = league.club.market.find(m => m.cpuClub === id && cpuMatch(pl, m)), ask = held ? askOf(held) : round1(priceOf(pl) * 1.2);
 				if (q.max > 0 && ask * MONEY_SCALE > q.max + 1e-9) { return; }   // the box is in £m as shown (04)
 				out.push({ id, slot, pl, ask, held });
 			});
@@ -389,7 +389,7 @@
 		const c = league.club;
 		if (!windowOpen()) { return; }
 		if (r.abroad && typeof bidAbroad === "function") { bidAbroad(r, low); return; }   // a club abroad (18q)
-		let i = c.market.findIndex(m => m.name === r.pl.name && m.cpuClub === r.id);
+		let i = c.market.findIndex(m => m.cpuClub === r.id && cpuMatch(r.pl, m));
 		if (i < 0) { c.market.push({ ...r.pl, from: TEAMS[r.id].name, ask: r.ask, cpuClub: r.id, cpuSlot: r.slot }); i = c.market.length - 1; }
 		bidFor(i, low);
 	}
@@ -420,7 +420,7 @@
 		const c = league.club, pl = c.market[i];
 		if (!pl || !windowOpen()) { return; }
 		const cpuFrom = Number.isInteger(pl.cpuClub) ? { id: pl.cpuClub, slot: pl.cpuSlot } : null;
-		if (cpuFrom && (cpuSquad(cpuFrom.id, getStr(cpuFrom.id))[cpuFrom.slot] || {}).name !== pl.name) { c.market.splice(i, 1); lastDeal = `${pl.name} is no longer at ${TEAMS[cpuFrom.id].name}.`; afterClubChange(); return; }
+		if (cpuFrom && !cpuMatch(cpuSquad(cpuFrom.id, getStr(cpuFrom.id))[cpuFrom.slot], pl)) { c.market.splice(i, 1); lastDeal = `${pl.name} is no longer at ${TEAMS[cpuFrom.id].name}.`; afterClubChange(); return; }
 		const price = Number.isFinite(offer) ? offer : askOf(pl);
 		if (c.budget + 1e-9 < price || c.budget < 0) { return; }
 		const no = typeof signRefusal === "function" ? signRefusal(pl, c, price) : null;
@@ -599,7 +599,7 @@
 			if (!straight) { p.yellow = (p.yellow || 0) + 1; red = p.yellow >= 2; }
 			if (red && onPitch(t).length - 1 < minPlayers) { red = false; }
 			const kind = straight && red ? "r" : red ? "r2" : "y";
-			if (t === 0 && leagueMatch && p.name) { matchCards.push({ name: p.name, kind }); }
+			if (t === 0 && leagueMatch && p.name) { matchCards.push({ id: keyOf(p), name: p.name, kind }); }
 			logEvent(t, red ? "red" : "yellow", `${p.name || "Player"}${red ? (straight ? " (straight red)" : " (second yellow)") : ""}`, m);
 			if (red) { gone.add(p); dismissed.push([ p.team, p.idx ]); }
 		};
@@ -609,12 +609,12 @@
 			const p = list[Math.floor(Math.random() * list.length)], info = rollInjury(Math.random() < 0.35);
 			logEvent(t, "injury", `${p.name || "Player"} (${info.type})`, m);
 			if (t === 0) {
-				if (leagueMatch && p.name) { matchInjuries.push(p.name); matchInjInfo[p.name] = info; }
+				if (leagueMatch && p.name) { matchInjuries.push(keyOf(p)); matchInjInfo[keyOf(p)] = info; }
 				const pool = subPool().filter(pl => pl.pos === p.role).concat(subPool());
 				if (subsLeft > 0 && pool.length) { const saved = timeLeft; timeLeft = matchLen * (1 - m / 90); makeSub(p, pool[0], true); timeLeft = saved; } else { p.injured = true; }
 			} else if (cpuSubs > 0) {
 				const was = p.name, np = genPlayer(p.role, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 3);
-				p.name = np.name; p.attr = ratingsOf(np);
+				p.name = np.name; p.pid = np.id; p.attr = ratingsOf(np);
 				cpuSubs--;
 				logEvent(1, "sub", `${np.name} on for ${was || "the injured man"}`, m);
 			}
@@ -626,7 +626,7 @@
 					const list = outfielders(t);
 					const sc = list.length ? pick(list, q => ({ fwd: 5, mid: 2.2, def: 0.7 }[q.role] || 1) * Math.max(0.3, A(q, "sho") / 65)) : null;
 					logEvent(t, "goal", sc ? sc.name || (t === 0 ? "You" : opp.short) : "Goal", m);
-					if (t === 0 && sc && sc.name) { matchGoals.push(sc.name); }
+					if (t === 0 && sc && sc.name) { matchGoals.push(keyOf(sc)); }
 					if (t === 1 && sc && sc.name) { matchGoalsOpp.push(sc.name); }
 				}
 				if (Math.random() < 1.6 / 90) { card(t, m, false); }
@@ -635,7 +635,7 @@
 			}
 			// Fresh legs: the most tired starters make way late on.
 			if ((m === 64 || m === 76) && subsLeft > 0 && league && league.club) {
-				const sqd = matchSquad(), tired = outfielders(0).filter(p => !cameOn.includes(p.name)).map(p => ({ p, pl: [ ...sqd.squad, ...sqd.bench ].find(q => q.name === p.name) })).filter(x => x.pl && fitOf(x.pl) < 75).sort((a, b) => fitOf(a.pl) - fitOf(b.pl))[0];
+				const sqd = matchSquad(), tired = outfielders(0).filter(p => !cameOn.includes(keyOf(p))).map(p => ({ p, pl: findPl([ ...sqd.squad, ...sqd.bench ], keyOf(p)) })).filter(x => x.pl && fitOf(x.pl) < 75).sort((a, b) => fitOf(a.pl) - fitOf(b.pl))[0];
 				const pool = tired ? subPool().filter(pl => pl.pos === tired.p.role) : [];
 				if (tired && pool.length) { const saved = timeLeft; timeLeft = matchLen * (1 - m / 90); makeSub(tired.p, pool.sort((a, b) => ovrNow(b) - ovrNow(a))[0], true); timeLeft = saved; }
 			}
@@ -807,9 +807,14 @@
 		const rnd = () => { h = (h * 48271) % 2147483647; return h / 2147483647; };
 		const base = cpuOvr(str), nat = clubNat(clubId), sp = styleOf(nat).sp;   // the club plays its country's game (05a)
 		const sq = POS_OF_SLOT.map((pos, i) => genPlayer(pos, base + Math.round((rnd() * 2 - 1) * 4 * sp) + (i === 9 || i === 2 ? 3 : 0), null, rnd, { lg: nat }));
+		// (Their ids are by club, season and slot, so the same man has the same id every time his squad is made up.)
+		sq.forEach((pl, i) => { pl.id = `c${league ? league.season : 1}.${clubId}.${i}`; });
 		if (typeof editCpuSquad === "function") { editCpuSquad(clubId, sq); }   // names edited by slot (18g)
 		// This season's signings, from the transfer windows, take their places.
 		const ins = league && league.cpuIn && league.cpuIn[clubId];
-		if (Array.isArray(ins)) { for (const d of ins) { if (d && d.pl && Number.isInteger(d.slot) && (d.slot > 0 || d.fixed) && d.slot < sq.length) { sq[d.slot] = { ...d.pl }; } } }
+		if (Array.isArray(ins)) { for (const d of ins) { if (d && d.pl && Number.isInteger(d.slot) && (d.slot > 0 || d.fixed) && d.slot < sq.length) { sq[d.slot] = { ...d.pl }; if (!sq[d.slot].id) { sq[d.slot].id = `c${league ? league.season : 1}.${clubId}.${d.slot}.${hashStr(`${d.pl.name}|${d.pl.pos}`)}`; } } } }
 		return sq;
 	}
+	// Is the computer's man in a slot still the one listed (m: a market entry copied from him)? By id; an entry
+	// listed before ids were fixed for the computer's men (a random "p" id) by his name.
+	const cpuMatch = (s, m) => !!s && !!m && (s.id === m.id || (!/^[ca]/.test(String(m.id || "")) && s.name === m.name));

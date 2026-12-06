@@ -28,9 +28,9 @@
 	const intlKey = lg => `${lg.season}|${lg.round >= JANUARY ? 2 : 1}|${lg.fmt}|${[ ...lg.club.squad, ...lg.club.bench ].map(p => p && p.name).join(",")}|${(lg.club.market || []).length}|${JSON.stringify((lg.edits && lg.edits.nations) || {})}`;
 	// Everyone in the save who could be picked, with where he plays.
 	function intlPool (lg) {
-		// A national squad is kept by name (the order, the call-ups, the rested), so two men of one country with
-		// the same name would be one man twice: the first seen (your own club's first) is the one in the pool.
-		const out = [], seen = new Set(), add = (pl, club, own) => { if (pl && NATIONS[pl.nat] && !seen.has(`${pl.nat}|${pl.name}`)) { seen.add(`${pl.nat}|${pl.name}`); out.push({ pl, club, own }); } };
+		// A national squad is kept by id (the order, the call-ups, the rested, the captain), so two men of one name are
+		// two men. One man seen twice (a computer club's player and the same man listed for sale) is in it once.
+		const out = [], seen = new Set(), add = (pl, club, own) => { const k = keyOf(pl); if (pl && NATIONS[pl.nat] && !seen.has(k)) { seen.add(k); out.push({ pl, club, own }); } };
 		const mine = !(lg.intl && lg.intl.only);   // country only: your old club's players are anyone else's (the club has a CPU manager)
 		for (const p of [ ...(lg.club.squad || []), ...(lg.club.bench || []) ]) { add(p, YOU.name, mine); }
 		const guest = lg.contGuest ? lg.contGuest.slot : -1;
@@ -53,7 +53,7 @@
 			const e = mine.find(x => !used.has(x) && x.pl.pos === pos);
 			if (e) { used.add(e); xi.push(e); continue; }
 			const pl = genPlayer(pos, Math.round(avg - INTL_FILL_DROP + (rnd() * 2 - 1) * 2), null, rnd, st);
-			pl.nat = nat; filled++;
+			pl.nat = nat; pl.id = `g.${nat}.${lg.season}.${xi.length}`; filled++;   // (the same stand-in, the same id, every time)
 			xi.push({ pl, club: "Uncapped", own: false, gen: true });
 		}
 		const rest = mine.filter(e => !used.has(e));
@@ -193,6 +193,16 @@
 		if (I.ask !== undefined && typeof I.ask !== "string") { delete I.ask; }
 		I.season = lg.season;
 		if (!intlCompOk(I.comp, lg)) { I.comp = intlNone(lg.season); }
+		// A save from before ids keeps the squad lists by name: each name becomes that man's id, where only one man of
+		// your country has it (one that matches nobody, or two, stays as it was and drops out as a man gone does).
+		if (!I.byId) {
+			I.byId = true;
+			if (I.nat && (I.rest.length || I.xi.length || I.sel.length || I.out.length || I.capt)) {
+				const mine = intlPool(lg).filter(e => e.pl.nat === I.nat), to = n => intlWho(mine, n);
+				I.rest = I.rest.map(to); I.xi = I.xi.map(to); I.sel = I.sel.map(to); I.out = I.out.map(to);
+				if (I.capt) { I.capt = to(I.capt); }
+			}
+		}
 		return I;
 	}
 	const intlComp = (lg = league) => { const I = ensureIntl(lg); return I ? I.comp : null; };
@@ -392,10 +402,10 @@
 	function intlCallUp (lg = league) {
 		const I = ensureIntl(lg);
 		if (!I || !I.nat) { return null; }
-		const rest = new Set(I.rest), sel = new Set(intlCalled(lg)), pool = intlPool(lg).filter(e => !((e.own || I.only) && (e.pl.inj > 0 || e.pl.ban > 0 || rest.has(e.pl.name))) && (e.pl.nat !== I.nat || sel.has(e.pl.name)));
+		const rest = new Set(I.rest), sel = new Set(intlCalled(lg)), pool = intlPool(lg).filter(e => !((e.own || I.only) && (e.pl.inj > 0 || e.pl.ban > 0 || rest.has(keyOf(e.pl)))) && (e.pl.nat !== I.nat || sel.has(keyOf(e.pl))));
 		const side = pickNation(I.nat, pool, lg);
-		if (I.xi.length >= 11) {   // your own order, if every name is still available
-			const all = [ ...side.xi, ...side.bench ], by = new Map(all.map(e => [ e.pl.name, e ]));
+		if (I.xi.length >= 11) {   // your own order (by id), if every man is still available
+			const all = [ ...side.xi, ...side.bench ], by = new Map(all.map(e => [ keyOf(e.pl), e ]));
 			const used = new Set(), ord = I.xi.map(n => by.get(n)).map(e => (e && !used.has(e) ? (used.add(e), e) : null));
 			if (ord.filter(Boolean).length >= 11 - 3) {   // a name that is gone (dropped, hurt) is replaced by the best spare of that position
 				const spare = all.filter(e => !used.has(e));
@@ -418,17 +428,19 @@
 			for (const pos of need) {
 				let pl = null;
 				for (let t = 0; t < 5 && (!pl || taken.has(pl.name)); t++) { pl = genPlayer(pos, Math.round(avg - INTL_FILL_DROP + (rnd() * 2 - 1) * 2), null, rnd, st); }
-				pl.nat = I.nat; taken.add(pl.name);
+				pl.nat = I.nat; pl.id = `gb.${I.nat}.${lg.season}.${side.bench.length}`; taken.add(pl.name);
 				side.bench.push({ pl, club: "Uncapped", own: false, gen: true });
 			}
 		}
 		return side;
 	}
-	// Swap two players of the squad's order (XI slots then bench) by name: the XI-and-bench interaction of the club Squad tab.
+	// Which man of a list of squad entries a key means: his id (a name only if nobody else in the list has it).
+	const intlWho = (list, k) => { const pl = findPl(list.map(e => e.pl), k); return pl ? keyOf(pl) : k; };
+	// Swap two players of the squad's order (XI slots then bench) by id: the XI-and-bench interaction of the club Squad tab.
 	function intlSwap (a, b) {
 		const I = ensureIntl(league);
 		if (!I || !I.nat || a === b) { return false; }
-		const side = intlCallUp(league), ord = [ ...side.xi, ...side.bench ].map(e => e.pl.name), i = ord.indexOf(a), j = ord.indexOf(b);
+		const side = intlCallUp(league), all = [ ...side.xi, ...side.bench ], ord = all.map(e => keyOf(e.pl)), i = ord.indexOf(intlWho(all, a)), j = ord.indexOf(intlWho(all, b));
 		if (i < 0 || j < 0) { return false; }
 		[ ord[i], ord[j] ] = [ ord[j], ord[i] ];
 		I.xi = ord; saveLeague(); renderIntlSquad();
@@ -457,12 +469,12 @@
 	const INTL_CALLUP = 23;
 	function intlEligible (lg = league) {
 		const I = ensureIntl(lg), seen = new Set();
-		return !I || !I.nat ? [] : intlPool(lg).filter(e => e.pl.nat === I.nat && !seen.has(e.pl.name) && seen.add(e.pl.name)).sort((a, b) => ovrOf(b.pl) - ovrOf(a.pl));
+		return !I || !I.nat ? [] : intlPool(lg).filter(e => e.pl.nat === I.nat && !seen.has(keyOf(e.pl)) && seen.add(keyOf(e.pl))).sort((a, b) => ovrOf(b.pl) - ovrOf(a.pl));
 	}
 	function intlAutoNames (lg = league) {
 		const I = ensureIntl(lg), all = intlEligible(lg), ok = e => !((e.own || I.only) && (e.pl.inj > 0 || e.pl.ban > 0)), healthy = all.filter(ok);
-		const base = pickNation(I.nat, healthy, lg), names = [ ...base.xi, ...base.bench ].filter(e => !e.gen).map(e => e.pl.name);
-		for (const e of healthy) { if (names.length >= INTL_CALLUP) { break; } if (!names.includes(e.pl.name)) { names.push(e.pl.name); } }
+		const base = pickNation(I.nat, healthy, lg), names = [ ...base.xi, ...base.bench ].filter(e => !e.gen).map(e => keyOf(e.pl));   // (ids)
+		for (const e of healthy) { if (names.length >= INTL_CALLUP) { break; } if (!names.includes(keyOf(e.pl))) { names.push(keyOf(e.pl)); } }
 		return names.slice(0, INTL_CALLUP);
 	}
 	// The 23: your own call-ups (still eligible), then the best of the rest, so the squad stays full as a club
@@ -470,15 +482,15 @@
 	function intlCalled (lg = league) {
 		const I = ensureIntl(lg);
 		if (!I || !I.nat) { return []; }
-		const ok = new Set(intlEligible(lg).map(e => e.pl.name)), out = new Set(I.out || []);
+		const ok = new Set(intlEligible(lg).map(e => keyOf(e.pl))), out = new Set(I.out || []);   // (ids)
 		const names = I.sel.filter(n => ok.has(n) && !out.has(n));
 		for (const n of [ ...intlAutoNames(lg), ...ok ]) { if (names.length >= INTL_CALLUP) { break; } if (!names.includes(n) && !out.has(n)) { names.push(n); } }
 		return names.slice(0, INTL_CALLUP);
 	}
-	function intlSelToggle (name) {
+	function intlSelToggle (who) {   // (his id)
 		const I = ensureIntl(league);
 		if (!I || !I.nat) { return false; }
-		const cur = intlCalled(league);
+		const cur = intlCalled(league), name = intlWho(intlEligible(league), who);
 		const out = new Set(I.out || []);
 		if (cur.includes(name)) { I.sel = I.sel.filter(n => n !== name); out.add(name); }   // left out: the next best takes his place
 		else if (I.sel.filter(n => cur.includes(n)).length >= INTL_CALLUP) { toast(`Your squad is full: ${INTL_CALLUP} called up`, "#f2b52e"); return false; }
@@ -510,9 +522,9 @@
 	// Your result: the game, your own players' legs for the next league match, then the rest of the night.
 	function intlTire (lg, I) {   // your club's players who played lose fitness for the next league match, as if they had started one
 		if (!intlSide) { return; }
-		const played = new Set([ ...team(0).map(p => p.name), ...wentOff ]), sl = slotsFor(lg.fmt);
-		const on = [ ...sl.map(i => intlSide.club.squad[i]), ...intlSide.club.bench.filter(pl => cameOn.includes(pl.name)) ].filter(pl => pl && intlSide.own.has(pl) && (played.has(pl.name) || !team(0).length));
-		for (const pl of on) { const st = matchSta[pl.name]; pl.fit = clamp(fitOf(pl) - (Number.isFinite(st) ? 4 + (1 - st) * 20 : 10), 40, 100); }
+		const played = new Set([ ...team(0).map(keyOf), ...wentOff ]), sl = slotsFor(lg.fmt);
+		const on = [ ...sl.map(i => intlSide.club.squad[i]), ...intlSide.club.bench.filter(pl => cameOn.includes(keyOf(pl))) ].filter(pl => pl && intlSide.own.has(pl) && (played.has(keyOf(pl)) || !team(0).length));
+		for (const pl of on) { const st = matchSta[keyOf(pl)]; pl.fit = clamp(fitOf(pl) - (Number.isFinite(st) ? 4 + (1 - st) * 20 : 10), 40, 100); }
 		I.tired = on.map(pl => pl.name);
 	}
 	function recordIntlResult (lm, h, a) {
@@ -856,9 +868,10 @@
 	}
 
 	/* The Squad tab: your national squad, the best available by default, with your own club's players left out on request. */
-	function intlRestToggle (name) {
+	function intlRestToggle (who) {   // (his id)
 		const I = ensureIntl(league);
 		if (!I || !I.nat) { return; }
+		const name = intlWho(intlEligible(league), who);
 		I.rest = I.rest.includes(name) ? I.rest.filter(n => n !== name) : [ ...I.rest, name ];
 		saveLeague(); renderIntlSquad();
 	}
@@ -891,7 +904,7 @@
 		}
 		const cs = el("select"); cs.id = "intlCapt"; cs.setAttribute("aria-label", "Captain");
 		const ao = el("option", "", "Captain: best form"); ao.value = ""; cs.append(ao);
-		for (const e of [ ...side.xi, ...side.bench ].filter(e => !e.gen && e.pl.pos !== "gk")) { const o = el("option", "", `Captain: ${e.pl.name}`); o.value = e.pl.name; cs.append(o); }
+		for (const e of [ ...side.xi, ...side.bench ].filter(e => !e.gen && e.pl.pos !== "gk")) { const o = el("option", "", `Captain: ${e.pl.name}`); o.value = keyOf(e.pl); cs.append(o); }   // (by id)
 		cs.value = I.capt && [ ...cs.options ].some(o => o.value === I.capt) ? I.capt : "";
 		cs.addEventListener("change", () => { if (cs.value) { I.capt = cs.value; } else { delete I.capt; } saveLeague(); });
 		const tsel = (id, label, map, key, dflt) => { const x = el("select"); x.id = id; x.setAttribute("aria-label", label); for (const [ v, t ] of Object.entries(map)) { const o = el("option", "", `${label}: ${t}`); o.value = v; x.append(o); } x.value = (I.tac && I.tac[key]) || dflt; x.addEventListener("change", () => intlTacSet(key, x.value)); return x; };
@@ -909,13 +922,13 @@
 		}
 		const ol = el("ol", "nat-xi"), row = (e, on) => {
 			const r = el("li", e.own ? "mine" : "");
-			const pk = intlPicked === e.pl.name;
+			const pk = intlPicked === keyOf(e.pl);
 			r.append(el("span", "pos", POS_LABEL[e.pl.pos]), el("span", "who", `${e.pl.name} · ${ovrOf(e.pl)} · ${e.club}${e.own ? ` · fit ${Math.round(fitOf(e.pl))}%` : ""}`));
 			if (pk) { r.classList.add("picked"); }
 			const mv = el("button", "swap", pk ? "Cancel" : intlPicked ? "Swap here" : "Move"); mv.type = "button";
-			mv.addEventListener("click", () => { if (!intlPicked || pk) { intlPicked = pk ? null : e.pl.name; renderIntlSquad(); } else { const a = intlPicked; intlPicked = null; intlSwap(a, e.pl.name); } });
+			mv.addEventListener("click", () => { if (!intlPicked || pk) { intlPicked = pk ? null : keyOf(e.pl); renderIntlSquad(); } else { const a = intlPicked; intlPicked = null; intlSwap(a, keyOf(e.pl)); } });
 			r.append(mv);
-			if (!e.gen) { const lo = el("button", "", "Drop from squad"); lo.title = "Takes him out of the 23; the next best is called up. To bench him, use Move."; lo.type = "button"; lo.addEventListener("click", () => { intlPicked = null; intlSelToggle(e.pl.name); }); r.append(lo); }
+			if (!e.gen) { const lo = el("button", "", "Drop from squad"); lo.title = "Takes him out of the 23; the next best is called up. To bench him, use Move."; lo.type = "button"; lo.addEventListener("click", () => { intlPicked = null; intlSelToggle(keyOf(e.pl)); }); r.append(lo); }
 			return r;
 		};
 		for (const i of slotsFor(league.fmt)) { if (side.xi[i]) { ol.append(row(side.xi[i], true)); } }
@@ -924,10 +937,10 @@
 		const called = new Set(intlCalled(league)), sh = el("div", "intl-sel"), tbl = el("ol", "nat-xi intl-selist");
 		sh.append(el("span", "eyebrow", `Squad selection · ${called.size} of ${INTL_CALLUP} called up`));
 		for (const e of intlEligible(league)) {
-			const pl = e.pl, avg = pl.rn > 0 ? (pl.rsum / pl.rn).toFixed(1) : "-", hurt = pl.inj > 0 || pl.ban > 0, on = called.has(pl.name);
+			const pl = e.pl, avg = pl.rn > 0 ? (pl.rsum / pl.rn).toFixed(1) : "-", hurt = pl.inj > 0 || pl.ban > 0, on = called.has(keyOf(pl));
 			const r = el("li", on ? "called" : "");
 			r.append(el("span", "pos", POS_LABEL[pl.pos]), el("span", "who", `${pl.name} · ${ovrOf(pl)} · ${e.club} · form ${avg} · fit ${Math.round(fitOf(pl))}%${hurt ? (pl.inj > 0 ? " · injured" : " · banned") : ""}`));
-			const b = el("button", "", on ? "Drop" : "Call up"); b.type = "button"; b.addEventListener("click", () => intlSelToggle(pl.name)); r.append(b);
+			const b = el("button", "", on ? "Drop" : "Call up"); b.type = "button"; b.addEventListener("click", () => intlSelToggle(keyOf(pl))); r.append(b);
 			tbl.append(r);
 		}
 		sh.append(tbl); box.append(sh);

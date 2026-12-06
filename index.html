@@ -2792,6 +2792,23 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 
 	// A stable id for each player, so edits can follow him (see 18g). Not from the seeded rnd: that would shift the computer's squads.
 	function newPid () { return `p${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 8)}`; }
+	// Who a record is about: his id (pl.id; a man on the pitch carries his as p.pid), never his name: two men can share one.
+	const pidOf = x => (x && typeof x === "object" ? x.pid || x.id || "" : "");
+	// The key a match keeps your men's goals, cards, knocks, minutes and ratings under: his id (a man without one, his name).
+	const keyOf = x => pidOf(x) || (x && x.name) || "";
+	// Was he on (a set of keys)? A set of names, from a caller of old, still reads.
+	const playedIn = (set, pl) => !!pl && (set.has(keyOf(pl)) || set.has(pl.name));
+	// One player of a list, by id (or the player himself). A name is still read, for a record from before players had
+	// ids, but only when nobody else in the list has it.
+	function findPl (list, key) {
+		const all = (list || []).filter(p => p && typeof p === "object");
+		if (!key) { return null; }
+		if (typeof key === "object") { return all.includes(key) ? key : null; }
+		const byId = all.find(p => p.id === key);
+		if (byId) { return byId; }
+		const same = all.filter(p => p.name === key);
+		return same.length === 1 ? same[0] : null;
+	}
 	const OVR_W = { gk: [ 0, 0, 0, 1 ], def: [ 0.25, 0.05, 0.2, 0.5 ], mid: [ 0.2, 0.2, 0.4, 0.2 ], fwd: [ 0.3, 0.35, 0.2, 0.15 ] };
 	// st: the style to generate in (05a): { lg: the league's country, nat: his own }. Left out, the current
 	// league's; false, none at all.
@@ -3243,8 +3260,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	let stats = { passes: 0, completed: 0, shots: 0, tackles: 0, aiTackles: 0, corners: 0, fouls: 0, cards: 0 };
 	let oppStats = { passes: 0, completed: 0, shots: 0, tackles: 0, corners: 0, fouls: 0, cards: 0 }, oppPending = false;   // the other side's, for the half-time and full-time comparison
 	const notePass = p => { if (p.team === 1) { oppStats.passes++; oppPending = true; } };
-	let matchInjuries = [];   // squad slots of your players hurt this match (they miss games after it)
-	let matchInjInfo = {};    // name -> { type, games, serious } for each of them
+	let matchInjuries = [];   // your players hurt this match, by keyOf (his id): they miss games after it
+	let matchInjInfo = {};    // keyOf -> { type, games, serious } for each of them
 	/* ---------- injuries ----------
 	   A knock: he limps on (slower, weaker shot) and misses a game or two. A serious one: play stops,
 	   the stretcher comes on and he's carried off; he misses weeks (matchdays). Heavy tackles cause
@@ -3260,7 +3277,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	const injLabel = pl => (pl.injType ? `${pl.injType} · ` : "");
 	function noteInjury (p, info) {
 		p.injured = true; p.injInfo = info;
-		if (p.team === 0 && p.name && league && league.club && leagueMatch) { if (!matchInjuries.includes(p.name)) { matchInjuries.push(p.name); } matchInjInfo[p.name] = info; }
+		if (p.team === 0 && p.name && league && league.club && leagueMatch) { const k = keyOf(p); if (!matchInjuries.includes(k)) { matchInjuries.push(k); } matchInjInfo[k] = info; }
 		if (p.attr) { p.attr = { ...p.attr, pac: Math.round(p.attr.pac * 0.85), sho: Math.round(p.attr.sho * 0.92), dri: Math.round((p.attr.dri || 65) * 0.9) }; }
 		logEvent(p.team, "injury", `${p.name || "Player"} (${info.type}${info.serious ? ", stretchered off" : ""})`);
 	}
@@ -3320,7 +3337,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (ctrl < 0) { const mates = outfield(0); ctrl = players.indexOf(mates[0]); }
 		toast(`${p.team === 0 ? "You're" : `${opp.short} are`} down to ${team(p.team).length}`, "#de4f5a");
 	}
-	let matchCards = [];      // { sqi, kind: "y" | "r2" | "r" } for your players this match
+	let matchCards = [];      // { id (keyOf), name, kind: "y" | "r2" | "r" } for your players this match
 	let dismissed = [];       // [ team, idx ] of everyone sent off this match
 	// Substitutions: five changes a match. Who has come on and gone off (by name), and
 	// the computer's own changes, which it only makes for injuries.
@@ -3357,7 +3374,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// Per-player counts for the test harness (headers won, runs, tackles), keyed team-index.
 	const tallyBy = (p, k) => {
 		const key = `${p.team}-${p.idx}`, o = tally.by[key] || (tally.by[key] = {}); o[k] = (o[k] || 0) + 1;
-		if (p.team === 0 && p.name) { const bn = tally.byName || (tally.byName = {}), q = bn[p.name] || (bn[p.name] = {}); q[k] = (q[k] || 0) + 1; }
+		if (p.team === 0 && p.name) { const bn = tally.byName || (tally.byName = {}), q = bn[keyOf(p)] || (bn[keyOf(p)] = {}); q[k] = (q[k] || 0) + 1; }   // (by keyOf, his id, despite the name)
 	};
 
 	/* ---------- momentum ----------
@@ -3626,7 +3643,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			gone = rolloverClub(club);
 			league.assistReport = null;   // the deals are settled now; the assistant's note says how
 			if (league.assistShort) {   // the unpaid deals are settled by the summer: kept on standard terms, or gone
-				const names = league.assistShort.names, kept = names.filter(n => (club.resigned || []).includes(n)), lost = names.filter(n => gone.includes(n));
+				const sh = league.assistShort, names = sh.names || [], byId = Array.isArray(sh.ids) && sh.ids.length === names.length;   // (a save from before ids: by name)
+				const kept = names.filter((n, k) => (byId ? (club.resignedIds || []).includes(sh.ids[k]) : (club.resigned || []).includes(n))), lost = names.filter((n, k) => (byId ? (gone.ids || []).includes(sh.ids[k]) : gone.includes(n)));
 				league.assistShort = null;
 				league.assistNote = `${league.assistNote || "Assistant (summer):"}${kept.length ? ` The club kept ${kept.join(", ")} on standard terms anyway.` : ""}${lost.length ? ` Out of contract and gone: ${lost.join(", ")}.` : ""}`;
 			}
@@ -3753,11 +3771,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (typeof contractAlerts === "function" && (league.round === JANUARY || league.round === league.fixtures.length - 10 || league.round === league.fixtures.length - 2)) { contractAlerts(); }
 		}
 		// Knocks from this match: out for one to three games, and off the team sheet.
-		const byName = n => [ ...league.club.squad, ...league.club.bench ].find(pl => pl.name === n);
-		for (const n of matchGoals) { const pl = byName(n); if (pl) { pl.goals = (pl.goals || 0) + 1; } }
-		for (const n of new Set([ ...team(0).map(p => p.name), ...wentOff ])) { const pl = byName(n); if (pl) { pl.apps = (pl.apps || 0) + 1; } }
+		// (The match keeps your men by keyOf, their ids: two of one name are two men.)
+		const byKey = k => findPl([ ...league.club.squad, ...league.club.bench ], k);
+		for (const n of matchGoals) { const pl = byKey(n); if (pl) { pl.goals = (pl.goals || 0) + 1; } }
+		for (const n of new Set([ ...team(0).map(keyOf), ...wentOff ])) { const pl = byKey(n); if (pl) { pl.apps = (pl.apps || 0) + 1; } }
 		for (const n of matchInjuries) {
-			const pl = byName(n), info = matchInjInfo[n] || rollInjury(Math.random() < 0.3);
+			const pl = byKey(n), info = matchInjInfo[n] || rollInjury(Math.random() < 0.3);
 			if (pl) { pl.inj = Math.max(pl.inj || 0, info.games); pl.injType = info.type; pl.wasStarter = true; }
 		}
 		matchInjInfo = {};
@@ -3766,14 +3785,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// fifteenth three (a fifth or tenth after its deadline costs nothing).
 		league.banned = [];
 		for (const c of matchCards) {
-			const pl = byName(c.name);
+			const pl = byKey(c.id || c.name);
 			if (!pl) { continue; }
 			if (c.kind === "y") { pl.ycount = (pl.ycount || 0) + 1; }
 			const n = pl.ycount || 0, ban = banFor(c.kind, n, lm.round + 1);
 			if (ban) { pl.ban = Math.max(pl.ban || 0, ban); pl.wasStarter = true; league.banned.push(`${pl.name} (${ban} game${ban === 1 ? "" : "s"}, ${c.kind === "y" ? `${n} yellow cards` : c.kind === "r2" ? "two yellows" : "straight red"})`); }
 		}
 		matchCards = [];
-		league.injured = matchInjuries.map(byName).filter(Boolean).map(pl => `${pl.name} (${pl.injType ? pl.injType + ", " : ""}${pl.inj} game${pl.inj === 1 ? "" : "s"})`);
+		league.injured = matchInjuries.map(byKey).filter(Boolean).map(pl => `${pl.name} (${pl.injType ? pl.injType + ", " : ""}${pl.inj} game${pl.inj === 1 ? "" : "s"})`);
 		matchInjuries = [];
 		// Hurt starters come off the team sheet; ones back from a knock go straight back on it.
 		if (injuredStarters().length || league.recovered.length) { autoPick(!!league.club.autoRotate, true); }
@@ -4121,9 +4140,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			if (pl.morale < 45) { nameTd.append(el("span", "inj", "unhappy")); }
 			if (pl.adapt > 0) { nameTd.append(el("span", "oop", "settling in")); }
 			if (pl.contract <= 1) { nameTd.append(el("span", "oop", "last year")); }
-			const more = el("button", "more", openPl === pl.name ? "▴" : "⋯");
-			more.type = "button"; more.title = "Contract, role and morale"; more.setAttribute("aria-expanded", String(openPl === pl.name));
-			more.addEventListener("click", ev => { ev.stopPropagation(); openPl = openPl === pl.name ? null : pl.name; renderClub(); });
+			const more = el("button", "more", openPl === pl.id ? "▴" : "⋯");
+			more.type = "button"; more.title = "Contract, role and morale"; more.setAttribute("aria-expanded", String(openPl === pl.id));
+			more.addEventListener("click", ev => { ev.stopPropagation(); openPl = openPl === pl.id ? null : pl.id; renderClub(); });
 			nameTd.append(more);
 			const pc = el("td", "club"); pc.append(el("span", "pos", POS_LABEL[pl.pos]));
 			const fitTd = el("td"), bar = el("span", "fitbar"), fill = el("i"), fv = fitOf(pl);
@@ -4135,7 +4154,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			tr.append(el("td", "", list === "squad" ? String(FORMATS["11"].nums[i]) : "–"), nameTd, pc, fitTd,
 				el("td", "wide", String(e.pac)), el("td", "wide", String(e.sho)), el("td", "wide", String(e.pas)), el("td", "wide", String(e.dri)), el("td", "wide", String(e.def)), el("td", "wide", String(e.phy)), el("td", "ovr", String(o)));
 			sq.append(tr);
-			if (openPl === pl.name) {
+			if (openPl === pl.id) {
 				const dr = el("tr", "detail"), td = el("td");
 				td.colSpan = 9;
 				const role = roleOf(pl, c), box = el("div", "pl-detail");
@@ -4144,11 +4163,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				const rs = el("select"); rs.setAttribute("aria-label", `Squad role for ${pl.name}`);
 				for (const [ k, v ] of [ [ "", `Role: ${ROLES[role]} (auto)` ], ...Object.entries(ROLES).map(([ k2, v2 ]) => [ k2, `Role: ${v2}` ]) ]) { const o2 = el("option", "", v); o2.value = k; rs.append(o2); }
 				rs.value = pl.role || "";
-				rs.addEventListener("change", () => setRole(pl.name, rs.value));
+				rs.addEventListener("change", () => setRole(pl.id, rs.value));
 				box.append(rs);
 				const rn = el("button", "", `New contract (${money(round1(valueOf(pl) * 0.15))})`); rn.type = "button";
-				rn.disabled = pl.contract >= 4; rn.addEventListener("click", () => renewPlayer(pl.name)); box.append(rn);
-				if (list === "bench") { const rl = el("button", "", `Release (pay-off ${money(Math.round(wageOf(pl) * pl.contract * 0.5 * 1000) / 1000)})`); rl.type = "button"; rl.addEventListener("click", () => releasePlayer(pl.name)); box.append(rl); }
+				rn.disabled = pl.contract >= 4; rn.addEventListener("click", () => renewPlayer(pl.id)); box.append(rn);
+				if (list === "bench") { const rl = el("button", "", `Release (pay-off ${money(Math.round(wageOf(pl) * pl.contract * 0.5 * 1000) / 1000)})`); rl.type = "button"; rl.addEventListener("click", () => releasePlayer(pl.id)); box.append(rl); }
 				if (typeof sellButton === "function") { const sb = sellButton(pl); if (sb) { box.append(sb); } }
 				if (typeof loanOutButton === "function") { const lb = loanOutButton(pl); if (lb) { box.append(lb); } }   // 18o
 				if (pl.loan) { box.append(el("span", "", `On loan from ${pl.loan.from} this season.`)); }
@@ -4286,16 +4305,16 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// The week after a league match: morale follows results and minutes, new signings settle in,
 	// wages go out, the TV money comes in and, after a home game, the gate money.
 	function weeklyClub (lm, gf, ga) {
-		const c = league.club, played = new Set([ ...team(0).map(p => p.name), ...wentOff ]);
+		const c = league.club, played = new Set([ ...team(0).map(keyOf), ...wentOff ]);
 		const res = gf > ga ? 3 : gf < ga ? -3 : 0;
 		for (const pl of [ ...c.squad, ...c.bench ]) {
 			ensurePlayer(pl);
-			const on = played.has(pl.name), role = roleOf(pl, c);
+			const on = playedIn(played, pl), role = roleOf(pl, c), k = keyOf(pl);
 			let d = res + (on ? 1.5 : { key: -4, first: -2, rotation: -0.5, prospect: 0 }[role]);
-			if (on && matchGoals.includes(pl.name)) { d += 2 * matchGoals.filter(n => n === pl.name).length; }
+			if (on && matchGoals.includes(k)) { d += 2 * matchGoals.filter(n => n === k).length; }
 			if (pl.contract <= 1 && role === "key") { d -= 1; }
 			pl.morale = clamp(Math.round(pl.morale + d + (65 - pl.morale) * 0.04), 5, 100);
-			if (Number.isFinite(lastRatings[pl.name])) { pl.form = [ ...(Array.isArray(pl.form) ? pl.form : []), lastRatings[pl.name] ].slice(-5); pl.rsum = (pl.rsum || 0) + lastRatings[pl.name]; pl.rn = (pl.rn || 0) + 1; }   // the season's ratings, for the armband
+			if (Number.isFinite(lastRatings[k])) { pl.form = [ ...(Array.isArray(pl.form) ? pl.form : []), lastRatings[k] ].slice(-5); pl.rsum = (pl.rsum || 0) + lastRatings[k]; pl.rn = (pl.rn || 0) + 1; }   // the season's ratings, for the armband
 			if (pl.adapt > 0) { pl.adapt = Math.max(0, pl.adapt - (on ? 1 : 0.5)); }
 		}
 		const wages = squadWages(c) / SEASON_ROUNDS, gate = lm.home ? (0.05 + 0.015 * yourStr()) * GATE_SHARE : 0;
@@ -4354,12 +4373,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			if (pl.contract > 0) { continue; }
 			// Out of contract: a happy player under 34 signs on for two more at a little more money; the rest go.
 			// The assistant may have decided to let him go on a free (pl.letGo).
-			if (pl.morale >= 50 && pl.age < 34 && !pl.leaving && !(pl.letGo && typeof assistDoes === "function" && assistMode !== "off" && assistDoes("contracts"))) { pl.contract = oneYearOnly(pl) ? 1 : 2; pl.wage = Math.round(wageOf(pl) * 1.1 * 1000) / 1000; kept.push(pl.name); } else { gone.push(pl.name); }
+			if (pl.morale >= 50 && pl.age < 34 && !pl.leaving && !(pl.letGo && typeof assistDoes === "function" && assistMode !== "off" && assistDoes("contracts"))) { pl.contract = oneYearOnly(pl) ? 1 : 2; pl.wage = Math.round(wageOf(pl) * 1.1 * 1000) / 1000; kept.push(pl); } else { gone.push(pl); }
 		}
-		if (gone.length) { c.squad = c.squad.filter(p => !gone.includes(p.name)); c.bench = c.bench.filter(p => !gone.includes(p.name)); }
+		if (gone.length) { c.squad = c.squad.filter(p => !gone.includes(p)); c.bench = c.bench.filter(p => !gone.includes(p)); }
 		if (gone.length || c.bench.length < 5) { refillSquad(c); }
-		c.resigned = kept;
-		return gone;
+		c.resigned = kept.map(pl => pl.name); c.resignedIds = kept.map(pl => pl.id);
+		return Object.assign(gone.map(pl => pl.name), { ids: gone.map(pl => pl.id) });   // the names, for the news (and their ids)
 	}
 	// The deal itself: a signing-on fee, a rise, two more seasons (five at most). Shared by the Renew
 	// button and the assistant; says why when he won't or the club can't.
@@ -4378,14 +4397,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		pl.morale = clamp(pl.morale + 8, 0, 100);
 		return { ok: true, fee, why: `${pl.name} signs a new contract to ${pl.contract} seasons (${money(fee)} signing-on, ${wageWeek(pl.wage)}).` };
 	}
-	function renewPlayer (name) {
-		const c = league.club, pl = [ ...c.squad, ...c.bench ].find(q => q.name === name);
+	// (These take the player's id, or the player himself: never his name, which another man may share.)
+	function renewPlayer (who) {
+		const c = league.club, pl = findPl([ ...c.squad, ...c.bench ], who);
 		if (!pl) { return; }
 		lastDeal = renewDeal(pl, c).why;
 		afterClubChange();
 	}
-	function releasePlayer (name) {
-		const c = league.club, i = c.bench.findIndex(q => q.name === name);
+	function releasePlayer (who) {
+		const c = league.club, i = c.bench.indexOf(findPl(c.bench, who));
 		if (i < 0) { return; }
 		const pl = c.bench[i], pay = Math.round(wageOf(pl) * pl.contract * 0.5 * 1000) / 1000;
 		c.bench.splice(i, 1);
@@ -4394,13 +4414,13 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		lastDeal = `${pl.name} released; his contract was paid off for ${money(pay)}.`;
 		afterClubChange();
 	}
-	function setRole (name, role) {
-		const pl = [ ...league.club.squad, ...league.club.bench ].find(q => q.name === name);
+	function setRole (who, role) {
+		const pl = findPl([ ...league.club.squad, ...league.club.bench ], who);
 		if (!pl) { return; }
 		pl.role = ROLES[role] ? role : "";
 		saveLeague(); renderClub();
 	}
-	let openPl = null;   // whose details are open in the squad table
+	let openPl = null;   // whose details are open in the squad table (his id)
 
 	/* ---------- coaching: staff and training ----------
 	   Six jobs, each held by someone rated one to five stars (or nobody). Coaches multiply what
@@ -4488,7 +4508,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			if (pl.inj > 0) { continue; }
 			if (!pl.xp || typeof pl.xp !== "object") { pl.xp = {}; }
 			const age = pl.age, young = age <= 21 ? 1.6 : age <= 24 ? 1.2 : age <= 28 ? 0.8 : age <= 31 ? 0.4 : 0.15;
-			const room = clamp((pl.pot - ovrOf(pl)) / 6, 0.1, 1), youth = tr.focus === "youth" ? (age <= 21 ? 1.8 : 0.5) : 1, match = played.has(pl.name) ? 1.3 : 1;
+			const room = clamp((pl.pot - ovrOf(pl)) / 6, 0.1, 1), youth = tr.focus === "youth" ? (age <= 21 ? 1.8 : 0.5) : 1, match = playedIn(played, pl) ? 1.3 : 1;
 			const keys = pl.pos === "gk" ? [ "def", "pas" ] : [ "pac", "sho", "pas", "def" ];
 			for (const k of keys) {
 				const g = 0.013 * young * load * (1 + staffLvl(c, coachFor(pl, k)) * 0.22) * (FOCUS[k] || 1) * room * youth * match;
@@ -4594,11 +4614,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			if (was && !(pl.inj > 0) && !(pl.ban > 0) && pl.wasStarter) { league.recovered.push(pl.name); pl.wasStarter = false; }
 		}
 		// Played: the harder the match ran him into the ground, the more it takes out of him.
-		const spent = (pl, dflt) => (Number.isFinite(matchSta[pl.name]) ? -(4 + (1 - matchSta[pl.name]) * 20) : dflt);
+		const spent = (pl, dflt) => (Number.isFinite(matchSta[keyOf(pl)]) ? -(4 + (1 - matchSta[keyOf(pl)]) * 20) : dflt);
 		// Over Christmas and New Year (18p) the games come two or three days apart: less time to recover.
 		const rest = typeof isFestive === "function" && league && isFestive(league.round) ? 0.55 : 1;
 		c.squad.forEach((pl, i) => { pl.fit = clamp(fitOf(pl) + (used.has(i) ? spent(pl, -10) - (rest < 1 ? 4 : 0) : Math.round(22 * rest)), 40, 100); });
-		c.bench.forEach(pl => { pl.fit = clamp(fitOf(pl) + (cameOn.includes(pl.name) ? Math.round((spent(pl, 10) + 14) * rest) : Math.round(22 * rest)), 40, 100); });
+		c.bench.forEach(pl => { pl.fit = clamp(fitOf(pl) + (cameOn.includes(keyOf(pl)) ? Math.round((spent(pl, 10) + 14) * rest) : Math.round(22 * rest)), 40, 100); });
 		matchSta = {};
 	}
 
@@ -4728,10 +4748,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	}
 	// Rest tired starters; returns how many were taken out.
 	function rotateTired (quiet = false) {
-		const before = tiredStarters().map(pl => pl.name);
+		const before = tiredStarters();
 		autoPick(true, quiet);
-		const nowIn = new Set(slotsFor(league.fmt).map(i => league.club.squad[i].name));
-		return before.filter(n => !nowIn.has(n));
+		const nowIn = new Set(slotsFor(league.fmt).map(i => league.club.squad[i]));
+		return before.filter(pl => !nowIn.has(pl)).map(pl => pl.name);   // (the men, not their names: two can share one)
 	}
 
 	// Starters under this fitness are flagged before a match: pace and sharpness drop off below it.
@@ -4781,7 +4801,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			if (!TEAMS[id] || (q.club !== "" && String(id) !== String(q.club))) { continue; }
 			cpuSquad(id, getStr(id)).forEach((pl, slot) => {
 				if (!pl || (name && !pl.name.toLowerCase().includes(name)) || (q.pos && pl.pos !== q.pos) || ovrOf(pl) < (q.min || 0)) { return; }
-				const held = league.club.market.find(m => m.name === pl.name && m.cpuClub === id), ask = held ? askOf(held) : round1(priceOf(pl) * 1.2);
+				const held = league.club.market.find(m => m.cpuClub === id && cpuMatch(pl, m)), ask = held ? askOf(held) : round1(priceOf(pl) * 1.2);
 				if (q.max > 0 && ask * MONEY_SCALE > q.max + 1e-9) { return; }   // the box is in £m as shown (04)
 				out.push({ id, slot, pl, ask, held });
 			});
@@ -4793,7 +4813,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const c = league.club;
 		if (!windowOpen()) { return; }
 		if (r.abroad && typeof bidAbroad === "function") { bidAbroad(r, low); return; }   // a club abroad (18q)
-		let i = c.market.findIndex(m => m.name === r.pl.name && m.cpuClub === r.id);
+		let i = c.market.findIndex(m => m.cpuClub === r.id && cpuMatch(r.pl, m));
 		if (i < 0) { c.market.push({ ...r.pl, from: TEAMS[r.id].name, ask: r.ask, cpuClub: r.id, cpuSlot: r.slot }); i = c.market.length - 1; }
 		bidFor(i, low);
 	}
@@ -4824,7 +4844,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const c = league.club, pl = c.market[i];
 		if (!pl || !windowOpen()) { return; }
 		const cpuFrom = Number.isInteger(pl.cpuClub) ? { id: pl.cpuClub, slot: pl.cpuSlot } : null;
-		if (cpuFrom && (cpuSquad(cpuFrom.id, getStr(cpuFrom.id))[cpuFrom.slot] || {}).name !== pl.name) { c.market.splice(i, 1); lastDeal = `${pl.name} is no longer at ${TEAMS[cpuFrom.id].name}.`; afterClubChange(); return; }
+		if (cpuFrom && !cpuMatch(cpuSquad(cpuFrom.id, getStr(cpuFrom.id))[cpuFrom.slot], pl)) { c.market.splice(i, 1); lastDeal = `${pl.name} is no longer at ${TEAMS[cpuFrom.id].name}.`; afterClubChange(); return; }
 		const price = Number.isFinite(offer) ? offer : askOf(pl);
 		if (c.budget + 1e-9 < price || c.budget < 0) { return; }
 		const no = typeof signRefusal === "function" ? signRefusal(pl, c, price) : null;
@@ -5003,7 +5023,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			if (!straight) { p.yellow = (p.yellow || 0) + 1; red = p.yellow >= 2; }
 			if (red && onPitch(t).length - 1 < minPlayers) { red = false; }
 			const kind = straight && red ? "r" : red ? "r2" : "y";
-			if (t === 0 && leagueMatch && p.name) { matchCards.push({ name: p.name, kind }); }
+			if (t === 0 && leagueMatch && p.name) { matchCards.push({ id: keyOf(p), name: p.name, kind }); }
 			logEvent(t, red ? "red" : "yellow", `${p.name || "Player"}${red ? (straight ? " (straight red)" : " (second yellow)") : ""}`, m);
 			if (red) { gone.add(p); dismissed.push([ p.team, p.idx ]); }
 		};
@@ -5013,12 +5033,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const p = list[Math.floor(Math.random() * list.length)], info = rollInjury(Math.random() < 0.35);
 			logEvent(t, "injury", `${p.name || "Player"} (${info.type})`, m);
 			if (t === 0) {
-				if (leagueMatch && p.name) { matchInjuries.push(p.name); matchInjInfo[p.name] = info; }
+				if (leagueMatch && p.name) { matchInjuries.push(keyOf(p)); matchInjInfo[keyOf(p)] = info; }
 				const pool = subPool().filter(pl => pl.pos === p.role).concat(subPool());
 				if (subsLeft > 0 && pool.length) { const saved = timeLeft; timeLeft = matchLen * (1 - m / 90); makeSub(p, pool[0], true); timeLeft = saved; } else { p.injured = true; }
 			} else if (cpuSubs > 0) {
 				const was = p.name, np = genPlayer(p.role, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 3);
-				p.name = np.name; p.attr = ratingsOf(np);
+				p.name = np.name; p.pid = np.id; p.attr = ratingsOf(np);
 				cpuSubs--;
 				logEvent(1, "sub", `${np.name} on for ${was || "the injured man"}`, m);
 			}
@@ -5030,7 +5050,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					const list = outfielders(t);
 					const sc = list.length ? pick(list, q => ({ fwd: 5, mid: 2.2, def: 0.7 }[q.role] || 1) * Math.max(0.3, A(q, "sho") / 65)) : null;
 					logEvent(t, "goal", sc ? sc.name || (t === 0 ? "You" : opp.short) : "Goal", m);
-					if (t === 0 && sc && sc.name) { matchGoals.push(sc.name); }
+					if (t === 0 && sc && sc.name) { matchGoals.push(keyOf(sc)); }
 					if (t === 1 && sc && sc.name) { matchGoalsOpp.push(sc.name); }
 				}
 				if (Math.random() < 1.6 / 90) { card(t, m, false); }
@@ -5039,7 +5059,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			}
 			// Fresh legs: the most tired starters make way late on.
 			if ((m === 64 || m === 76) && subsLeft > 0 && league && league.club) {
-				const sqd = matchSquad(), tired = outfielders(0).filter(p => !cameOn.includes(p.name)).map(p => ({ p, pl: [ ...sqd.squad, ...sqd.bench ].find(q => q.name === p.name) })).filter(x => x.pl && fitOf(x.pl) < 75).sort((a, b) => fitOf(a.pl) - fitOf(b.pl))[0];
+				const sqd = matchSquad(), tired = outfielders(0).filter(p => !cameOn.includes(keyOf(p))).map(p => ({ p, pl: findPl([ ...sqd.squad, ...sqd.bench ], keyOf(p)) })).filter(x => x.pl && fitOf(x.pl) < 75).sort((a, b) => fitOf(a.pl) - fitOf(b.pl))[0];
 				const pool = tired ? subPool().filter(pl => pl.pos === tired.p.role) : [];
 				if (tired && pool.length) { const saved = timeLeft; timeLeft = matchLen * (1 - m / 90); makeSub(tired.p, pool.sort((a, b) => ovrNow(b) - ovrNow(a))[0], true); timeLeft = saved; }
 			}
@@ -5211,12 +5231,17 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const rnd = () => { h = (h * 48271) % 2147483647; return h / 2147483647; };
 		const base = cpuOvr(str), nat = clubNat(clubId), sp = styleOf(nat).sp;   // the club plays its country's game (05a)
 		const sq = POS_OF_SLOT.map((pos, i) => genPlayer(pos, base + Math.round((rnd() * 2 - 1) * 4 * sp) + (i === 9 || i === 2 ? 3 : 0), null, rnd, { lg: nat }));
+		// (Their ids are by club, season and slot, so the same man has the same id every time his squad is made up.)
+		sq.forEach((pl, i) => { pl.id = `c${league ? league.season : 1}.${clubId}.${i}`; });
 		if (typeof editCpuSquad === "function") { editCpuSquad(clubId, sq); }   // names edited by slot (18g)
 		// This season's signings, from the transfer windows, take their places.
 		const ins = league && league.cpuIn && league.cpuIn[clubId];
-		if (Array.isArray(ins)) { for (const d of ins) { if (d && d.pl && Number.isInteger(d.slot) && (d.slot > 0 || d.fixed) && d.slot < sq.length) { sq[d.slot] = { ...d.pl }; } } }
+		if (Array.isArray(ins)) { for (const d of ins) { if (d && d.pl && Number.isInteger(d.slot) && (d.slot > 0 || d.fixed) && d.slot < sq.length) { sq[d.slot] = { ...d.pl }; if (!sq[d.slot].id) { sq[d.slot].id = `c${league ? league.season : 1}.${clubId}.${d.slot}.${hashStr(`${d.pl.name}|${d.pl.pos}`)}`; } } } }
 		return sq;
 	}
+	// Is the computer's man in a slot still the one listed (m: a market entry copied from him)? By id; an entry
+	// listed before ids were fixed for the computer's men (a random "p" id) by his name.
+	const cpuMatch = (s, m) => !!s && !!m && (s.id === m.id || (!/^[ca]/.test(String(m.id || "")) && s.name === m.name));
 	/* ---------- the other clubs do business too ----------
 	   When a window opens the computer's clubs buy from home and abroad (some of them players on your
 	   own list), the buyers get a little stronger, and a few of them bid for your players. Their
@@ -5257,27 +5282,29 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		lg.bidsIn = [];
 		// A listed player (or one who won't renew) always draws an offer, a little under his value.
 		for (const pl of [ ...c.squad, ...c.bench ].filter(p => p.listed || p.leaving)) {
-			lg.bidsIn.push({ name: pl.name, club: others[Math.floor(Math.random() * others.length)], fee: round1(Math.max(0.2, valueOf(pl) * (0.8 + Math.random() * 0.3))) });
+			lg.bidsIn.push({ id: pl.id, name: pl.name, club: others[Math.floor(Math.random() * others.length)], fee: round1(Math.max(0.2, valueOf(pl) * (0.8 + Math.random() * 0.3))) });
 		}
 		for (let k = 0; k < nb; k++) {
 			const pl = yours[Math.floor(Math.random() * Math.min(6, yours.length))];
-			if (!pl || lg.bidsIn.some(b => b.name === pl.name)) { continue; }
+			if (!pl || lg.bidsIn.some(b => bidIsFor(b, pl))) { continue; }
 			const club = others[Math.floor(Math.random() * others.length)];
-			lg.bidsIn.push({ name: pl.name, club, fee: round1(Math.max(0.3, valueOf(pl) * (0.85 + Math.random() * 0.45))) });
+			lg.bidsIn.push({ id: pl.id, name: pl.name, club, fee: round1(Math.max(0.3, valueOf(pl) * (0.85 + Math.random() * 0.45))) });
 		}
 		lg.transferNews = [ ...news.map(n => `${when}: ${n}`), ...(lg.transferNews || []) ].slice(0, 10);
 	}
-	// Sell one of yours: to a bidder, or to whoever the market finds (a little under his value).
-	function sellPlayer (name, fee, club) {
-		const c = league.club, inSq = c.squad.findIndex(p => p.name === name), inB = c.bench.findIndex(p => p.name === name);
-		if ((inSq < 0 && inB < 0) || !windowOpen()) { return; }
-		const pl = inSq >= 0 ? c.squad[inSq] : c.bench[inB];
+	// A bid is for one man: by his id (a bid from before ids, by his name).
+	const bidIsFor = (b, pl) => !!b && !!pl && (b.id ? b.id === pl.id : b.name === pl.name);
+	const bidPlayer = b => [ ...league.club.squad, ...league.club.bench ].find(p => bidIsFor(b, p)) || null;
+	// Sell one of yours (by id, or the player himself): to a bidder, or to whoever the market finds (a little under his value).
+	function sellPlayer (who, fee, club) {
+		const c = league.club, pl = findPl([ ...c.squad, ...c.bench ], who), inSq = c.squad.indexOf(pl), inB = c.bench.indexOf(pl);
+		if (!pl || !windowOpen()) { return; }
 		if (inSq >= 0 && pl.pos === "gk" && ![ ...c.squad, ...c.bench ].some(q => q !== pl && q.pos === "gk")) { lastDeal = `Sign another keeper before you sell ${pl.name}.`; afterClubChange(); return; }
 		const no = typeof sellRefusal === "function" ? sellRefusal(pl, club) : null;
 		if (no) { lastDeal = no.why; afterClubChange(); return; }
 		if (inSq >= 0) { c.squad.splice(inSq, 1); } else { c.bench.splice(inB, 1); }
 		c.budget = round1(c.budget + fee);
-		league.bidsIn = (league.bidsIn || []).filter(b => b.name !== name);
+		league.bidsIn = (league.bidsIn || []).filter(b => !bidIsFor(b, pl));
 		if (Number.isInteger(club)) { const slot = POS_OF_SLOT.indexOf(pl.pos) > 0 ? POS_OF_SLOT.indexOf(pl.pos) + Math.floor(Math.random() * 2) : 1; league.cpuIn = league.cpuIn || {}; league.cpuIn[club] = [ ...(league.cpuIn[club] || []), { slot: clamp(slot, 1, 10), pl: (typeof carryEdits === "function" ? carryEdits : (_, k) => k)(pl, { name: pl.name, pos: pl.pos, pac: pl.pac, sho: pl.sho, pas: pl.pas, def: pl.def, age: pl.age, nat: pl.nat }) } ]; league.cpuIn[club] = capIn(league.cpuIn[club]); league.clubStr[club] = clamp(league.clubStr[club] + 0.1, 1, 5); }
 		refillSquad(c);
 		openPl = null;
@@ -5285,11 +5312,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		c.log = [ ...(c.log || []), lastDeal ].slice(-10);
 		afterClubChange();
 	}
-	function rejectBid (name) {
-		const lg = league, b = (lg.bidsIn || []).find(x => x.name === name);
+	function rejectBid (who) {
+		const lg = league, pl = findPl([ ...lg.club.squad, ...lg.club.bench ], who), b = (lg.bidsIn || []).find(x => pl ? bidIsFor(x, pl) : x.name === who);
 		if (!b) { return; }
 		lg.bidsIn = lg.bidsIn.filter(x => x !== b);
-		const pl = [ ...lg.club.squad, ...lg.club.bench ].find(p => p.name === name);
+		const name = b.name;
 		// A move to a bigger club turned down: he takes it badly.
 		if (pl && pl.wantsOut) { pl.morale = clamp(pl.morale - 15, 5, 100); lastDeal = `You turned down ${TEAMS[b.club].name} for ${name}, and he'd asked to leave. He's furious (morale ${pl.morale}).`; }
 		else if (pl && getStr(b.club) > yourStr()) { pl.morale = clamp(pl.morale - 8, 5, 100); lastDeal = `You turned down ${TEAMS[b.club].name} for ${name}; he wanted the move (morale ${pl.morale}).`; }
@@ -5302,20 +5329,20 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const fee = round1(Math.max(0.1, valueOf(pl) * 0.85));
 		const b = el("button", "", `Sell to ${TEAMS[club].short || TEAMS[club].name} (${money(fee)})`);
 		b.type = "button";
-		b.addEventListener("click", () => sellPlayer(pl.name, fee, club));
+		b.addEventListener("click", () => sellPlayer(pl.id, fee, club));
 		return b;
 	}
 	function renderBids () {
 		const ul = $("bidsIn"), lg = league, open = windowOpen();
 		ul.replaceChildren();
-		const bids = open ? (lg.bidsIn || []).filter(b => [ ...lg.club.squad, ...lg.club.bench ].some(p => p.name === b.name)) : [];
+		const bids = open ? (lg.bidsIn || []).filter(b => bidPlayer(b)) : [];
 		$("bidsTitle").hidden = !bids.length;
 		for (const b of bids) {
-			const li = el("li"), pl = [ ...lg.club.squad, ...lg.club.bench ].find(p => p.name === b.name);
+			const li = el("li"), pl = bidPlayer(b);
 			li.append(el("span", "pos", POS_LABEL[pl.pos]), el("span", "who", `${TEAMS[b.club].name} bid ${money(b.fee)} for ${b.name}`));
 			const btns = el("span", "bids");
-			const a = el("button", "", "Accept"); a.type = "button"; a.addEventListener("click", () => sellPlayer(b.name, b.fee, b.club));
-			const r = el("button", "", "Reject"); r.type = "button"; r.addEventListener("click", () => rejectBid(b.name));
+			const a = el("button", "", "Accept"); a.type = "button"; a.addEventListener("click", () => sellPlayer(pl.id, b.fee, b.club));
+			const r = el("button", "", "Reject"); r.type = "button"; r.addEventListener("click", () => rejectBid(pl.id));
 			btns.append(a, r); li.append(btns);
 			li.append(el("span", "ratings", `OVR ${ovrOf(pl)} · ${pl.age} · valued at ${money(valueOf(pl))}`));
 			ul.append(li);
@@ -5339,6 +5366,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				: cpu ? ratingsOf(cpu) : null;
 			p.name = p.team === 0 && club ? club.squad[slots[p.idx]].name : cpu && p.team === 1 ? cpu.name : "";   // (your friendly side stays nameless)
 			const pl = p.team === 0 && club ? club.squad[slots[p.idx]] : cpu;
+			p.pid = pl && pl.id ? pl.id : null;   // who he is (his name is only what is shown)
 			ensureTraitP(p, pl || (p.team === 0 && !club ? { name: `you${p.idx}`, pos: FMT.roles[p.idx] } : null));
 			p.sta = p.team === 0 && club ? clamp(fitOf(pl) / 100, 0.45, 1) : 0.96 + Math.random() * 0.04;
 			p.endure = pl ? endureOf(pl) : 1; p.nudged = false;
@@ -5533,7 +5561,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const order = lastYear.slice().sort((a, b) => plans.get(b).worth - plans.get(a).worth);
 		const sign = (pl, pn, terms) => {
 			const deal = renewDeal(pl, c, terms);
-			if (!deal.ok) { if (deal.refusal && !rep.unsigned.some(u => u.name === pl.name)) { rep.unsigned.push({ name: pl.name, key: true, text: deal.why }); } return false; }
+			if (!deal.ok) { if (deal.refusal && !rep.unsigned.some(u => u.id === pl.id)) { rep.unsigned.push({ id: pl.id, name: pl.name, key: true, text: deal.why }); } return false; }
 			rep.renewed.push(`${who(pl)}: ${seasons(terms.years)} at ${wageWeek(pl.wage)}${terms.fee ? `, ${money(terms.fee)} to sign` : ", no signing-on fee and a bigger rise instead"}`);
 			done.push(`renewed ${pl.name} for ${seasons(terms.years)}`);
 			return true;
@@ -5560,12 +5588,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		for (const pl of short) {
 			const pn = plans.get(pl);
 			const fate = atRisk(pl) ? "He leaves on a free in the summer unless you act." : "If he stays happy he signs the club's standard two-year deal in the summer anyway.";
-			rep.unsigned.push({ name: pl.name, key: pn.key && atRisk(pl), text: `${who(pl)}: ${endsWhen(when === "summer")}. A new deal needs ${money(pn.fee)} to sign and ${spare > 0 ? `only ${money(spare)} is free` : "there's no money free"}. ${fate}` });
+			rep.unsigned.push({ id: pl.id, name: pl.name, key: pn.key && atRisk(pl), text: `${who(pl)}: ${endsWhen(when === "summer")}. A new deal needs ${money(pn.fee)} to sign and ${spare > 0 ? `only ${money(spare)} is free` : "there's no money free"}. ${fate}` });
 		}
 		for (const pl of order) {
 			const pn = plans.get(pl);
 			if (pn.keep) { continue; }
-			if (pn.sulk) { rep.unsigned.push({ name: pl.name, key: roleOf(pl, c) === "key" || roleOf(pl, c) === "first", text: `${who(pl)}: ${endsWhen(when === "summer")}. He's ${pn.why}. Play him more to win him round, or he leaves on a free.` }); }
+			if (pn.sulk) { rep.unsigned.push({ id: pl.id, name: pl.name, key: roleOf(pl, c) === "key" || roleOf(pl, c) === "first", text: `${who(pl)}: ${endsWhen(when === "summer")}. He's ${pn.why}. Play him more to win him round, or he leaves on a free.` }); }
 			else { rep.leaving.push(`${who(pl)}: ${pn.why}, so he leaves on a free in the summer`); }
 		}
 		rep.unsigned.sort((a, b) => b.key - a.key);
@@ -5575,9 +5603,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			else if (!windowOpen()) { rep.next.push(`Sell a squad player when the window opens ${league.round < JANUARY ? "in January" : "at the end of the season"} to pay for the new deals.`); }
 			if (reserve > 0 && c.budget > 0.05) { rep.next.push(`Spend the ${money(Math.min(c.budget, reserve))} kept back for wages on them.`); }
 			rep.next.push("Or offer the deals yourself from the squad list.");
-			if (league) { league.assistShort = reserve > 0 ? { names: short.map(pl => pl.name), need, have: round1(Math.max(0, c.budget)), reserve } : null; }
+			if (league) { league.assistShort = reserve > 0 ? { names: short.map(pl => pl.name), ids: short.map(pl => pl.id), need, have: round1(Math.max(0, c.budget)), reserve } : null; }
 		} else if (league) { league.assistShort = null; }
-		if (rep.unsigned.some(u => !short.some(pl => pl.name === u.name))) { rep.next.push("Unhappy players come round with games and good results; a word in the squad list (his role) helps."); }
+		if (rep.unsigned.some(u => !short.some(pl => pl.id === u.id))) { rep.next.push("Unhappy players come round with games and good results; a word in the squad list (his role) helps."); }
 		if (league) { league.assistReport = rep.renewed.length || rep.unsigned.length || rep.leaving.length || rep.sold.length ? rep : null; }
 		for (const u of rep.unsigned) { done.push(`not renewed: ${u.name}`); }
 		for (const l of rep.leaving) { done.push(`leaving: ${l.split(" (")[0]}`); }
@@ -5624,7 +5652,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (!c) { return []; }
 		const due = keyPlayers(c);
 		if (!due.length) { return []; }
-		const names = due.map(pl => `${pl.name} (${ovrNow(pl)})`), rep = league.assistReport, stuck = rep ? rep.unsigned.filter(u => due.some(pl => pl.name === u.name)).map(u => u.name) : [];
+		const names = due.map(pl => `${pl.name} (${ovrNow(pl)})`), rep = league.assistReport, stuck = rep ? rep.unsigned.filter(u => due.some(pl => (u.id ? pl.id === u.id : pl.name === u.name))).map(u => u.name) : [];
 		const plan = assistMode !== "off" && assistDoes("contracts")
 			? stuck.length ? `the assistant can't sign ${listNames(stuck)} yet, see Your team` : "the assistant is sorting their deals"
 			: "offer new deals from the squad list, or the club tries to keep them on in the summer if the money is there";
@@ -5661,12 +5689,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// Bids: cash in when the money is well over his value and he is not a key man, or he is past 31 and
 		// the price is fair; never the only keeper. Anything else is turned down.
 		for (const b of (lg.bidsIn || []).slice()) {
-			const pl = [ ...c.squad, ...c.bench ].find(p => p.name === b.name);
+			const pl = bidPlayer(b);
 			if (!pl) { continue; }
 			const role = roleOf(pl, c), lastGk = pl.pos === "gk" && ![ ...c.squad, ...c.bench ].some(q => q !== pl && q.pos === "gk");
 			const sell = !lastGk && ((b.fee >= valueOf(pl) * 1.15 && role !== "key") || (pl.age >= 32 && b.fee >= valueOf(pl) * 0.9));
-			if (sell) { sellPlayer(pl.name, b.fee, b.club); done.push(`sold ${pl.name} to ${TEAMS[b.club].name} for ${money(b.fee)}`); }
-			else { rejectBid(pl.name); done.push(`turned down ${TEAMS[b.club].name} for ${pl.name}`); }
+			if (sell) { sellPlayer(pl.id, b.fee, b.club); done.push(`sold ${pl.name} to ${TEAMS[b.club].name} for ${money(b.fee)}`); }
+			else { rejectBid(pl.id); done.push(`turned down ${TEAMS[b.club].name} for ${pl.name}`); }
 		}
 		return done;
 	}
@@ -5733,8 +5761,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		return why.join("; ");
 	}
 	// Open a player's contract row in the squad list and bring it into view.
-	function showContract (name) {
-		openPl = name || null;
+	function showContract (who) {
+		const pl = league && league.club ? findPl([ ...league.club.squad, ...league.club.bench ], who) : null;
+		openPl = pl ? pl.id : null;
 		renderClub();
 		const row = $("sqBody") && $("sqBody").querySelector("tr.detail");
 		if (row && row.scrollIntoView) { row.scrollIntoView({ block: "center", behavior: "smooth" }); }
@@ -5763,7 +5792,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const sh = league.assistShort;
 		if (sh && sh.names.length && sh.have > 0.05) { btn(`Spend the wage money (${money(Math.min(sh.have, sh.reserve))})`, () => assistRenewAnyway()); }
 		for (const s of rep.sell || []) { btn(`Sell ${s.name} (${money(s.fee)})`, () => { sellPlayer(s.name, s.fee, s.club); assistRun("after the sale", true); }, !windowOpen()); }
-		if (rep.unsigned.length) { btn("Show in the squad list", () => showContract(rep.unsigned[0].name)); }
+		if (rep.unsigned.length) { btn("Show in the squad list", () => showContract(rep.unsigned[0].id || rep.unsigned[0].name)); }
 		if (sh && sh.names.length) { btn("Leave them for now", () => { league.assistShort = null; rep.next = [ "You chose to leave the unsigned deals for now. The assistant asks again when the money changes." ]; saveLeague(); renderAssistNote(); }); }
 		if (ask.childElementCount) { p.append(ask); }
 	}
@@ -6456,15 +6485,17 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		return pool.length ? pool.reduce((a, q) => (ovrOf(q) < ovrOf(a) ? q : a)) : null;
 	}
 	const releaseCost = pl => Math.round(wageOf(pl) * pl.contract * 0.5 * 1000) / 1000;
-	let promoteAsk = null;   // the youngster whose swap is waiting for a yes
-	function promoteYouth (name, swap = false) {
-		const c = league.club, acad = ensureAcademy(c), i = acad.findIndex(pl => pl.name === name);
+	let promoteAsk = null;   // the youngster (his id) whose swap is waiting for a yes
+	// (These take the youngster's id, or the player himself.)
+	function promoteYouth (who, swap = false) {
+		const c = league.club, acad = ensureAcademy(c), i = acad.indexOf(findPl(acad, who));
 		if (i < 0) { return false; }
+		const name = acad[i].name;
 		acad[i].academy = true;   // brought up at the club: homegrown (18n)
 		let out = null;
 		if (c.bench.length >= BENCH) {
 			out = promoteSwapFor(acad[i]);
-			if (!swap || !out) { promoteAsk = out ? name : null; if (!out) { lastDeal = `The bench is full: release or sell someone before you promote ${name}.`; } afterClubChange(); return false; }
+			if (!swap || !out) { promoteAsk = out ? acad[i].id : null; if (!out) { lastDeal = `The bench is full: release or sell someone before you promote ${name}.`; } afterClubChange(); return false; }
 			const pay = releaseCost(out);
 			c.bench.splice(c.bench.indexOf(out), 1);
 			c.budget = Math.round((c.budget - pay) * 1000) / 1000;
@@ -6478,10 +6509,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		afterClubChange();
 		return true;
 	}
-	function releaseYouth (name) {
-		const c = league.club, acad = ensureAcademy(c), i = acad.findIndex(pl => pl.name === name);
+	function releaseYouth (who) {
+		const c = league.club, acad = ensureAcademy(c), i = acad.indexOf(findPl(acad, who));
 		if (i < 0) { return false; }
-		acad.splice(i, 1);
+		const [ { name } ] = acad.splice(i, 1);
 		lastDeal = `${name} released from the academy.`;
 		afterClubChange();
 		return true;
@@ -6538,14 +6569,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const full = league.club.bench.length >= BENCH, out = full ? promoteSwapFor(pl) : null;
 			const pr = el("button", "", full ? "Promote…" : "Promote"); pr.type = "button"; pr.disabled = full && !out;
 			pr.title = !full ? "Move him to the first-team bench" : out ? `The bench is full: he would take ${out.name}'s place` : "The bench is full";
-			pr.addEventListener("click", () => promoteYouth(pl.name));
-			const rl = el("button", "", "Release"); rl.type = "button"; rl.addEventListener("click", () => releaseYouth(pl.name));
+			pr.addEventListener("click", () => promoteYouth(pl.id));
+			const rl = el("button", "", "Release"); rl.type = "button"; rl.addEventListener("click", () => releaseYouth(pl.id));
 			const acts = el("span", "acts"); acts.append(pr, rl);
 			li.append(acts);
-			if (promoteAsk === pl.name && out) {
+			if (promoteAsk === pl.id && out) {
 				const ask = el("div", "ask");
 				ask.append(el("span", "", `The bench is full (${league.club.bench.length}/${BENCH}). Promote ${pl.name} in place of ${out.name} (${POS_LABEL[out.pos]}, OVR ${ovrOf(out)}, ${out.age})? His contract is paid off: ${money(releaseCost(out))}.`));
-				const yes = el("button", "primary", `Promote, release ${out.name}`); yes.type = "button"; yes.addEventListener("click", () => promoteYouth(pl.name, true));
+				const yes = el("button", "primary", `Promote, release ${out.name}`); yes.type = "button"; yes.addEventListener("click", () => promoteYouth(pl.id, true));
 				const no = el("button", "", "Cancel"); no.type = "button"; no.addEventListener("click", () => { promoteAsk = null; afterClubChange(); });
 				ask.append(yes, no);
 				li.append(ask);
@@ -6578,8 +6609,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		lg.drama = d;
 		const c = lg.club;
 		if (c && Array.isArray(c.squad)) {
-			const here = new Set([ ...c.squad, ...(c.bench || []) ].filter(Boolean).map(p => p.name));
-			d.issues = d.issues.filter(i => i.kind === "signing" || PRESSURE_NOBODY[i.kind] || here.has(i.name));   // he has gone: so has the problem
+			const here = [ ...c.squad, ...(c.bench || []) ].filter(Boolean);
+			d.issues = d.issues.filter(i => i.kind === "signing" || PRESSURE_NOBODY[i.kind] || findPl(here, i.pid || i.name));   // he has gone: so has the problem
 			for (const pl of [ ...c.squad, ...(c.bench || []) ]) {
 				if (!pl) { continue; }
 				if (!Number.isFinite(pl.temper)) { pl.temper = temperOf(pl); }
@@ -6592,7 +6623,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		return d;
 	}
-	const clubPlayer = name => (league && league.club ? [ ...league.club.squad, ...league.club.bench ].find(p => p.name === name) : null);
+	// One of your players, by id (an issue from before ids: by his name, if nobody else has it).
+	const clubPlayer = who => (league && league.club ? findPl([ ...league.club.squad, ...league.club.bench ], who) : null);
 	const roomWord = r => (r >= 75 ? "Happy" : r >= 55 ? "Settled" : r >= 35 ? "Tense" : "Mutinous");
 	// Nudges his form (the last five ratings) up or down, which feeds the form bonus in a match.
 	function nudgeForm (pl, d) {
@@ -6606,9 +6638,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	}
 	function addIssue (kind, pl, text, o = {}) {
 		const d = ensureDrama(league);
-		if (d.issues.some(i => i.name === pl.name && i.kind === kind)) { return null; }
+		if (d.issues.some(i => i.kind === kind && (i.pid && pl.id ? i.pid === pl.id : i.name === pl.name))) { return null; }
 		if (kind !== "contract" && kind !== "signing" && d.issues.filter(i => i.kind !== "contract" && i.kind !== "signing").length >= ISSUE_CAP) { return null; }
-		const issue = { id: ++d.seq, kind, name: pl.name, text, ...o };
+		const issue = { id: ++d.seq, kind, name: pl.name, ...(pl.id ? { pid: pl.id } : {}), text, ...o };   // (id: the issue's; pid: the player's)
 		d.issues.push(issue);
 		return issue;
 	}
@@ -6633,7 +6665,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function resolveIssue (id, choice) {
 		const d = ensureDrama(league), c = league.club, issue = d.issues.find(i => i.id === id);
 		if (!issue) { return null; }
-		const pl = clubPlayer(issue.name);
+		const pl = clubPlayer(issue.pid || issue.name);
 		d.issues = d.issues.filter(i => i !== issue);
 		let note = "";
 		if (PRESSURE_KINDS[issue.kind]) { note = resolvePressure(issue, choice); }
@@ -6656,7 +6688,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				note = `You refused ${pl.name}'s transfer request. He stays, and he isn't happy (morale ${pl.morale}).`;
 			}
 		} else if (issue.kind === "signing") {
-			const i = c.market.findIndex(m => m.name === issue.name);
+			const i = c.market.indexOf(findPl(c.market, issue.pid || issue.name));
 			if (choice === "offer" && i >= 0) { signPlayer(i, issue.offer); return lastDeal; }
 			note = choice === "offer" ? `${issue.name} is no longer on the market.` : `You've moved on from ${issue.name}.`;
 		} else {
@@ -6702,7 +6734,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const out = [];
 		if (pl.morale < 45) { out.push(`he is unhappy (morale ${pl.morale})`); }
 		if ((pl.benched || 0) >= 3 && pl.age > 20 && pl.pos !== "gk") { out.push(`he hasn't played in ${pl.benched} games`); }
-		if ((league.bidsIn || []).some(b => b.name === pl.name && getStr(b.club) > yourStr())) { out.push("a bigger club has bid for him"); }
+		if ((league.bidsIn || []).some(b => bidIsFor(b, pl) && getStr(b.club) > yourStr())) { out.push("a bigger club has bid for him"); }
 		const rows = standings(), pos = rows.findIndex(r => r.id === 0) + 1, top = [ ...c.squad, ...c.bench ].map(ovrNow).sort((a, b) => b - a)[2] || 0;
 		if (league.round >= 8 && pos > rows.length / 2 && pl.age <= 29 && ovrNow(pl) >= top && ovrNow(pl) >= 72) { out.push("he wants to play at a higher level than the club's"); }
 		return out;
@@ -6732,7 +6764,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const d = ensureDrama(league), c = league.club, made = [], fmt = league.fmt, slots = slotsFor(fmt);
 		const all = [ ...c.squad, ...c.bench ];
 		for (const pl of all) {
-			const on = played.has(pl.name), role = roleOf(pl, c), t = temperOf(pl);
+			const on = playedIn(played, pl), role = roleOf(pl, c), t = temperOf(pl);
 			pl.benched = on ? 0 : (pl.benched || 0) + 1;
 			if (pl.promised > 0) { pl.promised--; if (!on && pl.promised === 0 && pl.benched >= 2) { pl.morale = clamp(pl.morale - 12, 5, 100); pl.wantsOut = true; const x = addIssue("request", pl, `${pl.name} says you promised him games and didn't keep your word. He wants to leave.`); if (x) { made.push(x); } } }
 			// Weeks of low morale (or a refused renewal): a transfer request.
@@ -6759,7 +6791,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// Played out of position: the first time he grumbles, after that (or straight away if he's a hot-head) he refuses.
 		slots.forEach(i => {
 			const pl = c.squad[i], slotPos = roleOfSlot(fmt, i);
-			if (!pl || !played.has(pl.name) || !slotPos || slotPos === pl.pos || pl.pos === "gk" || slotPos === "gk") { return; }
+			if (!pl || !playedIn(played, pl) || !slotPos || slotPos === pl.pos || pl.pos === "gk" || slotPos === "gk") { return; }
 			pl.oopN = (pl.oopN || 0) + 1;
 			const refuse = pl.oopN >= 3 || (pl.oopN >= 2 && temperOf(pl) >= 55) || pl.posPromise;
 			if (pl.posPromise) { pl.morale = clamp(pl.morale - 10, 5, 100); d.room = clamp(d.room - 3, 0, 100); pl.posPromise = false; }
@@ -6773,7 +6805,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		});
 		// A hammering: someone has a go in the dressing room after the game.
 		if (ga - gf >= 3) {
-			const loud = slots.map(i => c.squad[i]).filter(p => p && played.has(p.name)).sort((a, b) => temperOf(b) - temperOf(a))[0];
+			const loud = slots.map(i => c.squad[i]).filter(p => p && playedIn(played, p)).sort((a, b) => temperOf(b) - temperOf(a))[0];
 			if (loud) {
 				d.room = clamp(d.room - 6, 0, 100);
 				const x = addIssue("row", loud, `After the ${gf}-${ga}, ${loud.name} had a go at his teammates and at your tactics. The dressing room heard every word.`);
@@ -6877,23 +6909,23 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		htRow = null;
 		if (!league || !league.club || (!leagueMatch && !o.force) || (leagueMatch && leagueMatch.intl) || tut) { return null; }   // not on international duty
 		const rnd = o.rnd || Math.random, behind = score[1] - score[0], c = league.club;
-		const clubOf = name => [ ...c.squad, ...c.bench ].find(q => q.name === name);
-		const onPitch = team(0).filter(p => p.role !== "gk" && clubOf(p.name));
+		const clubOf = key => findPl([ ...c.squad, ...c.bench ], key);   // (by keyOf: his id)
+		const onPitch = team(0).filter(p => p.role !== "gk" && clubOf(keyOf(p)));
 		const star = wentOff.map(clubOf).find(pl => pl && roleOf(pl, c) === "key");
 		let who = null, text = "";
 		if (star && rnd() < 0.5 * temperOf(star) / 70) {
 			who = { pl: star, p: null };
 			text = `${star.name} kicked a water bottle across the dressing room. He's furious you took him off and wants to know why.`;
 		} else if (behind >= 1) {
-			const loud = onPitch.slice().sort((a, b) => temperOf(clubOf(b.name)) - temperOf(clubOf(a.name)))[0];
-			const pl = loud && clubOf(loud.name);
+			const loud = onPitch.slice().sort((a, b) => temperOf(clubOf(keyOf(b))) - temperOf(clubOf(keyOf(a))))[0];
+			const pl = loud && clubOf(keyOf(loud));
 			if (pl && rnd() < (behind >= 2 ? 0.45 : 0.15) * temperOf(pl) / 70) {
 				who = { pl, p: loud };
 				text = `${pl.name} has lost it in the dressing room at ${score[0]}-${score[1]} down. He's having a go at his teammates and at your tactics.`;
 			}
 		}
 		if (!who) { return null; }
-		htRow = { name: who.pl.name, p: who.p, text, done: false };
+		htRow = { name: who.pl.name, pid: who.pl.id, p: who.p, text, done: false };
 		const box = el("div", "ht-row"); box.id = "htRow";
 		box.style.cssText = "margin:10px 0 6px;padding:8px 12px;font-size:0.92em;border-left:3px solid #e0533c;background:rgba(224,83,60,0.08);text-align:left";
 		const row = el("div", "drama-choices"); row.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:8px";
@@ -6914,10 +6946,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	const HT_EFFECTS = { talk: [ 5, 1, 2 ], back: [ -5, 2, -1 ], fine: [ -10, 3, -2 ], drop: [ -12, 0, 0 ] };
 	function resolveHalfTime (choice) {
 		if (!htRow || htRow.done || !HT_EFFECTS[choice]) { return null; }
-		const d = ensureDrama(league), c = league.club, pl = [ ...c.squad, ...c.bench ].find(q => q.name === htRow.name), e = HT_EFFECTS[choice];
+		const d = ensureDrama(league), c = league.club, pl = findPl([ ...c.squad, ...c.bench ], htRow.pid || htRow.name), e = HT_EFFECTS[choice];
 		if (!pl) { return null; }
 		htRow.done = true;
-		const t = temperOf(pl), p = htRow.p && players.includes(htRow.p) && htRow.p.name === pl.name ? htRow.p : null;
+		const t = temperOf(pl), p = htRow.p && players.includes(htRow.p) && keyOf(htRow.p) === keyOf(pl) ? htRow.p : null;
 		let dm = e[0], df = e[2];
 		if (choice === "talk" && t < 40) { dm += 3; }
 		if (choice === "fine" && t >= 75) { dm -= 4; df -= 1; }
@@ -6943,7 +6975,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const box = $("htRow");
 		if (box) { box.querySelectorAll("button").forEach(b => { b.disabled = true; }); box.append(el("p", "fine", note)); }
 		if (typeof saveLeague === "function") { saveLeague(); }
-		return { note, morale: pl.morale, room: d.room, attr: p ? { ...p.attr } : null, onPitch: !!(p && players.includes(p) && p.name === pl.name) };
+		return { note, morale: pl.morale, room: d.room, attr: p ? { ...p.attr } : null, onPitch: !!(p && players.includes(p) && keyOf(p) === keyOf(pl)) };
 	}
 	/* ---------- pressure: the fans, the press, the board and the bust-ups ----------
 	   Results build up or wear away two more moods kept in league.drama beside the dressing room (room,
@@ -7002,7 +7034,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		// A star left out again confronts you.
 		for (const pl of [ ...c.squad, ...c.bench ]) {
-			if (!pl || played.has(pl.name) || pl.injured || roleOf(pl, c) !== "key") { continue; }
+			if (!pl || playedIn(played, pl) || pl.injured || roleOf(pl, c) !== "key") { continue; }
 			const t = temperOf(pl);
 			if (pl.benched >= 2 && t >= 60 && pl.morale < 55 && rnd() < 0.3 + (t - 60) / 100) {
 				if (add("confront", pl, `${pl.name} stormed into your office after being left out again. He says he's the best player at the club, he won't sit on your bench, and he refused to warm up.`)) {
@@ -7015,7 +7047,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const hot = [ ...c.squad, ...c.bench ].filter(p => p && temperOf(p) >= 60 && !p.injured).sort((a, b) => temperOf(b) - temperOf(a));
 		if (hot.length >= 2 && rnd() < clamp(0.04 + (70 - d.room) / 300 + (res === "L" ? 0.06 : 0), 0.02, 0.35)) {
 			const [ a, b ] = hot;
-			if (add("training", a, `${a.name} and ${b.name} came to blows at training. Their teammates had to pull them apart, and the whole squad saw it.`, { other: b.name })) {
+			if (add("training", a, `${a.name} and ${b.name} came to blows at training. Their teammates had to pull them apart, and the whole squad saw it.`, { other: b.name, otherId: b.id })) {
 				d.room = clamp(d.room - 4, 0, 100); a.morale = clamp(a.morale - 3, 5, 100); b.morale = clamp(b.morale - 3, 5, 100);
 			}
 		}
@@ -7062,7 +7094,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	};
 	// What each choice does (from 18e's resolveIssue). Returns the line for the log.
 	function resolvePressure (issue, choice) {
-		const d = ensureDrama(league), c = league.club, pl = clubPlayer(issue.name), mood = (k, v) => { d[k] = clamp(Math.round(d[k] + v), 0, 100); };
+		const d = ensureDrama(league), c = league.club, pl = clubPlayer(issue.pid || issue.name), mood = (k, v) => { d[k] = clamp(Math.round(d[k] + v), 0, 100); };
 		const starters = slotsFor(league.fmt).map(i => c.squad[i]).filter(Boolean);
 		if (issue.kind === "fans") {
 			if (choice === "apologise") { mood("fans", 8); mood("room", -2); mood("board", 1); return "You apologised to the fans and promised better. They'll give you a little time."; }
@@ -7106,7 +7138,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			pl.listed = true; pl.wantsOut = true; mood("room", 1); return `${pl.name} is on the transfer list. Clubs will bid for him when a window is open.`;
 		}
 		if (issue.kind === "training") {
-			const other = clubPlayer(issue.other), both = [ pl, other ].filter(Boolean), hit = (p, m, f) => { if (p) { p.morale = clamp(p.morale + m, 5, 100); nudgeForm(p, f); } };
+			const other = clubPlayer(issue.otherId || issue.other), both = [ pl, other ].filter(Boolean), hit = (p, m, f) => { if (p) { p.morale = clamp(p.morale + m, 5, 100); nudgeForm(p, f); } };
 			if (choice === "a") { hit(pl, -8, -0.3); hit(other, 2, 0); mood("room", 2); return `You came down on ${pl.name}. ${issue.other} feels he was in the right.`; }
 			if (choice === "b") { hit(other, -8, -0.3); hit(pl, 2, 0); mood("room", 2); return `You came down on ${issue.other}. ${pl.name} feels he was in the right.`; }
 			if (choice === "both") { for (const p of both) { hit(p, -6, -0.2); } mood("room", 3); return `Both ${pl.name} and ${issue.other} have been fined. The squad know where the line is.`; }
@@ -7122,8 +7154,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (typeof crowdBoo === "function") { crowdBoo(d.fans < 35 ? 1.4 : 1); }
 		toast(d.fans < 35 ? `The fans boo at full time: "${fansWord(d.fans)}"` : "Boos from the stands at full time", "#e05a4f");
 	}
-	function fansAtSub (outName) {
-		const d = league && league.drama, pl = leagueMatch && !leagueMatch.intl ? clubPlayer(outName) : null;
+	function fansAtSub (outName, outKey = outName) {
+		const d = league && league.drama, pl = leagueMatch && !leagueMatch.intl ? clubPlayer(outKey) : null;
 		if (!pl || !d || !Number.isFinite(d.fans) || d.fans >= 55 || roleOf(pl, league.club) !== "key") { return; }
 		if (typeof crowdBoo === "function") { crowdBoo(0.8); }
 		toast(`Boos as ${outName} goes off`, "#e05a4f");
@@ -7153,8 +7185,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// sacking talk, a bust-up, a hammering, a hero) and the other stories under it. Shown in the League panel.
 	function writePaper (d, made, gf, ga, home, derby = false) {
 		const lm = leagueMatch || {}, opp = TEAMS[lm.opp] ? TEAMS[lm.opp].name : "the visitors", me = YOU.short || YOU.name, kinds = new Set(made.map(i => i.kind));
-		const scorer = matchGoals.length ? matchGoals.slice().sort((a, b) => matchGoals.filter(n => n === b).length - matchGoals.filter(n => n === a).length)[0] : null;
-		const n = scorer ? matchGoals.filter(x => x === scorer).length : 0, sur = s => String(s || "").split(" ").pop().toUpperCase();
+		const top = matchGoals.length ? matchGoals.slice().sort((a, b) => matchGoals.filter(n => n === b).length - matchGoals.filter(n => n === a).length)[0] : null;
+		const n = top ? matchGoals.filter(x => x === top).length : 0, sur = s => String(s || "").split(" ").pop().toUpperCase();
+		const scorer = top ? (clubPlayer(top) || { name: top }).name : null;   // (the goals are kept by his id)
 		const life = made.find(i => i.kind === "life"), conf = made.find(i => i.kind === "confront"), fight = made.find(i => i.kind === "training");
 		let head;
 		if (d.voted && d.board < 20) { head = "CHAIRMAN BACKS UNDER-FIRE BOSS"; }
@@ -7388,11 +7421,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		b.type = "button";
 		b.disabled = c.squad.length + c.bench.length <= LOAN_MIN_SQUAD;
 		b.title = b.disabled ? `Keep at least ${LOAN_MIN_SQUAD} players` : "Another club pays his wages; he comes back next summer improved";
-		b.addEventListener("click", () => loanOut(pl.name));
+		b.addEventListener("click", () => loanOut(pl.id));
 		return b;
 	}
-	function loanOut (name) {
-		const c = league.club, pl = [ ...c.squad, ...c.bench ].find(p => p.name === name);
+	function loanOut (who) {   // (his id, or the player himself)
+		const c = league.club, pl = findPl([ ...c.squad, ...c.bench ], who);
 		if (!pl || !windowOpen()) { return; }
 		const others = league.members.filter(id => id !== 0), to = others[hashStr(pl.name + league.season) % others.length];
 		c.squad = c.squad.filter(p => p !== pl); c.bench = c.bench.filter(p => p !== pl);
@@ -7473,8 +7506,26 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	const TOTW_SHAPE = { gk: 1, def: 4, mid: 4, fwd: 2 };
 
 	function raceOf (lg) {
-		if (!lg.race || lg.race.season !== lg.season) { lg.race = { season: lg.season, boot: {}, glove: {}, totw: null, potm: [], picks: {} }; }
-		return lg.race;
+		if (!lg.race || lg.race.season !== lg.season) { lg.race = { season: lg.season, boot: {}, glove: {}, totw: null, potm: [], picks: {}, byId: true }; }
+		const R = lg.race;
+		// Your men are kept by id (two of one name are two men). A race from before ids has them by name: each moves
+		// onto his id, if he is still yours and nobody else has his name; anyone else stays as he was.
+		if (!R.byId && lg.club) {
+			const all = [ ...(lg.club.squad || []), ...(lg.club.bench || []) ];
+			for (const tab of [ R.boot, R.glove ]) {
+				for (const [ k, e ] of Object.entries(tab || {})) {
+					const pl = e && e.club === "You" ? findPl(all, e.name) : null;
+					if (!pl || !pl.id || k === `You|${pl.id}`) { continue; }
+					const to = tab[`You|${pl.id}`];
+					if (!to) { tab[`You|${pl.id}`] = e; } else { for (const f of [ "goals", "cs" ]) { if (Number.isFinite(e[f])) { to[f] = (to[f] || 0) + e[f]; } } }
+					delete tab[k];
+				}
+			}
+			const p0 = R.picks || {}; R.picks = {};
+			for (const [ n, v ] of Object.entries(p0)) { const pl = findPl(all, n); const k = pl && pl.id ? pl.id : n; R.picks[k] = (R.picks[k] || 0) + v; }
+			R.byId = true;
+		}
+		return R;
 	}
 	// The other clubs' goals: who scored them. Weighted by position and shooting; returns name -> goals.
 	function cpuScorers (xi, gf) {
@@ -7488,21 +7539,23 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		return out;
 	}
 	// A club's matchday, for the race: its scorers and, with nothing conceded, its keeper's clean sheet.
-	function raceClub (id, xi, scorers, ga) {
+	// scorers: key -> goals; for you the key is his id (nameOf gives his name), for the others his name.
+	function raceClub (id, xi, scorers, ga, nameOf = k => k) {
 		const R = raceOf(league), club = id === 0 ? "You" : TEAMS[id].name;
-		// Keyed by club and name: two clubs can each have an "S. Haines".
-		for (const [ name, n ] of Object.entries(scorers)) { const k = `${club}|${name}`, b = R.boot[k] || (R.boot[k] = { name, club, goals: 0 }); b.goals += n; }
+		// Keyed by club and man: two clubs can each have an "S. Haines" (and yours two, by id).
+		for (const [ key, n ] of Object.entries(scorers)) { const k = `${club}|${key}`, b = R.boot[k] || (R.boot[k] = { name: nameOf(key), club, goals: 0 }); b.goals += n; }
 		const gk = xi.find(pl => pl && pl.pos === "gk");
-		if (gk && ga === 0) { const k = `${club}|${gk.name}`, g = R.glove[k] || (R.glove[k] = { name: gk.name, club, cs: 0 }); g.cs++; }
+		if (gk && ga === 0) { const k = `${club}|${id === 0 ? keyOf(gk) : gk.name}`, g = R.glove[k] || (R.glove[k] = { name: gk.name, club, cs: 0 }); g.cs++; }
 	}
 	// After a league matchday (recordLeagueResult): your side's part of the race, Team of the Week, and at a month's end the Player of the Month.
 	function raceAfterRound (lm, gf, ga) {
 		const lg = league, R = raceOf(lg), c = lg.club;
-		const mine = {}; for (const n of matchGoals) { mine[n] = (mine[n] || 0) + 1; }
-		raceClub(0, slotsFor(lg.fmt).map(i => c.squad[i]), mine, ga);
+		const mine = {}; for (const n of matchGoals) { mine[n] = (mine[n] || 0) + 1; }   // (by his id)
+		const all = [ ...c.squad, ...c.bench ];
+		raceClub(0, slotsFor(lg.fmt).map(i => c.squad[i]), mine, ga, k => (findPl(all, k) || { name: k }).name);
 		// Every rating from this matchday: yours and the other clubs' latest.
 		const pool = [];
-		for (const pl of slotsFor(lg.fmt).map(i => c.squad[i]).filter(Boolean)) { if (Number.isFinite(lastRatings[pl.name])) { pool.push({ name: pl.name, club: "You", pos: pl.pos, r: lastRatings[pl.name], mine: true }); } }
+		for (const pl of slotsFor(lg.fmt).map(i => c.squad[i]).filter(Boolean)) { const r = lastRatings[keyOf(pl)]; if (Number.isFinite(r)) { pool.push({ name: pl.name, id: pl.id, club: "You", pos: pl.pos, r, mine: true }); } }
 		const cf = lg.cpuForm && lg.cpuForm.season === lg.season ? lg.cpuForm.clubs : {};
 		const played = new Set((lg.results[lm.round] || []).flatMap(([ h, a ]) => [ h, a ]));
 		for (const id of lg.members) {
@@ -7514,13 +7567,13 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		for (const [ pos, n ] of Object.entries(TOTW_SHAPE)) { xi.push(...pool.filter(p => p.pos === pos).sort((a, b) => b.r - a.r).slice(0, n)); }
 		R.totw = { round: lm.round, xi };
 		const yours = xi.filter(p => p.mine);
-		for (const p of yours) { const pl = [ ...c.squad, ...c.bench ].find(x => x.name === p.name); if (pl) { pl.morale = clamp((pl.morale || 60) + 2, 5, 100); } R.picks[p.name] = (R.picks[p.name] || 0) + 1; }
+		for (const p of yours) { const pl = findPl(all, p.id || p.name), k = pl && pl.id ? pl.id : p.name; if (pl) { pl.morale = clamp((pl.morale || 60) + 2, 5, 100); } R.picks[k] = (R.picks[k] || 0) + 1; }
 		const notes = [];
 		if (yours.length) { notes.push(`Team of the Week: ${yours.map(p => p.name).join(", ")} ${yours.length === 1 ? "is" : "are"} in it.`); }
 		// The month: every four matchdays.
 		if ((lm.round + 1) % MONTH_ROUNDS === 0) {
 			const avg = rs => rs.reduce((t, v) => t + v, 0) / rs.length, cands = [];
-			for (const pl of [ ...c.squad, ...c.bench ]) { const f = (Array.isArray(pl.form) ? pl.form : []).slice(-MONTH_ROUNDS); if (f.length >= 3) { cands.push({ name: pl.name, club: "You", r: avg(f), mine: true }); } }
+			for (const pl of [ ...c.squad, ...c.bench ]) { const f = (Array.isArray(pl.form) ? pl.form : []).slice(-MONTH_ROUNDS); if (f.length >= 3) { cands.push({ name: pl.name, id: pl.id, club: "You", r: avg(f), mine: true }); } }
 			for (const id of lg.members) {
 				if (id === 0 || !cf[id]) { continue; }
 				for (const [ name, rs ] of Object.entries(cf[id])) { const f = rs.slice(-MONTH_ROUNDS); if (f.length >= 3) { cands.push({ name, club: TEAMS[id].name, r: avg(f) }); } }
@@ -7529,7 +7582,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			if (best) {
 				const month = Math.floor(lm.round / MONTH_ROUNDS) + 1;
 				R.potm.push({ month, name: best.name, club: best.club, r: Math.round(best.r * 100) / 100 });
-				if (best.mine) { const pl = [ ...c.squad, ...c.bench ].find(x => x.name === best.name); if (pl) { pl.morale = clamp((pl.morale || 60) + 6, 5, 100); } }
+				if (best.mine) { const pl = findPl(all, best.id || best.name); if (pl) { pl.morale = clamp((pl.morale || 60) + 6, 5, 100); } }
 				notes.push(`Player of the Month: ${best.name} (${best.club === "You" ? "yours" : best.club}), average rating ${best.r.toFixed(2)}.`);
 			}
 		}
@@ -7589,6 +7642,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const rnd = () => { h = (h * 48271) % 2147483647; return h / 2147483647; };
 		const str = clamp(natTop(club.nat) - (club.slot - 1) * 0.12, 1.5, 5), base = cpuOvr(str), sp = styleOf(club.nat).sp;
 		const sq = POS_OF_SLOT.map((pos, i) => genPlayer(pos, base + Math.round((rnd() * 2 - 1) * 4 * sp) + (i === 9 || i === 2 ? 3 : 0), null, rnd, { lg: club.nat }));
+		sq.forEach((pl, i) => { pl.id = `a${league ? league.season : 1}.${club.key}.${i}`; });   // the same man, the same id, every time
 		for (const fp of club.players || []) {
 			const i = fp.slot, pl = sq[i];
 			if (!pl) { continue; }
@@ -7600,14 +7654,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// The search's results from abroad, in the same shape as the division's (the id is the club's key).
 	function searchAbroad (q, name) {
 		const out = [], want = String(q.club || ""), c = league.club;
-		const mine = new Set([ ...c.squad, ...c.bench, ...(c.loanedOut || []).map(L => L.pl) ].map(p => p.name));
+		const mine = new Set([ ...c.squad, ...c.bench, ...(c.loanedOut || []).map(L => L.pl) ].map(p => p.id));   // (by id: a namesake of yours abroad is another man)
 		for (const nat of abroadNats()) {
 			if (want && want !== `n:${nat}` && !want.startsWith(`a:${nat}:`)) { continue; }
 			for (const club of abroadClubs(nat)) {
 				if (want.startsWith("a:") && want !== club.key) { continue; }
 				abroadSquad(club).forEach(pl => {
-					if (!pl || mine.has(pl.name) || (name && !pl.name.toLowerCase().includes(name)) || (q.pos && pl.pos !== q.pos) || ovrOf(pl) < (q.min || 0)) { return; }
-					const held = c.market.find(m => m.name === pl.name && m.abroad === club.key), ask = held ? askOf(held) : round1(priceOf(pl) * 1.2);
+					if (!pl || mine.has(pl.id) || (name && !pl.name.toLowerCase().includes(name)) || (q.pos && pl.pos !== q.pos) || ovrOf(pl) < (q.min || 0)) { return; }
+					const held = c.market.find(m => m.abroad === club.key && cpuMatch(pl, m)), ask = held ? askOf(held) : round1(priceOf(pl) * 1.2);
 					if (q.max > 0 && ask * MONEY_SCALE > q.max + 1e-9) { return; }
 					out.push({ id: club.key, abroad: club, slot: -1, pl, ask, held });
 				});
@@ -7618,7 +7672,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// Bid for a player abroad: he joins the market list from his club and region, then the usual bid.
 	function bidAbroad (r, low) {
 		const c = league.club;
-		let i = c.market.findIndex(m => m.name === r.pl.name && m.abroad === r.id);
+		let i = c.market.findIndex(m => m.abroad === r.id && cpuMatch(r.pl, m));
 		if (i < 0) {
 			const region = NATIONS[r.abroad.nat] ? NATIONS[r.abroad.nat][1] : "europe";
 			c.market.push({ ...r.pl, from: r.abroad.name, region: MARKETS[region] ? region : "europe", ask: r.ask, abroad: r.id });
@@ -8222,7 +8276,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function ensureIds (c) {
 		if (!c || typeof c !== "object") { return; }
 		const seen = new Set();
-		for (const pl of [ ...(c.squad || []), ...(c.bench || []), ...(c.academy || []), ...(c.market || []) ]) {
+		const out = Array.isArray(c.loanedOut) ? c.loanedOut.map(L => L && L.pl) : [];
+		for (const pl of [ ...(c.squad || []), ...(c.bench || []), ...(c.academy || []), ...out, ...(c.market || []) ]) {
 			if (!pl || typeof pl !== "object") { continue; }
 			if (typeof pl.id !== "string" || !pl.id || seen.has(pl.id)) { pl.id = newPid(); }
 			seen.add(pl.id);
@@ -8416,9 +8471,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			if (!pl.lk) { was("lk"); const l = lookFromName(old); pl.lk = { skin: l.skin, hair: l.hair, style: l.style, face: l.face }; }
 			if (!pl.foot) { was("foot"); pl.foot = footFromName(old); }
 			if (league) {
-				for (const b of league.bidsIn || []) { if (b.name === old) { b.name = out.name; } }
-				if (league.assistShort && Array.isArray(league.assistShort.names)) { league.assistShort.names = league.assistShort.names.map(n => (n === old ? out.name : n)); }
-				if (league.drama && Array.isArray(league.drama.issues)) { for (const i of league.drama.issues) { if (i && i.name === old) { i.name = out.name; } } }   // the dressing room (18e) knows him by name
+				// (They know him by id; the name they show is his.)
+				const him = (id, name) => (id ? id === pl.id : name === old);
+				for (const b of league.bidsIn || []) { if (him(b.id, b.name)) { b.name = out.name; } }
+				const sh = league.assistShort;
+				if (sh && Array.isArray(sh.names)) { sh.names = sh.names.map((n, k) => (him(Array.isArray(sh.ids) ? sh.ids[k] : null, n) ? out.name : n)); }
+				if (league.drama && Array.isArray(league.drama.issues)) { for (const i of league.drama.issues) { if (i && him(i.pid, i.name)) { i.name = out.name; } } }   // the dressing room (18e)
 			}
 		}
 		for (const k of PLAYER_EDIT_KEYS) {
@@ -9243,9 +9301,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	const intlKey = lg => `${lg.season}|${lg.round >= JANUARY ? 2 : 1}|${lg.fmt}|${[ ...lg.club.squad, ...lg.club.bench ].map(p => p && p.name).join(",")}|${(lg.club.market || []).length}|${JSON.stringify((lg.edits && lg.edits.nations) || {})}`;
 	// Everyone in the save who could be picked, with where he plays.
 	function intlPool (lg) {
-		// A national squad is kept by name (the order, the call-ups, the rested), so two men of one country with
-		// the same name would be one man twice: the first seen (your own club's first) is the one in the pool.
-		const out = [], seen = new Set(), add = (pl, club, own) => { if (pl && NATIONS[pl.nat] && !seen.has(`${pl.nat}|${pl.name}`)) { seen.add(`${pl.nat}|${pl.name}`); out.push({ pl, club, own }); } };
+		// A national squad is kept by id (the order, the call-ups, the rested, the captain), so two men of one name are
+		// two men. One man seen twice (a computer club's player and the same man listed for sale) is in it once.
+		const out = [], seen = new Set(), add = (pl, club, own) => { const k = keyOf(pl); if (pl && NATIONS[pl.nat] && !seen.has(k)) { seen.add(k); out.push({ pl, club, own }); } };
 		const mine = !(lg.intl && lg.intl.only);   // country only: your old club's players are anyone else's (the club has a CPU manager)
 		for (const p of [ ...(lg.club.squad || []), ...(lg.club.bench || []) ]) { add(p, YOU.name, mine); }
 		const guest = lg.contGuest ? lg.contGuest.slot : -1;
@@ -9268,7 +9326,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const e = mine.find(x => !used.has(x) && x.pl.pos === pos);
 			if (e) { used.add(e); xi.push(e); continue; }
 			const pl = genPlayer(pos, Math.round(avg - INTL_FILL_DROP + (rnd() * 2 - 1) * 2), null, rnd, st);
-			pl.nat = nat; filled++;
+			pl.nat = nat; pl.id = `g.${nat}.${lg.season}.${xi.length}`; filled++;   // (the same stand-in, the same id, every time)
 			xi.push({ pl, club: "Uncapped", own: false, gen: true });
 		}
 		const rest = mine.filter(e => !used.has(e));
@@ -9408,6 +9466,16 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (I.ask !== undefined && typeof I.ask !== "string") { delete I.ask; }
 		I.season = lg.season;
 		if (!intlCompOk(I.comp, lg)) { I.comp = intlNone(lg.season); }
+		// A save from before ids keeps the squad lists by name: each name becomes that man's id, where only one man of
+		// your country has it (one that matches nobody, or two, stays as it was and drops out as a man gone does).
+		if (!I.byId) {
+			I.byId = true;
+			if (I.nat && (I.rest.length || I.xi.length || I.sel.length || I.out.length || I.capt)) {
+				const mine = intlPool(lg).filter(e => e.pl.nat === I.nat), to = n => intlWho(mine, n);
+				I.rest = I.rest.map(to); I.xi = I.xi.map(to); I.sel = I.sel.map(to); I.out = I.out.map(to);
+				if (I.capt) { I.capt = to(I.capt); }
+			}
+		}
 		return I;
 	}
 	const intlComp = (lg = league) => { const I = ensureIntl(lg); return I ? I.comp : null; };
@@ -9607,10 +9675,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function intlCallUp (lg = league) {
 		const I = ensureIntl(lg);
 		if (!I || !I.nat) { return null; }
-		const rest = new Set(I.rest), sel = new Set(intlCalled(lg)), pool = intlPool(lg).filter(e => !((e.own || I.only) && (e.pl.inj > 0 || e.pl.ban > 0 || rest.has(e.pl.name))) && (e.pl.nat !== I.nat || sel.has(e.pl.name)));
+		const rest = new Set(I.rest), sel = new Set(intlCalled(lg)), pool = intlPool(lg).filter(e => !((e.own || I.only) && (e.pl.inj > 0 || e.pl.ban > 0 || rest.has(keyOf(e.pl)))) && (e.pl.nat !== I.nat || sel.has(keyOf(e.pl))));
 		const side = pickNation(I.nat, pool, lg);
-		if (I.xi.length >= 11) {   // your own order, if every name is still available
-			const all = [ ...side.xi, ...side.bench ], by = new Map(all.map(e => [ e.pl.name, e ]));
+		if (I.xi.length >= 11) {   // your own order (by id), if every man is still available
+			const all = [ ...side.xi, ...side.bench ], by = new Map(all.map(e => [ keyOf(e.pl), e ]));
 			const used = new Set(), ord = I.xi.map(n => by.get(n)).map(e => (e && !used.has(e) ? (used.add(e), e) : null));
 			if (ord.filter(Boolean).length >= 11 - 3) {   // a name that is gone (dropped, hurt) is replaced by the best spare of that position
 				const spare = all.filter(e => !used.has(e));
@@ -9633,17 +9701,19 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			for (const pos of need) {
 				let pl = null;
 				for (let t = 0; t < 5 && (!pl || taken.has(pl.name)); t++) { pl = genPlayer(pos, Math.round(avg - INTL_FILL_DROP + (rnd() * 2 - 1) * 2), null, rnd, st); }
-				pl.nat = I.nat; taken.add(pl.name);
+				pl.nat = I.nat; pl.id = `gb.${I.nat}.${lg.season}.${side.bench.length}`; taken.add(pl.name);
 				side.bench.push({ pl, club: "Uncapped", own: false, gen: true });
 			}
 		}
 		return side;
 	}
-	// Swap two players of the squad's order (XI slots then bench) by name: the XI-and-bench interaction of the club Squad tab.
+	// Which man of a list of squad entries a key means: his id (a name only if nobody else in the list has it).
+	const intlWho = (list, k) => { const pl = findPl(list.map(e => e.pl), k); return pl ? keyOf(pl) : k; };
+	// Swap two players of the squad's order (XI slots then bench) by id: the XI-and-bench interaction of the club Squad tab.
 	function intlSwap (a, b) {
 		const I = ensureIntl(league);
 		if (!I || !I.nat || a === b) { return false; }
-		const side = intlCallUp(league), ord = [ ...side.xi, ...side.bench ].map(e => e.pl.name), i = ord.indexOf(a), j = ord.indexOf(b);
+		const side = intlCallUp(league), all = [ ...side.xi, ...side.bench ], ord = all.map(e => keyOf(e.pl)), i = ord.indexOf(intlWho(all, a)), j = ord.indexOf(intlWho(all, b));
 		if (i < 0 || j < 0) { return false; }
 		[ ord[i], ord[j] ] = [ ord[j], ord[i] ];
 		I.xi = ord; saveLeague(); renderIntlSquad();
@@ -9672,12 +9742,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	const INTL_CALLUP = 23;
 	function intlEligible (lg = league) {
 		const I = ensureIntl(lg), seen = new Set();
-		return !I || !I.nat ? [] : intlPool(lg).filter(e => e.pl.nat === I.nat && !seen.has(e.pl.name) && seen.add(e.pl.name)).sort((a, b) => ovrOf(b.pl) - ovrOf(a.pl));
+		return !I || !I.nat ? [] : intlPool(lg).filter(e => e.pl.nat === I.nat && !seen.has(keyOf(e.pl)) && seen.add(keyOf(e.pl))).sort((a, b) => ovrOf(b.pl) - ovrOf(a.pl));
 	}
 	function intlAutoNames (lg = league) {
 		const I = ensureIntl(lg), all = intlEligible(lg), ok = e => !((e.own || I.only) && (e.pl.inj > 0 || e.pl.ban > 0)), healthy = all.filter(ok);
-		const base = pickNation(I.nat, healthy, lg), names = [ ...base.xi, ...base.bench ].filter(e => !e.gen).map(e => e.pl.name);
-		for (const e of healthy) { if (names.length >= INTL_CALLUP) { break; } if (!names.includes(e.pl.name)) { names.push(e.pl.name); } }
+		const base = pickNation(I.nat, healthy, lg), names = [ ...base.xi, ...base.bench ].filter(e => !e.gen).map(e => keyOf(e.pl));   // (ids)
+		for (const e of healthy) { if (names.length >= INTL_CALLUP) { break; } if (!names.includes(keyOf(e.pl))) { names.push(keyOf(e.pl)); } }
 		return names.slice(0, INTL_CALLUP);
 	}
 	// The 23: your own call-ups (still eligible), then the best of the rest, so the squad stays full as a club
@@ -9685,15 +9755,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function intlCalled (lg = league) {
 		const I = ensureIntl(lg);
 		if (!I || !I.nat) { return []; }
-		const ok = new Set(intlEligible(lg).map(e => e.pl.name)), out = new Set(I.out || []);
+		const ok = new Set(intlEligible(lg).map(e => keyOf(e.pl))), out = new Set(I.out || []);   // (ids)
 		const names = I.sel.filter(n => ok.has(n) && !out.has(n));
 		for (const n of [ ...intlAutoNames(lg), ...ok ]) { if (names.length >= INTL_CALLUP) { break; } if (!names.includes(n) && !out.has(n)) { names.push(n); } }
 		return names.slice(0, INTL_CALLUP);
 	}
-	function intlSelToggle (name) {
+	function intlSelToggle (who) {   // (his id)
 		const I = ensureIntl(league);
 		if (!I || !I.nat) { return false; }
-		const cur = intlCalled(league);
+		const cur = intlCalled(league), name = intlWho(intlEligible(league), who);
 		const out = new Set(I.out || []);
 		if (cur.includes(name)) { I.sel = I.sel.filter(n => n !== name); out.add(name); }   // left out: the next best takes his place
 		else if (I.sel.filter(n => cur.includes(n)).length >= INTL_CALLUP) { toast(`Your squad is full: ${INTL_CALLUP} called up`, "#f2b52e"); return false; }
@@ -9725,9 +9795,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// Your result: the game, your own players' legs for the next league match, then the rest of the night.
 	function intlTire (lg, I) {   // your club's players who played lose fitness for the next league match, as if they had started one
 		if (!intlSide) { return; }
-		const played = new Set([ ...team(0).map(p => p.name), ...wentOff ]), sl = slotsFor(lg.fmt);
-		const on = [ ...sl.map(i => intlSide.club.squad[i]), ...intlSide.club.bench.filter(pl => cameOn.includes(pl.name)) ].filter(pl => pl && intlSide.own.has(pl) && (played.has(pl.name) || !team(0).length));
-		for (const pl of on) { const st = matchSta[pl.name]; pl.fit = clamp(fitOf(pl) - (Number.isFinite(st) ? 4 + (1 - st) * 20 : 10), 40, 100); }
+		const played = new Set([ ...team(0).map(keyOf), ...wentOff ]), sl = slotsFor(lg.fmt);
+		const on = [ ...sl.map(i => intlSide.club.squad[i]), ...intlSide.club.bench.filter(pl => cameOn.includes(keyOf(pl))) ].filter(pl => pl && intlSide.own.has(pl) && (played.has(keyOf(pl)) || !team(0).length));
+		for (const pl of on) { const st = matchSta[keyOf(pl)]; pl.fit = clamp(fitOf(pl) - (Number.isFinite(st) ? 4 + (1 - st) * 20 : 10), 40, 100); }
 		I.tired = on.map(pl => pl.name);
 	}
 	function recordIntlResult (lm, h, a) {
@@ -10071,9 +10141,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	}
 
 	/* The Squad tab: your national squad, the best available by default, with your own club's players left out on request. */
-	function intlRestToggle (name) {
+	function intlRestToggle (who) {   // (his id)
 		const I = ensureIntl(league);
 		if (!I || !I.nat) { return; }
+		const name = intlWho(intlEligible(league), who);
 		I.rest = I.rest.includes(name) ? I.rest.filter(n => n !== name) : [ ...I.rest, name ];
 		saveLeague(); renderIntlSquad();
 	}
@@ -10106,7 +10177,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		const cs = el("select"); cs.id = "intlCapt"; cs.setAttribute("aria-label", "Captain");
 		const ao = el("option", "", "Captain: best form"); ao.value = ""; cs.append(ao);
-		for (const e of [ ...side.xi, ...side.bench ].filter(e => !e.gen && e.pl.pos !== "gk")) { const o = el("option", "", `Captain: ${e.pl.name}`); o.value = e.pl.name; cs.append(o); }
+		for (const e of [ ...side.xi, ...side.bench ].filter(e => !e.gen && e.pl.pos !== "gk")) { const o = el("option", "", `Captain: ${e.pl.name}`); o.value = keyOf(e.pl); cs.append(o); }   // (by id)
 		cs.value = I.capt && [ ...cs.options ].some(o => o.value === I.capt) ? I.capt : "";
 		cs.addEventListener("change", () => { if (cs.value) { I.capt = cs.value; } else { delete I.capt; } saveLeague(); });
 		const tsel = (id, label, map, key, dflt) => { const x = el("select"); x.id = id; x.setAttribute("aria-label", label); for (const [ v, t ] of Object.entries(map)) { const o = el("option", "", `${label}: ${t}`); o.value = v; x.append(o); } x.value = (I.tac && I.tac[key]) || dflt; x.addEventListener("change", () => intlTacSet(key, x.value)); return x; };
@@ -10124,13 +10195,13 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		const ol = el("ol", "nat-xi"), row = (e, on) => {
 			const r = el("li", e.own ? "mine" : "");
-			const pk = intlPicked === e.pl.name;
+			const pk = intlPicked === keyOf(e.pl);
 			r.append(el("span", "pos", POS_LABEL[e.pl.pos]), el("span", "who", `${e.pl.name} · ${ovrOf(e.pl)} · ${e.club}${e.own ? ` · fit ${Math.round(fitOf(e.pl))}%` : ""}`));
 			if (pk) { r.classList.add("picked"); }
 			const mv = el("button", "swap", pk ? "Cancel" : intlPicked ? "Swap here" : "Move"); mv.type = "button";
-			mv.addEventListener("click", () => { if (!intlPicked || pk) { intlPicked = pk ? null : e.pl.name; renderIntlSquad(); } else { const a = intlPicked; intlPicked = null; intlSwap(a, e.pl.name); } });
+			mv.addEventListener("click", () => { if (!intlPicked || pk) { intlPicked = pk ? null : keyOf(e.pl); renderIntlSquad(); } else { const a = intlPicked; intlPicked = null; intlSwap(a, keyOf(e.pl)); } });
 			r.append(mv);
-			if (!e.gen) { const lo = el("button", "", "Drop from squad"); lo.title = "Takes him out of the 23; the next best is called up. To bench him, use Move."; lo.type = "button"; lo.addEventListener("click", () => { intlPicked = null; intlSelToggle(e.pl.name); }); r.append(lo); }
+			if (!e.gen) { const lo = el("button", "", "Drop from squad"); lo.title = "Takes him out of the 23; the next best is called up. To bench him, use Move."; lo.type = "button"; lo.addEventListener("click", () => { intlPicked = null; intlSelToggle(keyOf(e.pl)); }); r.append(lo); }
 			return r;
 		};
 		for (const i of slotsFor(league.fmt)) { if (side.xi[i]) { ol.append(row(side.xi[i], true)); } }
@@ -10139,10 +10210,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const called = new Set(intlCalled(league)), sh = el("div", "intl-sel"), tbl = el("ol", "nat-xi intl-selist");
 		sh.append(el("span", "eyebrow", `Squad selection · ${called.size} of ${INTL_CALLUP} called up`));
 		for (const e of intlEligible(league)) {
-			const pl = e.pl, avg = pl.rn > 0 ? (pl.rsum / pl.rn).toFixed(1) : "-", hurt = pl.inj > 0 || pl.ban > 0, on = called.has(pl.name);
+			const pl = e.pl, avg = pl.rn > 0 ? (pl.rsum / pl.rn).toFixed(1) : "-", hurt = pl.inj > 0 || pl.ban > 0, on = called.has(keyOf(pl));
 			const r = el("li", on ? "called" : "");
 			r.append(el("span", "pos", POS_LABEL[pl.pos]), el("span", "who", `${pl.name} · ${ovrOf(pl)} · ${e.club} · form ${avg} · fit ${Math.round(fitOf(pl))}%${hurt ? (pl.inj > 0 ? " · injured" : " · banned") : ""}`));
-			const b = el("button", "", on ? "Drop" : "Call up"); b.type = "button"; b.addEventListener("click", () => intlSelToggle(pl.name)); r.append(b);
+			const b = el("button", "", on ? "Drop" : "Call up"); b.type = "button"; b.addEventListener("click", () => intlSelToggle(keyOf(pl))); r.append(b);
 			tbl.append(r);
 		}
 		sh.append(tbl); box.append(sh);
@@ -10704,7 +10775,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		score[V.scorer] = Math.max(0, score[V.scorer] - 1);
 		tally.goals[V.scorer] = Math.max(0, tally.goals[V.scorer] - 1);
 		for (let i = matchLog.length - 1; i >= 0; i--) { if (matchLog[i].kind === "goal" && matchLog[i].team === V.scorer) { matchLog.splice(i, 1); break; } }
-		const list = V.scorer === 0 ? matchGoals : matchGoalsOpp, at = list.lastIndexOf(V.by.name);
+		const list = V.scorer === 0 ? matchGoals : matchGoalsOpp, at = list.lastIndexOf(V.scorer === 0 ? keyOf(V.by) : V.by.name);
 		if (at >= 0) { list.splice(at, 1); }
 		logEvent(V.scorer, "var", `${who}: goal ruled out by VAR (${V.kind === "offside" ? "offside" : "foul in the build-up"})`);
 		caption("Goal ruled out", "review", V.kind === "offside" ? `Offside by ${cm(V.d)}` : "Foul in the build-up", who, V.scorer);
@@ -13269,7 +13340,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const name = by ? by.name || (by.team === 0 ? "You" : opp.short) : "";
 			const headed = ball.headed && !own;
 			logEvent(scorer, "goal", own ? `${name} (own goal)` : headed ? `${name || "Goal"} (header)` : name || "Goal");
-			if (scorer === 0 && by && !own && by.name) { matchGoals.push(by.name); }
+			if (scorer === 0 && by && !own && by.name) { matchGoals.push(keyOf(by)); }
 			if (scorer === 1 && by && !own && by.name) { matchGoalsOpp.push(by.name); }
 		}
 		// A goal against the run of play flips it; one for the side on top just adds to it.
@@ -13321,7 +13392,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			}
 			banner.textContent = ball.headed && ball.lastBy && ball.lastBy.team === scorer ? (scorer === 0 ? "Header! Goal" : `Header! ${opp.short} score`) : scorer === 0 ? "Goal" : `${opp.short} score`;
 			const by = ball.lastBy, own = by && by.team !== scorer, who = own ? by : hero;
-			caption(own ? "Own goal" : "Goal", "goal", (who && who.name) || (scorer === 0 ? "You" : opp.short), `${own ? "Own goal" : ball.headed ? "Header" : scorer === 0 ? "You" : opp.short} · ${minuteNow()}'${(() => { const n = scorer === 0 && !own && who && who.name ? matchGoals.filter(g => g === who.name).length : 0; return n === 2 ? " · Brace" : n === 3 ? " · Hat-trick" : n > 3 ? ` · ${n} goals` : ""; })()}${plan.comm === "lateWin" ? " · Late winner" : plan.comm === "lateEq" ? " · Late equaliser" : ""}`, own ? by.team : scorer);
+			caption(own ? "Own goal" : "Goal", "goal", (who && who.name) || (scorer === 0 ? "You" : opp.short), `${own ? "Own goal" : ball.headed ? "Header" : scorer === 0 ? "You" : opp.short} · ${minuteNow()}'${(() => { const n = scorer === 0 && !own && who && who.name ? matchGoals.filter(g => g === keyOf(who)).length : 0; return n === 2 ? " · Brace" : n === 3 ? " · Hat-trick" : n > 3 ? ` · ${n} goals` : ""; })()}${plan.comm === "lateWin" ? " · Late winner" : plan.comm === "lateEq" ? " · Late equaliser" : ""}`, own ? by.team : scorer);
 		}
 		banner.className = "banner goal " + (scorer === 0 ? "home" : "away");
 		hideLineups(); hideCoachMark();   // nothing over a goal: the line-ups and the first-match tip make way
@@ -13628,7 +13699,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// yellow is a red, and a really bad one from behind is a straight red.
 		// (Keepers are booked but not sent off here: there is no sub to put in goal.)
 		let card = "", red = false;
-		const mark = kind => { if (off.team === 0 && off.name && leagueMatch) { matchCards.push({ name: off.name, kind }); } };
+		const mark = kind => { if (off.team === 0 && off.name && leagueMatch) { matchCards.push({ id: keyOf(off), name: off.name, kind }); } };
 		if (behind && off.role !== "gk" && Math.random() < 0.08) { red = true; card = "Straight red card"; mark("r"); }
 		else if (Math.random() < (behind ? 0.5 : 0.1)) {
 			off.yellow = (off.yellow || 0) + 1;
@@ -13636,7 +13707,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			else { card = "Yellow card"; mark("y"); }
 		}
 		// A side can't be reduced below the minimum the laws allow (seven in the full game).
-		if (red && team(off.team).length - 1 < (N === 11 ? 7 : 3)) { red = false; card = "Yellow card, last warning"; matchCards = matchCards.filter(c => !(c.name === off.name && c.kind !== "y")); }
+		if (red && team(off.team).length - 1 < (N === 11 ? 7 : 3)) { red = false; card = "Yellow card, last warning"; matchCards = matchCards.filter(c => !((c.id || c.name) === keyOf(off) && c.kind !== "y")); }
 		let hurt = false, serious = false;
 		const rough = { hard: 1.6, normal: 1, careful: 0.6 }[tackling[off.team]] || 1;
 		if (!vic.injured && Math.random() < (behind ? 0.2 : 0.05) * rough) {
@@ -13655,7 +13726,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		let hurtText = hurt ? (serious ? `${vic.name || "He"} is badly hurt (${vic.injInfo.type}).` : `${vic.name || "He"} is hurt and limping (${vic.injInfo.type}).${t === 0 && subsLeft > 0 ? " Press Subs to bring someone on." : ""}`) : "";
 		if (hurt && !serious && t === 1 && cpuSubs > 0) {
 			const was = vic.name, np = genPlayer(vic.role, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 3);
-			vic.name = np.name; vic.attr = ratingsOf(np); vic.injured = false; vic.yellow = 0;
+			vic.name = np.name; vic.pid = np.id; vic.attr = ratingsOf(np); vic.injured = false; vic.yellow = 0;
 			cpuSubs--;
 			hurtText = `${was || "Their man"} is hurt: ${opp.short} bring on ${np.name}.`;
 			setTimeout(() => { caption("Substitution", "sub", np.name, `${opp.short} · off: ${was || "injured"}`, 1); subBoard(1, vic); }, 2600);
@@ -13738,7 +13809,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const bothHot = temperOf(mate) >= 75 && temperOf(off) >= 75, violent = bothHot && rnd() < 0.35;
 		const booked = [], sent = [];
 		const book = p => {
-			const mark = kind => { if (p.team === 0 && p.name && leagueMatch) { matchCards.push({ name: p.name, kind }); } };
+			const mark = kind => { if (p.team === 0 && p.name && leagueMatch) { matchCards.push({ id: keyOf(p), name: p.name, kind }); } };
 			if (p.role === "gk") { return; }
 			if (violent && p === mate && team(p.team).length - 1 >= (N === 11 ? 7 : 3)) { sent.push(p); mark("r"); logEvent(p.team, "red", `${p.name || "Player"} (violent conduct)`); return; }
 			if (p === off && card) { return; }   // already booked for the foul
@@ -13797,7 +13868,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// anyone injured, banned, already on or already taken off.
 	function subPool () {
 		const c = matchSquad();
-		const onNow = new Set(team(0).map(p => p.name));
+		const onNow = new Set(team(0).map(keyOf));
 		let pool;
 		if (c) {
 			const start = new Set(slotsFor(fmtKey));
@@ -13806,7 +13877,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			genericBench = genericBench || BENCH_POS.map(pos => genPlayer(pos, youSquad ? cpuOvr(friendlyYouStr()) - 2 : 64));   // a friendly bench as good as theirs
 			pool = genericBench;
 		}
-		return pool.filter(pl => !onNow.has(pl.name) && !wentOff.includes(pl.name) && !subQueue.some(q => q.on === pl) && !(pl.inj > 0) && !(pl.ban > 0));
+		return pool.filter(pl => !onNow.has(keyOf(pl)) && !wentOff.includes(keyOf(pl)) && !subQueue.some(q => q.on === pl) && !(pl.inj > 0) && !(pl.ban > 0));
 	}
 
 	/* The walk-off: play stops (the clock with it, as for the stretcher). The man going off walks to the
@@ -13815,17 +13886,18 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	   same player object, so the side is never a man short and nothing in the simulation changes. */
 	let subWalks = [];
 	const SUB_HAND = 18;   // frames at the line while one hands over to the other
-	function subPerf (t, name) {
-		const goals = (t === 0 ? matchGoals : matchGoalsOpp).filter(g => g === name).length, st = (tally && tally.byName && tally.byName[name]) || {};
-		const cards = matchCards.filter(c => c.name === name).reduce((a, c) => a + (c.kind === "y" ? 1 : 3), 0);
+	// (key: your man's keyOf, theirs his name)
+	function subPerf (t, key) {
+		const goals = (t === 0 ? matchGoals : matchGoalsOpp).filter(g => g === key).length, st = (t === 0 && tally && tally.byName && tally.byName[key]) || {};
+		const cards = t === 0 ? matchCards.filter(c => (c.id || c.name) === key).reduce((a, c) => a + (c.kind === "y" ? 1 : 3), 0) : 0;
 		return clamp(0.35 + 0.32 * goals + 0.04 * Math.min(8, st.tackle || 0) + 0.04 * Math.min(4, st.air || 0) - 0.2 * cards, 0.1, 1);
 	}
-	function startSubWalk (p, offName, onName) {
+	function startSubWalk (p, offName, onName, offKey = offName) {
 		if (bulkSim || mode === "tutorial" || shoot || !players.includes(p)) { return false; }
 		if (freeze > 0 && freezeKind !== "sub") { return false; }   // another stoppage is on: the change is made in place
 		// Off to his own bench, on the near touchline by the dugout, where the new man is waiting to come on.
 		const bx = typeof benchSimX === "function" ? benchSimX(p.team) : p.x, edge = { x: clamp(bx + subWalks.length * 18, 30, FW - 30), y: FH + 12 };
-		const perf = subPerf(p.team, offName);
+		const perf = subPerf(p.team, offKey);
 		const far = Math.hypot(edge.x - p.x, edge.y - p.y);
 		// A walk off (about 0.7 of a jog) and a jog back on, each a few seconds at most.
 		const a = Math.round(Math.max(clamp(far / (BASE_SPD * 0.8), 45, 330), far / 3.2)), c = Math.round(Math.max(clamp(far / (BASE_SPD * 1.15), 40, 240), far / 3.2));   // (the bench can be across the pitch: a brisk walk, never a dash)
@@ -13884,13 +13956,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	}
 	function makeSub (p, pl, quiet = false, extra = false) {   // extra: a concussion substitute, not one of the five (10-injuries)
 		if ((subsLeft <= 0 && !extra) || !players.includes(p) || p.team !== 0) { return; }
-		wentOff.push(p.name);
-		cameOn.push(pl.name);
-		subLog.push([ p.idx, pl.name ]);
+		const outKey = keyOf(p);
+		wentOff.push(outKey);
+		cameOn.push(keyOf(pl));
+		subLog.push([ p.idx, keyOf(pl) ]);
 		const out = p.name, hurt = p.injured;
 		logEvent(0, "sub", `${pl.name} on for ${out}`);
-		if (!quiet && typeof fansAtSub === "function") { fansAtSub(out); }
-		p.name = pl.name;
+		if (!quiet && typeof fansAtSub === "function") { fansAtSub(out, outKey); }
+		p.name = pl.name; p.pid = pl.id || null;
 		p.attr = effective(pl, p.role);
 		p.injured = false; p.yellow = 0; p.sqi = null;
 		p.sta = clamp(fitOf(pl) / 100, 0.5, 1); p.nudged = false; p.endure = endureOf(pl);
@@ -13901,7 +13974,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			caption(extra ? "Concussion substitute" : "Substitution", "sub", pl.name, `On for ${out} · ${minuteNow()}'`, 0);
 			subBoard(0, p);
 			$("announce").textContent = `Substitution: ${pl.name} on for ${out}.`;
-			if (!hurt) { startSubWalk(p, out, pl.name); }
+			if (!hurt) { startSubWalk(p, out, pl.name, outKey); }
 		}
 		updateSubsBtn();
 		saveLive();
@@ -13935,7 +14008,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	}
 	function cpuSub (p, kind, why, extra = false) {
 		const was = p.name, np = genPlayer(kind, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 2);
-		p.name = np.name; p.attr = ratingsOf(np);
+		p.name = np.name; p.pid = np.id; p.attr = ratingsOf(np);
 		p.sta = 1; p.injured = false; p.yellow = 0; p.nudged = false;
 		if (typeof ensureTraitP === "function") { ensureTraitP(p, np); }
 		if (!extra) { cpuSubs--; }
@@ -15364,12 +15437,13 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (Array.isArray(v.off)) { for (const [ t, i ] of v.off) { const p = find(t, i); if (p) { sendOff(p); } } }
 		if (Array.isArray(v.sta)) { for (const [ t, i, s ] of v.sta) { const p = find(t, i); if (p && Number.isFinite(s)) { p.sta = clamp(s / 100, 0.25, 1); } } }
 		subWin = [ clamp(Number(v.youWin) || 0, 0, 3), clamp(Number(v.cpuWin) || 0, 0, 3) ];
+		// (Your men's records are by keyOf, their ids; a match saved before ids has names, which still read.)
 		if (Array.isArray(v.cards)) { matchCards = v.cards.filter(c => c && typeof c.name === "string"); }
 		if (Array.isArray(v.hurt)) { matchInjuries = v.hurt.filter(n => typeof n === "string"); }
 		if (v.hurtInfo && typeof v.hurtInfo === "object") { for (const [ n, i ] of Object.entries(v.hurtInfo)) { if (i && typeof i.type === "string" && Number.isFinite(i.games)) { matchInjInfo[n] = { type: i.type, games: clamp(i.games, 1, 12), serious: !!i.serious }; } } }
 		if (Array.isArray(v.log)) { matchLog = v.log.filter(e => e && typeof e.text === "string").slice(0, 200); }
 		if (Array.isArray(v.goals)) { matchGoals = v.goals.filter(n => typeof n === "string"); }
-		if (Array.isArray(v.subs)) { for (const [ i, n ] of v.subs) { const p = find(0, i), pl = subPool().find(q => q.name === n); if (p && pl) { makeSub(p, pl, true); } } }
+		if (Array.isArray(v.subs)) { for (const [ i, n ] of v.subs) { const p = find(0, i), pl = findPl(subPool(), n); if (p && pl) { makeSub(p, pl, true); } } }
 		kickoff(lastConceded);
 		state = "paused";
 		showOverlay("Welcome back", `Your match is where you left it: ${leftIsYou ? score[0] : score[1]}–${leftIsYou ? score[1] : score[0]}, ${fmtClock(timeLeft, matchLen).replace(/^0(?=\d:)/, "")} to play.`, "Resume");
@@ -15444,16 +15518,17 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 
 	// Your players' ratings for the match: goals, tackles, cards, the result, clean sheets.
 	function rateMatch (h, a) {
+		// (Keyed by keyOf, his id: two men of one name are rated apart.)
 		const out = {}, res = h > a ? 0.6 : h < a ? -0.6 : 0, byName = tally.byName || {};
-		const names = new Set([ ...team(0).map(p => p.name), ...wentOff ]);
-		for (const n of names) {
+		const keys = new Set([ ...team(0).filter(p => p.name).map(keyOf), ...wentOff ]);
+		for (const n of keys) {
 			if (!n) { continue; }
-			const p = team(0).find(q => q.name === n), role = p ? p.role : "mid", st = byName[n] || {};
+			const p = team(0).find(q => keyOf(q) === n), role = p ? p.role : "mid", st = byName[n] || {};
 			let r = 6.6 + res + (Math.random() * 2 - 1) * 0.45;
 			r += 1.1 * matchGoals.filter(g => g === n).length + 0.12 * Math.min(8, st.tackle || 0) + 0.15 * Math.min(4, st.air || 0);
 			if ((role === "gk" || role === "def") && a === 0) { r += 0.6; }
 			if (role === "gk" || role === "def") { r -= 0.25 * Math.max(0, a - 1); }
-			for (const c of matchCards) { if (c.name === n) { r -= c.kind === "y" ? 0.4 : 1.6; } }
+			for (const c of matchCards) { if ((c.id || c.name) === n) { r -= c.kind === "y" ? 0.4 : 1.6; } }
 			if (wentOff.includes(n) || cameOn.includes(n)) { r = 6.6 + (r - 6.6) * 0.7; }
 			out[n] = Math.round(clamp(r, 3.5, 9.8) * 10) / 10;
 		}
@@ -15463,7 +15538,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function endMatch () {
 		clearLive();
 		lastRatings = leagueMatch ? rateMatch(score[0], score[1]) : {};
-		if (!simulated) { matchSta = {}; for (const p of team(0)) { if (p.name) { matchSta[p.name] = staOf(p); } } }
+		if (!simulated) { matchSta = {}; for (const p of team(0)) { if (p.name) { matchSta[keyOf(p)] = staOf(p); } } }
 		state = "full";
 		banner.hidden = true;
 		charging = false;
@@ -15503,7 +15578,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		if (!simulated) {
 			const best = Object.entries(lastRatings).sort((x, y) => y[1] - x[1])[0];
-			if (best) { nudge += ` Man of the match: ${best[0]} (${best[1].toFixed(1)}).`; }
+			const sq = matchSquad(), man = best && sq ? findPl([ ...sq.squad, ...sq.bench ], best[0]) : null;
+			if (best) { nudge += ` Man of the match: ${man ? man.name : best[0]} (${best[1].toFixed(1)}).`; }
 			nudge += ` ${coachReview()}`;
 		}
 		updateNextNote();
@@ -23972,8 +24048,8 @@ function blockTry3 (p, dir, m) {
 			F.captFor = players;
 			F.capt = [ 0, 1 ].map(t => outfield(t).reduce((a, q) => (!a || A(q, "pas") + A(q, "def") > A(a, "pas") + A(a, "def") ? q : a), null));
 			const ms = league && league.club ? matchSquad() : null, sq = ms ? [ ...ms.squad, ...ms.bench ] : [];
-			const mine = new Map(outfield(0).map(q => [ sq.find(pl => pl.name === q.name), q ]).filter(([ pl ]) => pl));
-			const ic = intlSide && league.intl && league.intl.capt ? [ ...mine.keys() ].find(pl => pl.name === league.intl.capt) : null;   // the national side's own captain (18j)
+			const mine = new Map(outfield(0).map(q => [ findPl(sq, keyOf(q)), q ]).filter(([ pl ]) => pl));
+			const ic = intlSide && league.intl && league.intl.capt ? [ ...mine.keys() ].find(pl => keyOf(pl) === league.intl.capt) : null;   // the national side's own captain (18j), by id
 			const best = ic || pickCaptain([ ...mine.keys() ]);
 			if (best) { F.capt[0] = mine.get(best); }
 			// Theirs, in a league match, by form: the last five ratings (see rateCpuRound), eased in the same way.
@@ -27897,13 +27973,16 @@ function blockTry3 (p, dir, m) {
 	}
 
 	// More test hooks, kept apart from the big list above.
+	// A side's formation, and putting it into another one (the team-defending drills measure each shape); and the
+	// squad moves the namesakes check makes (each takes the player's id).
+	if (window.__ff) { Object.assign(window.__ff, { loanOut, releasePlayer, renewPlayer, shapeKeys: () => Object.keys(SHAPES[fmtKey] || {}), shapeOfTeam: t => teamShape[t], reshapeTest: (t, key) => { reshape(t, key); return teamShape[t] === key; } }); }
 	if (window.__ff) { Object.assign(window.__ff, { banFor, renewWorth, renewPlan, assistContracts, unrestReasons, finalYearReview, windowEvents, renderLeague, reportText, rolloverClub, showContract, goalCall, COMM, cupNight, cupTie, cupPens, ensureCup, seasonAwards, youthIntake, promoteYouth, releaseYouth, renderExtras, CUP_NIGHTS, ensureDrama, dramaAfterMatch, resolveIssue, pressureAfterMatch, fansAtFullTime, renewRefusal, signRefusal, sellRefusal, renderDrama, temperOf, signPlayer, sellPlayer, rejectBid, weeklyClub, flareUp, flareTick, flareStats, flareChance, set flaresLive (v) { flaresLive = !!v; }, halfTimeRow, resolveHalfTime, musicState () { return { tracks: TRACKS.map(x => x.name), vol: musicVol, level: musicLevel(), sel: !!$("musicVol"), next: trackNext, playing: music ? music.track : null }; }, setMusicVol, grooveBarTest (k) { ensureAudio(); const was = music; music = { g: audio.createGain() }; try { grooveBar(audio.currentTime + 0.05, 9, TRACKS[k]); return true; } finally { music.g.disconnect(); music = was; } }, voiceState () { return { on: voiceOn, available: voiceAvailable(), button: !!$("voiceBtn"), spoke: speakLine("Test line", "goal") }; }, commitFoulTest (r) { if (state !== "play") { return null; } freeze = 0; const off = outfield(1)[0], vic = outfield(0).sort((a, b) => dist(a, off) - dist(b, off))[0]; return flareUp(off, vic, true, "", { force: true, rnd: () => r }); } }); }
 	// Offside, the two commentators and the chants.
 	if (window.__ff) { Object.assign(window.__ff, { kickTest (p, x, y, sp, restart) { if (restart) { deadBall = { kind: restart, taker: p }; } ball.owner = null; kick(p, x, y, sp); }, aerialTest (t) { lastTouch = t; return aerial(); }, chantLogTest () { return chantLog.slice(); }, CALLERS, COLOUR, GOAL_SHOUT, goalShout }); }
 	if (window.__ff) { Object.assign(window.__ff, { shotKind, shotFlight, shootAt, header, headPass, clearance, flickOn, headPower, GRAV, finQ }); }   // the strike and the header (22a)
 	if (window.__ff) { Object.assign(window.__ff, { loftTo, crossMen, crossLive, crossAim, gkCrossCall, claimOdds, punchClear, gkPlan, gkCarry, gkRelease, gkDistribute, spill, keeperClaim, ballFlight, cornerSpots, aiOwnerAct, gkTarget, crossPace, get lastTouch () { return lastTouch; }, set lastTouch (v) { lastTouch = v; } }); }   // crosses and the keeper (30a)
 	if (window.__ff) { Object.assign(window.__ff, { trophyCeremony, ceremonySeek, ceremonyInfo, ceremonyPlan, ceremonySpots, ceremonyCam, endCeremony, queueTrophy, trophyDue, lastCeremony: () => lastCeremony }); }
-	if (window.__ff) { Object.assign(window.__ff, { setOpponent, yourKit, matchGround, welcomeCall, openMatchCentre, closeMatchCentre, formOf, makeSub, subPool, startSubWalk, applause, subPerf, youStrTest (v) { YOU.str = v; }, logGoalTest (t, n) { (t === 0 ? matchGoals : matchGoalsOpp).push(n); } }); Object.defineProperties(window.__ff, { subWalks: { get: () => subWalks }, lastApplause: { get: () => lastApplause } }); }
+	if (window.__ff) { Object.assign(window.__ff, { setOpponent, yourKit, matchGround, welcomeCall, openMatchCentre, closeMatchCentre, formOf, makeSub, subPool, startSubWalk, applause, subPerf, youStrTest (v) { YOU.str = v; }, logGoalTest (t, n) { const p = t === 0 ? team(0).find(q => q.name === n) : null; (t === 0 ? matchGoals : matchGoalsOpp).push(p ? keyOf(p) : n); } }); Object.defineProperties(window.__ff, { subWalks: { get: () => subWalks }, lastApplause: { get: () => lastApplause } }); }
 	if (window.__ff) { Object.assign(window.__ff, { ensureCont, contNight, contFixture, contSimAll, contQualify, contNext, contSeed, setCcStart, ccPath, ccGroups, ccTable, ccAgg, ccWinner, renderCont, CC_NIGHTS, currentFixture, simulateMine, restoreGuest, saveLeague, renderLeague }); }
 
 	// The hint bar's controls right now (the hint check).

@@ -25,6 +25,7 @@
 		const rnd = () => { h = (h * 48271) % 2147483647; return h / 2147483647; };
 		const str = clamp(natTop(club.nat) - (club.slot - 1) * 0.12, 1.5, 5), base = cpuOvr(str), sp = styleOf(club.nat).sp;
 		const sq = POS_OF_SLOT.map((pos, i) => genPlayer(pos, base + Math.round((rnd() * 2 - 1) * 4 * sp) + (i === 9 || i === 2 ? 3 : 0), null, rnd, { lg: club.nat }));
+		sq.forEach((pl, i) => { pl.id = `a${league ? league.season : 1}.${club.key}.${i}`; });   // the same man, the same id, every time
 		for (const fp of club.players || []) {
 			const i = fp.slot, pl = sq[i];
 			if (!pl) { continue; }
@@ -36,14 +37,14 @@
 	// The search's results from abroad, in the same shape as the division's (the id is the club's key).
 	function searchAbroad (q, name) {
 		const out = [], want = String(q.club || ""), c = league.club;
-		const mine = new Set([ ...c.squad, ...c.bench, ...(c.loanedOut || []).map(L => L.pl) ].map(p => p.name));
+		const mine = new Set([ ...c.squad, ...c.bench, ...(c.loanedOut || []).map(L => L.pl) ].map(p => p.id));   // (by id: a namesake of yours abroad is another man)
 		for (const nat of abroadNats()) {
 			if (want && want !== `n:${nat}` && !want.startsWith(`a:${nat}:`)) { continue; }
 			for (const club of abroadClubs(nat)) {
 				if (want.startsWith("a:") && want !== club.key) { continue; }
 				abroadSquad(club).forEach(pl => {
-					if (!pl || mine.has(pl.name) || (name && !pl.name.toLowerCase().includes(name)) || (q.pos && pl.pos !== q.pos) || ovrOf(pl) < (q.min || 0)) { return; }
-					const held = c.market.find(m => m.name === pl.name && m.abroad === club.key), ask = held ? askOf(held) : round1(priceOf(pl) * 1.2);
+					if (!pl || mine.has(pl.id) || (name && !pl.name.toLowerCase().includes(name)) || (q.pos && pl.pos !== q.pos) || ovrOf(pl) < (q.min || 0)) { return; }
+					const held = c.market.find(m => m.abroad === club.key && cpuMatch(pl, m)), ask = held ? askOf(held) : round1(priceOf(pl) * 1.2);
 					if (q.max > 0 && ask * MONEY_SCALE > q.max + 1e-9) { return; }
 					out.push({ id: club.key, abroad: club, slot: -1, pl, ask, held });
 				});
@@ -54,7 +55,7 @@
 	// Bid for a player abroad: he joins the market list from his club and region, then the usual bid.
 	function bidAbroad (r, low) {
 		const c = league.club;
-		let i = c.market.findIndex(m => m.name === r.pl.name && m.abroad === r.id);
+		let i = c.market.findIndex(m => m.abroad === r.id && cpuMatch(r.pl, m));
 		if (i < 0) {
 			const region = NATIONS[r.abroad.nat] ? NATIONS[r.abroad.nat][1] : "europe";
 			c.market.push({ ...r.pl, from: r.abroad.name, region: MARKETS[region] ? region : "europe", ask: r.ask, abroad: r.id });

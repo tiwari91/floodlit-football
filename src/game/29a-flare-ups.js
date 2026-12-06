@@ -39,7 +39,7 @@
 		const bothHot = temperOf(mate) >= 75 && temperOf(off) >= 75, violent = bothHot && rnd() < 0.35;
 		const booked = [], sent = [];
 		const book = p => {
-			const mark = kind => { if (p.team === 0 && p.name && leagueMatch) { matchCards.push({ name: p.name, kind }); } };
+			const mark = kind => { if (p.team === 0 && p.name && leagueMatch) { matchCards.push({ id: keyOf(p), name: p.name, kind }); } };
 			if (p.role === "gk") { return; }
 			if (violent && p === mate && team(p.team).length - 1 >= (N === 11 ? 7 : 3)) { sent.push(p); mark("r"); logEvent(p.team, "red", `${p.name || "Player"} (violent conduct)`); return; }
 			if (p === off && card) { return; }   // already booked for the foul

@@ -3,7 +3,7 @@
 	// anyone injured, banned, already on or already taken off.
 	function subPool () {
 		const c = matchSquad();
-		const onNow = new Set(team(0).map(p => p.name));
+		const onNow = new Set(team(0).map(keyOf));
 		let pool;
 		if (c) {
 			const start = new Set(slotsFor(fmtKey));
@@ -12,7 +12,7 @@
 			genericBench = genericBench || BENCH_POS.map(pos => genPlayer(pos, youSquad ? cpuOvr(friendlyYouStr()) - 2 : 64));   // a friendly bench as good as theirs
 			pool = genericBench;
 		}
-		return pool.filter(pl => !onNow.has(pl.name) && !wentOff.includes(pl.name) && !subQueue.some(q => q.on === pl) && !(pl.inj > 0) && !(pl.ban > 0));
+		return pool.filter(pl => !onNow.has(keyOf(pl)) && !wentOff.includes(keyOf(pl)) && !subQueue.some(q => q.on === pl) && !(pl.inj > 0) && !(pl.ban > 0));
 	}
 
 	/* The walk-off: play stops (the clock with it, as for the stretcher). The man going off walks to the
@@ -21,17 +21,18 @@
 	   same player object, so the side is never a man short and nothing in the simulation changes. */
 	let subWalks = [];
 	const SUB_HAND = 18;   // frames at the line while one hands over to the other
-	function subPerf (t, name) {
-		const goals = (t === 0 ? matchGoals : matchGoalsOpp).filter(g => g === name).length, st = (tally && tally.byName && tally.byName[name]) || {};
-		const cards = matchCards.filter(c => c.name === name).reduce((a, c) => a + (c.kind === "y" ? 1 : 3), 0);
+	// (key: your man's keyOf, theirs his name)
+	function subPerf (t, key) {
+		const goals = (t === 0 ? matchGoals : matchGoalsOpp).filter(g => g === key).length, st = (t === 0 && tally && tally.byName && tally.byName[key]) || {};
+		const cards = t === 0 ? matchCards.filter(c => (c.id || c.name) === key).reduce((a, c) => a + (c.kind === "y" ? 1 : 3), 0) : 0;
 		return clamp(0.35 + 0.32 * goals + 0.04 * Math.min(8, st.tackle || 0) + 0.04 * Math.min(4, st.air || 0) - 0.2 * cards, 0.1, 1);
 	}
-	function startSubWalk (p, offName, onName) {
+	function startSubWalk (p, offName, onName, offKey = offName) {
 		if (bulkSim || mode === "tutorial" || shoot || !players.includes(p)) { return false; }
 		if (freeze > 0 && freezeKind !== "sub") { return false; }   // another stoppage is on: the change is made in place
 		// Off to his own bench, on the near touchline by the dugout, where the new man is waiting to come on.
 		const bx = typeof benchSimX === "function" ? benchSimX(p.team) : p.x, edge = { x: clamp(bx + subWalks.length * 18, 30, FW - 30), y: FH + 12 };
-		const perf = subPerf(p.team, offName);
+		const perf = subPerf(p.team, offKey);
 		const far = Math.hypot(edge.x - p.x, edge.y - p.y);
 		// A walk off (about 0.7 of a jog) and a jog back on, each a few seconds at most.
 		const a = Math.round(Math.max(clamp(far / (BASE_SPD * 0.8), 45, 330), far / 3.2)), c = Math.round(Math.max(clamp(far / (BASE_SPD * 1.15), 40, 240), far / 3.2));   // (the bench can be across the pitch: a brisk walk, never a dash)
@@ -90,13 +91,14 @@
 	}
 	function makeSub (p, pl, quiet = false, extra = false) {   // extra: a concussion substitute, not one of the five (10-injuries)
 		if ((subsLeft <= 0 && !extra) || !players.includes(p) || p.team !== 0) { return; }
-		wentOff.push(p.name);
-		cameOn.push(pl.name);
-		subLog.push([ p.idx, pl.name ]);
+		const outKey = keyOf(p);
+		wentOff.push(outKey);
+		cameOn.push(keyOf(pl));
+		subLog.push([ p.idx, keyOf(pl) ]);
 		const out = p.name, hurt = p.injured;
 		logEvent(0, "sub", `${pl.name} on for ${out}`);
-		if (!quiet && typeof fansAtSub === "function") { fansAtSub(out); }
-		p.name = pl.name;
+		if (!quiet && typeof fansAtSub === "function") { fansAtSub(out, outKey); }
+		p.name = pl.name; p.pid = pl.id || null;
 		p.attr = effective(pl, p.role);
 		p.injured = false; p.yellow = 0; p.sqi = null;
 		p.sta = clamp(fitOf(pl) / 100, 0.5, 1); p.nudged = false; p.endure = endureOf(pl);
@@ -107,7 +109,7 @@
 			caption(extra ? "Concussion substitute" : "Substitution", "sub", pl.name, `On for ${out} · ${minuteNow()}'`, 0);
 			subBoard(0, p);
 			$("announce").textContent = `Substitution: ${pl.name} on for ${out}.`;
-			if (!hurt) { startSubWalk(p, out, pl.name); }
+			if (!hurt) { startSubWalk(p, out, pl.name, outKey); }
 		}
 		updateSubsBtn();
 		saveLive();
@@ -141,7 +143,7 @@
 	}
 	function cpuSub (p, kind, why, extra = false) {
 		const was = p.name, np = genPlayer(kind, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 2);
-		p.name = np.name; p.attr = ratingsOf(np);
+		p.name = np.name; p.pid = np.id; p.attr = ratingsOf(np);
 		p.sta = 1; p.injured = false; p.yellow = 0; p.nudged = false;
 		if (typeof ensureTraitP === "function") { ensureTraitP(p, np); }
 		if (!extra) { cpuSubs--; }

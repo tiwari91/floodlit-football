@@ -18,5 +18,5 @@
 	let stats = { passes: 0, completed: 0, shots: 0, tackles: 0, aiTackles: 0, corners: 0, fouls: 0, cards: 0 };
 	let oppStats = { passes: 0, completed: 0, shots: 0, tackles: 0, corners: 0, fouls: 0, cards: 0 }, oppPending = false;   // the other side's, for the half-time and full-time comparison
 	const notePass = p => { if (p.team === 1) { oppStats.passes++; oppPending = true; } };
-	let matchInjuries = [];   // squad slots of your players hurt this match (they miss games after it)
-	let matchInjInfo = {};    // name -> { type, games, serious } for each of them
+	let matchInjuries = [];   // your players hurt this match, by keyOf (his id): they miss games after it
+	let matchInjInfo = {};    // keyOf -> { type, games, serious } for each of them

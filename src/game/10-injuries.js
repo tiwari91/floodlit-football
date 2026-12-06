@@ -13,7 +13,7 @@
 	const injLabel = pl => (pl.injType ? `${pl.injType} · ` : "");
 	function noteInjury (p, info) {
 		p.injured = true; p.injInfo = info;
-		if (p.team === 0 && p.name && league && league.club && leagueMatch) { if (!matchInjuries.includes(p.name)) { matchInjuries.push(p.name); } matchInjInfo[p.name] = info; }
+		if (p.team === 0 && p.name && league && league.club && leagueMatch) { const k = keyOf(p); if (!matchInjuries.includes(k)) { matchInjuries.push(k); } matchInjInfo[k] = info; }
 		if (p.attr) { p.attr = { ...p.attr, pac: Math.round(p.attr.pac * 0.85), sho: Math.round(p.attr.sho * 0.92), dri: Math.round((p.attr.dri || 65) * 0.9) }; }
 		logEvent(p.team, "injury", `${p.name || "Player"} (${info.type}${info.serious ? ", stretchered off" : ""})`);
 	}
@@ -73,7 +73,7 @@
 		if (ctrl < 0) { const mates = outfield(0); ctrl = players.indexOf(mates[0]); }
 		toast(`${p.team === 0 ? "You're" : `${opp.short} are`} down to ${team(p.team).length}`, "#de4f5a");
 	}
-	let matchCards = [];      // { sqi, kind: "y" | "r2" | "r" } for your players this match
+	let matchCards = [];      // { id (keyOf), name, kind: "y" | "r2" | "r" } for your players this match
 	let dismissed = [];       // [ team, idx ] of everyone sent off this match
 	// Substitutions: five changes a match. Who has come on and gone off (by name), and
 	// the computer's own changes, which it only makes for injuries.

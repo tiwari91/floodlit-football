@@ -1022,7 +1022,7 @@
 			const name = by ? by.name || (by.team === 0 ? "You" : opp.short) : "";
 			const headed = ball.headed && !own;
 			logEvent(scorer, "goal", own ? `${name} (own goal)` : headed ? `${name || "Goal"} (header)` : name || "Goal");
-			if (scorer === 0 && by && !own && by.name) { matchGoals.push(by.name); }
+			if (scorer === 0 && by && !own && by.name) { matchGoals.push(keyOf(by)); }
 			if (scorer === 1 && by && !own && by.name) { matchGoalsOpp.push(by.name); }
 		}
 		// A goal against the run of play flips it; one for the side on top just adds to it.
@@ -1074,7 +1074,7 @@
 			}
 			banner.textContent = ball.headed && ball.lastBy && ball.lastBy.team === scorer ? (scorer === 0 ? "Header! Goal" : `Header! ${opp.short} score`) : scorer === 0 ? "Goal" : `${opp.short} score`;
 			const by = ball.lastBy, own = by && by.team !== scorer, who = own ? by : hero;
-			caption(own ? "Own goal" : "Goal", "goal", (who && who.name) || (scorer === 0 ? "You" : opp.short), `${own ? "Own goal" : ball.headed ? "Header" : scorer === 0 ? "You" : opp.short} · ${minuteNow()}'${(() => { const n = scorer === 0 && !own && who && who.name ? matchGoals.filter(g => g === who.name).length : 0; return n === 2 ? " · Brace" : n === 3 ? " · Hat-trick" : n > 3 ? ` · ${n} goals` : ""; })()}${plan.comm === "lateWin" ? " · Late winner" : plan.comm === "lateEq" ? " · Late equaliser" : ""}`, own ? by.team : scorer);
+			caption(own ? "Own goal" : "Goal", "goal", (who && who.name) || (scorer === 0 ? "You" : opp.short), `${own ? "Own goal" : ball.headed ? "Header" : scorer === 0 ? "You" : opp.short} · ${minuteNow()}'${(() => { const n = scorer === 0 && !own && who && who.name ? matchGoals.filter(g => g === keyOf(who)).length : 0; return n === 2 ? " · Brace" : n === 3 ? " · Hat-trick" : n > 3 ? ` · ${n} goals` : ""; })()}${plan.comm === "lateWin" ? " · Late winner" : plan.comm === "lateEq" ? " · Late equaliser" : ""}`, own ? by.team : scorer);
 		}
 		banner.className = "banner goal " + (scorer === 0 ? "home" : "away");
 		hideLineups(); hideCoachMark();   // nothing over a goal: the line-ups and the first-match tip make way

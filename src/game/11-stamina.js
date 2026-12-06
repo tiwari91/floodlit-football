@@ -24,6 +24,6 @@
 	// Per-player counts for the test harness (headers won, runs, tackles), keyed team-index.
 	const tallyBy = (p, k) => {
 		const key = `${p.team}-${p.idx}`, o = tally.by[key] || (tally.by[key] = {}); o[k] = (o[k] || 0) + 1;
-		if (p.team === 0 && p.name) { const bn = tally.byName || (tally.byName = {}), q = bn[p.name] || (bn[p.name] = {}); q[k] = (q[k] || 0) + 1; }
+		if (p.team === 0 && p.name) { const bn = tally.byName || (tally.byName = {}), q = bn[keyOf(p)] || (bn[keyOf(p)] = {}); q[k] = (q[k] || 0) + 1; }   // (by keyOf, his id, despite the name)
 	};
 
