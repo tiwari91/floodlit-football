@@ -20,7 +20,10 @@ await page.waitForFunction(() => window.__ff && window.__ff.state === "play" && 
 // drawn: how many frames he is drawn down (the body tipped over), and how far he is moved while he is.
 const run = kind => page.evaluate(kind => {
 	const F = window.__ff;
-	F.hold = true; F.calm(); F.step(150); F.calm();
+	F.hold = true; F.calm(); F.step(150);
+	// open play again if those frames ended in a goal or a restart (a goal's celebration walks everyone about)
+	for (let i = 0; i < 3000 && (F.state !== "play" || F.setPiece || F.restartWalk); i++) { F.step(1); }
+	F.calm();
 	const ctrl = F.players[F.ctrl];
 	const man = F.outfield(1).filter(p => p !== F.ball.owner)[2];
 	const vic = F.outfield(0).filter(p => p !== ctrl && p !== F.ball.owner).sort((a, b) => F.dist(a, man) - F.dist(b, man))[0];

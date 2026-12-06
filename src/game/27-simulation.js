@@ -455,6 +455,9 @@
 			if (p.missT > 0) { p.missT--; movePlayer(p, p.vx * 0.8, p.vy * 0.8); continue; }
 			// Down after a slide (slideStep): getting up, going nowhere but where the slide still carries him.
 			if (p.upT > 0 && !(p.lunge > 0) && !(p.slideAI > 0)) { p.upT--; if (p.slideCd > 0) { p.slideCd--; } movePlayer(p, 0, 0, cond.grip, 9); continue; }
+			// Fouled and on the grass (p.fall): he stays down until he is up, whatever the play does (a foul normally stops
+			// play until then, but nothing promises it: a man drawn lying down was being run about by his marking job).
+			if (p.fall > 0) { movePlayer(p, 0, 0, cond.grip, 9); continue; }
 			const isHuman = p.team === 0 && players.indexOf(p) === ctrl && !autoPilot;
 			// Only the player you control slides; leftovers would fire when you next control them.
 			if (!isHuman || p === receiver) { p.lunge = 0; }
@@ -763,7 +766,11 @@
 				if (d > 0 && d < 26) {
 					const push = (26 - d) * 0.3, nx = dx / d, ny = dy / d;   // part of the overlap per frame: no ping-pong
 					// Shoulder to shoulder the stronger man gives less ground (both still move: no ping-pong).
-					const sh = a.team !== b.team ? clamp((phyD(b) - phyD(a)) * 0.35, -0.3, 0.3) : 0;
+					let sh = a.team !== b.team ? clamp((phyD(b) - phyD(a)) * 0.35, -0.3, 0.3) : 0;
+					// A man fouled and on the grass is not shoved along it: the one standing gives all the ground.
+					const da = a.fall > 0, db = b.fall > 0;
+					if (da && db) { continue; }
+					if (da || db) { sh = da ? -1 : 1; }
 					a.x -= nx * push * (1 + sh); a.y -= ny * push * (1 + sh);
 					b.x += nx * push * (1 - sh); b.y += ny * push * (1 - sh);
 					// A crowd must not shove anyone off the pitch or into a net.
