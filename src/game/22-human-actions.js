@@ -242,8 +242,11 @@
 			// At the spot you aimed at, give or take the spread for this power and shooter.
 			const ty = aimY + (Math.random() * 2 - 1) * shotSpread(p, power);
 			kick(p, gx, ty, speed);
-			// A full-power strike rises; a poor finisher can blaze it over the bar.
-			ball.vz = power > 0.8 ? (power - 0.8) * 12 + Math.max(0, 65 - sho) * 0.2 * power : 0;
+			// How it flies follows how long you held it (22a): a tap is a side-foot placed or curled into the
+			// corner, a firm one a rising drive, full power wilder still (a poor finisher can blaze it over
+			// the bar), and from distance it may dip.
+			ball.shot = true;
+			shotFlight(p, power);
 			aimY = null;
 			return;
 		}

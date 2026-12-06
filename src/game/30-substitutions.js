@@ -527,7 +527,10 @@
 				// A ball just struck is past the man closing the kicker down before he can react:
 				// pressing you forces a pass, it doesn't win it off your boot.
 				if (!isGk && p.team !== lastTouch && speed < 11 && frame - (ball.kickedAt || -99) < 7) { continue; }
-				if (ball.z > (isGk ? 45 : (isReceiver || ball.meetChest) && ball.vz < 0 && !ball.shot && ball.lastBy && ball.lastBy.team === p.team ? 34 : 16)) { continue; }   // over their head (the man it's meant for can chest a dropping ball down)
+				// A shot off the grass (22a): the keeper can get a hand to anything under the bar, and a defender
+				// in its way blocks it up to head height (he does not bring it down: see the block below).
+				const body = ball.shot && !ball.lift && speed > 11;
+				if (ball.z > (isGk ? (ball.shot && !ball.lift ? 57 : 45) : body && p.team !== lastTouch ? 34 : (isReceiver || ball.meetChest) && ball.vz < 0 && !ball.shot && ball.lastBy && ball.lastBy.team === p.team ? 34 : 16)) { continue; }   // over their head (the man it's meant for can chest a dropping ball down)
 				// The intended receiver always controls a firm pass.
 				if (speed > 11 && !isReceiver) {
 					// Your keeper holds most of what he reaches; theirs is set by the opponent level.
@@ -536,6 +539,7 @@
 					if (isGk) {
 						if (ball.lift) { save = Math.min(0.9, save * 1.9); }
 						if (ball.headed) { save = Math.min(0.9, save * 1.35); }
+						if (body && ball.z > 30) { save *= 1 - SHOT_HIGH * clamp((ball.z - 30) / 25, 0, 1); }   // under the bar is the hardest to reach
 						if (ball.pen && ball.pen.gk === p) { if (!ball.pen.saved) { continue; } }
 						else if (ball.beaten === p) { continue; }
 						if (!(ball.pen && ball.pen.gk === p) && Math.random() > save * 1.2) { ball.beaten = p; continue; }
@@ -618,12 +622,22 @@
 		const gk = team(1 - p.team).find(q => q.role === "gk"), g = finGap(p), err = clamp(0.72 - g * (g < 0 ? 0.05 : HEAD_K), 0.45, 1.6);
 		const side = gk ? (gk.y < FH / 2 ? 1 : -1) * (Math.random() < 0.8 ? 1 : -1) : (Math.random() < 0.5 ? 1 : -1);
 		const aimY = FH / 2 + side * FMT.goal * 0.3 + gauss() * FMT.goal * 0.26 * err;
-		const sp = 8.4 + sho * 0.035 + Math.random() * 1.5;
+		// Its pace is his neck and his leap, plus what the cross brings and his own run onto it: glanced on
+		// along the ball's line it keeps much of the cross's pace, turned across or back it keeps none.
+		const hp = headPower(p, Math.atan2(aimY - ball.y, gx - ball.x)), down = z0 > 22 && Math.random() < HEAD_DOWN;
+		const sp = clamp(7.7 + sho * 0.035 + 1.9 * hp.glance + 0.9 * hp.run + 0.3 * phyD(p) + Math.random() * 0.8, 8, 13.6) * (down ? 1.08 : 1);
 		kick(p, gx, aimY, sp, "header");
 		const T = Math.max(3, Math.hypot(gx - ball.x, aimY - ball.y) / sp);
-		const zt = clamp(18 + gauss() * 26 * err, 1, 95);
 		ball.z = z0;
-		ball.vz = (zt - z0 + 0.5 * GRAV * T * T) / T;
+		if (down) {
+			// Headed down, as he is taught: into the turf a few yards short of the line, coming up off it.
+			const Tb = Math.max(2, Math.round(T * (0.5 + 0.3 * Math.random())));
+			ball.vz = (-z0 + 0.5 * GRAV * Tb * (Tb - 1)) / Tb;
+		} else {
+			const zt = clamp(18 + gauss() * 26 * err, 1, 95);
+			ball.vz = (zt - z0 + 0.5 * GRAV * T * T) / T;
+		}
+		p.headK = down ? "down" : "goal";
 		ball.headed = true;
 		ball.shot = true;
 		p.jump = JUMP;
@@ -633,14 +647,18 @@
 		crowdReact("chance", p.team);
 	}
 	// A defensive header: away from goal, high and far.
-	function clearance (p) {
+	function clearance (p, contested = false) {
 		const away = p.team === 0 ? 1 : -1, z0 = Math.max(6, ball.z);
+		// How far it goes: a big man attacking a driven ball sends it back a long way; one with a forward
+		// climbing on his back gets less on it.
+		const hp = headPower(p, away > 0 ? 0 : Math.PI), far = clamp(1 + 0.08 * phyD(p) + 0.025 * (hp.vin - 7) + 0.1 * hp.run - (contested ? 0.12 : 0), 0.78, 1.22);
 		// Away from goal and out towards the flank the ball came from: never back across the six-yard box.
 		const wide = Math.sign(p.y - FH / 2) || (Math.random() < 0.5 ? 1 : -1);
-		kick(p, p.x + away * (200 + Math.random() * 120) * Math.sqrt(S), clamp(p.y + wide * (60 + Math.random() * 160), 40, FH - 40), 10 + Math.random() * 3, "header");
+		kick(p, p.x + away * (200 + Math.random() * 120) * Math.sqrt(S), clamp(p.y + wide * (60 + Math.random() * 160), 40, FH - 40), (10 + Math.random() * 3) * far, "header");
 		ball.z = z0;
-		ball.vz = 3.5 + Math.random() * 1.5;
+		ball.vz = (3.5 + Math.random() * 1.5) * (0.6 + 0.4 * far);
 		ball.headed = true;
+		p.headK = "clear";
 		p.jump = JUMP;
 		predictLanding();
 		tally.clears[p.team]++;
@@ -650,6 +668,7 @@
 
 	// A headed pass, or a flick-on: nodded down to a teammate ahead of him.
 	function headPass (p) {
+		if (flickOn(p)) { return; }
 		let best = null, bs = -Infinity;
 		for (const m of outfield(p.team)) {
 			const d = dist(p, m);
@@ -669,13 +688,55 @@
 		predictLanding();
 		ball.headed = true;
 		p.jump = JUMP;
+		p.headK = "pass";
 		if (p.team === 0) { handOff(best, 90); burst(p.x, p.y, "Headed on"); }
+	}
+	// What a header can borrow, heading it toward angle `to`: vin, the ball's pace as it reaches him;
+	// glance, how much of that carries on (1 straight on along its line, 0 across it or back the way it
+	// came); run, how hard he is moving onto it in that direction (0..1).
+	function headPower (p, to) {
+		const vin = Math.hypot(ball.vx, ball.vy), ain = Math.atan2(ball.vy, ball.vx);
+		return { vin, glance: vin > 1 ? Math.max(0, Math.cos(to - ain)) * clamp(vin / 10, 0, 1) : 0, run: clamp((p.vx * Math.cos(to) + p.vy * Math.sin(to)) / BASE_SPD, 0, 1) };
+	}
+	// A flick-on. A long ball from his own side coming over him, and a team-mate running beyond him close
+	// to its line: he does not bring it down or nod it square, he gets the top of his head to it and
+	// helps it on its way, a little off its line toward the runner, most of its pace still on it. Your own
+	// man only flicks it the way he is facing. dry: only say who it would be for.
+	function flickOn (p, dry = false) {
+		const vin = Math.hypot(ball.vx, ball.vy);
+		if (vin < 4.5 || !ball.lastBy || ball.lastBy.team !== p.team || ball.lastBy === p) { return null; }
+		const ain = Math.atan2(ball.vy, ball.vx), up = p.team === 0 ? 0 : Math.PI;
+		if (Math.cos(ain - up) < 0.45) { return null; }   // only a ball travelling upfield
+		if (p.team === 0 && players.indexOf(p) === ctrl && !autoPilot && Math.cos(p.dir - ain) < 0.3) { return null; }
+		const line = offsideOn() ? offsideLine(p.team) : Infinity;
+		let run = null, rs = Infinity, ro = 0;
+		for (const m of outfield(p.team)) {
+			const dx = m.x - p.x, dy = m.y - p.y, d = Math.hypot(dx, dy);
+			if (m === p || d < 45 || d > 300 * Math.sqrt(S) || isOffside(m, line)) { continue; }
+			const off = Math.atan2(Math.sin(Math.atan2(dy, dx) - ain), Math.cos(Math.atan2(dy, dx) - ain));
+			if (Math.abs(off) > 0.6) { continue; }
+			const s = Math.abs(off) * 200 - Math.min(openness(m), 120);
+			if (s < rs) { rs = s; run = m; ro = off; }
+		}
+		if (!run || dry) { return run; }
+		const a = ain + clamp(ro, -0.45, 0.45), z0 = Math.max(6, ball.z);
+		kick(p, ball.x + Math.cos(a) * 300, ball.y + Math.sin(a) * 300, clamp(vin * 0.78, 4.5, 11), "header");
+		ball.z = z0;
+		ball.vz = 0.8 + Math.random() * 1.2;
+		predictLanding();
+		ball.headed = true;
+		p.jump = JUMP;
+		p.headK = "flick";
+		tally.flicks = (tally.flicks || 0) + 1;
+		ball.intended = run;
+		if (p.team === 0) { handOff(run, 90); burst(p.x, p.y, "Flicked on"); }
+		return run;
 	}
 
 	// A ball dropping at head height: the nearest two go up for it, one from each side if
 	// they are both close; the better placed (and the better in the air) wins it. The
 	// keeper claims it in his own area instead (see contest).
-	const JUMP = 22;
+	const JUMP = 22, HEAD_DOWN = 0.6;   // HEAD_DOWN: how many headers at goal (met above the shoulder) are headed down into the turf
 	let headIntent = null;   // what you asked your player to do with a ball coming down to him
 	const jumpAmt = p => p.jump > 0 ? Math.sin(Math.PI * (1 - p.jump / JUMP)) : 0;
 	// A keeper coming for a cross in his area: catch it, punch it clear, or flap at it and miss.
@@ -714,6 +775,7 @@
 	function aerial () {
 		if (!ball.owner && keeperClaim()) { return true; }
 		if (!(ball.z > 8 && ball.z < 50 && ball.vz < 0) || frame - (ball.kickedAt || -99) < 6) { return false; }
+		if (ball.shot && !ball.lift && !ball.headed && Math.hypot(ball.vx, ball.vy) > 9) { return false; }   // nobody rises to head a struck shot (22a): it is blocked, saved or in
 		let a = null, b = null, da = Infinity, db = Infinity;
 		for (const p of players) {
 			if (p.kickCd > 0 || p.jump > 0) { continue; }
@@ -737,6 +799,8 @@
 			else if (w.team === lastTouch && inAttackBox(w)) { act = r < 0.18 ? "goal" : r < 0.5 ? "pass" : null; }
 			else if (w.team !== lastTouch && inOwnBox(w)) { act = r < (shoot ? 0.6 : 0.82) * defMul(w) ? "clear" : r < 0.92 ? "pass" : null; }
 			else { act = r < (w.team !== lastTouch ? 0.35 : 0.12) ? "pass" : null; }
+			// A long ball over him with a runner beyond: a target man flicks it on more often than not.
+			if (!act && w.team === lastTouch && !inAttackBox(w) && flickOn(w, true) && Math.random() < (tr(w, "target") ? 0.6 : 0.35)) { act = "pass"; }
 		}
 		if (!act) { tally.air.noAct++; return false; }
 		if (w.team === lastTouch) { tally.air.attWin++; } else { tally.air.defWin++; }
@@ -752,7 +816,7 @@
 		const offAt = q => q && offsideOn() && offside.team === q.team && offside.set.has(q);
 		if (offAt(w)) { callOffside(w); return true; }
 		if (offAt(l) && db < 24) { callOffside(l); return true; }
-		if (act === "goal") { header(w); } else if (act === "clear") { clearance(w); } else { headPass(w); }
+		if (act === "goal") { header(w); } else if (act === "clear") { clearance(w, !!l); } else { headPass(w); }
 		return true;
 	}
 
@@ -765,6 +829,7 @@
 		ball.owner = null;
 		ball.vx = Math.cos(a) * sp * out; ball.vy = Math.sin(a) * sp;
 		ball.z = 0; ball.vz = Math.random() < 0.5 ? 2 + Math.random() * 2 : 0;
+		ball.dipG = 0; ball.dipR = 0; ball.airK = 0; ball.curlT = 0;
 		ball.lastBy = gk; ball.kickedAt = frame; ball.shot = false; ball.indirect = null; ball.pen = null; ball.beaten = gk;
 		lastTouch = gk.team;
 		offside = { team: -1, set: new Set() };
@@ -779,6 +844,7 @@
 		ball.vx = -ball.vx * (0.2 + Math.random() * 0.25);
 		ball.vy = ball.vy * 0.4 + (Math.random() * 2 - 1) * 3.5;
 		ball.z = 0; ball.vz = Math.random() < 0.4 ? 2.5 : 0;
+		ball.dipG = 0; ball.dipR = 0; ball.airK = 0; ball.curlT = 0;
 		lastTouch = p.team;
 		offside = { team: -1, set: new Set() };
 		ball.indirect = null; ball.from = null;

@@ -254,6 +254,7 @@
 	}
 	function kick (p, tx, ty, speed, snd = "kick") {
 		ball.intended = null;   // aiHandOff names the man a computer-run pass is for, after the kick
+		p.kickK = null;   // shotFlight names the technique of a shot (22a)
 		p.kickLoft = false;   // loftTo, the chip and the lifted shot set it after: he leans back under those
 		const owned = ball.owner === p;
 		// A volley or a shot at a loose ball never passes through gainBall: a man who was offside when it
@@ -273,7 +274,7 @@
 		ball.from = deadBall && deadBall.taker === p ? deadBall.kind : null;
 		ball.indirect = deadBall && deadBall.taker === p && deadBall.indirect ? p : null;
 		deadBall = null;
-		ball.dipG = 0;
+		ball.dipG = 0; ball.dipR = 0; ball.airK = 0; ball.shotK = null;
 		ball.lift = false;
 		ball.headed = false;
 		ball.shot = false;
@@ -320,10 +321,10 @@
 	// Swing: a sideways push off the line at the strike, and a steady pull back that brings the
 	// ball onto its landing spot after T frames (drag included), so the flight bends like a
 	// whipped cross rather than a dart.
-	function setCurl (T, bow) {
+	function setCurl (T, bow, drag = AIR_DRAG) {
 		if (!bow || T < 4) { return; }
 		let s1 = 0, s2 = 0, v1 = 1, v2 = 0;
-		for (let k = 0; k < T; k++) { s1 += v1; v1 *= AIR_DRAG; s2 += v2; v2 = (v2 + 1) * AIR_DRAG; }
+		for (let k = 0; k < T; k++) { s1 += v1; v1 *= drag; s2 += v2; v2 = (v2 + 1) * drag; }
 		const c = 4 * bow / T, a = -c * s1 / Math.max(1e-6, s2);
 		const sp = Math.hypot(ball.vx, ball.vy) || 1, nx = -ball.vy / sp, ny = ball.vx / sp;
 		ball.vx += nx * c; ball.vy += ny * c;
@@ -331,13 +332,14 @@
 	}
 	// Where (and in how many frames) a ball in the air comes down, flown forward exactly as stepBall flies it.
 	function predictLanding () {
-		let x = ball.x, y = ball.y, z = ball.z, vx = ball.vx, vy = ball.vy, vz = ball.vz, ct = ball.curlT || 0, k = 0, chest = null;
+		let x = ball.x, y = ball.y, z = ball.z, vx = ball.vx, vy = ball.vy, vz = ball.vz, ct = ball.curlT || 0, k = 0, chest = null, dg = ball.dipG || 0;
+		const dr = ball.dipR || 0, ak = ball.airK || 1;
 		while (k < 160 && (z > 0 || vz > 0)) {
-			x += vx; y += vy; z += vz; vz -= GRAV + (ball.dipG || 0);
+			x += vx; y += vy; z += vz; vz -= GRAV + dg; if (dr) { dg = Math.min(DIP_MAX, dg + dr); }
 			if (!chest && vz < 0 && z <= 30) { chest = [ x, y, k ]; }   // where it drops through chest height
 			if (ct > 0) { vx += ball.cax; vy += ball.cay; ct--; }
 			if (cond.wind.s) { const h = Math.min(1, Math.max(0, z) / 30); vx += cond.wind.ax * h; vy += cond.wind.ay * h; }
-			vx *= AIR_DRAG; vy *= AIR_DRAG; k++;
+			vx *= AIR_DRAG * ak; vy *= AIR_DRAG * ak; k++;
 		}
 		ball.landX = clamp(x, 12, FW - 12); ball.landY = clamp(y, 12, FH - 12); ball.landT = k;
 		if (chest) { ball.chestX = clamp(chest[0], 12, FW - 12); ball.chestY = clamp(chest[1], 12, FH - 12); } else { ball.chestX = ball.chestY = null; }
@@ -369,7 +371,7 @@
 		return [ clamp(m.x + gx / gd * lead, 40, FW - 40), clamp(m.y + gy / gd * lead, 40, FH - 40) ];
 	}
 
-	function shootAt (p, power01, aimY) {
+	function shootAt (p, power01, aimY, o = {}) {
 		if (p.team === 1) { oppStats.shots++; } else { stats.shots++; }   // your side's computer-played shots count too (your own go through humanShootRelease)
 		tally.shots[p.team]++;
 		crowdReact("chance", p.team);
@@ -377,6 +379,7 @@
 		const gx = p.team === 0 ? FW + 20 : -20;
 		kick(p, gx, aimY, 9.5 + power01 * 8.5);
 		ball.shot = true;
+		shotFlight(p, power01, o);   // its technique and flight (22a)
 	}
 
 	const openness = m => Math.min(...players.filter(q => q.team !== m.team).map(q => dist(q, m)));

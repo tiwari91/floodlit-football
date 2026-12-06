@@ -161,13 +161,13 @@
 	// ball). Kept for the whole kick, so the swing never changes its mind at contact.
 	const KICK_K3 = new WeakMap();
 	function kickKind3 (p) {
-		const live = !replayOn() && !odr, c = live ? KICK_K3.get(p) : null, key = `${p.kickPow}|${p.kickLoft ? 1 : 0}`;
+		const live = !replayOn() && !odr, c = live ? KICK_K3.get(p) : null, key = `${p.kickPow}|${p.kickLoft ? 1 : 0}|${p.kickK || ""}`;
 		if (c && c.key === key) { return c.kind; }
 		const snap = p.windSnap, pow = p.kickPow || 0.5;
 		const shot = snap ? !!snap.shot : !!(ball && ball.lastBy === p && ball.shot);
 		const own = p.team >= 0 && rel(p.team, p.x) < FW * 0.3;
 		const volley = p.windN === 1 && (p.recvZ || 0) > 10 && p.gotAt !== undefined && frame - p.gotAt < 16;
-		const kind = volley ? "volley" : p.kickLoft ? (shot ? "chip" : own && pow > 0.5 ? "clear" : "loft") : own && pow > 0.75 && !shot ? "clear" : pow > 0.55 || shot ? "drive" : "pass";
+		const kind = volley ? "volley" : shot && (p.kickK === "place" || p.kickK === "roll") ? "place" : p.kickLoft ? (shot ? "chip" : own && pow > 0.5 ? "clear" : "loft") : own && pow > 0.75 && !shot ? "clear" : pow > 0.55 || shot ? "drive" : "pass";
 		if (live) { KICK_K3.set(p, { key, kind }); }
 		return kind;
 	}
@@ -175,6 +175,7 @@
 	// thigh angle (forward +), knee fold, toe (+ up), the leg turned out (side-foot), the body's lean (+ back).
 	const KICK_SHAPE3 = {
 		pass: { bh: -0.42, bk: 1.1, ft: [ 0.88, 0.22, 0.08 ], out: 1.05, lean: -0.12, n: 0.8 },   // swung through far enough to read from the TV camera
+		place: { bh: -0.5, bk: 1.25, ft: [ 1.05, 0.2, 0.05 ], out: 0.95, lean: -0.16, n: 0.9 },   // a side-foot finish: the pass's shape, swung through further, opening the body
 		drive: { bh: -0.62, bk: 1.75, ft: [ 1.35, 0.12, -0.75 ], out: 0.12, lean: -0.3, n: 1 },
 		chip: { bh: -0.45, bk: 1.35, ft: [ 0.95, 0.4, 0.2 ], out: 0.2, lean: 0.18, n: 0.9 },
 		loft: { bh: -0.6, bk: 1.6, ft: [ 1.4, 0.15, -0.35 ], out: 0.3, lean: 0.12, n: 1 },
@@ -237,9 +238,9 @@
 				bl = [ bf, bs, hb, br ];
 				// The ankle behind the ball's centre: the laces (toe pointed) for a drive, the inside of a
 				// foot turned out for a pass, lower and under it for a chip.
-				const side = kind === "pass" ? 0.9 * sk : 0;
-				const ay = kind === "chip" ? Math.max(ANK3, hb - br * 0.9) : kind === "pass" ? Math.max(ANK3, hb - br * 0.45) : Math.max(ANK3 + 0.2, hb - br * 0.3);
-				const ax = bf - br - (kind === "pass" ? 0.9 : 1.6), az = bs - side;
+				const side = (kind === "pass" || kind === "place") ? 0.9 * sk : 0;
+				const ay = kind === "chip" ? Math.max(ANK3, hb - br * 0.9) : (kind === "pass" || kind === "place") ? Math.max(ANK3, hb - br * 0.45) : Math.max(ANK3 + 0.2, hb - br * 0.3);
+				const ax = bf - br - ((kind === "pass" || kind === "place") ? 0.9 : 1.6), az = bs - side;
 				const hj = hipAt3(r, kf);
 				C = { ax, ay, az, hj: hj[1] };
 				if (!replayOn() && !odr) { KICK_C3.set(p, C); }
@@ -256,7 +257,7 @@
 		footTo3(r, pl, lerp3(pg.x, plantX, plantW), lerp3(pg.y, ANK3, plantW), lerp3(pg.z, plantZ, plantW), lerp3(pg.toe, 0, plantW));
 		// The kicking leg: its contact pose from the ball (solved now), the swing around it.
 		const kg = G.feet[kf];
-		footTo3(r, kf, C.ax, C.ay, C.az, kind === "drive" || kind === "clear" || kind === "volley" ? -0.85 : kind === "pass" ? 0.1 : -0.3);
+		footTo3(r, kf, C.ax, C.ay, C.az, kind === "drive" || kind === "clear" || kind === "volley" ? -0.85 : (kind === "pass" || kind === "place") ? 0.1 : -0.3);
 		const Cp = [ r.hip[kf].rotation.z, -r.kn[kf].rotation.z, r.an[kf].rotation.z - (-r.kn[kf].rotation.z - r.hip[kf].rotation.z) ], Cx = r.hip[kf].rotation.x;
 		const L = kickLeg3(k, kind, pow, n, Cp);
 		footTo3(r, kf, kg.x, kg.y, kg.z, kg.toe);   // his running leg, for the blend

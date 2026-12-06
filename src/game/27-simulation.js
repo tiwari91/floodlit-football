@@ -1040,7 +1040,7 @@
 			ball.vz = -Math.max(1, Math.abs(ball.vz || 0) * 0.4); ball.z = 50; ball.y = h.y;
 		}
 		if (!over) { ball.x = left ? 3 : FW - 3; }
-		ball.curlT = 0; ball.dipG = 0; ball.woodAt = frame; ball.wood = h.kind;
+		ball.curlT = 0; ball.dipG = 0; ball.dipR = 0; ball.airK = 0; ball.woodAt = frame; ball.wood = h.kind;
 		const by = ball.lastBy, wasShot = ball.shot;
 		ball.shot = false;   // the rebound is a loose ball, not a shot (no second near miss or save)
 		tally.woodwork = (tally.woodwork || 0) + 1;
@@ -1064,13 +1064,15 @@
 			const h0 = Math.max(ball.z, 0) + Math.abs(ball.vz) * 8;
 			ball.z += ball.vz;
 			ball.vz -= GRAV + (ball.dipG || 0);
+			if (ball.dipR) { ball.dipG = Math.min(DIP_MAX, ball.dipG + ball.dipR); }   // a dipping shot: gravity comes back on it as it goes (22a)
 			if (ball.curlT > 0) { ball.vx += ball.cax; ball.vy += ball.cay; ball.curlT--; }
 			if (cond.wind.s) { const h = Math.min(1, ball.z / 30); ball.vx += cond.wind.ax * h; ball.vy += cond.wind.ay * h; }
 			ball.vx *= AIR_DRAG;
 			ball.vy *= AIR_DRAG;
+			if (ball.airK) { ball.vx *= ball.airK; ball.vy *= ball.airK; }   // a struck shot loses pace to the air faster than a floated ball (22a)
 			if (ball.z <= 0) {
 				// Landing: a small bounce, and the grass takes some pace off.
-				ball.z = 0; ball.curlT = 0; ball.dipG = 0;
+				ball.z = 0; ball.curlT = 0; ball.dipG = 0; ball.dipR = 0; ball.airK = 0;
 				ball.vz = -ball.vz > 2 ? -ball.vz * cond.bounce : 0;
 				ball.vx *= cond.land; ball.vy *= cond.land;
 				if (cond.wet && h0 > 20) { splash(ball.x, ball.y); }

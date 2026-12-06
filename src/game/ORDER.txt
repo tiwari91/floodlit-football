@@ -42,6 +42,7 @@
 21-offside.js
 21a-var.js
 22-human-actions.js
+22a-striking-the-ball.js
 23-effects.js
 24-ai.js
 25-team-shape.js

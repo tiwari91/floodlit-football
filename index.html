@@ -10511,6 +10511,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	}
 	function kick (p, tx, ty, speed, snd = "kick") {
 		ball.intended = null;   // aiHandOff names the man a computer-run pass is for, after the kick
+		p.kickK = null;   // shotFlight names the technique of a shot (22a)
 		p.kickLoft = false;   // loftTo, the chip and the lifted shot set it after: he leans back under those
 		const owned = ball.owner === p;
 		// A volley or a shot at a loose ball never passes through gainBall: a man who was offside when it
@@ -10530,7 +10531,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		ball.from = deadBall && deadBall.taker === p ? deadBall.kind : null;
 		ball.indirect = deadBall && deadBall.taker === p && deadBall.indirect ? p : null;
 		deadBall = null;
-		ball.dipG = 0;
+		ball.dipG = 0; ball.dipR = 0; ball.airK = 0; ball.shotK = null;
 		ball.lift = false;
 		ball.headed = false;
 		ball.shot = false;
@@ -10577,10 +10578,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// Swing: a sideways push off the line at the strike, and a steady pull back that brings the
 	// ball onto its landing spot after T frames (drag included), so the flight bends like a
 	// whipped cross rather than a dart.
-	function setCurl (T, bow) {
+	function setCurl (T, bow, drag = AIR_DRAG) {
 		if (!bow || T < 4) { return; }
 		let s1 = 0, s2 = 0, v1 = 1, v2 = 0;
-		for (let k = 0; k < T; k++) { s1 += v1; v1 *= AIR_DRAG; s2 += v2; v2 = (v2 + 1) * AIR_DRAG; }
+		for (let k = 0; k < T; k++) { s1 += v1; v1 *= drag; s2 += v2; v2 = (v2 + 1) * drag; }
 		const c = 4 * bow / T, a = -c * s1 / Math.max(1e-6, s2);
 		const sp = Math.hypot(ball.vx, ball.vy) || 1, nx = -ball.vy / sp, ny = ball.vx / sp;
 		ball.vx += nx * c; ball.vy += ny * c;
@@ -10588,13 +10589,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	}
 	// Where (and in how many frames) a ball in the air comes down, flown forward exactly as stepBall flies it.
 	function predictLanding () {
-		let x = ball.x, y = ball.y, z = ball.z, vx = ball.vx, vy = ball.vy, vz = ball.vz, ct = ball.curlT || 0, k = 0, chest = null;
+		let x = ball.x, y = ball.y, z = ball.z, vx = ball.vx, vy = ball.vy, vz = ball.vz, ct = ball.curlT || 0, k = 0, chest = null, dg = ball.dipG || 0;
+		const dr = ball.dipR || 0, ak = ball.airK || 1;
 		while (k < 160 && (z > 0 || vz > 0)) {
-			x += vx; y += vy; z += vz; vz -= GRAV + (ball.dipG || 0);
+			x += vx; y += vy; z += vz; vz -= GRAV + dg; if (dr) { dg = Math.min(DIP_MAX, dg + dr); }
 			if (!chest && vz < 0 && z <= 30) { chest = [ x, y, k ]; }   // where it drops through chest height
 			if (ct > 0) { vx += ball.cax; vy += ball.cay; ct--; }
 			if (cond.wind.s) { const h = Math.min(1, Math.max(0, z) / 30); vx += cond.wind.ax * h; vy += cond.wind.ay * h; }
-			vx *= AIR_DRAG; vy *= AIR_DRAG; k++;
+			vx *= AIR_DRAG * ak; vy *= AIR_DRAG * ak; k++;
 		}
 		ball.landX = clamp(x, 12, FW - 12); ball.landY = clamp(y, 12, FH - 12); ball.landT = k;
 		if (chest) { ball.chestX = clamp(chest[0], 12, FW - 12); ball.chestY = clamp(chest[1], 12, FH - 12); } else { ball.chestX = ball.chestY = null; }
@@ -10626,7 +10628,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		return [ clamp(m.x + gx / gd * lead, 40, FW - 40), clamp(m.y + gy / gd * lead, 40, FH - 40) ];
 	}
 
-	function shootAt (p, power01, aimY) {
+	function shootAt (p, power01, aimY, o = {}) {
 		if (p.team === 1) { oppStats.shots++; } else { stats.shots++; }   // your side's computer-played shots count too (your own go through humanShootRelease)
 		tally.shots[p.team]++;
 		crowdReact("chance", p.team);
@@ -10634,6 +10636,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const gx = p.team === 0 ? FW + 20 : -20;
 		kick(p, gx, aimY, 9.5 + power01 * 8.5);
 		ball.shot = true;
+		shotFlight(p, power01, o);   // its technique and flight (22a)
 	}
 
 	const openness = m => Math.min(...players.filter(q => q.team !== m.team).map(q => dist(q, m)));
@@ -10962,8 +10965,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// At the spot you aimed at, give or take the spread for this power and shooter.
 			const ty = aimY + (Math.random() * 2 - 1) * shotSpread(p, power);
 			kick(p, gx, ty, speed);
-			// A full-power strike rises; a poor finisher can blaze it over the bar.
-			ball.vz = power > 0.8 ? (power - 0.8) * 12 + Math.max(0, 65 - sho) * 0.2 * power : 0;
+			// How it flies follows how long you held it (22a): a tap is a side-foot placed or curled into the
+			// corner, a firm one a rising drive, full power wilder still (a poor finisher can blaze it over
+			// the bar), and from distance it may dip.
+			ball.shot = true;
+			shotFlight(p, power);
 			aimY = null;
 			return;
 		}
@@ -11217,6 +11223,86 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		lastSwitchKind = kind;
 		if (cue) { toast(cue, "#eef6ea"); }
 		flashPlayer(best);
+	}
+	/* ---------- striking the ball ----------
+	   How a shot flies once it is struck. Every shot from open play used to run along the grass in a
+	   straight line, whatever the technique. Now the technique decides the flight:
+	     roll    a side-foot pass into the corner, along the grass;
+	     place   a side-foot curler: lower pace, a little off the grass, bending away from the keeper;
+	     drive   off the laces: flat and rising, higher (and wilder) the harder it is hit;
+	     dip     a go from distance: it climbs, swerves a touch, then drops late under the bar;
+	     volley  first time off a dropping ball: struck where it is met, the hardest to keep down.
+	   A shot is hit far harder than a lofted pass, so it flies flatter: part of gravity is taken off it
+	   (ball.dipG below zero), and for the dipper gravity grows as it goes (ball.dipR, a frame at a time). */
+	// Which technique. Pure, so the tests can ask it. c: power 0..1, far (a go from distance), volley
+	// (first time off a dropping ball), calm (a finisher with time to pick his spot).
+	function shotKind (c, rnd = Math.random) {
+		if (c.volley) { return "volley"; }
+		if (c.power < 0.42 || c.calm) { return rnd() < 0.3 ? "roll" : "place"; }
+		if (c.far && c.power > 0.55) { return rnd() < 0.5 ? "dip" : "drive"; }
+		return "drive";
+	}
+	// How much of gravity each kind of shot is spared at the strike (0 = none of it, 1 = all of it).
+	const SHOT_HIGH = 0.12;   // how much harder a shot right under the bar is to save than one at his waist (see contest)
+	const SHOT_PACE = { roll: 0.92, place: 0.92, drive: 1, dip: 0.95, volley: 1.04 };
+	// A struck shot loses pace to the air much as a rolling ball does to the grass (a floated pass, hit
+	// softly, loses far less: AIR_DRAG). So a shot from distance arrives slow enough for a set keeper to
+	// get across, as it always has here; close in there is no time for it to matter.
+	const SHOT_DRAG = 0.985;
+	const SHOT_FLAT = { place: 0.5, drive: 0.62, dip: 0.85, volley: 0.55 };
+	const DIP_MAX = GRAV * 0.5;   // the most extra gravity a dipping shot ends up under (stepBall, predictLanding)
+	// The height a first-time ball is met at: a ball taken on the chest or thigh is drawn dropping to his
+	// feet over 14 frames (ballDrawH3), so a volley leaves from where the boot meets it, not from the grass.
+	function volleyZ (p) {
+		const rs = frame - (p.gotAt ?? -99);
+		return p.recv && (p.recvZ || 0) > 10 && rs >= 0 && rs < 14 ? (p.recvZ || 0) * Math.pow(1 - rs / 14, 2) : 0;
+	}
+	// Give the shot just struck (kick has set its line and pace) its flight. power: 0..1.
+	// o.kind forces a technique; o.calm asks for a placed finish; o.pen: a penalty (never ballooned here:
+	// takePenalty decides the misses itself). Returns the kind.
+	function shotFlight (p, power, o = {}) {
+		const goalX = attackX(p.team), sp0 = Math.hypot(ball.vx, ball.vy);
+		if (sp0 < 2 || ball.vx * (goalX - ball.x) <= 0) { return null; }   // not toward that goal: leave it on the grass
+		const z0 = volleyZ(p), far = Math.abs(goalX - p.x) > FW * 0.27;
+		const kind = o.kind || shotKind({ power, far, volley: z0 > 4, calm: o.calm });
+		p.kickK = kind; ball.shotK = kind;
+		// Pace at the strike: a side-foot gives up some for the placing, a dipper is hit with spin rather
+		// than through it, a volley caught right flies.
+		const pace = SHOT_PACE[kind];
+		ball.vx *= pace; ball.vy *= pace;
+		if (kind === "roll") { return kind; }
+		// Frames to the goal line, through the air.
+		const sp = sp0 * pace, dl = Math.abs(goalX - ball.x) * sp / Math.abs(ball.vx);
+		ball.airK = SHOT_DRAG / AIR_DRAG;
+		const T = Math.max(3, Math.round(Math.log(Math.max(0.05, 1 - dl * (1 - SHOT_DRAG) / sp)) / Math.log(SHOT_DRAG)));
+		// Its height at the line (the bar is at 55). Harder is higher and less sure, and so is further out; a
+		// poor finisher leans back.
+		const sho = A(p, "sho"), q = clamp(finQ(p), 0.35, 2), wild = clamp((power - 0.7) / 0.3, 0, 1);
+		let zG;
+		if (kind === "place") { zG = 5 + Math.abs(gauss()) * 8; }
+		else if (kind === "dip") { zG = 22 + gauss() * (9 + 4 * q); }
+		else if (kind === "volley") { zG = 24 + gauss() * (20 + 6 * q); }
+		else { zG = 8 + power * 14 + wild * 10 + dl / 50 + gauss() * (6 + 5 * q + 8 * wild + dl / 60) + Math.max(0, 65 - sho) * 0.4 * power; }
+		zG = clamp(zG, 1.5, o.pen ? 46 : 110);
+		// Gravity on it: lighter than on a floated ball; on the dipper it grows past full by the line (topspin).
+		const g0 = GRAV * (1 - SHOT_FLAT[kind]), g1 = kind === "dip" ? GRAV + DIP_MAX : g0, r = (g1 - g0) / T;
+		ball.dipG = g0 - GRAV; ball.dipR = r;
+		ball.z = z0;
+		// Launched so that, flown as stepBall flies it, it is at zG after T frames.
+		ball.vz = (zG - z0 + g0 * T * (T - 1) / 2 + r * T * (T - 1) * (T - 2) / 6) / T;
+		// And the bend. A placed shot starts inside and bends away from the keeper toward the post; a
+		// dipper swerves one way or the other; a drive is all but straight. Solved (setCurl) to cross the
+		// line where it was aimed, so the bend fools the keeper's first step without moving the target.
+		if (!o.pen) {
+			const yL = ball.y + ball.vy / Math.abs(ball.vx) * Math.abs(goalX - ball.x);
+			const in0 = Math.sign(ball.vx * (FH / 2 - yL)) || (Math.random() < 0.5 ? 1 : -1);
+			const bow = kind === "place" ? in0 * clamp(dl * 0.04, 3, 14) * (0.5 + 0.5 * Math.random())
+				: kind === "dip" ? (Math.random() < 0.5 ? 1 : -1) * clamp(dl * 0.02, 2, 9)
+				: gauss() * (kind === "volley" ? 3 : 1.5);
+			setCurl(T, bow, SHOT_DRAG);
+		}
+		predictLanding();
+		return kind;
 	}
 	/* ---------- effects ---------- */
 	function burst (x, y, label) {
@@ -11881,7 +11967,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				// He picks the corner away from the keeper; how close he gets to it is his finishing.
 				const gkO = team(1 - p.team).find(q => q.role === "gk"), side = gkO && Math.abs(gkO.y - FH / 2) > 6 ? (gkO.y < FH / 2 ? 1 : -1) : (Math.random() < 0.5 ? 1 : -1);
 				const aim = FH / 2 + side * FMT.goal * 0.32 + (Math.random() * 2 - 1) * (14 + (60 + 45 * edge(1 - p.team)) * fin * (p.team === 1 ? lv.shot : 1)) * GH;
-				shootAt(p, clamp(0.55 + Math.random() * 0.45 + (A(p, "sho") - 66) * 0.008, 0.4, 1), aim);
+				// With time and room close in, a finisher passes it into the corner rather than hitting it (22a).
+				const calm = dg < 210 * range && !crowded && Math.random() < clamp(0.3 + (A(p, "sho") - 66) * 0.012, 0.1, 0.6);
+				shootAt(p, clamp(0.55 + Math.random() * 0.45 + (A(p, "sho") - 66) * 0.008, 0.4, 1), aim, { calm });
 				return null;
 			}
 			// A runner bursting in behind (or a forward on the shoulder): slide the through ball into the
@@ -12980,7 +13068,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			ball.vz = -Math.max(1, Math.abs(ball.vz || 0) * 0.4); ball.z = 50; ball.y = h.y;
 		}
 		if (!over) { ball.x = left ? 3 : FW - 3; }
-		ball.curlT = 0; ball.dipG = 0; ball.woodAt = frame; ball.wood = h.kind;
+		ball.curlT = 0; ball.dipG = 0; ball.dipR = 0; ball.airK = 0; ball.woodAt = frame; ball.wood = h.kind;
 		const by = ball.lastBy, wasShot = ball.shot;
 		ball.shot = false;   // the rebound is a loose ball, not a shot (no second near miss or save)
 		tally.woodwork = (tally.woodwork || 0) + 1;
@@ -13004,13 +13092,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const h0 = Math.max(ball.z, 0) + Math.abs(ball.vz) * 8;
 			ball.z += ball.vz;
 			ball.vz -= GRAV + (ball.dipG || 0);
+			if (ball.dipR) { ball.dipG = Math.min(DIP_MAX, ball.dipG + ball.dipR); }   // a dipping shot: gravity comes back on it as it goes (22a)
 			if (ball.curlT > 0) { ball.vx += ball.cax; ball.vy += ball.cay; ball.curlT--; }
 			if (cond.wind.s) { const h = Math.min(1, ball.z / 30); ball.vx += cond.wind.ax * h; ball.vy += cond.wind.ay * h; }
 			ball.vx *= AIR_DRAG;
 			ball.vy *= AIR_DRAG;
+			if (ball.airK) { ball.vx *= ball.airK; ball.vy *= ball.airK; }   // a struck shot loses pace to the air faster than a floated ball (22a)
 			if (ball.z <= 0) {
 				// Landing: a small bounce, and the grass takes some pace off.
-				ball.z = 0; ball.curlT = 0; ball.dipG = 0;
+				ball.z = 0; ball.curlT = 0; ball.dipG = 0; ball.dipR = 0; ball.airK = 0;
 				ball.vz = -ball.vz > 2 ? -ball.vz * cond.bounce : 0;
 				ball.vx *= cond.land; ball.vy *= cond.land;
 				if (cond.wet && h0 > 20) { splash(ball.x, ball.y); }
@@ -13917,7 +14007,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				// A ball just struck is past the man closing the kicker down before he can react:
 				// pressing you forces a pass, it doesn't win it off your boot.
 				if (!isGk && p.team !== lastTouch && speed < 11 && frame - (ball.kickedAt || -99) < 7) { continue; }
-				if (ball.z > (isGk ? 45 : (isReceiver || ball.meetChest) && ball.vz < 0 && !ball.shot && ball.lastBy && ball.lastBy.team === p.team ? 34 : 16)) { continue; }   // over their head (the man it's meant for can chest a dropping ball down)
+				// A shot off the grass (22a): the keeper can get a hand to anything under the bar, and a defender
+				// in its way blocks it up to head height (he does not bring it down: see the block below).
+				const body = ball.shot && !ball.lift && speed > 11;
+				if (ball.z > (isGk ? (ball.shot && !ball.lift ? 57 : 45) : body && p.team !== lastTouch ? 34 : (isReceiver || ball.meetChest) && ball.vz < 0 && !ball.shot && ball.lastBy && ball.lastBy.team === p.team ? 34 : 16)) { continue; }   // over their head (the man it's meant for can chest a dropping ball down)
 				// The intended receiver always controls a firm pass.
 				if (speed > 11 && !isReceiver) {
 					// Your keeper holds most of what he reaches; theirs is set by the opponent level.
@@ -13926,6 +14019,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					if (isGk) {
 						if (ball.lift) { save = Math.min(0.9, save * 1.9); }
 						if (ball.headed) { save = Math.min(0.9, save * 1.35); }
+						if (body && ball.z > 30) { save *= 1 - SHOT_HIGH * clamp((ball.z - 30) / 25, 0, 1); }   // under the bar is the hardest to reach
 						if (ball.pen && ball.pen.gk === p) { if (!ball.pen.saved) { continue; } }
 						else if (ball.beaten === p) { continue; }
 						if (!(ball.pen && ball.pen.gk === p) && Math.random() > save * 1.2) { ball.beaten = p; continue; }
@@ -14008,12 +14102,22 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const gk = team(1 - p.team).find(q => q.role === "gk"), g = finGap(p), err = clamp(0.72 - g * (g < 0 ? 0.05 : HEAD_K), 0.45, 1.6);
 		const side = gk ? (gk.y < FH / 2 ? 1 : -1) * (Math.random() < 0.8 ? 1 : -1) : (Math.random() < 0.5 ? 1 : -1);
 		const aimY = FH / 2 + side * FMT.goal * 0.3 + gauss() * FMT.goal * 0.26 * err;
-		const sp = 8.4 + sho * 0.035 + Math.random() * 1.5;
+		// Its pace is his neck and his leap, plus what the cross brings and his own run onto it: glanced on
+		// along the ball's line it keeps much of the cross's pace, turned across or back it keeps none.
+		const hp = headPower(p, Math.atan2(aimY - ball.y, gx - ball.x)), down = z0 > 22 && Math.random() < HEAD_DOWN;
+		const sp = clamp(7.7 + sho * 0.035 + 1.9 * hp.glance + 0.9 * hp.run + 0.3 * phyD(p) + Math.random() * 0.8, 8, 13.6) * (down ? 1.08 : 1);
 		kick(p, gx, aimY, sp, "header");
 		const T = Math.max(3, Math.hypot(gx - ball.x, aimY - ball.y) / sp);
-		const zt = clamp(18 + gauss() * 26 * err, 1, 95);
 		ball.z = z0;
-		ball.vz = (zt - z0 + 0.5 * GRAV * T * T) / T;
+		if (down) {
+			// Headed down, as he is taught: into the turf a few yards short of the line, coming up off it.
+			const Tb = Math.max(2, Math.round(T * (0.5 + 0.3 * Math.random())));
+			ball.vz = (-z0 + 0.5 * GRAV * Tb * (Tb - 1)) / Tb;
+		} else {
+			const zt = clamp(18 + gauss() * 26 * err, 1, 95);
+			ball.vz = (zt - z0 + 0.5 * GRAV * T * T) / T;
+		}
+		p.headK = down ? "down" : "goal";
 		ball.headed = true;
 		ball.shot = true;
 		p.jump = JUMP;
@@ -14023,14 +14127,18 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		crowdReact("chance", p.team);
 	}
 	// A defensive header: away from goal, high and far.
-	function clearance (p) {
+	function clearance (p, contested = false) {
 		const away = p.team === 0 ? 1 : -1, z0 = Math.max(6, ball.z);
+		// How far it goes: a big man attacking a driven ball sends it back a long way; one with a forward
+		// climbing on his back gets less on it.
+		const hp = headPower(p, away > 0 ? 0 : Math.PI), far = clamp(1 + 0.08 * phyD(p) + 0.025 * (hp.vin - 7) + 0.1 * hp.run - (contested ? 0.12 : 0), 0.78, 1.22);
 		// Away from goal and out towards the flank the ball came from: never back across the six-yard box.
 		const wide = Math.sign(p.y - FH / 2) || (Math.random() < 0.5 ? 1 : -1);
-		kick(p, p.x + away * (200 + Math.random() * 120) * Math.sqrt(S), clamp(p.y + wide * (60 + Math.random() * 160), 40, FH - 40), 10 + Math.random() * 3, "header");
+		kick(p, p.x + away * (200 + Math.random() * 120) * Math.sqrt(S), clamp(p.y + wide * (60 + Math.random() * 160), 40, FH - 40), (10 + Math.random() * 3) * far, "header");
 		ball.z = z0;
-		ball.vz = 3.5 + Math.random() * 1.5;
+		ball.vz = (3.5 + Math.random() * 1.5) * (0.6 + 0.4 * far);
 		ball.headed = true;
+		p.headK = "clear";
 		p.jump = JUMP;
 		predictLanding();
 		tally.clears[p.team]++;
@@ -14040,6 +14148,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 
 	// A headed pass, or a flick-on: nodded down to a teammate ahead of him.
 	function headPass (p) {
+		if (flickOn(p)) { return; }
 		let best = null, bs = -Infinity;
 		for (const m of outfield(p.team)) {
 			const d = dist(p, m);
@@ -14059,13 +14168,55 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		predictLanding();
 		ball.headed = true;
 		p.jump = JUMP;
+		p.headK = "pass";
 		if (p.team === 0) { handOff(best, 90); burst(p.x, p.y, "Headed on"); }
+	}
+	// What a header can borrow, heading it toward angle `to`: vin, the ball's pace as it reaches him;
+	// glance, how much of that carries on (1 straight on along its line, 0 across it or back the way it
+	// came); run, how hard he is moving onto it in that direction (0..1).
+	function headPower (p, to) {
+		const vin = Math.hypot(ball.vx, ball.vy), ain = Math.atan2(ball.vy, ball.vx);
+		return { vin, glance: vin > 1 ? Math.max(0, Math.cos(to - ain)) * clamp(vin / 10, 0, 1) : 0, run: clamp((p.vx * Math.cos(to) + p.vy * Math.sin(to)) / BASE_SPD, 0, 1) };
+	}
+	// A flick-on. A long ball from his own side coming over him, and a team-mate running beyond him close
+	// to its line: he does not bring it down or nod it square, he gets the top of his head to it and
+	// helps it on its way, a little off its line toward the runner, most of its pace still on it. Your own
+	// man only flicks it the way he is facing. dry: only say who it would be for.
+	function flickOn (p, dry = false) {
+		const vin = Math.hypot(ball.vx, ball.vy);
+		if (vin < 4.5 || !ball.lastBy || ball.lastBy.team !== p.team || ball.lastBy === p) { return null; }
+		const ain = Math.atan2(ball.vy, ball.vx), up = p.team === 0 ? 0 : Math.PI;
+		if (Math.cos(ain - up) < 0.45) { return null; }   // only a ball travelling upfield
+		if (p.team === 0 && players.indexOf(p) === ctrl && !autoPilot && Math.cos(p.dir - ain) < 0.3) { return null; }
+		const line = offsideOn() ? offsideLine(p.team) : Infinity;
+		let run = null, rs = Infinity, ro = 0;
+		for (const m of outfield(p.team)) {
+			const dx = m.x - p.x, dy = m.y - p.y, d = Math.hypot(dx, dy);
+			if (m === p || d < 45 || d > 300 * Math.sqrt(S) || isOffside(m, line)) { continue; }
+			const off = Math.atan2(Math.sin(Math.atan2(dy, dx) - ain), Math.cos(Math.atan2(dy, dx) - ain));
+			if (Math.abs(off) > 0.6) { continue; }
+			const s = Math.abs(off) * 200 - Math.min(openness(m), 120);
+			if (s < rs) { rs = s; run = m; ro = off; }
+		}
+		if (!run || dry) { return run; }
+		const a = ain + clamp(ro, -0.45, 0.45), z0 = Math.max(6, ball.z);
+		kick(p, ball.x + Math.cos(a) * 300, ball.y + Math.sin(a) * 300, clamp(vin * 0.78, 4.5, 11), "header");
+		ball.z = z0;
+		ball.vz = 0.8 + Math.random() * 1.2;
+		predictLanding();
+		ball.headed = true;
+		p.jump = JUMP;
+		p.headK = "flick";
+		tally.flicks = (tally.flicks || 0) + 1;
+		ball.intended = run;
+		if (p.team === 0) { handOff(run, 90); burst(p.x, p.y, "Flicked on"); }
+		return run;
 	}
 
 	// A ball dropping at head height: the nearest two go up for it, one from each side if
 	// they are both close; the better placed (and the better in the air) wins it. The
 	// keeper claims it in his own area instead (see contest).
-	const JUMP = 22;
+	const JUMP = 22, HEAD_DOWN = 0.6;   // HEAD_DOWN: how many headers at goal (met above the shoulder) are headed down into the turf
 	let headIntent = null;   // what you asked your player to do with a ball coming down to him
 	const jumpAmt = p => p.jump > 0 ? Math.sin(Math.PI * (1 - p.jump / JUMP)) : 0;
 	// A keeper coming for a cross in his area: catch it, punch it clear, or flap at it and miss.
@@ -14104,6 +14255,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function aerial () {
 		if (!ball.owner && keeperClaim()) { return true; }
 		if (!(ball.z > 8 && ball.z < 50 && ball.vz < 0) || frame - (ball.kickedAt || -99) < 6) { return false; }
+		if (ball.shot && !ball.lift && !ball.headed && Math.hypot(ball.vx, ball.vy) > 9) { return false; }   // nobody rises to head a struck shot (22a): it is blocked, saved or in
 		let a = null, b = null, da = Infinity, db = Infinity;
 		for (const p of players) {
 			if (p.kickCd > 0 || p.jump > 0) { continue; }
@@ -14127,6 +14279,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			else if (w.team === lastTouch && inAttackBox(w)) { act = r < 0.18 ? "goal" : r < 0.5 ? "pass" : null; }
 			else if (w.team !== lastTouch && inOwnBox(w)) { act = r < (shoot ? 0.6 : 0.82) * defMul(w) ? "clear" : r < 0.92 ? "pass" : null; }
 			else { act = r < (w.team !== lastTouch ? 0.35 : 0.12) ? "pass" : null; }
+			// A long ball over him with a runner beyond: a target man flicks it on more often than not.
+			if (!act && w.team === lastTouch && !inAttackBox(w) && flickOn(w, true) && Math.random() < (tr(w, "target") ? 0.6 : 0.35)) { act = "pass"; }
 		}
 		if (!act) { tally.air.noAct++; return false; }
 		if (w.team === lastTouch) { tally.air.attWin++; } else { tally.air.defWin++; }
@@ -14142,7 +14296,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const offAt = q => q && offsideOn() && offside.team === q.team && offside.set.has(q);
 		if (offAt(w)) { callOffside(w); return true; }
 		if (offAt(l) && db < 24) { callOffside(l); return true; }
-		if (act === "goal") { header(w); } else if (act === "clear") { clearance(w); } else { headPass(w); }
+		if (act === "goal") { header(w); } else if (act === "clear") { clearance(w, !!l); } else { headPass(w); }
 		return true;
 	}
 
@@ -14155,6 +14309,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		ball.owner = null;
 		ball.vx = Math.cos(a) * sp * out; ball.vy = Math.sin(a) * sp;
 		ball.z = 0; ball.vz = Math.random() < 0.5 ? 2 + Math.random() * 2 : 0;
+		ball.dipG = 0; ball.dipR = 0; ball.airK = 0; ball.curlT = 0;
 		ball.lastBy = gk; ball.kickedAt = frame; ball.shot = false; ball.indirect = null; ball.pen = null; ball.beaten = gk;
 		lastTouch = gk.team;
 		offside = { team: -1, set: new Set() };
@@ -14169,6 +14324,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		ball.vx = -ball.vx * (0.2 + Math.random() * 0.25);
 		ball.vy = ball.vy * 0.4 + (Math.random() * 2 - 1) * 3.5;
 		ball.z = 0; ball.vz = Math.random() < 0.4 ? 2.5 : 0;
+		ball.dipG = 0; ball.dipR = 0; ball.airK = 0; ball.curlT = 0;
 		lastTouch = p.team;
 		offside = { team: -1, set: new Set() };
 		ball.indirect = null; ball.from = null;
@@ -22230,13 +22386,13 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// ball). Kept for the whole kick, so the swing never changes its mind at contact.
 	const KICK_K3 = new WeakMap();
 	function kickKind3 (p) {
-		const live = !replayOn() && !odr, c = live ? KICK_K3.get(p) : null, key = `${p.kickPow}|${p.kickLoft ? 1 : 0}`;
+		const live = !replayOn() && !odr, c = live ? KICK_K3.get(p) : null, key = `${p.kickPow}|${p.kickLoft ? 1 : 0}|${p.kickK || ""}`;
 		if (c && c.key === key) { return c.kind; }
 		const snap = p.windSnap, pow = p.kickPow || 0.5;
 		const shot = snap ? !!snap.shot : !!(ball && ball.lastBy === p && ball.shot);
 		const own = p.team >= 0 && rel(p.team, p.x) < FW * 0.3;
 		const volley = p.windN === 1 && (p.recvZ || 0) > 10 && p.gotAt !== undefined && frame - p.gotAt < 16;
-		const kind = volley ? "volley" : p.kickLoft ? (shot ? "chip" : own && pow > 0.5 ? "clear" : "loft") : own && pow > 0.75 && !shot ? "clear" : pow > 0.55 || shot ? "drive" : "pass";
+		const kind = volley ? "volley" : shot && (p.kickK === "place" || p.kickK === "roll") ? "place" : p.kickLoft ? (shot ? "chip" : own && pow > 0.5 ? "clear" : "loft") : own && pow > 0.75 && !shot ? "clear" : pow > 0.55 || shot ? "drive" : "pass";
 		if (live) { KICK_K3.set(p, { key, kind }); }
 		return kind;
 	}
@@ -22244,6 +22400,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// thigh angle (forward +), knee fold, toe (+ up), the leg turned out (side-foot), the body's lean (+ back).
 	const KICK_SHAPE3 = {
 		pass: { bh: -0.42, bk: 1.1, ft: [ 0.88, 0.22, 0.08 ], out: 1.05, lean: -0.12, n: 0.8 },   // swung through far enough to read from the TV camera
+		place: { bh: -0.5, bk: 1.25, ft: [ 1.05, 0.2, 0.05 ], out: 0.95, lean: -0.16, n: 0.9 },   // a side-foot finish: the pass's shape, swung through further, opening the body
 		drive: { bh: -0.62, bk: 1.75, ft: [ 1.35, 0.12, -0.75 ], out: 0.12, lean: -0.3, n: 1 },
 		chip: { bh: -0.45, bk: 1.35, ft: [ 0.95, 0.4, 0.2 ], out: 0.2, lean: 0.18, n: 0.9 },
 		loft: { bh: -0.6, bk: 1.6, ft: [ 1.4, 0.15, -0.35 ], out: 0.3, lean: 0.12, n: 1 },
@@ -22306,9 +22463,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				bl = [ bf, bs, hb, br ];
 				// The ankle behind the ball's centre: the laces (toe pointed) for a drive, the inside of a
 				// foot turned out for a pass, lower and under it for a chip.
-				const side = kind === "pass" ? 0.9 * sk : 0;
-				const ay = kind === "chip" ? Math.max(ANK3, hb - br * 0.9) : kind === "pass" ? Math.max(ANK3, hb - br * 0.45) : Math.max(ANK3 + 0.2, hb - br * 0.3);
-				const ax = bf - br - (kind === "pass" ? 0.9 : 1.6), az = bs - side;
+				const side = (kind === "pass" || kind === "place") ? 0.9 * sk : 0;
+				const ay = kind === "chip" ? Math.max(ANK3, hb - br * 0.9) : (kind === "pass" || kind === "place") ? Math.max(ANK3, hb - br * 0.45) : Math.max(ANK3 + 0.2, hb - br * 0.3);
+				const ax = bf - br - ((kind === "pass" || kind === "place") ? 0.9 : 1.6), az = bs - side;
 				const hj = hipAt3(r, kf);
 				C = { ax, ay, az, hj: hj[1] };
 				if (!replayOn() && !odr) { KICK_C3.set(p, C); }
@@ -22325,7 +22482,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		footTo3(r, pl, lerp3(pg.x, plantX, plantW), lerp3(pg.y, ANK3, plantW), lerp3(pg.z, plantZ, plantW), lerp3(pg.toe, 0, plantW));
 		// The kicking leg: its contact pose from the ball (solved now), the swing around it.
 		const kg = G.feet[kf];
-		footTo3(r, kf, C.ax, C.ay, C.az, kind === "drive" || kind === "clear" || kind === "volley" ? -0.85 : kind === "pass" ? 0.1 : -0.3);
+		footTo3(r, kf, C.ax, C.ay, C.az, kind === "drive" || kind === "clear" || kind === "volley" ? -0.85 : (kind === "pass" || kind === "place") ? 0.1 : -0.3);
 		const Cp = [ r.hip[kf].rotation.z, -r.kn[kf].rotation.z, r.an[kf].rotation.z - (-r.kn[kf].rotation.z - r.hip[kf].rotation.z) ], Cx = r.hip[kf].rotation.x;
 		const L = kickLeg3(k, kind, pow, n, Cp);
 		footTo3(r, kf, kg.x, kg.y, kg.z, kg.toe);   // his running leg, for the blend
@@ -26310,6 +26467,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	if (window.__ff) { Object.assign(window.__ff, { banFor, renewWorth, renewPlan, assistContracts, unrestReasons, finalYearReview, windowEvents, renderLeague, reportText, rolloverClub, showContract, goalCall, COMM, cupNight, cupTie, cupPens, ensureCup, seasonAwards, youthIntake, promoteYouth, releaseYouth, renderExtras, CUP_NIGHTS, ensureDrama, dramaAfterMatch, resolveIssue, pressureAfterMatch, fansAtFullTime, renewRefusal, signRefusal, sellRefusal, renderDrama, temperOf, signPlayer, sellPlayer, rejectBid, weeklyClub, flareUp, flareTick, flareStats, flareChance, set flaresLive (v) { flaresLive = !!v; }, halfTimeRow, resolveHalfTime, musicState () { return { tracks: TRACKS.map(x => x.name), vol: musicVol, level: musicLevel(), sel: !!$("musicVol"), next: trackNext, playing: music ? music.track : null }; }, setMusicVol, grooveBarTest (k) { ensureAudio(); const was = music; music = { g: audio.createGain() }; try { grooveBar(audio.currentTime + 0.05, 9, TRACKS[k]); return true; } finally { music.g.disconnect(); music = was; } }, voiceState () { return { on: voiceOn, available: voiceAvailable(), button: !!$("voiceBtn"), spoke: speakLine("Test line", "goal") }; }, commitFoulTest (r) { if (state !== "play") { return null; } freeze = 0; const off = outfield(1)[0], vic = outfield(0).sort((a, b) => dist(a, off) - dist(b, off))[0]; return flareUp(off, vic, true, "", { force: true, rnd: () => r }); } }); }
 	// Offside, the two commentators and the chants.
 	if (window.__ff) { Object.assign(window.__ff, { kickTest (p, x, y, sp, restart) { if (restart) { deadBall = { kind: restart, taker: p }; } ball.owner = null; kick(p, x, y, sp); }, aerialTest (t) { lastTouch = t; return aerial(); }, chantLogTest () { return chantLog.slice(); }, CALLERS, COLOUR, GOAL_SHOUT, goalShout }); }
+	if (window.__ff) { Object.assign(window.__ff, { shotKind, shotFlight, shootAt, header, headPass, clearance, flickOn, headPower, GRAV, finQ }); }   // the strike and the header (22a)
 	if (window.__ff) { Object.assign(window.__ff, { trophyCeremony, ceremonySeek, ceremonyInfo, endCeremony, queueTrophy, trophyDue, lastCeremony: () => lastCeremony }); }
 	if (window.__ff) { Object.assign(window.__ff, { setOpponent, yourKit, matchGround, welcomeCall, openMatchCentre, closeMatchCentre, formOf, makeSub, subPool, startSubWalk, applause, subPerf, youStrTest (v) { YOU.str = v; }, logGoalTest (t, n) { (t === 0 ? matchGoals : matchGoalsOpp).push(n); } }); Object.defineProperties(window.__ff, { subWalks: { get: () => subWalks }, lastApplause: { get: () => lastApplause } }); }
 	if (window.__ff) { Object.assign(window.__ff, { ensureCont, contNight, contFixture, contSimAll, contQualify, contNext, contSeed, setCcStart, ccPath, ccGroups, ccTable, ccAgg, ccWinner, renderCont, CC_NIGHTS, currentFixture, simulateMine, restoreGuest, saveLeague, renderLeague }); }
