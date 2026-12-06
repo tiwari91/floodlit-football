@@ -296,6 +296,10 @@
 	const CER_IDLE_A = [ "hips", "folded", "back", "chat", "bounce", "loose", "front", "folded", "chat", "hips", "bounce" ];
 	const CER_IDLE_B = [ "loose", "hips", "chat", "front", "folded", "hips", "bounce", "loose", "back", "folded", "chat" ];
 	const CER_STAGE_A = [ "hips", "loose", "folded", "front", "hips", "loose", "back", "folded", "loose", "hips", "front" ];
+	// Each man's own way of standing in line (by his place in it, so no two are alike): his hands higher or lower and
+	// further forward or back in whatever he does with them (hands on hips, folded, behind or in front, a clap), his
+	// shoulders turned a little one way or the other, his head a little off the presenter.
+	const CER_STY_DY = [ 0, 1.3, -1.3, 0.65, -0.65 ], CER_STY_DX = [ 0, -0.8, 0.8 ], CER_STY_TW = [ -0.12, 0.05, 0.17, -0.03 ], CER_STY_HY = [ 0.14, -0.1, 0.04, -0.2, 0.24, -0.04 ];
 	const CER_SHOW = [ "fist", "kiss", "wave", "V", "clapHigh" ], CER_PARTY = [ "V", "fists", "clapHigh", "V", "fists", "point" ], CER_BUS = [ "wave", "V", "fists", "clapHigh", "wave2" ];
 	const cerTreadH = (n, top) => (n <= 0 ? 0 : n >= 5 ? top : CER_STAGE.H * (n - 0.5) / 4);   // the grass, the four treads, the deck
 	// How high a man's feet are carried as he climbs: s counts treads (0 on the grass before them, 6 on the deck past them).
@@ -317,7 +321,8 @@
 			const isCapt = p === C.capt, seed = Math.random(), j = others.indexOf(p);
 			const pl = { p, i, start, isCapt, seed, rate: 0.85 + 0.4 * Math.random(), ph0: Math.random() * 40, per: 7 + 5 * Math.random(), jx: (Math.random() - 0.5) * 2.4, jz: (Math.random() - 0.5) * 4.4, qFace: (Math.random() - 0.5) * 0.3,
 				lead: i % 2, idleA: CER_IDLE_A[i % 11], idleB: CER_IDLE_B[i % 11], stageA: CER_STAGE_A[i % 11], stageB: i % 2 ? "wave" : "medal", show: CER_SHOW[i % CER_SHOW.length], party: CER_PARTY[i % CER_PARTY.length], bus: CER_BUS[i % CER_BUS.length],
-				hopPer: 0.56 + 0.2 * Math.random(), hopPh: Math.random(), hopA: i % 4 === 3 ? 0 : 2.6 + 3 * Math.random(), delay: Math.random() * 0.3, P: { g: [] } };
+				hopPer: 0.56 + 0.2 * Math.random(), hopPh: Math.random(), hopA: i % 4 === 3 ? 0 : 2.6 + 3 * Math.random(), delay: Math.random() * 0.3, P: { g: [] },
+				sty: { dy: CER_STY_DY[i % 5], dx: CER_STY_DX[Math.floor(i / 5) % 3], tw: CER_STY_TW[i % 4], hy: CER_STY_HY[i % 6], el: 0.25 + 0.15 * ((i * 3) % 5) } };
 			pl.queue = q => [ left - 34 - 20 * q + pl.jx, C.laneS + 0.22 * q * q + pl.jz ];
 			const q0 = pl.queue(0);
 			pl.gather = [ pl.queue(i)[0] + (Math.random() - 0.5) * 26, pl.queue(i)[1] + 10 + Math.random() * 26 ];
@@ -414,7 +419,7 @@
 	}
 	// Clear a figure's orders for this frame (cerPose3D reads them once pose3D has stood or walked him).
 	function cerOrders (P, ph) {
-		P.g.length = 0; P.ph = ph; P.stairs = undefined; P.lead = 0; P.hopA = 0; P.hopU = 0; P.crouch = 0; P.sway = 0; P.lean = 0; P.bow = 0; P.twist = 0; P.headYaw = null; P.headPitch = 0; P.expr = 0; P.troph = null; P.hs = null; P.give = null; P.pt = null;
+		P.g.length = 0; P.ph = ph; P.stairs = undefined; P.lead = 0; P.hopA = 0; P.hopU = 0; P.crouch = 0; P.sway = 0; P.lean = 0; P.bow = 0; P.twist = 0; P.headYaw = null; P.headPitch = 0; P.expr = 0; P.troph = null; P.hs = null; P.sty = null; P.give = null; P.pt = null;
 		return P;
 	}
 	// An arm to a point: the wrist at (tx, ty, tz) in his own frame (x forward, y up from his feet, z to his right),
@@ -495,18 +500,19 @@
 		{ const hy = P.headYaw || 0; r.head.rotation.y = 0.6 * hy; r.neck.rotation.y = 0.4 * hy; }   // (his own to turn: not following the ball, which is not there)
 		if (P.expr) { r.expr = P.expr; }
 		// The arms, one gesture over another: [ what, how much ].
-		const O = i => (i ? 1 : -1);
+		const O = i => (i ? 1 : -1), sx = P.sty ? P.sty.dx : 0, sy = P.sty ? P.sty.dy : 0;   // his own way with his hands (planCeremony)
 		for (const [ kind, w0 ] of P.g) {
 			const w = clamp(w0, 0, 1);
 			if (w <= 0.002) { continue; }
-			if (kind === "hips") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, 0.2, 16.3, O(i) * 4.3, -0.5, 0.1, O(i)); } }
-			else if (kind === "folded") { cerArm3(r, 1, w, 3.7, 20.3, -2.1, 0.1, -1, 0.7); cerArm3(r, 0, w, 4.2, 19.6, 2.1, 0.1, -1, -0.7); }
-			else if (kind === "back") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, -2.9, 15.6, O(i) * 1.1, -0.4, 0.2, O(i)); } }
-			else if (kind === "front") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, 3.1, 14.4, O(i) * 0.7, 0.2, 0, O(i)); } }
+			if (kind === "rest") { for (let i = 0; i < 2; i++) { r.el[i].rotation.z = lerp3(r.el[i].rotation.z, P.sty ? P.sty.el : 0.3, w); r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.2 * sx, w); } }   // arms hanging: his own elbow bend, and a little forward or back
+			else if (kind === "hips") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, 0.2 + 0.5 * sx, 16.3 + 0.6 * sy, O(i) * 4.3, -0.5, 0.1, O(i)); } }
+			else if (kind === "folded") { cerArm3(r, 1, w, 3.7 + 0.3 * sx, 20.3 + 0.8 * sy, -2.1, 0.1, -1, 0.7); cerArm3(r, 0, w, 4.2 + 0.3 * sx, 19.6 + 0.8 * sy, 2.1, 0.1, -1, -0.7); }
+			else if (kind === "back") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, -2.9 + 0.3 * sx, 15.6 + sy, O(i) * 1.1, -0.4, 0.2, O(i)); } }
+			else if (kind === "front") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, 3.1 + 0.5 * sx, 14.4 + sy, O(i) * 0.7, 0.2, 0, O(i)); } }
 			else if (kind === "chat") { cerArm3(r, 1, w, 5.2 + 0.9 * Math.sin(ph * 1.9), 19.2 + 1.3 * Math.sin(ph * 2.7), 3.6 + 1.1 * Math.sin(ph * 1.3), -0.3, -1, 0.5); cerArm3(r, 0, w * 0.6, 3.6, 17.8 + 0.6 * Math.sin(ph * 1.7 + 1), -3.9, -0.3, -1, -0.5); }
 			else if (kind === "clap" || kind === "slowclap") {
 				const slow = kind === "slowclap", open = rm ? 0.4 : Math.abs(Math.sin(ph * (slow ? 3.4 : 7.5)));
-				for (let i = 0; i < 2; i++) { cerArm3(r, i, w, slow ? 4.4 : 5, slow ? 18.4 : 20.6, O(i) * (0.35 + 1.5 * open), -0.2, -1, O(i) * 0.8); }
+				for (let i = 0; i < 2; i++) { cerArm3(r, i, w, (slow ? 4.4 : 5) + sx, (slow ? 18.4 : 20.6) + 1.4 * sy, O(i) * (0.35 + 1.5 * open), -0.2, -1, O(i) * 0.8); }
 			} else if (kind === "medal") { cerArm3(r, 1, w, 3.7, 21.4, 0.7, -0.2, -1, 0.7); r.neck.rotation.z -= 0.32 * w; r.head.rotation.y *= 1 - w; r.neck.rotation.y *= 1 - w; }   // lifted on its ribbon to look at
 			else if (kind === "kiss") { cerArm3(r, 1, w, 3.5, 26.3, 0.5, -0.2, -0.6, 1); r.neck.rotation.z -= 0.12 * w; }
 			else if (kind === "fist") { const pm = rm ? 0.6 : Math.pow(0.5 + 0.5 * Math.sin(ph * 7), 2); cerArm3(r, 1, w, 2.4, 28.2 + 4 * pm, 5.2, -0.4, -0.5, 1); cerArm3(r, 0, w * 0.5, 2.6, 18.6, -4.4, -0.3, -1, -0.6); }
@@ -695,6 +701,8 @@
 			// Waiting, in the line or in his place on the stage: his own way of standing, changing now and then;
 			// his weight going from one foot to the other; looking at whoever is at the presenter (or the captain).
 			if (iw > 0) {
+				const restW = iw * ((kA === "loose" || kA === "bounce" ? 1 - mix : 0) + (kB === "loose" || kB === "bounce" ? mix : 0));
+				if (restW > 0) { P.g.push([ "rest", restW ]); }   // arms hanging, each man his own way (cerPose3D)
 				if (kA !== "loose" && kA !== "bounce") { P.g.push([ kA, iw * (1 - mix) ]); }
 				if (kB !== "loose" && kB !== "bounce") { P.g.push([ kB, iw * mix ]); }
 				const bn = (kA === "bounce" ? 1 - mix : 0) + (kB === "bounce" ? mix : 0);
@@ -702,7 +710,8 @@
 				P.sway = iw * 0.5 * Math.sin(P.ph * 0.31 + pl.seed * 20);
 				const at = (t >= C.tTrophy - 1 && C.walk.get(C.capt)) || { x: C.presX - 6, z: C.laneP };
 				const look = wrapA(Math.atan2(at.z - s.z, at.x - s.x) - face);
-				P.headYaw = lerp3(-clamp(look, -0.95, 0.95) * 0.85 + 0.16 * Math.sin(P.ph * 0.43 + pl.seed * 7), -0.75, chat * (queued ? 1 : 0));
+				P.headYaw = lerp3(-clamp(look, -0.95, 0.95) * 0.85 + 0.16 * Math.sin(P.ph * 0.43 + pl.seed * 7) + pl.sty.hy, -0.75, chat * (queued ? 1 : 0));
+				P.twist += iw * pl.sty.tw; P.sty = pl.sty;
 				// A hand for the man who has just got his medal: some of them, not all, each time.
 				let cl = 0;
 				for (const o of C.order) { const dt = t - o.medalAt; if (o !== pl && dt > 0 && dt < 2 && ((pl.i * 7 + o.i * 3) % 5) < 2) { cl = Math.max(cl, cerSmooth((dt - 0.05) / 0.3) * (1 - cerSmooth((dt - 1.45) / 0.45))); } }
