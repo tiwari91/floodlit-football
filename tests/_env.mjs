@@ -78,8 +78,12 @@ while os.getppid() == ppid:
 // doing) can stall a page that long while it loads three.js or builds a scene, so every page here waits up to
 // FF_TIMEOUT ms (default 90 s) for an action. A check's own explicit timeout is left as it is.
 const ACTION_TIMEOUT = Number(process.env.FF_TIMEOUT || 90000);
+export const LAUNCH = { executablePath: CHROME, headless: true, args: [ "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required" ] };
+// Under tests/run.mjs every suite shares one Chrome (FF_BROWSER_WS, its address): each gets its own contexts, and
+// its close() only lets go of them. A suite run on its own starts its own Chrome as before.
 export async function launch () {
-	const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: [ "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required" ] });
+	const ws = process.env.FF_BROWSER_WS;
+	const browser = ws ? await chromium.connect(ws) : await chromium.launch(LAUNCH);
 	const newContext = browser.newContext.bind(browser), newPage = browser.newPage.bind(browser);
 	browser.newContext = async (...a) => { const ctx = await newContext(...a); ctx.setDefaultTimeout(ACTION_TIMEOUT); return ctx; };
 	browser.newPage = async (...a) => { const page = await newPage(...a); page.setDefaultTimeout(ACTION_TIMEOUT); return page; };
