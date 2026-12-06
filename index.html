@@ -20673,7 +20673,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			let i = 1; while (i < R.length - 2 && y > R[i + 1][0]) { i++; }
 			const a = R[i], b = R[i + 1], t = clamp((y - a[0]) / (b[0] - a[0]), 0, 1), m = k => a[k] + (b[k] - a[k]) * t;
 			const ox = m(4), dx = pos[v] - ox, dz = pos[v + 2], q = Math.hypot(dx / (dx >= 0 ? m(2) : m(3)), dz / m(1));
-			const k = k0 * k0 * (3 - 2 * k0), s = 1 + (OUT / Math.max(q, 0.05) - 1) * k;
+			// (a point that lies inside the column, as in the groove down the nape, is brought out sooner, or the column showed through there)
+			const k1 = q < OUT ? clamp(k0 * 3.3, 0, 1) : k0, k = k1 * k1 * (3 - 2 * k1), s = 1 + (OUT / Math.max(q, 0.05) - 1) * k;
 			pos[v] = ox + dx * s; pos[v + 2] = dz * s;
 			// and its surface faces as the column's does there, so the light runs on across the ring
 			const d = dx >= 0 ? m(2) : m(3), w = m(1), ex = dx / (d * d), ez = dz / (w * w), el = Math.hypot(ex, ez) || 1;
