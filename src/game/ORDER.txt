@@ -46,6 +46,7 @@
 23-effects.js
 24-ai.js
 25-team-shape.js
+25a-defending-together.js
 26-runs-off-the-ball.js
 27-simulation.js
 28-corners-and-goal-kicks.js

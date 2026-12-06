@@ -299,7 +299,7 @@
 		let best = null, bd = Infinity;
 		const spot = ball.z > 0 ? { x: ball.landX, y: ball.landY } : null;
 		for (const p of outfield(t)) {
-			const d = spot ? dist(p, spot) / (BASE_SPD * 1.35) : timeToBall(p) + (p.kickCd > 0 ? 30 : 0);
+			const d = (spot ? dist(p, spot) / (BASE_SPD * 1.35) : timeToBall(p) + (p.kickCd > 0 ? 30 : 0)) * stepOut(p, t);
 			if (d < bd) { bd = d; best = p; }
 		}
 		return best;
@@ -466,7 +466,7 @@
 			// Wide in the final third: cross it into the box.
 			if (rel(p.team, p.x) > FW * 0.72 && isWide(p.y) && Math.random() < 0.45) {
 				const goalX = attackX(p.team);
-				const box = outfield(p.team).filter(m => m !== p && inAttackBox(m));
+				const box = outfield(p.team).filter(m => m !== p && inAttackBox(m) && !(offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))));   // (not a man he can see is offside)
 				if (box.length) {
 					const m = box.sort((a, b) => openness(b) - openness(a))[0];
 					const bend = (Math.random() < 0.5 ? 1 : -1) * (8 + Math.random() * 16) * GH;
@@ -501,7 +501,7 @@
 			// Now and then a defender or midfielder hits one over the top to a forward.
 			const longRate = { possession: 0.015, balanced: 0.05, direct: 0.12, counter: 0.1 }[style[p.team]];
 			if ((p.role === "def" || p.role === "mid") && Math.random() < longRate * (tr(p, "playmaker") ? 1.6 : 1) * (outfield(p.team).some(m => tr(m, "target")) ? 1.4 : 1)) {
-				const f = outfield(p.team).filter(m => m.role === "fwd" && rel(p.team, m.x) - rel(p.team, p.x) > 300)
+				const f = outfield(p.team).filter(m => m.role === "fwd" && rel(p.team, m.x) - rel(p.team, p.x) > 300 && !(offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))))
 					.sort((a, b) => (openness(b) + (tr(b, "target") ? 70 : 0)) - (openness(a) + (tr(a, "target") ? 70 : 0)))[0];
 				if (f) {
 					const [ lx, ly ] = leadPoint(p, f);

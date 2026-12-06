@@ -1,0 +1,141 @@
+	/* ---------- defending together ----------
+	   Without the ball a side defends as a unit, worked out once a frame for each side (defendPlan):
+	   - The back line holds one depth (the team shape's) and moves as one. A defender picks up the man in his
+	     channel by shading across to him, not by following him: out of the line he would play everyone onside
+	     or leave a hole. Only with the ball at the edge of the box does marking turn tight and man for man.
+	   - When a defender has gone out to the ball, the ones beside him squeeze across to cover the gap, the
+	     nearest a stride deeper; with the ball wide the far full-back is tucked in already (the shape's shift).
+	   - Marking by job: centre-backs take the men in the middle, full-backs the wide men, midfielders the
+	     runners from deep; a midfielder passes his man on at the back line rather than dropping into it.
+	     At a cross the marker is goal-side and a little ball-side of his man, watching the ball.
+	   - The holding midfielders stand in the lane from the ball to their striker.
+	   - On a press (a high press, or a pressing trigger for a mid block) the men nearest the carrier's short
+	     passes step onto those lanes while the nearest goes to the ball. */
+	function defendPlan (t, busy, o, presser) {
+		const plan = { mark: new Map(), spot: new Map(), kind: new Map(), danger: false, L: 0 };
+		const sh = teamShapeInfo(t), u = Math.sqrt(S), bx = rel(t, ball.x);
+		const danger = plan.danger = bx < FMT.box + 100 * S;
+		const abs = r => (t === 0 ? r : FW - r);
+		// One of the back line out on the man with the ball: the rest come up behind him (six metres or so off),
+		// rather than leave him out there on his own with the line a long way back.
+		let up = 0;
+		if (o && !danger && presser && presser.role === "def" && dist(presser, o) < 150 * u) { up = clamp(rel(t, presser.x) - 75 * u - sh.defX, 0, Math.max(0, bx - 45 * S - sh.defX)); }
+		const L = plan.L = sh.defX + up;
+		const all = outfield(t), mine = all.filter(p => !busy.has(p)), slot = new Map();
+		for (const p of all) { const s = slotTarget(p); if (up && p.role === "def") { s[0] = abs(rel(t, s[0]) + up); } slot.set(p, s); }
+		const slotY = p => slot.get(p)[1];
+		const them = outfield(1 - t);
+		// Who needs a man: their players in our part of the pitch, the deepest first.
+		const threats = them.filter(q => q !== o && rel(t, q.x) < FW * (0.45 - (t === 0 ? 0.07 * Math.max(0, mentality[0]) : 0))).sort((a, b) => rel(t, a.x) - rel(t, b.x));
+		const free = new Set(mine);
+		// The lane to their striker comes first for one man: the deepest central midfielder who is free keeps out of
+		// the marking in midfield when there is a striker to screen (the others pick the men up).
+		const strikers = them.filter(q => q.role === "fwd" && q !== o && rel(t, q.x) < bx - 60 * u);
+		const holders = mine.filter(p => p.role === "mid" && !p.cam && !isWide(p.by, 0.2)).sort((a, b) => rel(t, a.bx) - rel(t, b.bx));
+		const screening = !!o && !danger && strikers.length > 0 && bx > sh.midX + 20 * u, anchor = screening ? holders[0] : null;
+		for (const q of threats) {
+			const lineZone = rel(t, q.x) < L + 90 * u, wide = isWide(q.y, 0.3);
+			let best = null, bc = Infinity;
+			for (const p of free) {
+				let c;
+				if (danger) {
+					c = dist(p, q) - (p.role === "def" ? 60 : 0);
+					if (p.role === "def") { c -= isWide(p.by, 0.25) === wide ? 40 : 0; }   // full-backs the wide men, centre-backs the middle
+					if (q.role === "mid" && p.role === "mid") { c -= 50; }                  // the runner from deep is a midfielder's
+					if (p.role === "def" && rel(t, q.x) > L + 50 * u) { c += 90; }             // and so is the man waiting on the edge of the box, in front of the line
+				} else if (lineZone) {
+					c = p.role === "def" ? Math.abs(slotY(p) - q.y) + dist(p, q) * 0.3 : dist(p, q) + 150 * u;
+				} else {
+					c = p.role === "def" || p === anchor ? Infinity : dist(p, q) + (p.role === "fwd" ? 80 : 0);
+				}
+				if (p.markMan === q) { c -= 45 * u; }   // he stays with the man he has
+				if (c < bc) { bc = c; best = p; }
+			}
+			if (best && bc < 520 * u) { plan.mark.set(best, q); free.delete(best); }
+		}
+		for (const p of all) { p.markMan = plan.mark.get(p) || null; }
+		const gxl = t === 0 ? 0 : FW;
+		for (const [ p, q ] of plan.mark) {
+			const qx = q.x + q.vx * 8, qy = q.y + q.vy * 8, gx = gxl - qx, gy = FH / 2 - qy, gd = Math.hypot(gx, gy) || 1;
+			const gap = clamp(40 - (A(p, "def") - 65) * 0.6, 22, 55);   // tight, tighter for good markers
+			let x = qx + gx / gd * gap, y = qy + gy / gd * gap;
+			if (danger) {
+				if (isWide(ball.y, 0.2)) {   // a cross coming: goal-side and ball-side of him, so the ball has to come past the marker
+					const cx = ball.x - qx, cy = ball.y - qy, cd = Math.hypot(cx, cy) || 1;
+					x = qx + gx / gd * gap * 0.8 + cx / cd * gap * 0.4; y = qy + gy / gd * gap * 0.8 + cy / cd * gap * 0.4;
+				}
+				plan.kind.set(p, "tight");
+			} else if (p.role === "def") {
+				// In the line: level with it (half a stride deeper with his man on his shoulder), across towards him.
+				const r = rel(t, slot.get(p)[0]) - (Math.abs(rel(t, q.x) - L) < 45 * u ? 12 * u : 0);
+				// (A full-back comes inside for his man less far than he goes out: the line keeps its width.)
+				const fb = isWide(p.by, 0.25), inner = p.by < FH / 2 ? 1 : -1;
+				x = abs(r); y = clamp(y, slotY(p) - (fb && inner < 0 ? 35 : 70) * u, slotY(p) + (fb && inner > 0 ? 35 : 70) * u);
+				plan.kind.set(p, "line");
+			} else {
+				if (rel(t, x) < L + 22 * u) { x = abs(L + 22 * u); }   // passed on to the back line
+				plan.kind.set(p, "mark");
+			}
+			plan.spot.set(p, [ x, y ]);
+		}
+		// The rest of the back line: their slots, squeezing across behind a defender who has gone out to the ball.
+		const defs = all.filter(p => p.role === "def"), line = defs.filter(p => !busy.has(p) && plan.kind.get(p) !== "tight");
+		const gone = defs.filter(p => !line.includes(p) && (busy.has(p) || Math.hypot(p.x - slot.get(p)[0], p.y - slotY(p)) > 80 * u));
+		for (const p of line) {
+			if (!plan.spot.has(p)) { plan.spot.set(p, slot.get(p).slice()); plan.kind.set(p, "line"); }
+		}
+		for (const a of gone) {
+			const ya = busy.has(a) ? a.y : slotY(a);
+			const by = line.slice().sort((p, q) => Math.abs(slotY(p) - ya) - Math.abs(slotY(q) - ya));
+			const sides = [ by.find(p => slotY(p) < ya), by.find(p => slotY(p) >= ya) ].filter(Boolean);
+			for (const p of sides) {
+				const s = plan.spot.get(p);
+				s[1] += (ya - s[1]) * (p === by[0] ? 0.6 : 0.3);
+				if (p === by[0] && !danger) { s[0] = abs(rel(t, s[0]) - 10 * u); }   // the cover man, a stride deeper
+			}
+		}
+		// The line moves at one pace: the furthest any of them is from his depth sets it for all.
+		plan.lineOff = line.reduce((m, p) => Math.max(m, Math.abs(plan.spot.get(p)[0] - p.x)), 0);
+		if (!o || danger) { return plan; }
+		// Pressing together: the short passes round the carrier are stepped onto.
+		const or = rel(t, o.x);
+		const hunt = !setPiece && (press[t] === "high" ? or > FW * 0.35 : press[t] === "mid" && pressTrigger(o) && or > FW * 0.4);
+		if (hunt) {
+			const opts = them.filter(q => q !== o && dist(q, o) < 330 * u && ![ ...plan.mark.values() ].includes(q)).sort((a, b) => dist(a, o) - dist(b, o)).slice(0, press[t] === "high" ? 3 : 2);
+			for (const q of opts) {
+				const p = [ ...free ].filter(m => m.role !== "def" && m !== anchor && !plan.spot.has(m) && dist(m, q) < 240 * u).sort((a, b) => dist(a, q) - dist(b, q))[0];
+				if (!p) { continue; }
+				const gx = gxl - q.x, gy = FH / 2 - q.y, gd = Math.hypot(gx, gy) || 1;
+				plan.spot.set(p, [ q.x + (o.x - q.x) * 0.3 + gx / gd * 12, q.y + (o.y - q.y) * 0.3 + gy / gd * 12 ]); plan.kind.set(p, "cut");
+			}
+		}
+		// Screening: a holding midfielder stands in the lane from the ball to their striker.
+		if (screening) {
+			for (const p of holders.slice(0, 2)) {
+				if (plan.spot.has(p) || !strikers.length) { continue; }
+				const [ sx, sy ] = slot.get(p);
+				let best = null, bd = Infinity, by = 0;
+				for (const q of strikers) {
+					const s = clamp((sx - ball.x) / ((q.x - ball.x) || 1), 0.1, 1), ly = ball.y + (q.y - ball.y) * s, d = Math.abs(ly - sy);
+					if (d < bd) { bd = d; best = q; by = ly; }
+				}
+				strikers.splice(strikers.indexOf(best), 1);   // one lane each
+				plan.spot.set(p, [ sx, clamp(by, sy - 120 * u, sy + 120 * u) ]); plan.kind.set(p, "screen");
+			}
+		}
+		return plan;
+	}
+	// A defender leaves his line for the man on the ball only when it is his to go to: with the ball well in front
+	// of the back line (a midfielder's ball), he counts as further from it than he is.
+	const stepOut = (p, t) => (p.role === "def" && ball.owner && ball.owner.team !== t && rel(t, ball.x) > teamShapeInfo(t).defX + 200 * Math.sqrt(S) ? 1.6 : 1);
+	// And only one defender goes: the second man to the ball is a midfielder if there is one anywhere near.
+	const helpOut = (p, t) => (p.role === "def" ? (rel(t, ball.x) < FMT.box + 100 * S ? 1.8 : 50) : 1) * stepOut(p, t);   // (round the box whoever is there helps)
+	// The man who covers behind the one pressing: whoever is goal-side of the ball and can best get to the spot
+	// behind him (not simply the next nearest to the ball, who was often level with it and never got round), and
+	// he keeps the job while he is still about as well placed as anyone. Never a defender: the back line covers
+	// by squeezing across behind its own man (defendPlan), and three of a back four round the ball left a striker free.
+	function coverMan (t, pool, spot) {
+		const u = Math.sqrt(S), at = { x: spot[0], y: spot[1] };
+		const c = pool.filter(p => p.role !== "def" && rel(t, p.x) < rel(t, ball.x) + 40 && dist(p, ball) < 420 * u).sort((a, b) => (dist(a, at) - (a.job === "second" ? 50 * u : 0)) - (dist(b, at) - (b.job === "second" ? 50 * u : 0)))[0];
+		return c || null;
+	}

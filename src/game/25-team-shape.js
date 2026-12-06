@@ -42,7 +42,7 @@
 		}
 		// The gaps between the lines: stretched with the ball, compact without it, and squeezed
 		// tighter still as the ball comes towards our goal.
-		let stretch = inPoss ? { possession: 0.95, balanced: 1.1, direct: 1.25, counter: 1.3 }[st] : { high: 0.9, mid: 0.8, low: 0.7 }[pr];
+		let stretch = inPoss ? { possession: 0.95, balanced: 1.1, direct: 1.25, counter: 1.3 }[st] : { high: 0.82, mid: 0.72, low: 0.64 }[pr];   // (without it: 10 to 15 m between the back line and the midfield)
 		if (!inPoss) { stretch *= clamp(0.6 + bx / FW * 0.6, 0.6, 1); }
 		let midX = clamp(defX + (base.mid - base.def) * stretch, FW * 0.18, FW * 0.85);
 		let fwdX = midX + (base.fwd - base.mid) * stretch;
@@ -79,7 +79,11 @@
 				if (p.lazy) { r = Math.max(r, offsideLine(p.team) - 10 + p.lazy); }
 			}
 		}
-		const ty = FH / 2 + (p.by - FH / 2) * sh.width + sh.shiftY;
+		// (Without the ball the back line is narrower than the midfield in front of it: about the width of the box.)
+		// Without the ball a forward waits level with their last defender, not beyond him: their line no longer has a
+		// man dropping off to keep him onside, and the first ball forward after winning it back was offside by yards.
+		if (!sh.inPoss && p.role === "fwd" && offsideOn()) { r = Math.min(r, offsideLine(p.team) - 10); }
+		const ty = FH / 2 + (p.by - FH / 2) * (!sh.inPoss && p.role === "def" ? clamp(sh.width * 0.9, 0.68, 0.74) : sh.width) + sh.shiftY;
 		return [ p.team === 0 ? r : FW - r, clamp(ty, 40, FH - 40) ];
 	}
 

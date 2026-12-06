@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, LAUNCH } from "./_env.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
-const SUITES = [ "switch", "subdead", "phone", "move", "club", "intro", "welcome", "nothree", "psr", "challenge", "europe", "homegrown", "loans", "awards", "abroad", "rules", "look", "drama", "happy", "ceremony", "ceremony-pose", "continental", "buyanyclub", "firstpick", "edit", "leaguefile", "kits", "matchinfo", "hub", "styles", "attrs", "offside", "corners", "intl", "worldcup", "euro", "summer", "backpass", "flare-legs", "setpiece-pose", "down-float", "slide-ground", "tvcam", "onspot", "campick", "dropoff", "slidewin", "jockey", "defpose", "motion", "marker", "kitdetail", "ux", "shotflight", "heading", "facelook", "groundlook", "hints" ];
+const SUITES = [ "switch", "subdead", "phone", "move", "club", "intro", "welcome", "nothree", "psr", "challenge", "europe", "homegrown", "loans", "awards", "abroad", "rules", "look", "drama", "happy", "ceremony", "ceremony-pose", "continental", "buyanyclub", "firstpick", "edit", "leaguefile", "kits", "matchinfo", "hub", "styles", "attrs", "offside", "corners", "intl", "worldcup", "euro", "summer", "backpass", "flare-legs", "setpiece-pose", "down-float", "slide-ground", "tvcam", "onspot", "campick", "dropoff", "slidewin", "jockey", "defpose", "teamdef", "motion", "marker", "kitdetail", "ux", "shotflight", "heading", "facelook", "groundlook", "hints" ];
 const JOBS = Math.max(1, Number(process.env.FF_JOBS || 3));
 // One Chrome for every suite (each suite still gets fresh contexts): starting and stopping Chrome 46 times cost
 // about half a minute. FF_SHARED=0 gives each suite its own Chrome again.

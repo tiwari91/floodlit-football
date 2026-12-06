@@ -145,7 +145,7 @@
 	// to be deeper). Following runners out had the line hovering round the penalty spot with the ball on the six-yard line.
 	function holdLine (p, target) {
 		if (rel(p.team, ball.x) > FMT.box + 20) { return target; }
-		const cap = teamShapeInfo(p.team).defX + 25 * Math.sqrt(S);
+		const cap = Math.max(teamShapeInfo(p.team).defX + 25 * Math.sqrt(S), rel(p.team, ball.x) - 10);   // (or level with the ball: a man waiting for the cut-back keeps his marker)
 		if (rel(p.team, target[0]) > cap) { target[0] = p.team === 0 ? cap : FW - cap; }
 		return target;
 	}
@@ -413,7 +413,7 @@
 		const chaser1 = keeperHolds || (ball.owner && ball.owner.team === 1) ? null : chaserFor(1);
 		const cover1 = (() => {
 			if (!ball.owner || ball.owner.team !== 0 || keeperHolds) { return null; }
-			const c = outfield(1).filter(p => p !== chaser1).sort((a, b) => dist(a, ball) - dist(b, ball));
+			const c = outfield(1).filter(p => p !== chaser1).sort((a, b) => dist(a, ball) * helpOut(a, 1) - dist(b, ball) * helpOut(b, 1));
 			return c[0] || null;
 		})();
 		// Goal-side of a carrier, `gap` towards the goal team t defends, allowing for where he is going.
@@ -422,28 +422,17 @@
 		// defender isn't a walk in on goal.
 		const second1 = (() => {
 			if (!cover1 || rel(1, ball.x) > FW * 0.7) { return null; }
-			const c = outfield(1).filter(p => p !== chaser1 && p !== cover1 && rel(1, p.x) < rel(1, ball.x) + 40).sort((a, b) => dist(a, ball) - dist(b, ball))[0];
-			return c && dist(c, ball) < 420 * Math.sqrt(S) ? c : null;
+			return coverMan(1, outfield(1).filter(p => p !== chaser1 && p !== cover1), goalSide(ball.owner, 1, 80 * Math.sqrt(S)));
 		})();
 
 		// Your teammates defend too. When the CPU has the ball, the nearest one
 		// covers goal-side of it (and presses if you are out of the play), and the
 		// rest pick up the red attackers closest to your goal.
 		let cover0 = null, second0 = null;
-		const marks0 = new Map();
 		if (ball.owner && ball.owner.team === 1 && !keeperHolds) {
-			const helpers = outfield(0).filter(p => players.indexOf(p) !== ctrl).sort((a, b) => dist(a, ball) - dist(b, ball));
+			const helpers = outfield(0).filter(p => players.indexOf(p) !== ctrl).sort((a, b) => dist(a, ball) * helpOut(a, 0) - dist(b, ball) * helpOut(b, 0));
 			cover0 = helpers[0] || null;
-			const back = helpers.slice(1).filter(p => rel(0, p.x) < rel(0, ball.x) + 40)[0];
-			if (back && dist(back, ball) < 420 * Math.sqrt(S) && rel(0, ball.x) < FW * 0.7) { second0 = back; }
-			const free = helpers.slice(1).filter(p => p !== second0);
-			// Only attackers in your part of the pitch need a man on them.
-			const threats = outfield(1).filter(q => q !== ball.owner && q.x < FW * (0.45 - 0.07 * Math.max(0, mentality[0]))).sort((a, b) => a.x - b.x);
-			for (const q of threats) {
-				if (!free.length) { break; }
-				free.sort((a, b) => dist(a, q) - dist(b, q));
-				marks0.set(free.shift(), q);
-			}
+			if (rel(0, ball.x) < FW * 0.7) { second0 = coverMan(0, helpers.slice(1), goalSide(ball.owner, 0, 80 * Math.sqrt(S))); }
 		}
 		const humanFar = dist(human(), ball) > 120;
 		// Each side's short-support player: the nearest outfielder to its ball carrier.
@@ -466,22 +455,24 @@
 				near(def).forEach((q, i) => airMen.set(q, [ land.x + back * (i ? 14 : 6), land.y + (i ? (land.y < FH / 2 ? 12 : -12) : 0) ]));
 			}
 		}
-		// The computer's defenders mark your attackers goal-side, too.
-		const marks1 = new Map();
-		if (ball.owner && ball.owner.team === 0 && !keeperHolds) {
-			const free = outfield(1).filter(p => p !== chaser1 && p !== cover1 && p !== second1);
-			const threats = outfield(0).filter(q => q !== ball.owner && rel(1, q.x) < FW * 0.45).sort((a, b) => b.x - a.x);
-			for (const q of threats) {
-				if (!free.length) { break; }
-				free.sort((a, b) => (dist(a, q) - (a.role === "def") * 60) - (dist(b, q) - (b.role === "def") * 60));   // prefer real defenders
-				marks1.set(free.shift(), q);
+		// The rest of each side without the ball defends together (25a): the back line, the marking, the screen.
+		const plans = [ null, null ];
+		if (!keeperHolds && !tut && state === "play") {
+			for (const t of [ 0, 1 ]) {
+				if (!(ball.owner ? ball.owner.team !== t : possTeam === 1 - t)) { continue; }
+				const busy = new Set(t === 1 ? [ chaser1, cover1, second1 ] : [ players[ctrl], cover0, second0 ]);
+				for (const q of airMen.keys()) { busy.add(q); }
+				if (cornerPlan) { for (const q of cornerPlan.role.keys()) { busy.add(q); } }
+				plans[t] = defendPlan(t, busy, ball.owner, t === 1 ? chaser1 : players[ctrl]);
 			}
 		}
+		const planKind = p => (plans[p.team] ? plans[p.team].kind.get(p) : undefined), manMarks = p => { const k = planKind(p); return k === "tight" || k === "mark"; };
 
 		// Under autopilot your man nearest the ball chases it as their chaser does, at the same pace.
 		const autoChaser = p => autoPilot && players.indexOf(p) === ctrl && !(ball.owner && ball.owner.team === 0);
 		readThePlay();
 		for (const p of players) {
+			p.job = p === chaser1 || autoChaser(p) ? "press" : p === cover1 || p === cover0 ? "cover" : p === second1 || p === second0 ? "second" : planKind(p) || null;   // his job without the ball (for the checks)
 			if (p.kickCd > 0) { p.kickCd--; }
 			if (p.jump > 0) { p.jump--; }
 			if (p.lungeCd > 0) { p.lungeCd--; }
@@ -680,15 +671,9 @@
 				const reach = pressReach(0, ball.owner), goes = (nearer && dp < reach) || dp < reach * 0.55;
 				target = goes ? goalSide(ball.owner || ball, 0, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
 				if (goes && ball.owner) { jock = ball.owner; }
-			} else if (marks1.has(p)) {
-				const q = marks1.get(p), qx = q.x + q.vx * 8, qy = q.y + q.vy * 8, gx = FW - qx, gy = FH / 2 - qy, gd = Math.hypot(gx, gy) || 1;
-				const gap = clamp(40 - (A(p, "def") - 65) * 0.6, 22, 55);   // tight, tighter for good markers
-				target = holdLine(p, [ qx + gx / gd * gap, qy + gy / gd * gap ]);
-			} else if (marks0.has(p)) {
-				// Stand goal-side of your man, between him and your goal.
-				const q = marks0.get(p), qx = q.x + q.vx * 8, qy = q.y + q.vy * 8, gx = 0 - qx, gy = FH / 2 - qy, gd = Math.hypot(gx, gy) || 1;
-				const gap = clamp(40 - (A(p, "def") - 65) * 0.6, 22, 55);   // tight, tighter for good markers
-				target = holdLine(p, [ qx + gx / gd * gap, qy + gy / gd * gap ]);
+			} else if (planKind(p)) {
+				target = plans[p.team].spot.get(p).slice();
+				if (manMarks(p) && p.role === "def") { target = holdLine(p, target); }   // goal-side of his man (a midfielder stays out with the man on the edge of the box)
 			} else {
 				target = spreadTarget(p, formationTarget(p));
 			}
@@ -711,7 +696,12 @@
 				let effort = clamp((ours ? 0.66 : 0.6) + off / 420, 0.6, 0.94) * work;
 				if (near > 520 && off < 90) { effort = Math.min(effort, 0.62); }
 				if (near < 240) { effort = Math.max(effort, 0.9 * work); }
-				if (marks0.has(p) || marks1.has(p)) { effort = Math.max(effort, (off > 50 ? 1 : 0.82) * work); }
+				if (manMarks(p)) { effort = Math.max(effort, (off > 50 ? 1 : 0.82) * work); }
+				const kd = planKind(p), pr = rel(p.team, p.x);
+				if (kd === "line") { effort = Math.max(effort, clamp(0.6 + plans[p.team].lineOff / 180, 0.6, 1)); }   // the back line steps up and drops as one
+				if (kd === "cut") { effort = Math.max(effort, 0.98); }
+				// A recovery run: caught on the wrong side of the ball as they come at us (or a defender ahead of his line), he sprints back.
+				if (!ours && plans[p.team] && ((p.role !== "fwd" && pr > rel(p.team, ball.x) + 40 && rel(p.team, ball.x) < FW * 0.6) || (p.role === "def" && pr > plans[p.team].L + 70 * Math.sqrt(S)))) { effort = Math.max(effort, 1.03); p.effort = Math.max(p.effort || 0, 0.9); }
 				p.effort = (p.effort || effort) + (effort - (p.effort || effort)) * 0.1;   // no sudden gear changes
 				sprint = p.effort;
 				if (p.run && p.run.kind === "behind" && ours) { sprint = p.run.burst ? 1.05 : off > 30 ? Math.max(sprint, 0.97) : sprint; }   // up to the shoulder briskly, the burst flat out
@@ -732,7 +722,7 @@
 			// Everyone reads the play at his own speed, so a side never slides across in lockstep.
 			const ours = ball.owner ? ball.owner.team === p.team : possTeam === p.team;
 			// The shape glides after the ball rather than chasing it; getting back is quicker than pushing on.
-			const k = ball.owner === p || p === chaser1 ? 1 : p.run && p.run.kind === "behind" && ours ? (p.run.burst ? 0.3 : 0.15) : p === cover1 || p === cover0 || p === second1 || p === second0 ? 0.3 : (0.03 + ((p.idx * 7 + p.team * 3) % 5) * 0.012) * (ours ? 1 : 1.8);
+			const k = ball.owner === p || p === chaser1 ? 1 : p.run && p.run.kind === "behind" && ours ? (p.run.burst ? 0.3 : 0.15) : p === cover1 || p === cover0 || p === second1 || p === second0 ? 0.3 : planKind(p) === "line" ? 0.14 : planKind(p) === "cut" ? 0.25 : planKind(p) === "screen" || planKind(p) === "mark" ? 0.12 : planKind(p) === "tight" ? 0.2 : (0.03 + ((p.idx * 7 + p.team * 3) % 5) * 0.012) * (ours ? 1 : 1.8);
 			p.tx += (target[0] - p.tx) * k;
 			p.ty += (target[1] - p.ty) * k;
 			let [ dvx, dvy ] = steer(p, diving ? target[0] : p.tx, diving ? target[1] : p.ty, BASE_SPD * spdMul * sprint, Math.hypot(target[0] - p.x, target[1] - p.y));
@@ -749,7 +739,7 @@
 				// Dropping off: a real player backpedals only at a jog. Quicker than that he opens his hips and runs
 				// side-on with his eyes on the ball, and flat out he turns and runs (a backwards sprint looked fake).
 				const back = away && p.role !== "gk" && sp >= BACKPEDAL_MAX;
-				const look = !back && (sp < 1.5 || away || p.role === "gk");
+				const look = !back && (sp < 1.5 || away || p.role === "gk" || (sp < BACKPEDAL_MAX && planKind(p) === "tight"));   // marking in the box, he watches the ball
 				const side = back && sp < TURN_AND_RUN ? toBall + Math.sign(off) * (Math.abs(off) - SIDE_ON) : null;   // side-on: mv turned SIDE_ON back toward the ball
 				p.dir = turnToward(p.dir, side !== null ? side : look || sp < 0.3 ? toBall : mv, look ? 0.12 : 0.2);
 			}
