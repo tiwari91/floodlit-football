@@ -1229,24 +1229,24 @@
 			r.spine.rotation.z = 0.2 * jump - 0.35 * Math.max(0, jump - 0.75) * 4;
 			r.neck.rotation.z = 0.3 * jump - 0.9 * Math.max(0, jump - 0.8) * 5;
 		}
-		// Sliding in: on his side, one leg out at the ball, an arm on the turf. He drops into it over the
-		// first frames, and once it is over (slideCd / lungeCd run on) he gets back up off the grass.
+		// Sliding in (slidePose3): down on his left hip, that leg folded flat on the grass, the other out at the
+		// ball, a hand on the turf behind him. He drops into it over the first frames, and once it is over
+		// (slideCd / lungeCd run on) he gets back up off the grass: from the slide to a crouch, then to his feet.
+		// rest: how far his height is taken from what touches the grass (grassLow3) instead of from his feet.
 		const slideT = p.slideAI > 0 ? 1 - p.slideAI / 12 : down ? 1 - p.lunge / 14 : -1;
 		const gu = getUp3(p, down), getUp = fall < 0 && dive < 0 ? gu : 0;
+		let rest = 0;
 		if (down) {
-			const e = rm ? 1 : smooth3(clamp(slideT / 0.22, 0, 1)), L = (o, t) => lerp3(o, t, e);
-			r.root.rotation.z = L(0, 1.05); y -= 5.5 * e;
-			r.hip[1].rotation.z = L(r.hip[1].rotation.z, 1.25); r.kn[1].rotation.z = L(r.kn[1].rotation.z, -0.05); r.hip[0].rotation.z = L(r.hip[0].rotation.z, 0.35); r.kn[0].rotation.z = L(r.kn[0].rotation.z, -1.7);
-			r.hip[0].rotation.x = L(r.hip[0].rotation.x, 0); r.hip[1].rotation.x = L(r.hip[1].rotation.x, 0); r.an[1].rotation.z = L(r.an[1].rotation.z, 0.3);
-			r.sh[0].rotation.z = L(r.sh[0].rotation.z, -1.7); r.sh[0].rotation.x = L(r.sh[0].rotation.x, -0.5); r.el[0].rotation.z = L(r.el[0].rotation.z, 0.2);
-			r.sh[1].rotation.z = L(r.sh[1].rotation.z, 0.8); r.sh[1].rotation.x = L(r.sh[1].rotation.x, 1.3); r.el[1].rotation.z = L(r.el[1].rotation.z, 0.5);
-			r.spine.rotation.z = L(r.spine.rotation.z, -0.2); r.neck.rotation.z = L(r.neck.rotation.z, 0.35);
+			rest = rm ? 1 : smooth3(clamp(slideT / 0.22, 0, 1));
+			slidePose3(r, rest);
 		} else if (getUp > 0) {
 			const w = smooth3(clamp(getUp, 0, 1));
 			r.root.rotation.z = 0.75 * w * w; y -= 3.2 * w;
 			for (let i = 0; i < 2; i++) { r.kn[i].rotation.z -= (i ? 0.6 : 1.3) * w; r.hip[i].rotation.z += (i ? 0.3 : 0.8) * w; }
 			r.sh[0].rotation.z = lerp3(r.sh[0].rotation.z, -1.2, w); r.sh[0].rotation.x = lerp3(r.sh[0].rotation.x, -0.4, w); r.el[0].rotation.z = lerp3(r.el[0].rotation.z, 0.3, w);   // a hand pushing off the turf
 			r.spine.rotation.z -= 0.3 * w;
+			slidePose3(r, smooth3(clamp((getUp - 0.5) / 0.5, 0, 1)));   // the first frames: still coming out of the slide
+			rest = smooth3(clamp(getUp / 0.3, 0, 1));
 		}
 		// Challenges on his feet, and shoulder to shoulder (challenge3): leaning in, the near leg poking at the
 		// ball; and the man who lost it stumbling.
@@ -1352,7 +1352,7 @@
 		if (fall >= 0) {
 			const k = fall < 0.22 ? smooth3(fall / 0.22) : fall < 0.62 ? 1 : 1 - smooth3((fall - 0.62) / 0.38);
 			r.root.rotation.z = -1.45 * k; r.root.rotation.x = 0.35 * k * Math.sin(idle * 2);
-			y += 2.8 * k;
+			y += 2.8 * k; rest = k;
 			for (let i = 0; i < 2; i++) { r.hip[i].rotation.z = (0.4 + 0.5 * i) * k; r.kn[i].rotation.z = -(0.9 + 0.6 * i) * k; r.sh[i].rotation.z = (-0.6 + 1.2 * i) * k; r.sh[i].rotation.x = (i ? 1 : -1) * 0.6 * k; r.el[i].rotation.z = 1.2 * k; }
 			r.spine.rotation.z = 0.35 * k; r.neck.rotation.z = 0.5 * k;
 		}
@@ -1419,6 +1419,13 @@
 		if (sulk > 0) {
 			r.spine.rotation.z -= 0.28 * sulk; r.neck.rotation.z -= 0.6 * sulk;   // measured: -z on the spine bows him forward, -z on the neck drops the chin
 			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z *= 1 - 0.7 * sulk; r.el[i].rotation.z *= 1 - 0.6 * sulk; }
+		}
+		// On the grass (a slide, the get-up, a fall): his height from whatever of him is lowest, so he lies on the
+		// turf, not in it or over it. A keeper's dive and his getting up: lifted clear if anything would go under.
+		if (rest > 0 || dive >= 0 || (gk && p.diveCd > 28)) {
+			let g = grassLow3(r, p);
+			y = Math.max(lerp3(y, -g.body, rest), -g.body);
+			if (y + g.all < 0) { g = armsClear3(r, p, y, g); y = Math.max(y, -g.all); }
 		}
 		if (p.cerP) { y += cerPose3D(r, p, x, z, dir); }   // at a trophy ceremony: its own poses over this one (44a)
 		r.root.position.set(x + ox, y, z + oz);

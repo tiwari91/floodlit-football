@@ -437,6 +437,49 @@ function blockTry3 (p, dir, m) {
 	w *= clamp((32 - Math.abs(lat)) / 10, 0, 1) * clamp((120 - along) / 40, 0, 1) * clamp((along + 45) / 20, 0, 1);
 	return w > 0.02 ? { w, side: l >= 0 ? 1 : -1 } : null;
 }
+// The slide, e of the way from the pose he is in (0..1). Worked out for the rig lying down: tipped back and rolled
+	// on to his left hip; the left thigh out to that side and forward with the shin folded back in, the whole leg
+	// flat on the turf on its outer side (the knee's hinge upright); the right leg straight out ahead, heel just
+	// off the grass and toes up; the left hand on the turf behind him, the right arm out for balance; eyes on the ball.
+	const SLIDE3 = [ [ "hip", 0, -0.82, 0.97, 1.83 ], [ "kn", 0, 0, 0, -1.75 ], [ "an", 0, 0, 0, -0.6 ], [ "hip", 1, 0.13, 0.07, 0.49 ], [ "kn", 1, 0, 0, -0.1 ], [ "an", 1, 0, 0, -0.45 ],
+		[ "sh", 0, -1.15, 0, -2.6 ], [ "el", 0, 0, 0, 0.25 ], [ "sh", 1, -0.9, 0, -0.3 ], [ "el", 1, 0, 0, 0.5 ] ];
+	function slidePose3 (r, e) {
+		if (!(e > 0)) { return; }
+		const to = (o, x, y, z) => { o.x = lerp3(o.x, x, e); o.y = lerp3(o.y, y, e); o.z = lerp3(o.z, z, e); };
+		to(r.root.rotation, -0.45, 0, 1.0); to(r.hips.rotation, 0, 0, 0); r.hips.position.z = lerp3(r.hips.position.z, 0, e); r.hips.position.y = lerp3(r.hips.position.y, 15.6, e);
+		to(r.spine.rotation, 0, 0, -0.4); to(r.chest.rotation, 0.25, 0, -0.15); to(r.neck.rotation, 0, 0, -0.3);
+		for (const [ k, i, x, y, z ] of SLIDE3) { to(r[k][i].rotation, x, y, z); }
+	}
+	// How low he reaches, standing at his spot at height 0 in the pose the rig is in (sized as he is drawn): the
+	// lowest skin of his trunk, legs and boots (body), of each arm (its elbow and hand), and of all of him with
+	// his head. Each joint counts from its own thickness, a boot from the heel and toe of its sole.
+	const GRASS_PT3 = [ [ "hips", 1.7 ], [ "chest", 2 ], [ "head", 1.6 ] ], GRASS_LEG3 = [ [ "hip", 1.5 ], [ "kn", 0.9 ], [ "an", 0.6 ] ], GRASS_ARM3 = [ [ "el", 0.6 ], [ "ha", 0.4 ] ];
+	function grassLow3 (r, p) {
+		const [ ht, br ] = bodyType3(p), R = r.root, ry = R.rotation.y;
+		R.position.set(0, 0, 0); R.rotation.y = 0; R.scale.set(ht * br, ht, ht * br); R.updateMatrixWorld(true);
+		let body = 1e9, head = 1e9; const arm = [ 1e9, 1e9 ];
+		for (const [ k, rad ] of GRASS_PT3) { const y = r[k].matrixWorld.elements[13] - rad * ht; if (k === "head") { head = y; } else { body = Math.min(body, y); } }
+		for (let i = 0; i < 2; i++) {
+			for (const [ k, rad ] of GRASS_LEG3) { body = Math.min(body, r[k][i].matrixWorld.elements[13] - rad * ht); }
+			for (const [ k, rad ] of GRASS_ARM3) { arm[i] = Math.min(arm[i], r[k][i].matrixWorld.elements[13] - rad * ht); }
+			const m = r.an[i].matrixWorld.elements;   // the sole: 0.8 under the ankle, from 1.3 behind it to 3.4 ahead
+			body = Math.min(body, m[13] - 1.3 * m[1] - 0.8 * m[5], m[13] + 3.4 * m[1] - 0.8 * m[5]);
+		}
+		R.rotation.y = ry; R.scale.setScalar(1);
+		return { body, arm, all: Math.min(body, head, arm[0], arm[1]) };
+	}
+	// A man lying at height y with an arm that would go into the turf: that arm swung at the shoulder until its
+	// elbow and hand are clear (one step along the measured slope). g: grassLow3 of the pose; returns it measured again.
+	function armsClear3 (r, p, y, g) {
+		for (let i = 0; i < 2; i++) {
+			const d = y + g.arm[i];
+			if (d >= 0) { continue; }
+			const o = r.sh[i].rotation, x0 = o.x;
+			o.x = x0 + 0.15; const sl = (grassLow3(r, p).arm[i] - g.arm[i]) / 0.15;
+			o.x = Math.abs(sl) > 1.5 ? x0 + clamp(-d / sl, -1, 1) : x0;
+		}
+		return grassLow3(r, p);
+	}
 // Slides seen, so the getting up afterwards is his: both cameras keep this up to date every frame.
 	function getUp3 (p, down) {
 		if (down) { SLID3.set(p, true); }
