@@ -24,7 +24,8 @@ async function open (gfx, extra = {}) {
 		const st = await page.evaluate(() => window.__ff.state);
 		if (st === "full") { break; }
 		if (st === "half") { await page.click("#ovButton"); await page.waitForFunction(() => window.__ff.state === "play", null, { timeout: 30000 }); }
-		await page.evaluate(() => { window.__ff.timeLeft = 0.05; });
+		// The clock run down by the game's own frames, not waited out (the kick-off countdown first).
+		await page.evaluate(() => { const F = window.__ff; F.timeLeft = 0.05; for (let i = 0; i < 2000 && F.state === "play"; i++) { F.step(1); } });
 		await page.waitForFunction(() => window.__ff.state !== "play", null, { timeout: 120000 });
 	}
 	await page.waitForFunction(() => window.__ff.state === "full", null, { timeout: 30000 });
@@ -32,7 +33,7 @@ async function open (gfx, extra = {}) {
 	return { ctx, page, errs };
 }
 const mem = page => page.evaluate(() => { const G = window.__ff.G3, m = G.renderer.info.memory; return { geo: m.geometries, tex: m.textures, kids: G.scene.children.length }; });
-const drawRate = page => page.evaluate(async () => { const F = window.__ff, d0 = F.drawn, t0 = performance.now(); await new Promise(r => setTimeout(r, 2500)); return { fps: Math.round((F.drawn - d0) / ((performance.now() - t0) / 1000)), ms: +F.drawMs.toFixed(2) }; });
+const drawRate = page => page.evaluate(async () => { const F = window.__ff, d0 = F.drawn, t0 = performance.now(); await new Promise(r => setTimeout(r, 1000)); return { fps: Math.round((F.drawn - d0) / ((performance.now() - t0) / 1000)), ms: +F.drawMs.toFixed(2) }; });
 
 {
 	const { ctx, page, errs } = await open("high");

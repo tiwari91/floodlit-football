@@ -1,5 +1,5 @@
 // Run: node tests/phone.mjs   (see tests/_env.mjs for the Playwright and Chrome settings)
-import { launch, serve, sleep, tally, OUT, devices, hostNoise, drawRate } from "./_env.mjs";
+import { launch, serve, sleep, tally, OUT, devices, hostNoise, drawRate, loaded, kickedOff } from "./_env.mjs";
 const server = serve(8795), URL = server.url;
 const { check, done } = tally();
 const browser = await launch();
@@ -10,7 +10,7 @@ async function phone (label, viewport) {
 	const errs = [];
 	page.on("pageerror", e => errs.push("pageerror: " + e.message));
 	page.on("console", m => { if (m.type() === "error" && !hostNoise(m.text())) { errs.push(m.text().slice(0, 160)); } });
-	await page.goto(URL); await sleep(1500);
+	await page.goto(URL); await loaded(page);
 	const head = await page.evaluate(() => ({ title: document.title, headTitle: !!document.querySelector("head > title"), bodyTitle: !!document.querySelector("body title"), icons: document.querySelectorAll("link[rel='icon']").length, og: !!document.querySelector("meta[property='og:title']"), pageH: document.documentElement.scrollHeight, more: getComputedStyle(document.getElementById("moreBtn")).display, groups: getComputedStyle(document.querySelector(".bargroups")).display, league: getComputedStyle(document.getElementById("league")).display, card: document.querySelector(".card").getBoundingClientRect().top, toggle: document.getElementById("menuToggle").getBoundingClientRect().bottom }));
 	await page.screenshot({ path: `${OUT}/${label}-menu.png` });
 	return { ctx, page, errs, head };
@@ -28,7 +28,7 @@ async function phone (label, viewport) {
 	check("portrait: More opens the drawer and remembers it", opened.groups !== "none" && opened.label === "Less" && opened.stored === "1", JSON.stringify(opened));
 	await page.tap("#moreBtn"); await sleep(200);
 	// kick off and look at the overhead picture
-	await page.tap("#ovButton"); await sleep(6500); await page.waitForFunction(() => window.__ff && window.__ff.state === "play", null, { timeout: 90000 }).catch(() => {});
+	await page.tap("#ovButton"); await kickedOff(page); await sleep(500);
 	await page.screenshot({ path: `${OUT}/portrait-match.png` });
 	const view = await page.evaluate(() => { const F = window.__ff; return { cam: F.camMode, state: F.state, FW: F.FW, FH: F.FH, w: document.getElementById("pitch").width, h: document.getElementById("pitch").height, cw: document.getElementById("pitchwrap").getBoundingClientRect().width, ch: document.getElementById("pitchwrap").getBoundingClientRect().height }; });
 	check("portrait: overhead camera on a taller-than-wide pitch area", view.cam === "top" && view.h > view.w && view.state === "play", JSON.stringify(view));
@@ -51,7 +51,7 @@ async function phone (label, viewport) {
 // ---- landscape ----
 {
 	const { ctx, page, errs } = await phone("landscape", { width: 844, height: 390 });
-	await page.tap("#ovButton"); await sleep(6500); await page.waitForFunction(() => window.__ff && window.__ff.state === "play", null, { timeout: 90000 }).catch(() => {});
+	await page.tap("#ovButton"); await kickedOff(page); await sleep(500);
 	const geo = await page.evaluate(() => { const t = document.getElementById("bcTicker"); const pads = document.querySelector(".pads").getBoundingClientRect(); const tr = t.getBoundingClientRect(); return { tickerHidden: t.hidden, tickerTop: tr.top, padsBottom: pads.bottom, touchTop: document.getElementById("touch").getBoundingClientRect().top, big: document.body.classList.contains("big") }; });
 	await page.screenshot({ path: `${OUT}/landscape-match.png` });
 	if (!geo.tickerHidden) {

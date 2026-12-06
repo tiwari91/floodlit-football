@@ -1,5 +1,5 @@
 // Run: node tests/look.mjs   The TV camera in 3D, the broadcast HUD and the goal replay.
-import { launch, serve, sleep, tally, OUT, devices, hostNoise, drawRate } from "./_env.mjs";
+import { launch, serve, sleep, tally, OUT, devices, hostNoise, drawRate, loaded, kickedOff } from "./_env.mjs";
 const server = serve(8797), URL = server.url;
 const { check, done } = tally();
 const browser = await launch();
@@ -9,9 +9,8 @@ async function open (label, opts, init = {}) {
 	page.on("pageerror", e => errs.push("pageerror: " + e.message));
 	page.on("console", m => { if (m.type() === "error" && !hostNoise(m.text())) { errs.push(m.text().slice(0, 160)); } });
 	await page.addInitScript(kv => { for (const [ k, v ] of Object.entries(kv)) { localStorage.setItem(k, v); } }, init);
-	await page.goto(URL); await sleep(1500);
-	await page.click("#ovButton"); await sleep(6500);
-	await page.waitForFunction(() => window.__ff && window.__ff.state === "play" && window.__ff.G3 && window.__ff.G3.shot, null, { timeout: 90000 }).catch(() => {});   // a busy machine can take longer
+	await page.goto(URL); await loaded(page);
+	await page.click("#ovButton"); await kickedOff(page, { need3D: true }); await sleep(500);
 	return { ctx, page, errs, label };
 }
 // Both touchlines and the ball in the picture, the 3D canvas showing, the shot the TV one.
@@ -60,7 +59,7 @@ for (const [ label, opts ] of [
 	const b = await page.evaluate(() => [ window.__ff.camMode, document.getElementById("pitch3d").hidden, localStorage.getItem("ff-cam2") ]);
 	check("C goes TV, 3D close, overhead, and saves each pick; overhead hides the 3D canvas", a[0] === "3d" && a[2] === "3d" && b[0] === "top" && b[1] === true && b[2] === "top", JSON.stringify({ a, b }));
 	await page.keyboard.press("c"); await sleep(200);
-	await page.reload(); await sleep(1500);
+	await page.reload(); await loaded(page);
 	const saved = await page.evaluate(() => window.__ff.camMode);
 	check("the saved TV choice survives a reload", saved === "tv", saved);
 	check("camera switching: no console errors", errs.length === 0, errs.join(" | "));

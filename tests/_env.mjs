@@ -41,6 +41,16 @@ export async function drawRate (page, { cap = 60, ms = 2000, tries = 4, ok = () 
 	}
 	return m;
 }
+// The page has loaded the game (the league is set up) and its fonts: what a fixed wait after page.goto stood for.
+export async function loaded (page) {
+	await page.waitForFunction(() => window.__ff && window.__ff.league && window.__ff.league.club, null, { timeout: 90000 });
+	await page.evaluate(() => document.fonts && document.fonts.ready.then(() => true));
+}
+// Kick-off is over: open play, the 3-2-1 countdown done and, with 3D wanted, three.js up with its first shot
+// picked. What a fixed several-second wait after pressing Kick off stood for, without the spare seconds.
+export async function kickedOff (page, { need3D = false } = {}) {
+	await page.waitForFunction(w3 => { const F = window.__ff; return F && F.state === "play" && F.freeze <= 0 && (!w3 || (F.G3 && F.G3.renderer && F.G3.shot)); }, need3D, { timeout: 90000 });
+}
 export function serve (port) {
 	port += Number(process.env.FF_PORT_SHIFT || 0);   // a second checkout running its checks at the same time picks another port
 	// A port still held (a server left over from a crashed run, or another checkout's) would serve someone

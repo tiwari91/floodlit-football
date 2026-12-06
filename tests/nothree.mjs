@@ -14,7 +14,8 @@ async function run (mode) {
 	await page.waitForFunction(() => window.__ff && window.__ff.league && window.__ff.league.club, null, { timeout: 60000 });
 	await page.click("#ovButton");
 	const t0 = await page.evaluate(() => document.getElementById("clock").textContent);
-	await page.waitForTimeout(mode === "hang" ? 20000 : 4000);
+	// Until the clock runs, within the same limit as before (20 s with three.js hanging, 4 s refused).
+	await page.waitForFunction(t => document.getElementById("clock").textContent !== t, t0, { timeout: mode === "hang" ? 20000 : 4000 }).catch(() => {});
 	const after = await page.evaluate(() => ({ clock: document.getElementById("clock").textContent, card: !document.getElementById("overlay").hidden && getComputedStyle(document.getElementById("overlay")).display !== "none", three: !!window.THREE }));
 	await ctx.close();
 	return { t0, ...after };
