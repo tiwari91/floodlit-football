@@ -129,6 +129,8 @@ const tackleKey = (gap, holdFor, double = 0) => page.evaluate(async ([ gap, hold
 	for (const p of F.outfield(1)) { if (p !== q) { p.x = FW - 60; p.y = 40 + 30 * F.outfield(1).indexOf(p); } }
 	for (const p of mine) { if (p !== m) { p.x = 60; p.y = 40 + 30 * mine.indexOf(p); } }
 	q.x = FW * 0.5; q.y = FH / 2; q.dir = Math.PI; m.x = q.x - gap; m.y = q.y; m.dir = 0;
+	// Fresh legs: earlier checks play real match time, and a tank run dry (he jogs) or a tired man closes only about 60 of the 85-90.
+	m.sta = 1; m.sprintFuel = 1; m.sprintOut = false; m.sprintAmt = 0;
 	// Let go of A with the dice fixed high: a shoulder challenge is neither won (about one in three)
 	// nor called a foul (about one in fifteen), so a check about when the tackle comes is never upset by what it leads to.
 	const letGo = () => { const r = Math.random; Math.random = () => 0.99; try { F.release("KeyA"); } finally { Math.random = r; } };
