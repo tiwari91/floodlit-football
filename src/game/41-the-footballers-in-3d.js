@@ -982,7 +982,7 @@
 			// Arms hang loose: the elbow eased nearly straight (his own small bend), the palms turned in toward the thighs.
 				for (let i = 0; i < 2; i++) { r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.18 + 0.22 * ((sd * 7.3 + i * 0.31) % 1), still); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.06, still); r.ha[i].rotation.y = OUT3(i) * 0.9 * still; }   // arms eased away from the sides
 			const calm = state !== "play" || freeze > 0;   // only at a stoppage: in open play a tired man stays upright
-			const w = p.team >= 0 && calm ? clamp((0.6 - staOf(p)) / 0.25, 0, 1) * still : 0;
+			const w = p.team >= 0 && calm && !p.cerP ? clamp((0.6 - staOf(p)) / 0.25, 0, 1) * still : 0;   // (and not at a trophy ceremony)
 			if (w > 0) {
 				r.spine.rotation.z -= 0.5 * w; go.crouch += 1.1 * w; r.neck.rotation.z += 0.35 * w;
 				for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.32, w); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, (i ? 1 : -1) * 0.08, w); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.1, w); }
@@ -1422,6 +1422,7 @@
 			r.spine.rotation.z -= 0.28 * sulk; r.neck.rotation.z -= 0.6 * sulk;   // measured: -z on the spine bows him forward, -z on the neck drops the chin
 			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z *= 1 - 0.7 * sulk; r.el[i].rotation.z *= 1 - 0.6 * sulk; }
 		}
+		if (p.cerP) { y += cerPose3D(r, p, x, z, dir); }   // at a trophy ceremony: its own poses over this one (44a)
 		r.root.position.set(x + ox, y, z + oz);
 		r.root.rotation.y = -dir;
 	}
@@ -1885,7 +1886,7 @@
 				F.longs.setMatrixAt(F.longs.count++, M.compose(V.set(x + dx / d * len * 0.5, 0.15, z + dz / d * len * 0.5), F.Q.setFromAxisAngle(F.Y || (F.Y = new THREE.Vector3(0, 1, 0)), -Math.atan2(dz, dx)), F.S.set(len * 0.5, 1, 3.4)));
 			}
 		}
-		if (kit.ring && !cutaway3D()) {   // the game's markers are not on the grass in a broadcast close-up
+		if (kit.ring && !cutaway3D() && !ceremonyActive()) {   // the game's markers are not on the grass in a broadcast close-up
 			const r = F.rings.count++;
 			F.rings.setMatrixAt(r, M.compose(V.set(x, 0.25, z), F.Q.identity(), F.S.set(12, 1, 12)));
 			F.rings.setColorAt(r, C.set(kit.ring));

@@ -21272,7 +21272,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// Arms hang loose: the elbow eased nearly straight (his own small bend), the palms turned in toward the thighs.
 				for (let i = 0; i < 2; i++) { r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.18 + 0.22 * ((sd * 7.3 + i * 0.31) % 1), still); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.06, still); r.ha[i].rotation.y = OUT3(i) * 0.9 * still; }   // arms eased away from the sides
 			const calm = state !== "play" || freeze > 0;   // only at a stoppage: in open play a tired man stays upright
-			const w = p.team >= 0 && calm ? clamp((0.6 - staOf(p)) / 0.25, 0, 1) * still : 0;
+			const w = p.team >= 0 && calm && !p.cerP ? clamp((0.6 - staOf(p)) / 0.25, 0, 1) * still : 0;   // (and not at a trophy ceremony)
 			if (w > 0) {
 				r.spine.rotation.z -= 0.5 * w; go.crouch += 1.1 * w; r.neck.rotation.z += 0.35 * w;
 				for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.32, w); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, (i ? 1 : -1) * 0.08, w); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.1, w); }
@@ -21712,6 +21712,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			r.spine.rotation.z -= 0.28 * sulk; r.neck.rotation.z -= 0.6 * sulk;   // measured: -z on the spine bows him forward, -z on the neck drops the chin
 			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z *= 1 - 0.7 * sulk; r.el[i].rotation.z *= 1 - 0.6 * sulk; }
 		}
+		if (p.cerP) { y += cerPose3D(r, p, x, z, dir); }   // at a trophy ceremony: its own poses over this one (44a)
 		r.root.position.set(x + ox, y, z + oz);
 		r.root.rotation.y = -dir;
 	}
@@ -22175,7 +22176,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				F.longs.setMatrixAt(F.longs.count++, M.compose(V.set(x + dx / d * len * 0.5, 0.15, z + dz / d * len * 0.5), F.Q.setFromAxisAngle(F.Y || (F.Y = new THREE.Vector3(0, 1, 0)), -Math.atan2(dz, dx)), F.S.set(len * 0.5, 1, 3.4)));
 			}
 		}
-		if (kit.ring && !cutaway3D()) {   // the game's markers are not on the grass in a broadcast close-up
+		if (kit.ring && !cutaway3D() && !ceremonyActive()) {   // the game's markers are not on the grass in a broadcast close-up
 			const r = F.rings.count++;
 			F.rings.setMatrixAt(r, M.compose(V.set(x, 0.25, z), F.Q.identity(), F.S.set(12, 1, 12)));
 			F.rings.setColorAt(r, C.set(kit.ring));
@@ -23137,7 +23138,7 @@ function blockTry3 (p, dir, m) {
 			const turn = pd === undefined ? 0 : wrapA(face - pd) / dt;
 			F.prevDir.set(p, face);
 			const dBall = Math.hypot(ball.x - p.x, ball.y - p.y);
-			const near = p.role === "gk" ? clamp(1 - dBall / (260 * S), 0, 1) : 0;
+			const near = p.role === "gk" && !p.cerP ? clamp(1 - dBall / (260 * S), 0, 1) : 0;   // (a keeper in a trophy ceremony is not on his toes for the ball)
 			// How far the head turns to follow the ball: the angle from his facing to it, within a
 			// neck's reach, fading out past 420 units, mirrored with the pitch.
 			const relB = wrapA(Math.atan2(ball.y - p.y, ball.x - p.x) - face);
@@ -23153,7 +23154,7 @@ function blockTry3 (p, dir, m) {
 			if (ride) { pose3D(rig, p, WX(ride.x), ride.y - st3.ax * 12.5, WD(st3.ax > 0 ? Math.PI / 2 : -Math.PI / 2), 0, 0); rig.root.position.y += ride.h; }   // the figure's root is at his feet: set back half his length so he lies within it
 			else { const ho = huddleOff3(p); pose3D(rig, p, WX(p.x + (ho ? ho[0] : 0)), p.y + (ho ? ho[1] : 0), WD(face), mir * turn, near, mir * yaw, mir * lead); }   // (ho: drawn apart in the goal huddle)
 			if (p.stageY) { rig.root.position.y += p.stageY; }   // up on the trophy stage or the bus (44a)
-			blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100);
+			blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100 || !!p.cerP);   // (a ceremony's poses ease themselves)
 			{ build(p); const [ ht, br ] = bodyType3(p); rig.root.scale.set(ht * br, ht, ht * br); }   // tall and short, broad and slight
 			F.rigOf.set(p, rig);
 			commitFigure3D(rig, look(p), kit3D(p), p.num);
@@ -23166,6 +23167,7 @@ function blockTry3 (p, dir, m) {
 			const rig = F.rigs[F.n];
 			pose3D(rig, o, WX(o.x), o.y, WD(o.dir), 0, 0);
 			if (o.stageY) { rig.root.position.y += o.stageY; }
+			F.rigOf.set(o, rig);
 			if (k > 0) {
 				// The flag hand: down by his side and a little forward, or up for a call (and waved).
 				const up = flagCall && flagCall.k === k ? flagCall : null, wave = reduceMotion || !up ? 0 : Math.sin(frame * 0.5) * 0.25;
@@ -24572,7 +24574,7 @@ function blockTry3 (p, dir, m) {
 		return { shape: "cup", comp: "THE LEAGUE", head: "CHAMPIONS", label: "the league trophy" };
 	}
 	const CER_STAGE = { W: 230, D: 44, H: 12 };
-	const CER_KEYS = [ "x", "y", "dir", "stride", "runAmt", "vx", "vy", "celebA", "celebK", "hug", "jump", "kneel", "sulk", "fall", "dive", "throwA", "kickA", "windUp", "px", "py", "pdir", "pstride", "stageY", "lunge", "slideAI", "shuf", "plant", "idlePh" ];
+	const CER_KEYS = [ "x", "y", "dir", "stride", "runAmt", "vx", "vy", "celebA", "celebK", "hug", "jump", "kneel", "sulk", "fall", "dive", "throwA", "kickA", "windUp", "px", "py", "pdir", "pstride", "stageY", "lunge", "slideAI", "shuf", "plant", "idlePh", "cerP" ];
 	const snapFields = o => { const s = {}; for (const k of CER_KEYS) { s[k] = o[k]; } return s; };
 	const restoreFields = (o, s) => { for (const k of CER_KEYS) { if (s[k] === undefined) { delete o[k]; } else { o[k] = s[k]; } } };
 	const cerSmooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -24628,10 +24630,10 @@ function blockTry3 (p, dir, m) {
 		accBox3(A, sx, H / 2, sz, W, H, D, deck);
 		accBox3(A, sx, H + 0.2, sz, W, 0.4, D, "#1d2737");
 		accBox3(A, sx, H - 1, sz + D / 2 + 0.3, W, 2, 0.6, edge);
-		for (let k = 0; k < 4; k++) { accBox3(A, sx - W / 2 - 4 - k * 5, H * (3.5 - k) / 4 / 2, sz + D / 2 - 9, 5, H * (3.5 - k) / 4, 18, k % 2 ? "#1a2230" : "#222c3c"); }   // the steps
+		for (let k = 0; k < 4; k++) { accBox3(A, sx - W / 2 - 2.5 - k * 5, H * (3.5 - k) / 4 / 2, sz + D / 2 - 9, 5, H * (3.5 - k) / 4, 18, k % 2 ? "#1a2230" : "#222c3c"); }   // the steps
 		for (const s of [ -1, 1 ]) { accBox3(A, sx + s * (W / 2 - 6), H + 45, sz - D / 2 + 3, 4, 90, 4, truss); accBox3(A, sx + s * (W / 2 - 6), H + 45, sz - D / 2 + 9, 4, 90, 4, truss); }
 		accBox3(A, sx, H + 92, sz - D / 2 + 6, W - 6, 4, 10, truss);
-		accBox3(A, C.presX + 12, H + 5, C.frontZ - 4, 6, 10, 6, "#e9e6dc");   // the plinth
+		accBox3(A, C.plinth[0], H + 5, C.plinth[1], 6, 10, 6, "#e9e6dc");   // the plinth
 		const m = meshAcc3(A, new THREE.MeshLambertMaterial({ vertexColors: true }));
 		m.userData.ownMat = true; g.add(m);
 		const board = new THREE.Mesh(new THREE.PlaneGeometry(W - 20, (W - 20) * 0.3125), new THREE.MeshBasicMaterial({ map: stageBoard3D(kind), toneMapped: false }));
@@ -24821,58 +24823,84 @@ function blockTry3 (p, dir, m) {
 		});
 	}
 
-	/* The plan: where everyone goes and when. Times in seconds from the start. */
+	/* The plan: where everyone goes and when. Times in seconds from the start.
+	   The line waits on the grass at the foot of the steps, a good stride apart and a little loose. One man at a
+	   time walks up the steps (a foot to a tread), shakes the presenter's hand, has the medal hung round his neck,
+	   turns to the crowd with it and walks along the front of the stage to his place in the group. The captain
+	   comes last, takes the trophy off its plinth, carries it to the middle of the group and lifts it. */
+	const CER_WALK = 24, CER_STEP_T = 0.34, CER_STOP = 1.8, CER_GRAB = 1.5;   // walking pace (units a second), seconds a tread, the stop at the presenter, taking the trophy
+	const CER_IDLE_A = [ "hips", "folded", "back", "chat", "bounce", "loose", "front", "folded", "chat", "hips", "bounce" ];
+	const CER_IDLE_B = [ "loose", "hips", "chat", "front", "folded", "hips", "bounce", "loose", "back", "folded", "chat" ];
+	const CER_STAGE_A = [ "hips", "loose", "folded", "front", "hips", "loose", "back", "folded", "loose", "hips", "front" ];
+	const CER_SHOW = [ "fist", "kiss", "wave", "V", "clapHigh" ], CER_PARTY = [ "V", "fists", "clapHigh", "V", "fists", "point" ], CER_BUS = [ "wave", "V", "fists", "clapHigh", "wave2" ];
+	const cerTreadH = (n, top) => (n <= 0 ? 0 : n >= 5 ? top : CER_STAGE.H * (n - 0.5) / 4);   // the grass, the four treads, the deck
+	// How high a man's feet are carried as he climbs: s counts treads (0 on the grass before them, 6 on the deck past them).
+	function cerStairY (s, top) { const a = s - 0.3, n = Math.floor(a); return lerp3(cerTreadH(n, top), cerTreadH(n + 1, top), a - n); }
 	function planCeremony (C) {
-		const { W, D, H } = CER_STAGE, sx = C.sx, sz = C.sz, mine = C.team, N = mine.length;
-		C.frontZ = sz + D / 2; C.laneF = sz + 13; C.laneM = sz + 1; C.laneB = sz - 12;
-		C.presX = sx - W / 2 + 46;
-		const walkV = 62, stepGap = clamp(18 / N, 1.7, 2.2), tLine = 2.8;   // one man at the presenter at a time: the gap covers his stop (1.5 s) and stepping away
-		const queue = q => [ sx - W / 2 - 34 - q * 12, C.frontZ + 10 ];
-		const others = mine.filter(p => p !== C.capt), slots = others.map((p, i) => sx + W / 2 - 22 - i * (W - 50) / Math.max(1, others.length - 1 + (others.length === 1 ? 1 : 0)));
-		C.plan = new Map();
+		const { W, D, H } = CER_STAGE, sx = C.sx, sz = C.sz, mine = C.team, N = mine.length, left = sx - W / 2, top = H + 0.4;
+		C.left = left; C.top = top; C.frontZ = sz + D / 2; C.laneS = sz + 13; C.laneP = sz + 6; C.laneF = sz + 17;   // the steps' lane, the presenter's, the walk along the front
+		C.presX = left + 42; C.plinth = [ left + 66, sz + 3 ]; C.centre = [ sx, sz + 13 ];
+		const gap = clamp(26 / N, 2.3, 2.9), tLine = 2.6, stopX = C.presX - 15;
+		// The group on the stage: two rows either side of the captain's place, filled from the far end first so
+		// nobody walks through a man already standing there.
+		const others = mine.filter(p => p !== C.capt);
+		const all = [ [ 15, 0 ], [ -15, 0 ], [ 9, 1 ], [ -9, 1 ], [ 33, 0 ], [ -33, 0 ], [ 27, 1 ], [ -27, 1 ], [ 45, 1 ], [ -45, 1 ], [ 51, 0 ], [ 63, 1 ] ];
+		const spots = all.slice(0, others.length).sort((a, b) => b[0] - a[0]).map(([ dx, row ]) => [ sx + dx, row ? sz - 10 : sz + 2 ]);
+		C.plan = new Map(); C.order = [];
 		mine.forEach((p, i) => {
-			const start = tLine + i * stepGap, isCapt = p === C.capt;
-			const pts = [ [ ...queue(0), 0, 0 ], [ sx - W / 2 - 16, C.frontZ - 9, 0, 0 ], [ sx - W / 2 + 6, C.laneF, H, 0 ], [ C.presX - 13, C.laneF, H, isCapt ? 1.9 : 1.5 ] ];   // long enough a stop to see the medal put on
-			if (isCapt) { pts.push([ sx, C.laneF, H, 0 ]); }
-			else { const j = others.indexOf(p); pts.push([ C.presX - 13, C.laneM, H, 0 ], [ slots[j], C.laneM, H, 0 ], [ slots[j], C.laneB, H, 0 ]); }
-			// Times along the path at walking pace, holding still where a pause is asked for (the handshake).
+			const start = tLine + i * gap, isCapt = p === C.capt, seed = Math.random(), j = others.indexOf(p);
+			const pl = { p, i, start, isCapt, seed, rate: 0.85 + 0.4 * Math.random(), ph0: Math.random() * 40, per: 7 + 5 * Math.random(), jx: (Math.random() - 0.5) * 2.4, jz: (Math.random() - 0.5) * 4.4, qFace: (Math.random() - 0.5) * 0.3,
+				lead: i % 2, idleA: CER_IDLE_A[i % 11], idleB: CER_IDLE_B[i % 11], stageA: CER_STAGE_A[i % 11], stageB: i % 2 ? "wave" : "medal", show: CER_SHOW[i % CER_SHOW.length], party: CER_PARTY[i % CER_PARTY.length], bus: CER_BUS[i % CER_BUS.length],
+				hopPer: 0.56 + 0.2 * Math.random(), hopPh: Math.random(), hopA: i % 4 === 3 ? 0 : 2.6 + 3 * Math.random(), delay: Math.random() * 0.3, P: { g: [] } };
+			pl.queue = q => [ left - 34 - 20 * q + pl.jx, C.laneS + 0.22 * q * q + pl.jz ];
+			const q0 = pl.queue(0);
+			pl.gather = [ pl.queue(i)[0] + (Math.random() - 0.5) * 26, pl.queue(i)[1] + 10 + Math.random() * 26 ];
+			// The way: [ x, z, kind, seconds (a pause), the way he faces while he waits there ].
+			const pts = [ [ q0[0], q0[1] ], [ left - 25, C.laneS ], [ left + 5, C.laneS, "stairs" ], [ stopX, C.laneP ], [ stopX, C.laneP, "stop", isCapt ? CER_STOP - 0.3 : CER_STOP ], [ stopX + 5, C.laneF ] ];
+			if (isCapt) { pts.push([ C.plinth[0], C.plinth[1] + 9.5 ], [ C.plinth[0], C.plinth[1] + 9.5, "grab", CER_GRAB ], [ C.centre[0], C.centre[1] ]); pl.spot = C.centre; }
+			else { pl.spot = spots[j]; pts.push([ pl.spot[0] - 5, C.laneF ], [ pl.spot[0], pl.spot[1] ]); }
 			const legs = []; let t = start;
 			for (let k = 1; k < pts.length; k++) {
-				const a = pts[k - 1], b = pts[k], d = Math.hypot(b[0] - a[0], b[1] - a[1]), dur = d / walkV * (b[2] !== a[2] ? 1.5 : 1);
-				legs.push({ a, b, t0: t, t1: t + dur }); t += dur;
-				if (b[3]) { legs.push({ a: b, b, t0: t, t1: t + b[3], pause: true }); t += b[3]; }
+				const a = pts[k - 1], b = pts[k], kind = b[2] || "walk";
+				const dur = kind === "stairs" ? 6 * CER_STEP_T : kind === "walk" ? Math.hypot(b[0] - a[0], b[1] - a[1]) / CER_WALK : b[3];
+				legs.push({ a, b, t0: t, t1: t + dur, kind }); t += dur;
 			}
-			const stop = legs.find(l => l.pause), medalAt = stop.t0 + 0.95;   // hung round his neck once the presenter has reached over his head
-			C.plan.set(p, { i, start, legs, end: t, medalAt, stopAt: stop.t0, gather: [ sx - W / 2 - 70 + (Math.random() - 0.5) * 120, C.frontZ + 60 + Math.random() * 90 ], queue, isCapt, slot: isCapt ? sx : slots[others.indexOf(p)], jumpPh: Math.random() });
+			const stop = legs.find(l => l.kind === "stop"), stairs = legs.find(l => l.kind === "stairs"), grab = legs.find(l => l.kind === "grab");
+			Object.assign(pl, { legs, end: t, stopAt: stop.t0, stopEnd: stop.t1, medalAt: stop.t0 + 1.25, stairs0: stairs.t0, stairs1: stairs.t1, grabAt: grab ? grab.t0 : 0, endFace: Math.PI / 2 + (isCapt ? 0 : clamp((sx - pl.spot[0]) / 120, -0.35, 0.35)) });
+			C.plan.set(p, pl); C.order.push(pl);
 		});
 		const cp = C.plan.get(C.capt);
-		C.tTrophy = cp.legs.find(l => l.pause).t0 + 0.6;
-		C.tLift = cp.end + 1.2;
-		C.tParade = C.tLift + 9;
-		C.tEnd = C.reduced ? 1e9 : C.tParade + 11.5;
+		C.tTrophy = cp.grabAt + 0.6;   // in his hands
+		C.tLift = cp.end + 1.1;
+		C.tParade = C.tLift + 8.5;
+		C.tEnd = C.reduced ? 1e9 : C.tParade + 10.5;
 		C.busX0 = sx - 520; C.deckY = 52;
 		const opp = C.oppTeam;
-		C.oppPlan = new Map(opp.map((p, i) => [ p, [ sx + W / 2 + 26 + (i % 2) * 14, C.frontZ + 34 - Math.floor(i / 2) * 15 ] ]));
+		C.oppPlan = new Map(opp.map((p, i) => [ p, { at: [ sx + W / 2 + 30 + (i % 2) * 19 + (Math.random() - 0.5) * 4, C.frontZ + 36 - Math.floor(i / 2) * 19 + (Math.random() - 0.5) * 4 ], face: Math.PI + (Math.random() - 0.5) * 0.4, kind: [ "hips", "loose", "slowclap", "back", "loose", "front" ][i % 6], ph0: Math.random() * 40, rate: 0.8 + 0.3 * Math.random(), seed: Math.random(), P: { g: [] } } ]));
+		C.presP = { g: [] }; C.seed = new Map();
 		return C;
 	}
-	// A player's spot (world x, z, height) at time t, and the way he faces when standing.
+	// A player's spot (world x, z, height) at time t, the way he faces when standing, and what he is doing there.
 	function cerSpot (C, p, t) {
-		const pl = C.plan.get(p);
+		const pl = C.plan.get(p), top = C.top;
 		if (t < pl.start) {
-			// Gathering, then queueing at the foot of the steps; the queue shuffles up as each man goes.
+			// Strolling into line, then waiting; each time the man at the front goes, the line steps up one place,
+			// the move passing back down it man by man (nobody sets off before the man in front of him has).
 			let q = pl.i;
-			for (const o of C.plan.values()) { if (o.i < pl.i) { q -= clamp((t - o.start) / 0.7, 0, 1); } }
-			const [ qx, qz ] = pl.queue(q), u = cerSmooth((t - 0.2) / 2.4);
-			return { x: lerp3(pl.gather[0], qx, u), z: lerp3(pl.gather[1], qz, u), h: 0, face: 0 };
+			for (const o of C.order) { if (o.i < pl.i) { q -= cerSmooth((t - o.start - 0.1 - Math.min(1.4, 0.26 * (pl.i - o.i - 1))) / 1.0); } }
+			const [ qx, qz ] = pl.queue(q), u = cerSmooth((t - 0.2 - 0.07 * pl.i) / 1.9);
+			return { x: lerp3(pl.gather[0], qx, u), z: lerp3(pl.gather[1], qz, u), h: 0, face: pl.qFace, idle: 1 };
 		}
 		for (const l of pl.legs) {
 			if (t <= l.t1) {
-				const u = l.pause ? 0 : clamp((t - l.t0) / Math.max(1e-3, l.t1 - l.t0), 0, 1);
-				return { x: lerp3(l.a[0], l.b[0], u), z: lerp3(l.a[1], l.b[1], u), h: lerp3(l.a[2], l.b[2], cerSmooth(u)), face: l.pause ? 0 : null };
+				const u = clamp((t - l.t0) / Math.max(1e-3, l.t1 - l.t0), 0, 1), up = l.a[0] > C.left + 2;
+				if (l.kind === "stairs") { return { x: lerp3(l.a[0], l.b[0], u), z: l.a[1], h: cerStairY(6 * u, top), face: 0, stairs: 6 * u, idle: 0 }; }
+				if (l.kind === "stop") { return { x: l.b[0], z: l.b[1], h: top, face: !pl.isCapt && t - l.t0 > 1.32 ? Math.PI / 2 : 0, idle: 0 }; }
+				if (l.kind === "grab") { return { x: l.b[0], z: l.b[1], h: top, face: t - l.t0 > 1.05 ? Math.PI / 2 : -Math.PI / 2, idle: 0 }; }
+				return { x: lerp3(l.a[0], l.b[0], u), z: lerp3(l.a[1], l.b[1], u), h: up ? top : 0, face: null, idle: 0 };
 			}
 		}
-		const last = pl.legs[pl.legs.length - 1].b;
-		return { x: last[0], z: last[1], h: last[2], face: Math.PI / 2 };
+		return { x: pl.spot[0], z: pl.spot[1], h: top, face: pl.endFace, idle: cerSmooth((t - pl.end - 0.15) / 0.5) };
 	}
 	// The parade: the bus's front at time t, and each man's place on the top deck.
 	const busX = (C, t) => C.busX0 + Math.max(0, t - C.tParade) * 46;
@@ -24882,15 +24910,22 @@ function blockTry3 (p, dir, m) {
 		const k = pl.i - (C.plan.get(C.capt).i < pl.i ? 1 : 0), row = k % 2, col = Math.floor(k / 2);
 		return { x: bx + 56 - col * 22 + row * 9, z: C.sz + (row ? -9 : 9), h: C.deckY, face: Math.PI / 2 + (row ? 0.25 : -0.15) };
 	}
-	// Put a figure at a world spot: the match's own fields, mirrored back into pitch terms.
-	function placeFig (C, p, s, k, t) {
+	// Put a figure at a world spot: the match's own fields, mirrored back into pitch terms. He walks there on his
+	// own feet: his stride turns over at the pace the simulation would give that speed (so a planted boot stays
+	// put), each man starting on his own foot; on the steps the stride is the treads'.
+	function placeFig (C, p, s, k, t, lead) {
 		const sw = C.sw, x = sw ? FW - s.x : s.x;
-		const st = C.walk.get(p) || { x: s.x, z: s.z, stride: 0, run: 0, dir: s.face === null ? 0 : s.face };
+		let st = C.walk.get(p);
+		if (!st) {
+			let sd = C.seed.get(p); if (sd === undefined) { sd = Math.random(); C.seed.set(p, sd); }
+			st = { x: s.x, z: s.z, stride: sd * Math.PI * 2, run: 0, dir: s.face === null || s.face === undefined ? 0 : s.face };
+		}
 		const dx = s.x - st.x, dz = s.z - st.z, d = Math.hypot(dx, dz), v = k > 0 ? d / (k * 60) : 0;   // units a step, as the simulation counts them
-		const moving = v > 0.08 && d < 40;
-		const wd = moving ? Math.atan2(dz, dx) : s.face !== null && s.face !== undefined ? s.face : st.dir;
+		const moving = v > 0.06 && d < 40;
+		const wd = s.stairs !== undefined ? 0 : moving ? Math.atan2(dz, dx) : s.face !== null && s.face !== undefined ? s.face : st.dir;
 		st.run += ((moving ? clamp(v / 2.6, 0, 1) : 0) - st.run) * Math.min(1, k * 8);
-		if (moving && !reduceMotion) { st.stride += Math.PI * 2 * (0.95 + 0.5 * v) / 60 * clamp(v / 0.4, 0, 1) * k * 60; }
+		if (s.stairs !== undefined) { st.stride = Math.PI / 2 + Math.PI * (s.stairs + 0.5 + (lead ? 1 : 0)); }
+		else if (moving && !reduceMotion) { st.stride += Math.PI * 2 * (0.95 + 0.5 * v) / ((p.build && p.build.stride) || 1) / 60 * clamp(v / 0.4, 0, 1) * k * 60; }
 		st.x = s.x; st.z = s.z; st.dir = wd;
 		C.walk.set(p, st);
 		p.x = p.px = x; p.y = p.py = s.z; p.dir = p.pdir = sw ? Math.PI - wd : wd;
@@ -24898,7 +24933,127 @@ function blockTry3 (p, dir, m) {
 		p.vx = moving ? dx / d * v * (sw ? -1 : 1) : 0; p.vy = moving ? dz / d * v : 0;
 		p.stageY = s.h || 0;
 		p.fall = p.dive = p.throwA = p.kickA = p.windUp = p.lunge = p.slideAI = p.plant = 0; p.kneel = p.sulk = p.shuf = 0;
+		p.celebA = 0; p.celebK = 0; p.hug = 0; p.jump = 0;
 	}
+	// Clear a figure's orders for this frame (cerPose3D reads them once pose3D has stood or walked him).
+	function cerOrders (P, ph) {
+		P.g.length = 0; P.ph = ph; P.stairs = undefined; P.lead = 0; P.hopA = 0; P.hopU = 0; P.crouch = 0; P.sway = 0; P.lean = 0; P.bow = 0; P.twist = 0; P.headYaw = null; P.headPitch = 0; P.expr = 0; P.troph = null; P.hs = null; P.give = null; P.pt = null;
+		return P;
+	}
+	// An arm to a point: the wrist at (tx, ty, tz) in his own frame (x forward, y up from his feet, z to his right),
+	// the elbow let out toward (px, py, pz). w: how much of it over the pose he already has. The shoulder is turned
+	// so the upper arm points at the elbow and the forearm folds in the plane of shoulder, elbow and wrist.
+	let CER_S = null;
+	function cerArm3 (r, i, w, tx, ty, tz, px, py, pz) {
+		if (w <= 0.002) { return; }
+		const T = THREE, S = CER_S || (CER_S = { m: new T.Matrix4(), mi: new T.Matrix4(), q: new T.Quaternion(), v: [ 0, 1, 2, 3, 4, 5, 6 ].map(() => new T.Vector3()) });
+		const A = 5.6, B = 4.95, V = S.v;
+		r.hips.updateMatrix(); r.spine.updateMatrix(); r.chest.updateMatrix();
+		S.m.multiplyMatrices(r.hips.matrix, r.spine.matrix).multiply(r.chest.matrix); S.mi.copy(S.m).invert();
+		const d = V[0].set(tx, ty, tz).applyMatrix4(S.mi).sub(r.sh[i].position), pole = V[1].set(px, py, pz).transformDirection(S.mi);
+		const L = clamp(d.length(), 2.5, A + B - 0.04), n = d.normalize();
+		const a1 = (A * A + L * L - B * B) / (2 * L), hh = Math.sqrt(Math.max(0, A * A - a1 * a1));
+		const perp = V[2].copy(pole).addScaledVector(n, -pole.dot(n));
+		if (perp.lengthSq() < 1e-4) { perp.set(0, 0, i ? 1 : -1).addScaledVector(n, -n.z * (i ? 1 : -1)); }
+		perp.normalize();
+		const E = V[3].copy(n).multiplyScalar(a1).addScaledVector(perp, hh), Y = V[4].copy(E).multiplyScalar(-1 / A);
+		const F = V[5].copy(n).multiplyScalar(L).sub(E).normalize(), X = F.addScaledVector(Y, -F.dot(Y));
+		if (X.lengthSq() < 1e-4) { X.copy(perp).multiplyScalar(-1); }
+		X.normalize();
+		const Z = V[6].crossVectors(X, Y);
+		S.q.setFromRotationMatrix(S.m.makeBasis(X, Y, Z));
+		r.sh[i].quaternion.slerp(S.q, w);
+		r.el[i].rotation.set(0, 0, lerp3(r.el[i].rotation.z, Math.PI - Math.acos(clamp((A * A + B * B - L * L) / (2 * A * B), -1, 1)), w));
+		r.ha[i].rotation.y *= 1 - w;
+	}
+	/* The ceremony's own poses, laid over a figure pose3D has just stood or walked (called from the end of
+	   pose3D for a figure with orders, p.cerP). Returns how far to lift him (a hop). x, z, dir: where he is drawn.
+	   Everything here is the drawing's: hands to hips, arms folded, a clap, a handshake, the ribbon over a bowed
+	   head, a fist to the crowd, the trophy by its handles, feet on the treads of the steps. */
+	function cerPose3D (r, p, x, z, dir) {
+		const P = p.cerP, rm = reduceMotion, bt = bodyType3(p), ht = bt[0], sxz = bt[0] * bt[1], c = Math.cos(dir), s = Math.sin(dir), G = r.gait, ph = rm ? 0 : P.ph;
+		let dy = 0, crouch = P.crouch || 0, feet = false;
+		const y0 = p.stageY || 0;
+		const loc = (wx, wy, wz) => [ ((wx - x) * c + (wz - z) * s) / sxz, (wy - y0) / ht, (-(wx - x) * s + (wz - z) * c) / sxz ];   // a point of the world in his own frame
+		// The steps: each foot set on a tread and left there while he rises over it, then carried up to the next but one.
+		if (P.stairs !== undefined && G) {
+			const sp = P.stairs, top = cer ? cer.top : CER_STAGE.H + 0.4, wS = smooth3(clamp(sp / 0.7, 0, 1)) * smooth3(clamp((6 - sp) / 0.7, 0, 1)), yb = cerStairY(sp, top);
+			r.hips.position.y -= 0.5 * wS; r.spine.rotation.z -= 0.06 * wS;
+			const hipY = r.hips.position.y - 1;
+			for (let i = 0; i < 2; i++) {
+				const par = (i ^ (P.lead ? 1 : 0)) & 1;
+				let m = Math.floor(sp + 0.5); if (((m % 2) + 2) % 2 !== par) { m--; }   // the last tread this foot came down on
+				const u = (sp - m - 0.9) / 0.6;
+				let fx, fy, toe = 0;
+				if (u <= 0) { fx = 2.5 + 5 * m; fy = cerTreadH(m, top); }
+				else {
+					const h0 = cerTreadH(m, top), h1 = cerTreadH(m + 2, top), e = smooth3(clamp((u - 0.12) / 0.88, 0, 1));
+					fx = 2.5 + 5 * m + 10 * e; fy = lerp3(h0, h1, smooth3(clamp(u / 0.62, 0, 1))) + 1.7 * Math.sin(Math.PI * clamp(u, 0, 1)); toe = -0.35 * Math.sin(Math.PI * clamp(u, 0, 1));
+				}
+				let X = (fx - 5 * sp) / sxz, Y = (fy - yb) / ht + ANK3;
+				// The foot behind him comes up onto its toes as he rises past what the leg can reach.
+				const need = hipY - Math.sqrt(Math.max(0, (LEG3 - 0.08) ** 2 - X * X));
+				if (need > Y) { const up = Math.min(need - Y, 2.8); Y += up; toe -= Math.asin(clamp(up / 3.2, 0, 0.9)); }
+				const f = G.feet[i];
+				r.hip[i].rotation.set(0, 0, 0); r.kn[i].rotation.set(0, 0, 0); r.an[i].rotation.set(0, 0, 0);
+				footTo3(r, i, lerp3(f.x, X, wS), lerp3(f.y, Y, wS), lerp3(f.z, (i ? 1 : -1) * (HIP_W3 + 0.5), wS), lerp3(f.toe, toe, wS));
+			}
+			feet = true;
+		}
+		// A hop: off the ground and down again onto bent knees, in his own time.
+		let air = 0;
+		if (P.hopA > 0 && !rm) {
+			const u = P.hopU;
+			if (u < 0.55) { const v = u / 0.55; air = 4 * v * (1 - v); dy += P.hopA * air * ht; }
+			else { crouch += 1.5 * Math.sin(Math.PI * (u - 0.55) / 0.45) * Math.min(1, P.hopA / 4); }
+		}
+		// Knees bent, or his weight eased from one foot to the other: the hips move and the feet stay where they are.
+		if (!feet && G && (crouch > 0.01 || Math.abs(P.sway) > 0.01)) {
+			r.hips.position.y -= crouch; r.hips.position.z += rm ? 0 : P.sway;
+			for (let i = 0; i < 2; i++) { const f = G.feet[i]; footTo3(r, i, f.x, f.y, f.z, f.toe); }
+		}
+		if (air > 0) { for (let i = 0; i < 2; i++) { r.kn[i].rotation.z -= 0.5 * air; r.hip[i].rotation.z += 0.2 * air; r.an[i].rotation.z -= 0.4 * air; } }
+		// The body: a lean, a bow of the head, the shoulders turned to the crowd.
+		r.spine.rotation.z += P.lean - 0.14 * P.bow; r.neck.rotation.z += P.headPitch - 0.45 * P.bow; r.chest.rotation.y += P.twist;
+		{ const hy = P.headYaw || 0; r.head.rotation.y = 0.6 * hy; r.neck.rotation.y = 0.4 * hy; }   // (his own to turn: not following the ball, which is not there)
+		if (P.expr) { r.expr = P.expr; }
+		// The arms, one gesture over another: [ what, how much ].
+		const O = i => (i ? 1 : -1);
+		for (const [ kind, w0 ] of P.g) {
+			const w = clamp(w0, 0, 1);
+			if (w <= 0.002) { continue; }
+			if (kind === "hips") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, 0.2, 16.3, O(i) * 4.3, -0.5, 0.1, O(i)); } }
+			else if (kind === "folded") { cerArm3(r, 1, w, 3.7, 20.3, -2.1, 0.1, -1, 0.7); cerArm3(r, 0, w, 4.2, 19.6, 2.1, 0.1, -1, -0.7); }
+			else if (kind === "back") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, -2.9, 15.6, O(i) * 1.1, -0.4, 0.2, O(i)); } }
+			else if (kind === "front") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, 3.1, 14.4, O(i) * 0.7, 0.2, 0, O(i)); } }
+			else if (kind === "chat") { cerArm3(r, 1, w, 5.2 + 0.9 * Math.sin(ph * 1.9), 19.2 + 1.3 * Math.sin(ph * 2.7), 3.6 + 1.1 * Math.sin(ph * 1.3), -0.3, -1, 0.5); cerArm3(r, 0, w * 0.6, 3.6, 17.8 + 0.6 * Math.sin(ph * 1.7 + 1), -3.9, -0.3, -1, -0.5); }
+			else if (kind === "clap" || kind === "slowclap") {
+				const slow = kind === "slowclap", open = rm ? 0.4 : Math.abs(Math.sin(ph * (slow ? 3.4 : 7.5)));
+				for (let i = 0; i < 2; i++) { cerArm3(r, i, w, slow ? 4.4 : 5, slow ? 18.4 : 20.6, O(i) * (0.35 + 1.5 * open), -0.2, -1, O(i) * 0.8); }
+			} else if (kind === "medal") { cerArm3(r, 1, w, 3.7, 21.4, 0.7, -0.2, -1, 0.7); r.neck.rotation.z -= 0.32 * w; r.head.rotation.y *= 1 - w; r.neck.rotation.y *= 1 - w; }   // lifted on its ribbon to look at
+			else if (kind === "kiss") { cerArm3(r, 1, w, 3.5, 26.3, 0.5, -0.2, -0.6, 1); r.neck.rotation.z -= 0.12 * w; }
+			else if (kind === "fist") { const pm = rm ? 0.6 : Math.pow(0.5 + 0.5 * Math.sin(ph * 7), 2); cerArm3(r, 1, w, 2.4, 28.2 + 4 * pm, 5.2, -0.4, -0.5, 1); cerArm3(r, 0, w * 0.5, 2.6, 18.6, -4.4, -0.3, -1, -0.6); }
+			else if (kind === "wave" || kind === "wave2") { const i = kind === "wave" ? 1 : 0; cerArm3(r, i, w, 1.2, 31.6, O(i) * (6.2 + (rm ? 0 : 1.9 * Math.sin(ph * 5.5))), 0, -0.3, O(i)); }
+			else if (kind === "V") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, 0.6, 33 + (rm ? 0 : 0.5 * Math.sin(ph * 3 + i)), O(i) * (7.6 + (rm ? 0 : 0.8 * Math.sin(ph * 2.2 + i * 2))), -0.3, -0.2, O(i)); } }
+			else if (kind === "fists") { for (let i = 0; i < 2; i++) { const pm = rm ? 0.5 : 0.5 + 0.5 * Math.sin(ph * 6.5 + i * Math.PI); cerArm3(r, i, w, 2.6, 28.4 + 4.2 * pm, O(i) * 5.2, -0.4, -0.5, O(i)); } }
+			else if (kind === "clapHigh") { const open = rm ? 0.4 : Math.abs(Math.sin(ph * 6.5)); for (let i = 0; i < 2; i++) { cerArm3(r, i, w, 2.6, 33, O(i) * (0.4 + 1.7 * open), 0.2, -0.3, O(i)); } }
+			else if (kind === "ooh") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, 6.2, 18.6 + (rm ? 0 : 0.7 * Math.sin(ph * 17 + i * 2)), O(i) * 3.6, -0.3, -1, O(i) * 0.6); } }   // hands out, fingers going: here it comes
+			else if (kind === "point" && P.pt) { const t = loc(P.pt[0], P.pt[1], P.pt[2]), dx = t[0], dyy = t[1] - 24.2, dz = t[2] - 4.35, l = Math.hypot(dx, dyy, dz) || 1; cerArm3(r, 1, w, dx / l * 10.3, 24.2 + dyy / l * 10.3, 4.35 + dz / l * 10.3, 0, -1, 0.3); cerArm3(r, 0, w, 2.6, 30.5 + (rm ? 0 : 1.6 * Math.sin(ph * 6.5)), -5.2, -0.4, -0.5, -1); }
+			else if (kind === "hs" && P.hs) { const t = loc(P.hs[0], P.hs[1], P.hs[2]); cerArm3(r, 1, w, t[0], t[1], t[2], -0.2, -1, 0.6); }
+			else if (kind === "hold") { cerArm3(r, 0, w, 3.4, 18.6, -4.4, -0.3, -1, -0.6); }   // the next medal, ready in his other hand
+			else if (kind === "give" && P.give) { for (let i = 0; i < 2; i++) { const t = loc(P.give[i][0], P.give[i][1], P.give[i][2]); cerArm3(r, i, w, t[0], t[1], t[2], -0.2, -0.7, O(i)); } }
+		}
+		// The trophy: by its handles. Standing on its plinth (rest), taken up to his chest (carry), thrust up over his head (up).
+		if (P.troph) {
+			const Q = P.troph, rest = Q.rest ? loc(Q.rest[0], Q.rest[1], Q.rest[2]) : [ 5.6, 11.2, 0 ], bob = rm ? 0 : Q.up * 0.7 * Math.sin(ph * 6);
+			const tx = lerp3(lerp3(rest[0], 5.6, Q.carry), 1.4, Q.up), ty = lerp3(lerp3(rest[1], 11.2 - (Q.dip || 0), Q.carry), 33.4 + bob, Q.up), tz = lerp3(rest[2], 0, Q.carry);
+			P.trophL = [ tx, ty, tz ];
+			// Carried by its handles; held up by its foot, so the whole cup is over his head and his face is seen.
+			for (let i = 0; i < 2; i++) { cerArm3(r, i, Q.grab, tx, ty + lerp3(9.8, 0.9, Q.up) * CER_TROPHY_K, tz + O(i) * lerp3(4.9, 3.5, Q.up) * CER_TROPHY_K / bt[1], -0.5, -0.8, O(i)); }
+		}
+		return dy;
+	}
+	const CER_TROPHY_K = 0.85;   // the trophy's size in his hands, against the lathe's own
 
 	// Start it. False: the caller shows the 2D card instead.
 	function trophyCeremony (what) {
@@ -24962,7 +25117,7 @@ function blockTry3 (p, dir, m) {
 		else if (t >= C.tParade) { s = "The open-top bus parade"; }
 		else if (t < C.plan.get(C.team[0]).start) { s = `${YOU.name}: ${trophyKind(C.what[0]).comp.toLowerCase()} ${trophyKind(C.what[0]).head.toLowerCase()}`; }
 		else {
-			const up = C.team.filter(p => C.plan.get(p).start <= t).pop();
+			const up = C.team.filter(p => C.plan.get(p).stairs1 - 0.4 <= t).pop() || C.team[0];   // the man nearing the presenter
 			s = up === C.capt ? `The captain, ${up.name}` : `${up.name}${up.num ? ` (${up.num})` : ""} collects his medal`;
 		}
 		if (C.cap.textContent !== s) { C.cap.textContent = s; }
@@ -24974,11 +25129,12 @@ function blockTry3 (p, dir, m) {
 		if (t > cer.tParade) { cer.fired.parade = true; throwConfetti3D(cer.confetti, busX(cer, t) + 80, 140, cer.sz, 400, 0, true); }
 		return true;
 	}
+	function ceremonyCam (eye, look, fov) { if (cer) { cer.camTest = eye ? { eye, look, fov } : null; } }
 	function ceremonyInfo () {
 		const C = cer;
 		if (!C) { return { on: false }; }
 		const t = (performance.now() - C.t0) / 1000;
-		return { on: true, t, phase: C.reduced ? "still" : t < C.plan.get(C.team[0]).start ? "stage" : t < C.tLift ? "medals" : t < C.tParade ? "lift" : "parade", what: C.what.slice(), medals: C.medals.count, team: C.team.length, tLift: C.tLift, tParade: C.tParade, tEnd: C.tEnd, objects: C.root ? (() => { let n = 0; C.root.traverse(() => { n++; }); return n; })() : 0, caption: C.cap ? C.cap.textContent : "" };
+		return { on: true, t, phase: C.reduced ? "still" : t < C.plan.get(C.team[0]).start ? "stage" : t < C.tLift ? "medals" : t < C.tParade ? "lift" : "parade", what: C.what.slice(), medals: C.medals.count, hung: C.hung || 0, team: C.team.length, first: (({ start, stairs0, stairs1, stopAt, medalAt }) => ({ start, stairs0, stairs1, stopAt, medalAt }))(C.plan.get(C.team[0])), stepsEnd: C.left, tLift: C.tLift, tParade: C.tParade, tEnd: C.tEnd, objects: C.root ? (() => { let n = 0; C.root.traverse(() => { n++; }); return n; })() : 0, caption: C.cap ? C.cap.textContent : "" };
 	}
 	function endCeremony (why) {
 		const C = cer;
@@ -25021,71 +25177,155 @@ function blockTry3 (p, dir, m) {
 		if (C.reduced) { t = C.tLift + 2.2; }
 		if (t >= C.tEnd) { endCeremony("done"); return false; }
 		const parade = !C.reduced && t >= C.tParade;
-		// The players and officials, where the plan has them.
+		// The players and officials, where the plan has them, and what each is doing there.
+		const TAU = Math.PI * 2, top = C.top, lifted = t >= C.tLift && !parade, wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+		const pres = officials3[0], presAt = { x: C.presX, z: C.laneP, h: top, face: Math.PI };
+		// Whoever is at the presenter now (from a step before he stops until he has turned away): rcv, and u seconds into his stop.
+		let rcv = null, ru = 0;
+		if (!parade) { for (const pl of C.order) { const u = t - pl.stopAt; if (u >= -1.3 && u < 1.75) { rcv = pl; ru = u; } } }
+		C.rcv = rcv ? rcv.p : null;
+		const meet = rcv ? [ (rcv.legs.find(l => l.kind === "stop").b[0] + C.presX) / 2, top + 19.3 + (reduceMotion ? 0 : 0.45 * Math.sin(Math.max(0, ru) * 13) * clamp(ru / 0.2, 0, 1)), C.laneP ] : null;
+		const hsW = cerSmooth((ru + 0.3) / 0.35) * (1 - cerSmooth((ru - 0.62) / 0.25));
 		for (const p of C.team) {
-			const s = parade ? deckSpot(C, p, t) : cerSpot(C, p, t), pl = C.plan.get(p);
-			placeFig(C, p, s, k, t);
-			p.celebA = 0; p.celebK = 0; p.hug = 0; p.jump = 0; p.sulk = 0;
-			const lifted = t >= C.tLift && !parade;
-			if (p === C.capt && t >= C.tTrophy) {
-				const up = parade ? (Math.sin((t - C.tParade) * 1.3) > -0.2 ? 1 : 0) : lifted ? 1 : 0;
-				if (up) { p.celebA = 1; p.celebK = 5; } else { p.celebA = 0.6; p.hug = 1; }
-			} else if (lifted || parade) {
-				const u = ((t * (parade ? 1.1 : 1.45) + pl.jumpPh) % 1);
-				p.celebA = parade ? 0.75 : 1;
-				if (!reduceMotion && (lifted ? t > C.tLift + 0.4 : u < 0.5)) { p.jump = JUMP * (1 - u); }
+			const pl = C.plan.get(p), s = parade ? deckSpot(C, p, t) : cerSpot(C, p, t), P = cerOrders(pl.P, pl.ph0 + t * pl.rate * 1.68);
+			const onStage = !parade && t > pl.end, queued = !parade && t < pl.start;
+			// Talking to the man behind him in the line he half turns round to him.
+			const mix = cerSmooth(clamp(0.5 + 1.6 * Math.sin(TAU * (t / pl.per + pl.seed)), 0, 1));
+			const kA = onStage ? pl.stageA : pl.idleA, kB = onStage ? pl.stageB : pl.idleB, iw = parade || (p === C.capt && t > pl.start) ? 0 : s.idle || 0;
+			const chat = iw * ((kA === "chat" ? 1 - mix : 0) + (kB === "chat" ? mix : 0));
+			if (queued && chat > 0) { s.face += 0.85 * chat; }
+			placeFig(C, p, s, k, t, pl.lead);
+			p.cerP = P;
+			if (s.stairs !== undefined) { P.stairs = s.stairs; P.lead = pl.lead; }
+			const face = C.walk.get(p).dir;
+			if (parade) {
+				// On the bus: waving, arms up, fists going, each his own way; some bouncing.
+				P.expr = 1;
+				if (p === C.capt) {
+					const up = cerSmooth(clamp(0.5 + 1.4 * Math.sin((t - C.tParade) * 1.25 + 0.6), 0, 1));
+					P.troph = { rest: null, grab: 1, carry: 1, up }; P.lean = 0.1 * up;
+				} else {
+					P.g.push([ pl.bus, 1 ]);
+					if (pl.hopA > 0 && pl.i % 3 !== 1) { P.hopA = pl.hopA * 0.6; P.hopU = ((t / (pl.hopPer * 1.15) + pl.hopPh) % 1 + 1) % 1; }
+					P.headYaw = 0.35 * Math.sin(P.ph * 0.5 + pl.seed * 9);
+				}
+				continue;
+			}
+			const u = t - pl.stopAt, since = t - C.tLift - pl.delay;
+			// Waiting, in the line or in his place on the stage: his own way of standing, changing now and then;
+			// his weight going from one foot to the other; looking at whoever is at the presenter (or the captain).
+			if (iw > 0) {
+				if (kA !== "loose" && kA !== "bounce") { P.g.push([ kA, iw * (1 - mix) ]); }
+				if (kB !== "loose" && kB !== "bounce") { P.g.push([ kB, iw * mix ]); }
+				const bn = (kA === "bounce" ? 1 - mix : 0) + (kB === "bounce" ? mix : 0);
+				P.crouch += iw * bn * 0.55 * (0.5 + 0.5 * Math.sin(P.ph * 5.2));   // keeping warm: a little bounce at the knees
+				P.sway = iw * 0.5 * Math.sin(P.ph * 0.31 + pl.seed * 20);
+				const at = (t >= C.tTrophy - 1 && C.walk.get(C.capt)) || { x: C.presX - 6, z: C.laneP };
+				const look = wrapA(Math.atan2(at.z - s.z, at.x - s.x) - face);
+				P.headYaw = lerp3(-clamp(look, -0.95, 0.95) * 0.85 + 0.16 * Math.sin(P.ph * 0.43 + pl.seed * 7), -0.75, chat * (queued ? 1 : 0));
+				// A hand for the man who has just got his medal: some of them, not all, each time.
+				let cl = 0;
+				for (const o of C.order) { const dt = t - o.medalAt; if (o !== pl && dt > 0 && dt < 2 && ((pl.i * 7 + o.i * 3) % 5) < 2) { cl = Math.max(cl, cerSmooth((dt - 0.05) / 0.3) * (1 - cerSmooth((dt - 1.45) / 0.45))); } }
+				if (cl > 0 && t < C.tLift) { P.g.push([ "clap", cl * iw ]); }
+			}
+			if (p === C.capt) {
+				// The captain: his medal, then the trophy off its plinth, carried to the middle, a dip of the knees, and up.
+				if (u > -1.3 && u < 1.75) { P.hs = [ meet[0] - 1.3, meet[1], meet[2] - 0.2 ]; P.g.push([ "hs", hsW ]); P.bow = cerSmooth((u - 0.72) / 0.3) * (1 - cerSmooth((u - 1.3) / 0.3)); }
+				const g = t - pl.grabAt;
+				if (g > 0) {
+					const x2 = t - C.tLift, dipK = cerSmooth((x2 + 0.55) / 0.35) * (1 - cerSmooth(x2 / 0.14));
+					const up = lifted ? cerSmooth(x2 / 0.3) * (1 - 0.8 * cerSmooth((x2 - 3.4) / 0.5) * (1 - cerSmooth((x2 - 4.7) / 0.4))) : 0;
+					P.troph = { rest: [ C.plinth[0], CER_STAGE.H + 10, C.plinth[1] ], grab: cerSmooth((g - 0.12) / 0.4), carry: cerSmooth((g - 0.58) / 0.5), up, dip: 1.8 * dipK };
+					P.crouch += 1.5 * dipK; P.lean = 0.1 * up - 0.12 * (1 - cerSmooth((g - 0.58) / 0.5)) * cerSmooth(g / 0.3);
+					P.headYaw = 0; P.headPitch = 0.22 * up;
+					if (lifted) { P.expr = 1; if (up > 0.6 && !reduceMotion) { P.hopA = 2.2; P.hopU = ((x2 / 0.62) % 1 + 1) % 1; } }
+				}
+				continue;
+			}
+			// His turn: the handshake, the head bowed for the ribbon, then round to the crowd with it and away along the front.
+			if (u > -1.3 && u < CER_STOP + 2) {
+				if (rcv === pl) { P.hs = [ meet[0] - 1.3, meet[1], meet[2] - 0.2 ]; P.g.push([ "hs", hsW ]); }
+				P.bow = cerSmooth((u - 0.72) / 0.3) * (1 - cerSmooth((u - 1.3) / 0.3));
+				const sh = cerSmooth((u - 1.32) / 0.35) * (1 - cerSmooth((u - CER_STOP - 1.2) / 0.6));
+				if (sh > 0) {
+					const rel = clamp(wrapA(Math.PI / 2 - face), -1.1, 1.1);
+					P.g.push([ pl.show, sh ]); P.expr = 1; P.twist = -0.3 * rel * sh; P.headYaw = -0.75 * rel * sh; P.headPitch = 0.08 * sh;
+				}
+			}
+			// Round the captain as he brings the trophy: eyes on it, hands out, then up they go, each in his own time.
+			if (onStage && t > C.tLift - 1.7) {
+				const ooh = cerSmooth((t - (C.tLift - 1.7)) / 0.6) * (1 - cerSmooth(since / 0.2));
+				if (ooh > 0) { P.g.push([ "ooh", ooh ]); P.crouch += 0.9 * ooh * (0.6 + 0.4 * Math.sin(P.ph * 9)); }
+				const go = cerSmooth(since / 0.25);
+				if (go > 0) {
+					const alt = cerSmooth(clamp(0.5 + 1.5 * Math.sin(TAU * (since / (5 + 3 * pl.seed)) - 1.2), 0, 1)), cw = C.walk.get(C.capt) || { x: C.centre[0], z: C.centre[1] };
+					P.pt = [ cw.x, top + 34, cw.z ];
+					P.g.push([ pl.party, go ], [ pl.party === "V" ? "clapHigh" : pl.party === "fists" ? "V" : "fists", go * alt ]);
+					P.expr = 1; P.headPitch = 0.15 * go;
+					if (pl.hopA > 0) { P.hopA = pl.hopA * go; P.hopU = ((since / pl.hopPer + pl.hopPh) % 1 + 1) % 1; } else { P.crouch += 0.5 * go * (0.5 + 0.5 * Math.sin(P.ph * 7)); }
+				}
 			}
 		}
+		// The beaten side stand and watch: hands on hips, a slow clap, heads a little down.
+		let oi = 0;
 		for (const p of C.oppTeam) {
-			const s = C.oppPlan.get(p);
-			placeFig(C, p, parade ? { x: -9000, z: -9000, h: 0, face: 0 } : { x: s[0], z: s[1], h: 0, face: Math.PI }, k, t);
-			p.celebA = 0; p.celebK = 0; p.hug = 0; p.jump = 0; p.sulk = parade ? 0 : 0.35;
+			const o = C.oppPlan.get(p), P = cerOrders(o.P, o.ph0 + t * o.rate * 1.68);
+			placeFig(C, p, parade ? { x: -9000, z: -9000 - 30 * oi++, h: 0, face: 0 } : { x: o.at[0], z: o.at[1], h: 0, face: o.face }, k, t, 0);
+			p.sulk = parade ? 0 : 0.22; p.cerP = P;
+			const clap = lifted ? 0.8 : 0;
+			if (o.kind !== "loose") { P.g.push([ o.kind, 1 - (o.kind === "slowclap" ? 0 : clap) ]); }
+			if (clap && o.seed < 0.6) { P.g.push([ "slowclap", clap ]); }
+			P.sway = 0.45 * Math.sin(P.ph * 0.29 + o.seed * 20);
+			P.headYaw = 0.25 * Math.sin(P.ph * 0.37 + o.seed * 9) + (o.seed - 0.5) * 0.5;
 		}
-		// The medal: whoever is stopped at the presenter now. The presenter lifts it in front of him and reaches
-		// over the player's head (arms forward: the hug pose, unhurried), the player dips his head as it goes on,
-		// then the presenter's arms come down. rcv: that player; reach: 0 to 1 and back.
-		let rcv = null, reach = 0;
-		if (!parade) {
-			for (const p of C.team) {
-				const pl = C.plan.get(p), u = t - pl.stopAt;
-				if (u >= 0 && u < 1.5) { rcv = p; reach = smooth3(clamp(u / 0.7, 0, 1)) * (1 - smooth3(clamp((t - pl.medalAt - 0.15) / 0.4, 0, 1))); break; }
-			}
-			if (rcv && t < C.tLift) { rcv.sulk = 0.4 * Math.exp(-Math.pow((t - C.plan.get(rcv).medalAt) / 0.3, 2)); }
-		}
-		C.rcv = rcv;
+		// The presenter: a handshake, then the ribbon lifted over the man's bowed head and let down round his neck;
+		// between men the next medal is in his other hand, and at the lift he joins the applause.
 		officials3.forEach((o, i) => {
-			const s = !parade && i === 0 ? { x: C.presX + 2, z: C.laneF, h: CER_STAGE.H, face: Math.PI } : { x: -9000 - i * 50, z: -9000, h: 0, face: 0 };
-			placeFig(C, o, s, k, t);
-			if (i === 0) { o.celebA = reach > 0.01 ? 0.6 * reach : 0; o.celebK = 0; o.hug = reach > 0.01 ? 1 : 0; o.jump = 0; }
+			placeFig(C, o, !parade && i === 0 ? presAt : { x: -9000 - i * 50, z: -9000, h: 0, face: 0 }, k, t, 0);
+			if (i !== 0) { o.cerP = undefined; return; }
+			const P = o.cerP = cerOrders(C.presP, t * 1.68);
+			if (parade) { return; }
+			const next = C.order.find(pl => t < pl.medalAt), nw = next ? C.walk.get(next.p) : null;
+			P.headYaw = nw && !rcv ? -clamp(wrapA(Math.atan2(nw.z - presAt.z, nw.x - presAt.x) - Math.PI), -0.8, 0.8) : 0;
+			if (rcv) {
+				const rx = rcv.legs.find(l => l.kind === "stop").b[0], rh = bodyType3(rcv.p)[0], m1 = cerSmooth((ru - 0.62) / 0.3), m2 = cerSmooth((ru - 0.95) / 0.3), out = 1 - cerSmooth((ru - 1.32) / 0.3);
+				P.hs = [ meet[0] + 1.3, meet[1], meet[2] + 0.2 ]; P.g.push([ "hs", hsW ], [ "hold", cerSmooth((ru + 1.2) / 0.4) * (1 - m1) ]);
+				P.give = [ -1, 1 ].map(sd => [ rx + lerp3(6.6, 4.6, m2), top + lerp3(28.6, 26.1, m2) * rh, C.laneP - sd * lerp3(2.8, 3.6, m2) ]);   // (he faces the other way: his right hand is on the far side)
+				P.g.push([ "give", m1 * out ]);
+				P.lean = -0.13 * m1 * out - 0.05 * hsW;
+				C.inHand = ru < 1.25 ? m1 : -1;
+			} else {
+				C.inHand = -1;
+				if (!next && lifted) { P.g.push([ "clap", 1 ]); P.headYaw = 0.5; }
+			}
 		});
 		// The crowd: up on its feet for the lift, the scarves out.
 		const mineFans = homeSide === 0 ? "home" : "away";
 		crowdMood[mineFans] = Math.max(crowdMood[mineFans] || 0, t >= C.tLift ? 1 : 0.55);
 		sync3D();
 		// After the figures are posed: the medals, the trophy, the stage dressing.
-		const F = G3.fig, M = C.Mx || (C.Mx = new THREE.Matrix4());
+		const F = G3.fig, M = C.Mx || (C.Mx = new THREE.Matrix4()), T2 = C.Mt || (C.Mt = new THREE.Matrix4());
 		let nm = 0;
 		for (const p of C.team) {
 			const r = F.rigOf.get(p);
 			if (!r || t < C.plan.get(p).medalAt) { continue; }
 			C.medals.setMatrixAt(nm++, M.copy(r.spine.matrixWorld));
 		}
-		// Before it is hung, the medal is in the presenter's hands, held up in front of him.
-		const pr = officials3[0] && F.rigOf.get(officials3[0]);
-		if (C.rcv && pr && t < C.plan.get(C.rcv).medalAt && nm < C.medals.instanceMatrix.count) {
-			const T2 = C.Mt || (C.Mt = new THREE.Matrix4());
-			C.medals.setMatrixAt(nm++, M.copy(pr.spine.matrixWorld).multiply(T2.makeTranslation(5.5, 3.5, 0)));
+		C.hung = nm;
+		// Before it is hung, the medal is in the presenter's hands: in his left as they shake, then between the two
+		// as he lifts the ribbon (its loop is where his hands are; the disc hangs below).
+		const pr = pres && F.rigOf.get(pres), V = C.V || (C.V = [ new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3() ]);
+		if (rcv && pr && C.inHand >= 0 && ru > -0.9 && nm < C.medals.instanceMatrix.count) {
+			pr.ha[0].getWorldPosition(V[0]); pr.ha[1].getWorldPosition(V[1]);
+			V[1].lerp(V[0], 0.5); V[0].y -= 1.2; V[0].lerp(V[1], C.inHand);
+			C.medals.setMatrixAt(nm++, M.makeTranslation(V[0].x, V[0].y, V[0].z).multiply(T2.makeRotationY(pr.root.rotation.y)).multiply(T2.makeTranslation(-2.1, -9.7, 0)));
 		}
 		C.medals.count = nm; C.medals.instanceMatrix.needsUpdate = true;
-		const cr = F.rigOf.get(C.capt), tr = C.trophy, V = C.V || (C.V = [ new THREE.Vector3(), new THREE.Vector3() ]);
-		if (t >= C.tTrophy && cr) {
-			cr.ha[0].getWorldPosition(V[0]); cr.ha[1].getWorldPosition(V[1]);
-			const up = C.capt.celebK === 5;
-			tr.position.set((V[0].x + V[1].x) / 2, (V[0].y + V[1].y) / 2 - (up ? 4.5 : 6.5), (V[0].z + V[1].z) / 2);
-			tr.rotation.set(0, -C.capt.dir + (C.sw ? Math.PI : 0), 0);
-		} else { tr.position.set(C.presX + 12, CER_STAGE.H + 10, C.frontZ - 4); tr.rotation.set(0, 0.4, 0); }
-		const s3 = parade ? 1 : 1;
-		tr.scale.setScalar(s3);
+		const cr = F.rigOf.get(C.capt), tr = C.trophy, cP = C.plan.get(C.capt).P;
+		if (cr && cP.troph && cP.trophL && cP.troph.grab > 0.5) {
+			tr.position.set(cP.trophL[0], cP.trophL[1], cP.trophL[2]).applyMatrix4(cr.root.matrixWorld);
+			tr.rotation.set(0, cr.root.rotation.y + Math.PI / 2, 0); tr.scale.setScalar(lerp3(1, CER_TROPHY_K * cr.root.scale.y, cP.troph.carry));
+		} else { tr.position.set(C.plinth[0], CER_STAGE.H + 10, C.plinth[1]); tr.rotation.set(0, 0, 0); tr.scale.setScalar(1); }
 		// The lift: confetti cannons, tickertape from the ends, pyro and the roar.
 		if (!C.fired.lift && t >= C.tLift) {
 			C.fired.lift = true;
@@ -25157,20 +25397,30 @@ function blockTry3 (p, dir, m) {
 		else if (parade) {
 			const bx = busX(C, t), u = (t - C.tParade) / Math.max(1, C.tEnd - C.tParade);
 			if (u < 0.4) { eye.set(bx + 330 - u * 180, 34 + u * 30, C.sz + 40); look.set(bx + 60, C.deckY + 14, C.sz); }
-			else if (u < 0.75) { eye.set(bx + 70, 70, C.sz + 58); look.set(bx + 20, C.deckY + 18, C.sz); fov = 44; }
+			else if (u < 0.75) { eye.set(bx + 96, 80, C.sz + 96); look.set(bx + 36, C.deckY + 20, C.sz); fov = 40; }
 			else { const w = (u - 0.75) / 0.25; eye.set(bx - 60 - w * 120, 120 + w * 200, C.sz + 50 + w * 30); look.set(bx + 60, C.deckY, C.sz); fov = 46; }
 		} else if (t < C.plan.get(C.team[0]).start) {
 			const u = cerSmooth(t / C.plan.get(C.team[0]).start);
 			eye.set(C.sx + lerp3(460, 120, u), lerp3(320, 95, u), C.sz + lerp3(620, 300, u)); look.set(C.sx - lerp3(40, 70, u), H + 18, C.sz + 10);
-		} else if (t < C.tLift) {
-			const up = C.team.filter(p => C.plan.get(p).start <= t + 0.4).pop(), s = cerSpot(C, up, t);
-			eye.set(s.x + 55, H + 42, C.frontZ + 150); look.set(s.x + 6, s.h + 22, s.z);
+		} else if (t < C.plan.get(C.capt).stopEnd - 0.3) {
+			// The medals: one steady picture of the head of the line, the steps and the presenter, easing in a little
+			// and leaning toward whoever is there now.
+			const u = (t - C.plan.get(C.team[0]).start) / Math.max(1, C.plan.get(C.capt).stopEnd - C.plan.get(C.team[0]).start), w = C.rcv ? C.walk.get(C.rcv) : null;
+			eye.set(C.left + 66 - 8 * u, H + 34 - 4 * u, C.frontZ + 128 - 14 * u); look.set(C.left + 16 + (w ? (w.x - C.left - 16) * 0.25 : 0), H + 16, C.laneP);
 			fov = 34;
+		} else if (t < C.tLift) {
+			// The captain to the trophy and out to the middle with it.
+			const w = C.walk.get(C.capt) || { x: C.centre[0], z: C.centre[1] }, u = cerSmooth((t - C.tTrophy) / Math.max(0.5, C.tLift - C.tTrophy));
+			eye.set(lerp3(w.x + 40, C.sx + 14, u), H + lerp3(36, 22, u), C.frontZ + lerp3(120, 96, u)); look.set(lerp3(w.x, C.sx, u), H + 22, C.sz + 6);
+			fov = 36;
 		} else {
-			const u = (t - C.tLift) / (C.tParade - C.tLift), a = -0.35 + 2.4 * cerSmooth(u), r = lerp3(130, 190, u);
-			if (u < 0.12) { eye.set(C.sx + 18, H + 14, C.laneF + 70); look.set(C.sx, H + 36, C.laneF); fov = 42; }
-			else { eye.set(C.sx + Math.sin(a) * r, H + 50 + 50 * u, C.sz + Math.cos(a) * r); look.set(C.sx, H + 30, C.sz + 4); }
+			// The lift: low in front of him as it goes up, then a slow arc across the front of the stage, rising
+			// (never round the side: the truss and the board are there).
+			const u = (t - C.tLift) / (C.tParade - C.tLift), a = -0.55 + 1.1 * cerSmooth((u - 0.14) / 0.86), r = lerp3(120, 175, u);
+			if (u < 0.14) { eye.set(C.sx + 14, H + 20, C.frontZ + 86); look.set(C.sx, H + 30, C.centre[1]); fov = 40; }
+			else { eye.set(C.sx + Math.sin(a) * r, H + 30 + 46 * u, C.sz + Math.cos(a) * r); look.set(C.sx, H + 27, C.sz + 4); fov = 40; }
 		}
+		if (C.camTest) { eye.fromArray(C.camTest.eye); look.fromArray(C.camTest.look); fov = C.camTest.fov || 34; C.snapCam = true; }   // (the checks look from where they like)
 		if (C.snapCam || reduceMotion) { C.eye.copy(eye); C.look.copy(look); C.snapCam = false; C.cut = parade; }
 		else {
 			if (parade !== C.cut) { C.cut = parade; C.eye.copy(eye); C.look.copy(look); }
@@ -26748,7 +26998,7 @@ function blockTry3 (p, dir, m) {
 	// Offside, the two commentators and the chants.
 	if (window.__ff) { Object.assign(window.__ff, { kickTest (p, x, y, sp, restart) { if (restart) { deadBall = { kind: restart, taker: p }; } ball.owner = null; kick(p, x, y, sp); }, aerialTest (t) { lastTouch = t; return aerial(); }, chantLogTest () { return chantLog.slice(); }, CALLERS, COLOUR, GOAL_SHOUT, goalShout }); }
 	if (window.__ff) { Object.assign(window.__ff, { shotKind, shotFlight, shootAt, header, headPass, clearance, flickOn, headPower, GRAV, finQ }); }   // the strike and the header (22a)
-	if (window.__ff) { Object.assign(window.__ff, { trophyCeremony, ceremonySeek, ceremonyInfo, endCeremony, queueTrophy, trophyDue, lastCeremony: () => lastCeremony }); }
+	if (window.__ff) { Object.assign(window.__ff, { trophyCeremony, ceremonySeek, ceremonyInfo, ceremonyCam, endCeremony, queueTrophy, trophyDue, lastCeremony: () => lastCeremony }); }
 	if (window.__ff) { Object.assign(window.__ff, { setOpponent, yourKit, matchGround, welcomeCall, openMatchCentre, closeMatchCentre, formOf, makeSub, subPool, startSubWalk, applause, subPerf, youStrTest (v) { YOU.str = v; }, logGoalTest (t, n) { (t === 0 ? matchGoals : matchGoalsOpp).push(n); } }); Object.defineProperties(window.__ff, { subWalks: { get: () => subWalks }, lastApplause: { get: () => lastApplause } }); }
 	if (window.__ff) { Object.assign(window.__ff, { ensureCont, contNight, contFixture, contSimAll, contQualify, contNext, contSeed, setCcStart, ccPath, ccGroups, ccTable, ccAgg, ccWinner, renderCont, CC_NIGHTS, currentFixture, simulateMine, restoreGuest, saveLeague, renderLeague }); }
 

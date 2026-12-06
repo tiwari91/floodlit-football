@@ -39,7 +39,7 @@ const drawRate = page => page.evaluate(async () => { const F = window.__ff, d0 =
 	const { ctx, page, errs } = await open("high");
 	const before = await mem(page);
 	const started = await page.evaluate(() => { const F = window.__ff; F.celebrateTrophy("league trophy"); return F.ceremonyInfo(); });
-	check("the ceremony starts after a title is won", started.on && started.phase === "stage" && started.team >= 5 && started.tEnd > 25 && started.tEnd < 50, JSON.stringify(started));
+	check("the ceremony starts after a title is won", started.on && started.phase === "stage" && started.team >= 5 && started.tEnd > 25 && started.tEnd < 62, JSON.stringify(started));
 	const shot = async (name, t) => {
 		const d0 = await page.evaluate(t => { window.__ff.ceremonySeek(t); return window.__ff.drawn; }, t); await sleep(1100);
 		// The captions and the phase follow the pictures: on a machine too busy to draw, wait for a few to be drawn.
@@ -50,7 +50,7 @@ const drawRate = page => page.evaluate(async () => { const F = window.__ff, d0 =
 	};
 	const st = await shot("ceremony-1-stage", 1.4);
 	check("first the stage, with the full-time card out of the way", st.phase === "stage" && await page.evaluate(() => document.getElementById("overlay").hidden), JSON.stringify(st));
-	const md = await shot("ceremony-2-medals", started.tLift - 6);
+	const md = await shot("ceremony-2-medals", started.tLift - 14);   // (the captain is last, and then takes the trophy from its plinth)
 	check("then the medals, one man at a time", md.phase === "medals" && md.medals > 0 && md.medals < md.team && /medal|captain/i.test(md.caption), JSON.stringify(md));
 	const lf = await shot("ceremony-3-lift", started.tLift + 1.6);
 	check("then the lift, every man with a medal", lf.phase === "lift" && lf.medals === lf.team && /lifts/.test(lf.caption), JSON.stringify(lf));

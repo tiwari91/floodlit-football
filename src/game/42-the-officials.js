@@ -185,7 +185,7 @@
 			const turn = pd === undefined ? 0 : wrapA(face - pd) / dt;
 			F.prevDir.set(p, face);
 			const dBall = Math.hypot(ball.x - p.x, ball.y - p.y);
-			const near = p.role === "gk" ? clamp(1 - dBall / (260 * S), 0, 1) : 0;
+			const near = p.role === "gk" && !p.cerP ? clamp(1 - dBall / (260 * S), 0, 1) : 0;   // (a keeper in a trophy ceremony is not on his toes for the ball)
 			// How far the head turns to follow the ball: the angle from his facing to it, within a
 			// neck's reach, fading out past 420 units, mirrored with the pitch.
 			const relB = wrapA(Math.atan2(ball.y - p.y, ball.x - p.x) - face);
@@ -201,7 +201,7 @@
 			if (ride) { pose3D(rig, p, WX(ride.x), ride.y - st3.ax * 12.5, WD(st3.ax > 0 ? Math.PI / 2 : -Math.PI / 2), 0, 0); rig.root.position.y += ride.h; }   // the figure's root is at his feet: set back half his length so he lies within it
 			else { const ho = huddleOff3(p); pose3D(rig, p, WX(p.x + (ho ? ho[0] : 0)), p.y + (ho ? ho[1] : 0), WD(face), mir * turn, near, mir * yaw, mir * lead); }   // (ho: drawn apart in the goal huddle)
 			if (p.stageY) { rig.root.position.y += p.stageY; }   // up on the trophy stage or the bus (44a)
-			blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100);
+			blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100 || !!p.cerP);   // (a ceremony's poses ease themselves)
 			{ build(p); const [ ht, br ] = bodyType3(p); rig.root.scale.set(ht * br, ht, ht * br); }   // tall and short, broad and slight
 			F.rigOf.set(p, rig);
 			commitFigure3D(rig, look(p), kit3D(p), p.num);
@@ -214,6 +214,7 @@
 			const rig = F.rigs[F.n];
 			pose3D(rig, o, WX(o.x), o.y, WD(o.dir), 0, 0);
 			if (o.stageY) { rig.root.position.y += o.stageY; }
+			F.rigOf.set(o, rig);
 			if (k > 0) {
 				// The flag hand: down by his side and a little forward, or up for a call (and waved).
 				const up = flagCall && flagCall.k === k ? flagCall : null, wave = reduceMotion || !up ? 0 : Math.sin(frame * 0.5) * 0.25;
