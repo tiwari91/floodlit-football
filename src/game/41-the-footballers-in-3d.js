@@ -385,7 +385,9 @@
 			const a = R[i], b = R[i + 1], t = clamp((y - a[0]) / (b[0] - a[0]), 0, 1), m = k => a[k] + (b[k] - a[k]) * t;
 			const ox = m(4), dx = pos[v] - ox, dz = pos[v + 2], q = Math.hypot(dx / (dx >= 0 ? m(2) : m(3)), dz / m(1));
 			// (a point that lies inside the column, as in the groove down the nape, is brought out sooner, or the column showed through there)
-			const k1 = q < OUT ? clamp(k0 * 3.3, 0, 1) : k0, k = k1 * k1 * (3 - 2 * k1), s = 1 + (OUT / Math.max(q, 0.05) - 1) * k;
+			// (just outside the column low down, so its foot never shows through; at the ring just inside it, so the body's
+			// edge tucks under the column: left standing 4% proud, the edge showed as a thin line round the neck)
+			const k1 = q < OUT ? clamp(k0 * 3.3, 0, 1) : k0, k = k1 * k1 * (3 - 2 * k1), s = 1 + ((OUT - 0.055 * k * k) / Math.max(q, 0.05) - 1) * k;
 			pos[v] = ox + dx * s; pos[v + 2] = dz * s;
 			// and its surface faces as the column's does there, so the light runs on across the ring
 			const d = dx >= 0 ? m(2) : m(3), w = m(1), ex = dx / (d * d), ez = dz / (w * w), el = Math.hypot(ex, ez) || 1;
@@ -465,6 +467,8 @@
 	// does, so the two are one surface with no change of shine or shade where they meet.
 	function skinLight3D (fs, k, nk) {
 		const f = i => (nk ? `mix(${k[i].toFixed(3)}, ${SKIN_LIGHT3[i].toFixed(3)}, sNk)` : k[i].toFixed(3)), skin = k[1] > 0 || !!nk;
+		// (skin: ffSkinNight, 1 under the floodlights, bound by the material: FF_SHADE3.ffNight)
+		if (skin) { fs = fs.replace("#include <common>", "#include <common>\nuniform float ffSkinNight;"); }
 		return fs.replace("#include <aomap_fragment>", `#include <aomap_fragment>
 			{
 				float sNk = ${nk || "0.0"}, sK0 = ${f(0)}, sK1 = ${f(1)}, sK2 = ${f(2)}, sK3 = ${f(3)};
@@ -483,8 +487,17 @@
 					vec3 L = directionalLights[i].direction; float nl = dot(sN, L);
 					sKey += directionalLights[i].color * smoothstep(-0.3, 0.45, nl);
 					sSheen += pow(max(dot(sN, normalize(L + sV)), 0.0), 16.0) * max(nl, 0.0) * dot(directionalLights[i].color, vec3(0.3, 0.59, 0.11));
-					reflectedLight.directDiffuse += directionalLights[i].color * diffuseColor.rgb * vec3(0.045, 0.014, 0.0) * sK1 * exp(-nl * nl / 0.06) * sNear;
-					${skin ? "reflectedLight.directDiffuse += directionalLights[i].color * RECIPROCAL_PI * diffuseColor.rgb * vec3(0.8, 0.42, 0.28) * max(pow(max((nl + 0.5) / 1.5, 0.0), 2.0) - max(nl, 0.0), 0.0) * 0.5 * sK1 * max(sNear, 0.7 * sFar);" : ""}   // skin: the light wraps past the edge, warm (as through skin), so a face is round at the match camera too
+					${skin ? `// Skin: the light wraps past the edge, warm (as through skin), so a face is round at the match camera too,
+					// and a faint red where the light turns away. By day as it was. At night the floodlights come from several
+					// sides (the lamps behind him too), and the edge of each one's light crosses the cheek and the jaw: there
+					// the old wrap bent sharply (where the light ends and a quarter of the way in) and the red was a thin
+					// band, so each read as a faint line down the cheek. At night the same warmth, everywhere smooth: the
+					// edge of the light itself softened (no corner where it ends), the wrap and the red fading gently.
+					float sWrapD = max(pow(max((nl + 0.5) / 1.5, 0.0), 2.0) - max(nl, 0.0), 0.0), sRedD = exp(-nl * nl / 0.06);
+					float sSoft = nl > 0.25 ? 0.0 : nl < -0.25 ? 0.0 : (nl + 0.25) * (nl + 0.25) - max(nl, 0.0);   // a terminator rounded over a quarter either side
+					float sWrapN = pow(max((nl + 0.5) / 1.5, 0.0), 2.0) * (1.0 - smoothstep(-0.1, 0.4, nl)), sRedN = 0.6 * exp(-nl * nl / 0.2);
+					reflectedLight.directDiffuse += directionalLights[i].color * diffuseColor.rgb * vec3(0.045, 0.014, 0.0) * sK1 * mix(sRedD, sRedN, ffSkinNight) * sNear;
+					reflectedLight.directDiffuse += directionalLights[i].color * RECIPROCAL_PI * diffuseColor.rgb * (vec3(0.8, 0.42, 0.28) * mix(sWrapD, sWrapN, ffSkinNight) * 0.5 + ffSkinNight * sSoft) * sK1 * max(sNear, 0.7 * sFar);` : `reflectedLight.directDiffuse += directionalLights[i].color * diffuseColor.rgb * vec3(0.045, 0.014, 0.0) * sK1 * exp(-nl * nl / 0.06) * sNear;`}
 				}
 				#endif
 				float sRim = pow(1.0 - clamp(dot(sN, sV), 0.0, 1.0), 3.0);
@@ -528,13 +541,13 @@
 			// that rim: it starts inside the tube and carries its line on up into the skull, so the neck is one smooth shape.)
 			// (low down, where the body still hides it behind, the column is shallower at the back: with his head back, its
 			// foot came out through the nape as a square tab)
-			// (where it shows, from the third ring up, each point faces straight out from the column's own section,
+			// (where it shows, from the second ring up (the body tucks in under it just above that ring), each point faces straight out from the column's own section,
 			// tipped only as the column leans: worked out from the rings as loft3D leaves them, the shallow back low down
 			// and the small foot turned the faces above them downward, and under high lamps that was a dark band over the
 			// body's ring. collarLine3D gives the body's skin the same facing where the two meet.)
 			throat: () => {
 				const R = NECK3.map(r => (r[0] < 1 ? [ r[0], r[1], r[2], r[3] * 0.65, r[4] ] : r)), g = loft3D(R, 24, 2), P = g.attributes.position, N = g.attributes.normal;
-				for (let i = 2; i < R.length - 1; i++) {
+				for (let i = 1; i < R.length - 1; i++) {
 					const lean = (R[i + 1][4] - R[i - 1][4]) / (R[i + 1][0] - R[i - 1][0]), q = NECK3[i];
 					for (let j = 0; j < 24; j++) {
 						const k = i * 24 + j, dx = P.getX(k) - q[4], d = dx >= 0 ? q[2] : q[3], ex = dx / (d * d), ez = P.getZ(k) / (q[1] * q[1]), el = Math.hypot(ex, ez) || 1, nx = ex / el, nz = ez / el, ny = -lean * nx, nl = Math.hypot(nx, ny, nz);
@@ -662,7 +675,7 @@
 				.replace("#include <common>", "#include <common>\nvarying float vFaceD; varying float vFaceI;")
 				.replace("#include <map_fragment>", "")
 				.replace("#include <color_fragment>", `#include <color_fragment>\nvec4 fx = vFaceI < -0.5 ? vec4(0.0) : texture2D(map, vMapUv); float fxL = dot(fx.rgb - diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); float fxP = smoothstep(0.0, 0.08, fxL); diffuseColor.rgb = mix(diffuseColor.rgb, fx.rgb, min(0.92, fx.a * (1.0 + ${FACE_BOLD3.toFixed(2)} * (1.0 - fxP) * smoothstep(${FACE_FADE3[0].toFixed(1)}, ${FACE_FADE3[1].toFixed(1)}, vFaceD))) * (1.0 - smoothstep(mix(${FACE_FADE3[2].toFixed(1)}, ${FACE_PALE3[0].toFixed(1)}, fxP), mix(${FACE_FADE3[3].toFixed(1)}, ${FACE_PALE3[1].toFixed(1)}, fxP), vFaceD)));`);   // anything lighter than the skin (the whites of the eyes, teeth) goes first, before it reads as a pale dot; the dark marks grow bolder with distance
-			sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3);
+			sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;
 		};
 		headMat.customProgramCacheKey = () => "ff-face";
 		// The hair: the skull's surface lifted along its normal by the style's thickness (aHairA: over the top,
@@ -714,7 +727,7 @@
 		hairMat.customProgramCacheKey = () => "ff-hair";
 		// The neck, ears and nose take the head's light, so there is no seam where they meet it.
 		const skinMat = new T.MeshLambertMaterial({ color: 0xffffff });
-		skinMat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3); };
+		skinMat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; };
 		skinMat.customProgramCacheKey = () => "ff-skin";
 		// The limbs bend: a vertex near the joint follows the upper bone (the instance's matrix) and the lower
 		// one (aLo, the elbow's or knee's matrix in the upper bone's frame) in proportion, so the skin
@@ -1747,7 +1760,7 @@
 			const v2 = typeof rv2 === "function" && rv2();
 			const mat = v2 ? new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, envMapIntensity: 0.9 }) : new T.MeshLambertMaterial({ vertexColors: true });
 			mat.onBeforeCompile = sh => {
-				sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3, "max(ffNeck, 0.0)");
+				sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3, "max(ffNeck, 0.0)"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;
 				if (v2) { bodyShade3D(sh); }
 				collarLine3D(sh);
 				// A keeper's gloves: his hands puffed out along their normals (aPuff is 1 on a gloved hand, 0 elsewhere).

@@ -52,7 +52,8 @@ const transfers = await page.evaluate(() => {
 	const before = { sellerIn: true, open: F.windowOpen() };
 	const done = F.assistRun("window");
 	const pool = [ ...c.squad, ...c.bench ];
-	return { done, open: before.open, sellerGone: !pool.some(p => p.name === seller.name), starKept: pool.some(p => p.name === star.name), signed: pool.some(p => p.name === m.name), budget: c.budget, bids: lg.bidsIn.length };
+	// (by the man himself, not his name: names repeat, and the step-up signed here was once a namesake of the seller)
+	return { done, open: before.open, sellerGone: !pool.includes(seller), starKept: pool.includes(star), signed: pool.some(p => p.name === m.name), budget: c.budget, bids: lg.bidsIn.length };
 });
 check("transfers: the rich bid for a reserve is taken, the cheap bid for a star refused", transfers.open && transfers.sellerGone && transfers.starKept && transfers.bids === 0, JSON.stringify(transfers));
 check("transfers: a scouted step-up on the market is signed at the asking price", transfers.signed && transfers.done.some(d => /^signed/.test(d)), JSON.stringify(transfers));

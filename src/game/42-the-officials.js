@@ -227,7 +227,7 @@
 			pose3D(rig, o, WX(o.x), o.y, WD(o.dir), 0, 0);
 			if (o.stageY) { rig.root.position.y += o.stageY; }
 			F.rigOf.set(o, rig);
-			if (k > 0) {
+			if (k > 0 && !o.cerP) {   // (at a trophy ceremony the second official has no flag: his hands are the ceremony's)
 				// The flag hand: down by his side and a little forward, or up for a call (and waved).
 				const up = flagCall && flagCall.k === k ? flagCall : null, wave = reduceMotion || !up ? 0 : Math.sin(frame * 0.5) * 0.25;
 				if (up && up.kind === "off") { rig.sh[1].rotation.set(0, 0, -3.05); rig.el[1].rotation.z = 0; rig.ha[1].rotation.set(wave, 0, 0); }
@@ -235,7 +235,7 @@
 				else { rig.sh[1].rotation.z = -0.35; rig.sh[1].rotation.x = 0.3; rig.el[1].rotation.z = 0.3; rig.ha[1].rotation.z = -0.55; }
 			}
 			commitFigure3D(rig, o.look, rk, null);
-			if (k > 0 && F.flags.count < 2) { F.flags.setMatrixAt(F.flags.count++, rig.ha[1].matrixWorld); }
+			if (k > 0 && !o.cerP && F.flags.count < 2) { F.flags.setMatrixAt(F.flags.count++, rig.ha[1].matrixWorld); }
 		});
 		F.flags.instanceMatrix.needsUpdate = true;
 		medics3D(WX, WD, st3, dt);

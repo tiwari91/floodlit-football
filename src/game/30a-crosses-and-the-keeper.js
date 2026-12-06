@@ -194,7 +194,9 @@
 		// Long: to the most open man up the pitch (a target man first).
 		const up = mates.filter(m => rel(t, m.x) > FW * 0.42).sort((a, b) => (openness(b) + (tr(b, "target") ? 60 : 0)) - (openness(a) + (tr(a, "target") ? 60 : 0)))[0] || mates.sort((a, b) => openness(b) - openness(a))[0] || null;
 		const drop = !!up && dist(up, p) < 640 * Math.sqrt(S) && Math.random() < 0.4;
-		return { kind: drop ? "drop" : "punt", m: up, H: wasting ? 240 + Math.floor(Math.random() * 360) : 105 + Math.floor(Math.random() * 55), at: frame };
+		// (long enough to walk out to the edge of his area first: gkCarry walks from half a second in to a sixth of a second
+		// before the kick; from 105 frames the shortest holds let it go a stride or two short of the edge)
+		return { kind: drop ? "drop" : "punt", m: up, H: wasting ? 240 + Math.floor(Math.random() * 360) : 120 + Math.floor(Math.random() * 45), at: frame };
 	}
 	// While he holds it for a long kick: after a look, a few strides out to the edge of his area (a target point a
 	// little ahead of him, so he goes at a jog). null: he stands.

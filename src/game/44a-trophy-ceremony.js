@@ -142,15 +142,17 @@
 		}
 		cf.mesh.count = n; cf.mesh.instanceMatrix.needsUpdate = true;
 	}
-	// Pyro along the front of the stage: flame jets that fire on the lift, and spark fountains.
+	// Pyro: flame jets behind the team that fire on the lift, and spark fountains at the front corners.
 	function buildPyro3D (C, Q) {
 		const g = new THREE.Group(), jets = [];
 		if (!Q.pyro) { return { g, jets, sparks: null }; }
 		const geo = new THREE.ConeGeometry(3.2, 34, 10, 1, true).translate(0, 17, 0);
 		const mat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
 		const core = new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
-		[ -0.46, -0.2, 0.2, 0.46 ].forEach((u, i) => {
-			const j = new THREE.Mesh(geo, i ? mat : mat); j.position.set(C.sx + u * CER_STAGE.W, CER_STAGE.H, C.frontZ + 10); j.visible = false;
+		// (behind the back row, in the gaps between the men and in front of the board: along the front of the stage
+		// they stood between the low camera at the lift and the team, and the flames hid the men and the trophy)
+		[ -92, -37, 37, 92 ].forEach(dx => {
+			const j = new THREE.Mesh(geo, mat); j.position.set(C.sx + dx, CER_STAGE.H, C.sz - 13); j.visible = false;
 			const c = new THREE.Mesh(geo, core); c.scale.set(0.45, 0.7, 0.45); j.add(c);
 			g.add(j); jets.push(j);
 		});
@@ -322,7 +324,7 @@
 			const pl = { p, i, start, isCapt, seed, rate: 0.85 + 0.4 * Math.random(), ph0: Math.random() * 40, per: 7 + 5 * Math.random(), jx: (Math.random() - 0.5) * 2.4, jz: (Math.random() - 0.5) * 4.4, qFace: (Math.random() - 0.5) * 0.3,
 				lead: i % 2, idleA: CER_IDLE_A[i % 11], idleB: CER_IDLE_B[i % 11], stageA: CER_STAGE_A[i % 11], stageB: i % 2 ? "wave" : "medal", show: CER_SHOW[i % CER_SHOW.length], party: CER_PARTY[i % CER_PARTY.length], bus: CER_BUS[i % CER_BUS.length],
 				hopPer: 0.56 + 0.2 * Math.random(), hopPh: Math.random(), hopA: i % 4 === 3 ? 0 : 2.6 + 3 * Math.random(), delay: Math.random() * 0.3, P: { g: [] },
-				sty: { dy: CER_STY_DY[i % 5], dx: CER_STY_DX[Math.floor(i / 5) % 3], tw: CER_STY_TW[i % 4], hy: CER_STY_HY[i % 6], el: 0.25 + 0.15 * ((i * 3) % 5) } };
+				sty: { dy: CER_STY_DY[i % 5], dx: CER_STY_DX[Math.floor(i / 5) % 3], tw: CER_STY_TW[i % 4], hy: CER_STY_HY[i % 6], el: 0.2 + 0.2 * ((i * 3) % 5) } };
 			pl.queue = q => [ left - 34 - 20 * q + pl.jx, C.laneS + 0.22 * q * q + pl.jz ];
 			const q0 = pl.queue(0);
 			pl.gather = [ pl.queue(i)[0] + (Math.random() - 0.5) * 26, pl.queue(i)[1] + 10 + Math.random() * 26 ];
@@ -359,7 +361,9 @@
 		C.busX0 = sx - 520; C.deckY = 52;
 		const opp = C.oppTeam;
 		C.oppPlan = new Map(opp.map((p, i) => [ p, { at: [ sx + W / 2 + 30 + (i % 2) * 19 + (Math.random() - 0.5) * 4, C.frontZ + 36 - Math.floor(i / 2) * 19 + (Math.random() - 0.5) * 4 ], face: Math.PI + (Math.random() - 0.5) * 0.4, kind: [ "hips", "loose", "slowclap", "back", "loose", "front" ][i % 6], ph0: Math.random() * 40, rate: 0.8 + 0.3 * Math.random(), seed: Math.random(), P: { g: [] } } ]));
-		C.presP = { g: [] }; C.seed = new Map();
+		C.presP = { g: [] }; C.offP = { g: [] }; C.seed = new Map();
+		// The second official's place: between the presenter and the plinth, back from the way the men walk.
+		C.trophyMan = { x: C.plinth[0] - 10, z: C.plinth[1] - 1, face0: Math.PI - 0.12 };
 		return C;
 	}
 	// A player's spot (world x, z, height) at time t, the way he faces when standing, and what he is doing there.
@@ -504,7 +508,7 @@
 		for (const [ kind, w0 ] of P.g) {
 			const w = clamp(w0, 0, 1);
 			if (w <= 0.002) { continue; }
-			if (kind === "rest") { for (let i = 0; i < 2; i++) { r.el[i].rotation.z = lerp3(r.el[i].rotation.z, P.sty ? P.sty.el : 0.3, w); r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.2 * sx, w); } }   // arms hanging: his own elbow bend, and a little forward or back
+			if (kind === "rest") { for (let i = 0; i < 2; i++) { r.el[i].rotation.z = lerp3(r.el[i].rotation.z, P.sty ? P.sty.el : 0.3, w); r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.2 * sx + 0.09 * sy, w); } }   // arms hanging: his own elbow bend, and a little forward or back
 			else if (kind === "hips") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, 0.2 + 0.5 * sx, 16.3 + 0.6 * sy, O(i) * 4.3, -0.5, 0.1, O(i)); } }
 			else if (kind === "folded") { cerArm3(r, 1, w, 3.7 + 0.3 * sx, 20.3 + 0.8 * sy, -2.1, 0.1, -1, 0.7); cerArm3(r, 0, w, 4.2 + 0.3 * sx, 19.6 + 0.8 * sy, 2.1, 0.1, -1, -0.7); }
 			else if (kind === "back") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, -2.9 + 0.3 * sx, 15.6 + sy, O(i) * 1.1, -0.4, 0.2, O(i)); } }
@@ -613,7 +617,7 @@
 		return true;
 	}
 	// The test hook's view of the medal line: each man's times, and where every man is (cerSpot) at time t.
-	function ceremonyPlan () { return cer ? { left: cer.left, top: cer.top, presX: cer.presX, men: cer.order.map(({ i, isCapt, start, stairs0, stairs1, stopAt, stopEnd, medalAt, end }) => ({ i, isCapt, start, stairs0, stairs1, stopAt, stopEnd, medalAt, end })) } : null; }
+	function ceremonyPlan () { return cer ? { left: cer.left, top: cer.top, presX: cer.presX, men: cer.order.map(({ i, isCapt, start, stairs0, stairs1, stopAt, stopEnd, medalAt, end, grabAt }) => ({ i, isCapt, start, stairs0, stairs1, stopAt, stopEnd, medalAt, end, grabAt })), trophy: cer.trophy ? cer.trophy.position.toArray() : null } : null; }
 	function ceremonySpots (t) { return cer ? cer.order.map(pl => { const s = cerSpot(cer, pl.p, t); return { i: pl.i, x: s.x, z: s.z, h: s.h, stairs: s.stairs }; }) : null; }
 	function ceremonyCam (eye, look, fov) { if (cer) { cer.camTest = eye ? { eye, look, fov } : null; } }
 	function ceremonyInfo () {
@@ -769,7 +773,29 @@
 		}
 		// The presenter: a handshake, then the ribbon lifted over the man's bowed head and let down round his neck;
 		// between men the next medal is in his other hand, and at the lift he joins the applause.
+		// The second official presents the trophy: he stands between the presenter and the plinth, applauding the
+		// medals, turns to the plinth as the captain comes for it, has both hands on it as it is taken from him, and
+		// then turns to the middle and applauds the lift.
 		officials3.forEach((o, i) => {
+			if (i === 1 && !parade) {
+				const cp = C.plan.get(C.capt), g = t - cp.grabAt, at = C.trophyMan;
+				const toPlinth = cerSmooth((g + 1.6) / 0.5), toMid = cerSmooth((g - 0.9) / 0.6);
+				const face = wrapA(lerp3(lerp3(at.face0, 0, toPlinth), Math.atan2(C.centre[1] - at.z, C.centre[0] - at.x), toMid) || 0);
+				placeFig(C, o, { x: at.x, z: at.z, h: top, face }, k, t, 0);
+				const P = o.cerP = cerOrders(C.offP, 4 + t * 1.68);
+				const hold = cerSmooth((g + 0.8) / 0.4) * (1 - cerSmooth((g - 0.45) / 0.4));
+				if (hold > 0) { P.give = [ -1, 1 ].map(sd => [ C.plinth[0] - 2.4, CER_STAGE.H + 16.5, C.plinth[1] + sd * 3.0 ]); P.g.push([ "give", hold ]); P.lean = 0.06 * hold; }
+				// (applause: for each man as his medal is hung, some of the time, and for the lift)
+				let cl = lifted ? 1 : 0;
+				for (const pl of C.order) { const dt = t - pl.medalAt; if (dt > 0 && dt < 2 && pl.i % 3 !== 2) { cl = Math.max(cl, cerSmooth((dt - 0.1) / 0.3) * (1 - cerSmooth((dt - 1.5) / 0.4))); } }
+				cl *= 1 - hold;
+				if (cl > 0) { P.g.push([ "clap", cl ]); }
+				if (1 - hold - cl > 0) { P.g.push([ "front", 1 - hold - cl ]); }
+				const look = rcv ? C.walk.get(rcv.p) : C.walk.get(C.capt);
+				P.headYaw = look ? -clamp(wrapA(Math.atan2(look.z - at.z, look.x - at.x) - face), -0.9, 0.9) : 0;
+				P.sway = 0.4 * Math.sin(t * 0.5 + 1.3) * (1 - hold);
+				return;
+			}
 			placeFig(C, o, !parade && i === 0 ? presAt : { x: -9000 - i * 50, z: -9000, h: 0, face: 0 }, k, t, 0);
 			if (i !== 0) { o.cerP = undefined; return; }
 			const P = o.cerP = cerOrders(C.presP, t * 1.68);

@@ -48,7 +48,7 @@ await page.evaluate(() => {
 				d0 = F.drawn;
 				const men = [];
 				for (const [ p, r ] of F.G3.fig.rigOf) {
-					const mine = p.team === 0, pres = p.role === "ref";
+					const mine = p.team === 0, pres = p === F.officials[0];
 					if (!mine && !pres) { continue; }
 					const fwd = new T.Vector3(1, 0, 0).transformDirection(r.root.matrixWorld);
 					men.push({ id: mine ? `${p.num}|${p.name}` : "presenter", mine, root: at(r.root), hips: at(r.hips), neck: at(r.neck), head: at(r.head), an: [ at(r.an[0]), at(r.an[1]) ], sh: [ at(r.sh[0]), at(r.sh[1]) ], ha: [ at(r.ha[0]), at(r.ha[1]) ],
@@ -93,9 +93,9 @@ const waiting = m => m.mine && m.root[1] < 0.5 && m.root[0] < left - 24;   // on
 	const hang = still.filter(m => Math.max(m.an[0][1], m.an[1][1]) > 2.2 * m.sy);
 	check("both feet of a standing man are on the grass", hang.length === 0, hang.map(m => `${m.id} ${Math.max(m.an[0][1], m.an[1][1]).toFixed(1)}`).join(", "));
 	// No two the same: the arms and head of any two differ somewhere by 0.12 rad or more.
-	let twins = 0, closest = 9;
-	for (let i = 0; i < still.length; i++) { for (let j = i + 1; j < still.length; j++) { const d = Math.max(...still[i].rot.map((v, k) => Math.abs(v - still[j].rot[k]))); closest = Math.min(closest, d); if (d < 0.12) { twins++; } } }
-	check("no two men standing in line hold the same pose", still.length >= 2 && twins === 0, `${twins} pairs alike, the closest pair ${closest.toFixed(3)} rad apart`);
+	let twins = 0, closest = 9, pair = "";
+	for (let i = 0; i < still.length; i++) { for (let j = i + 1; j < still.length; j++) { const d = Math.max(...still[i].rot.map((v, k) => Math.abs(v - still[j].rot[k]))); if (d < closest) { closest = d; pair = `${still[i].id} [${still[i].rot}] / ${still[j].id} [${still[j].rot}]`; } if (d < 0.12) { twins++; } } }
+	check("no two men standing in line hold the same pose", still.length >= 2 && twins === 0, `${twins} pairs alike, the closest pair ${closest.toFixed(3)} rad apart: ${pair}`);
 	// Apart: no two of the line within 17 units (a ring is 12 across each way; the men are about 9 wide).
 	let near = 99;
 	for (let i = 0; i < wait.length; i++) { for (let j = i + 1; j < wait.length; j++) { near = Math.min(near, dist(wait[i].root, wait[j].root)); } }
@@ -108,13 +108,14 @@ const waiting = m => m.mine && m.root[1] < 0.5 && m.root[0] < left - 24;   // on
 	}
 	// Alive: over the two and a half seconds every standing man moves something (an idle, not a statue),
 	// and they do not all move alike (no lockstep).
-	// (each man's longest spell standing still in these frames: a second or more of it is looked at)
+	// (each man's longest spell standing still in these frames: a second or more of it is looked at. Timed by the
+	// ceremony's clock, not counted in frames: Chrome draws 30 a second on a low battery, 60 otherwise.)
 	const moved = [];
 	for (const m of wait) {
 		let best = [], run = [];
-		fr.forEach((f, i) => { const q = byId(f).get(m.id); if (q && i > 0 && speeds(fr, i).get(m.id) < 4) { run.push(q.rot); } else { if (run.length > best.length) { best = run; } run = []; } });
+		fr.forEach((f, i) => { const q = byId(f).get(m.id); if (q && i > 0 && speeds(fr, i).get(m.id) < 4) { run.push({ t: f.t, rot: q.rot }); } else { if (run.length > best.length) { best = run; } run = []; } });
 		if (run.length > best.length) { best = run; }
-		if (best.length >= 50) { moved.push(Math.max(...best[0].map((_, k) => Math.max(...best.map(r => r[k])) - Math.min(...best.map(r => r[k]))))); }
+		if (best.length >= 2 && best[best.length - 1].t - best[0].t >= 0.95) { const rs = best.map(r => r.rot); moved.push(Math.max(...rs[0].map((_, k) => Math.max(...rs.map(r => r[k])) - Math.min(...rs.map(r => r[k]))))); }
 	}
 	check("a man standing in line is not frozen: something of him moves", moved.length >= 2 && moved.every(v => v > 0.02), `least movement ${Math.min(9, ...moved).toFixed(3)} rad over ${moved.length} men`);
 	// No gliding: a man going over the grass has a foot planted (an ankle nearly still) or is stepping; he is

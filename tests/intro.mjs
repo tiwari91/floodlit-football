@@ -105,7 +105,12 @@ const ov = await page.evaluate(async () => {
 check("a goal banner shows alone (no line-ups or tip over it), then clears within ~2.7 s", /\bgoal\b/.test(ov.cls) && ov.clear && ov.early > 0.5 && ov.gone, JSON.stringify(ov));
 check("the officials' board sits below the weather and tactic tags", ov.boardTop >= ov.tagBottom, JSON.stringify(ov));
 const ht = await page.evaluate(async () => {
-	const F = window.__ff; F.oppStats.cards = (F.oppStats.cards || 0) + 1; F.halfTime();   // with the Cards row: the longest table await new Promise(r => setTimeout(r, 600));
+	const F = window.__ff; F.oppStats.cards = (F.oppStats.cards || 0) + 1; F.halfTime();   // with the Cards row: the longest table
+	// (Behind at half time, now and then a man loses it in the dressing room: a row with choices under the table,
+	// which takes room from it, so the table scrolls. That row comes by chance, when the simulated minutes above
+	// left us behind: it made this check fail now and then. The table is measured without it; the row itself below.)
+	const drama = document.getElementById("htRow"); if (drama) { drama.remove(); }
+	await new Promise(r => setTimeout(r, 600));
 	const cb = document.querySelector(".overlay:not([hidden]) .card-body"), bar = document.querySelector(".cmp-bar"), b = document.querySelector(".cmp-row b");
 	const rows = [ ...document.querySelectorAll(".cmp-row") ].map(r => r.getBoundingClientRect()), cbr = cb.getBoundingClientRect();
 	const cm = document.getElementById("coachMark"); cm.hidden = false;
@@ -114,6 +119,17 @@ const ht = await page.evaluate(async () => {
 });
 check("the first-match coach mark never covers a card's buttons", !ht.coachOver, JSON.stringify(ht));
 check("half-time stats: numbers at the table's size, a visible possession bar, every row in view", ht.numPx <= 24 && ht.barW > 100 && ht.lastRowIn, JSON.stringify(ht));
+// The dressing-room row, when it comes: its choices and Start second half are in view without scrolling.
+const htd = await page.evaluate(async () => {
+	const F = window.__ff, sc = F.score, was = sc.slice(); sc[1] = sc[0] + 2;   // (two down: the row's chance)
+	const row = F.halfTimeRow({ force: true, rnd: () => 0 }) && document.getElementById("htRow");
+	sc[0] = was[0]; sc[1] = was[1];
+	if (!row) { return { row: false }; }
+	window.scrollTo(0, 0); await new Promise(r => setTimeout(r, 300));   // (the page as it opens, not scrolled by the checks above)
+	const inView = e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; };
+	return { row: true, choices: [ ...row.querySelectorAll("button") ].every(inView), go: inView(document.getElementById("ovButton")), rects: [ ...row.querySelectorAll("button") ].map(b => { const r = b.getBoundingClientRect(); return [ Math.round(r.top), Math.round(r.bottom), Math.round(r.height) ]; }), card: (r => [ Math.round(r.top), Math.round(r.bottom) ])(row.closest(".card").getBoundingClientRect()), vh: innerHeight };
+});
+check("a dressing-room row at half time shows its choices and Start second half in view", htd.row && htd.choices && htd.go, JSON.stringify(htd));
 // The manager's touchline run (forced here; it happens on about three goals in ten): he leaves his
 // area, runs down the touchline, the broadcast cuts to him, then back to the scorer.
 const run = await page.evaluate(async () => {

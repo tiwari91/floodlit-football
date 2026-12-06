@@ -51,6 +51,10 @@ const r = await page.evaluate(() => {
 		const B = G3.bodyRaw.pos; let rim = -9;
 		for (let v = 0; v < B.length; v += 3) { if (B[v + 1] > 26.4 && Math.hypot(B[v], B[v + 2]) < 2.4) { rim = Math.max(rim, Math.abs(B[v + 2]) - w); } }
 		out.rimOut = rim;
+		// the column's second ring (where the body's edge now tucks under it): its points face out, not down
+		const N = P.throat.geometry.attributes.normal; let down = 1;
+		for (let i = 24; i < 48; i++) { down = Math.min(down, N.getY(i)); }
+		out.ring2Down = down;
 	}
 	// The collar: the line between the skin and the shirt is drawn per pixel (a smooth ring round the neck), so the
 	// painted points of the body round the neck carry one colour, not skin here and shirt there along the mesh's edges.
@@ -82,6 +86,8 @@ check("the neck is a little narrower than the jaw (0.86 to 0.98 half wide; the j
 check("and rounder than a box: less deep than wide", r.neckD < r.neckW * 0.92 && r.neckD > r.neckW * 0.8, JSON.stringify([ r.neckD, r.neckW ]));
 check("its foot is small enough to hide inside the body (no step on the shoulders)", r.neckFoot <= 0.7, JSON.stringify(r.neckFoot));
 check("the body's own neck hugs it higher up (no more than 0.06 outside: no rim round the neck)", r.rimOut < 0.06, JSON.stringify(r.rimOut));
+check("and its edge tucks just under the column (not standing proud of it, which drew a thin line round the neck)", r.rimOut <= 0, JSON.stringify(r.rimOut));
+check("where the column shows above that edge it faces out, not down (a dark notch at the throat)", r.ring2Down > -0.3, JSON.stringify(r.ring2Down));
 check("the collar line is drawn per pixel: the points round the neck carry one colour", r.collar.skin && r.collar.n > 40 && r.collar.spread < 0.01, JSON.stringify(r.collar));
 check("dark skin is lifted under the floodlights (by 1.3 to 1.7), and stays brown", !!r.skin && r.skin.lift >= 1.3 && r.skin.lift <= 1.7 && r.skin.warm > 1.9, JSON.stringify(r.skin));
 check("on light skin the colour is left alone; the tones keep their order", !!r.skin && r.skin.light === "#f1c9a5" && r.skin.order, JSON.stringify(r.skin));

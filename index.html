@@ -14984,7 +14984,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// Long: to the most open man up the pitch (a target man first).
 		const up = mates.filter(m => rel(t, m.x) > FW * 0.42).sort((a, b) => (openness(b) + (tr(b, "target") ? 60 : 0)) - (openness(a) + (tr(a, "target") ? 60 : 0)))[0] || mates.sort((a, b) => openness(b) - openness(a))[0] || null;
 		const drop = !!up && dist(up, p) < 640 * Math.sqrt(S) && Math.random() < 0.4;
-		return { kind: drop ? "drop" : "punt", m: up, H: wasting ? 240 + Math.floor(Math.random() * 360) : 105 + Math.floor(Math.random() * 55), at: frame };
+		// (long enough to walk out to the edge of his area first: gkCarry walks from half a second in to a sixth of a second
+		// before the kick; from 105 frames the shortest holds let it go a stride or two short of the edge)
+		return { kind: drop ? "drop" : "punt", m: up, H: wasting ? 240 + Math.floor(Math.random() * 360) : 120 + Math.floor(Math.random() * 45), at: frame };
 	}
 	// While he holds it for a long kick: after a look, a few strides out to the edge of his area (a target point a
 	// little ahead of him, so he goes at a jog). null: he stands.
@@ -21192,7 +21194,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const a = R[i], b = R[i + 1], t = clamp((y - a[0]) / (b[0] - a[0]), 0, 1), m = k => a[k] + (b[k] - a[k]) * t;
 			const ox = m(4), dx = pos[v] - ox, dz = pos[v + 2], q = Math.hypot(dx / (dx >= 0 ? m(2) : m(3)), dz / m(1));
 			// (a point that lies inside the column, as in the groove down the nape, is brought out sooner, or the column showed through there)
-			const k1 = q < OUT ? clamp(k0 * 3.3, 0, 1) : k0, k = k1 * k1 * (3 - 2 * k1), s = 1 + (OUT / Math.max(q, 0.05) - 1) * k;
+			// (just outside the column low down, so its foot never shows through; at the ring just inside it, so the body's
+			// edge tucks under the column: left standing 4% proud, the edge showed as a thin line round the neck)
+			const k1 = q < OUT ? clamp(k0 * 3.3, 0, 1) : k0, k = k1 * k1 * (3 - 2 * k1), s = 1 + ((OUT - 0.055 * k * k) / Math.max(q, 0.05) - 1) * k;
 			pos[v] = ox + dx * s; pos[v + 2] = dz * s;
 			// and its surface faces as the column's does there, so the light runs on across the ring
 			const d = dx >= 0 ? m(2) : m(3), w = m(1), ex = dx / (d * d), ez = dz / (w * w), el = Math.hypot(ex, ez) || 1;
@@ -21272,6 +21276,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// does, so the two are one surface with no change of shine or shade where they meet.
 	function skinLight3D (fs, k, nk) {
 		const f = i => (nk ? `mix(${k[i].toFixed(3)}, ${SKIN_LIGHT3[i].toFixed(3)}, sNk)` : k[i].toFixed(3)), skin = k[1] > 0 || !!nk;
+		// (skin: ffSkinNight, 1 under the floodlights, bound by the material: FF_SHADE3.ffNight)
+		if (skin) { fs = fs.replace("#include <common>", "#include <common>\nuniform float ffSkinNight;"); }
 		return fs.replace("#include <aomap_fragment>", `#include <aomap_fragment>
 			{
 				float sNk = ${nk || "0.0"}, sK0 = ${f(0)}, sK1 = ${f(1)}, sK2 = ${f(2)}, sK3 = ${f(3)};
@@ -21290,8 +21296,17 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					vec3 L = directionalLights[i].direction; float nl = dot(sN, L);
 					sKey += directionalLights[i].color * smoothstep(-0.3, 0.45, nl);
 					sSheen += pow(max(dot(sN, normalize(L + sV)), 0.0), 16.0) * max(nl, 0.0) * dot(directionalLights[i].color, vec3(0.3, 0.59, 0.11));
-					reflectedLight.directDiffuse += directionalLights[i].color * diffuseColor.rgb * vec3(0.045, 0.014, 0.0) * sK1 * exp(-nl * nl / 0.06) * sNear;
-					${skin ? "reflectedLight.directDiffuse += directionalLights[i].color * RECIPROCAL_PI * diffuseColor.rgb * vec3(0.8, 0.42, 0.28) * max(pow(max((nl + 0.5) / 1.5, 0.0), 2.0) - max(nl, 0.0), 0.0) * 0.5 * sK1 * max(sNear, 0.7 * sFar);" : ""}   // skin: the light wraps past the edge, warm (as through skin), so a face is round at the match camera too
+					${skin ? `// Skin: the light wraps past the edge, warm (as through skin), so a face is round at the match camera too,
+					// and a faint red where the light turns away. By day as it was. At night the floodlights come from several
+					// sides (the lamps behind him too), and the edge of each one's light crosses the cheek and the jaw: there
+					// the old wrap bent sharply (where the light ends and a quarter of the way in) and the red was a thin
+					// band, so each read as a faint line down the cheek. At night the same warmth, everywhere smooth: the
+					// edge of the light itself softened (no corner where it ends), the wrap and the red fading gently.
+					float sWrapD = max(pow(max((nl + 0.5) / 1.5, 0.0), 2.0) - max(nl, 0.0), 0.0), sRedD = exp(-nl * nl / 0.06);
+					float sSoft = nl > 0.25 ? 0.0 : nl < -0.25 ? 0.0 : (nl + 0.25) * (nl + 0.25) - max(nl, 0.0);   // a terminator rounded over a quarter either side
+					float sWrapN = pow(max((nl + 0.5) / 1.5, 0.0), 2.0) * (1.0 - smoothstep(-0.1, 0.4, nl)), sRedN = 0.6 * exp(-nl * nl / 0.2);
+					reflectedLight.directDiffuse += directionalLights[i].color * diffuseColor.rgb * vec3(0.045, 0.014, 0.0) * sK1 * mix(sRedD, sRedN, ffSkinNight) * sNear;
+					reflectedLight.directDiffuse += directionalLights[i].color * RECIPROCAL_PI * diffuseColor.rgb * (vec3(0.8, 0.42, 0.28) * mix(sWrapD, sWrapN, ffSkinNight) * 0.5 + ffSkinNight * sSoft) * sK1 * max(sNear, 0.7 * sFar);` : `reflectedLight.directDiffuse += directionalLights[i].color * diffuseColor.rgb * vec3(0.045, 0.014, 0.0) * sK1 * exp(-nl * nl / 0.06) * sNear;`}
 				}
 				#endif
 				float sRim = pow(1.0 - clamp(dot(sN, sV), 0.0, 1.0), 3.0);
@@ -21335,13 +21350,13 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// that rim: it starts inside the tube and carries its line on up into the skull, so the neck is one smooth shape.)
 			// (low down, where the body still hides it behind, the column is shallower at the back: with his head back, its
 			// foot came out through the nape as a square tab)
-			// (where it shows, from the third ring up, each point faces straight out from the column's own section,
+			// (where it shows, from the second ring up (the body tucks in under it just above that ring), each point faces straight out from the column's own section,
 			// tipped only as the column leans: worked out from the rings as loft3D leaves them, the shallow back low down
 			// and the small foot turned the faces above them downward, and under high lamps that was a dark band over the
 			// body's ring. collarLine3D gives the body's skin the same facing where the two meet.)
 			throat: () => {
 				const R = NECK3.map(r => (r[0] < 1 ? [ r[0], r[1], r[2], r[3] * 0.65, r[4] ] : r)), g = loft3D(R, 24, 2), P = g.attributes.position, N = g.attributes.normal;
-				for (let i = 2; i < R.length - 1; i++) {
+				for (let i = 1; i < R.length - 1; i++) {
 					const lean = (R[i + 1][4] - R[i - 1][4]) / (R[i + 1][0] - R[i - 1][0]), q = NECK3[i];
 					for (let j = 0; j < 24; j++) {
 						const k = i * 24 + j, dx = P.getX(k) - q[4], d = dx >= 0 ? q[2] : q[3], ex = dx / (d * d), ez = P.getZ(k) / (q[1] * q[1]), el = Math.hypot(ex, ez) || 1, nx = ex / el, nz = ez / el, ny = -lean * nx, nl = Math.hypot(nx, ny, nz);
@@ -21469,7 +21484,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				.replace("#include <common>", "#include <common>\nvarying float vFaceD; varying float vFaceI;")
 				.replace("#include <map_fragment>", "")
 				.replace("#include <color_fragment>", `#include <color_fragment>\nvec4 fx = vFaceI < -0.5 ? vec4(0.0) : texture2D(map, vMapUv); float fxL = dot(fx.rgb - diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); float fxP = smoothstep(0.0, 0.08, fxL); diffuseColor.rgb = mix(diffuseColor.rgb, fx.rgb, min(0.92, fx.a * (1.0 + ${FACE_BOLD3.toFixed(2)} * (1.0 - fxP) * smoothstep(${FACE_FADE3[0].toFixed(1)}, ${FACE_FADE3[1].toFixed(1)}, vFaceD))) * (1.0 - smoothstep(mix(${FACE_FADE3[2].toFixed(1)}, ${FACE_PALE3[0].toFixed(1)}, fxP), mix(${FACE_FADE3[3].toFixed(1)}, ${FACE_PALE3[1].toFixed(1)}, fxP), vFaceD)));`);   // anything lighter than the skin (the whites of the eyes, teeth) goes first, before it reads as a pale dot; the dark marks grow bolder with distance
-			sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3);
+			sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;
 		};
 		headMat.customProgramCacheKey = () => "ff-face";
 		// The hair: the skull's surface lifted along its normal by the style's thickness (aHairA: over the top,
@@ -21521,7 +21536,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		hairMat.customProgramCacheKey = () => "ff-hair";
 		// The neck, ears and nose take the head's light, so there is no seam where they meet it.
 		const skinMat = new T.MeshLambertMaterial({ color: 0xffffff });
-		skinMat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3); };
+		skinMat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; };
 		skinMat.customProgramCacheKey = () => "ff-skin";
 		// The limbs bend: a vertex near the joint follows the upper bone (the instance's matrix) and the lower
 		// one (aLo, the elbow's or knee's matrix in the upper bone's frame) in proportion, so the skin
@@ -22554,7 +22569,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const v2 = typeof rv2 === "function" && rv2();
 			const mat = v2 ? new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, envMapIntensity: 0.9 }) : new T.MeshLambertMaterial({ vertexColors: true });
 			mat.onBeforeCompile = sh => {
-				sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3, "max(ffNeck, 0.0)");
+				sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3, "max(ffNeck, 0.0)"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;
 				if (v2) { bodyShade3D(sh); }
 				collarLine3D(sh);
 				// A keeper's gloves: his hands puffed out along their normals (aPuff is 1 on a gloved hand, 0 elsewhere).
@@ -23995,7 +24010,7 @@ function blockTry3 (p, dir, m) {
 			pose3D(rig, o, WX(o.x), o.y, WD(o.dir), 0, 0);
 			if (o.stageY) { rig.root.position.y += o.stageY; }
 			F.rigOf.set(o, rig);
-			if (k > 0) {
+			if (k > 0 && !o.cerP) {   // (at a trophy ceremony the second official has no flag: his hands are the ceremony's)
 				// The flag hand: down by his side and a little forward, or up for a call (and waved).
 				const up = flagCall && flagCall.k === k ? flagCall : null, wave = reduceMotion || !up ? 0 : Math.sin(frame * 0.5) * 0.25;
 				if (up && up.kind === "off") { rig.sh[1].rotation.set(0, 0, -3.05); rig.el[1].rotation.z = 0; rig.ha[1].rotation.set(wave, 0, 0); }
@@ -24003,7 +24018,7 @@ function blockTry3 (p, dir, m) {
 				else { rig.sh[1].rotation.z = -0.35; rig.sh[1].rotation.x = 0.3; rig.el[1].rotation.z = 0.3; rig.ha[1].rotation.z = -0.55; }
 			}
 			commitFigure3D(rig, o.look, rk, null);
-			if (k > 0 && F.flags.count < 2) { F.flags.setMatrixAt(F.flags.count++, rig.ha[1].matrixWorld); }
+			if (k > 0 && !o.cerP && F.flags.count < 2) { F.flags.setMatrixAt(F.flags.count++, rig.ha[1].matrixWorld); }
 		});
 		F.flags.instanceMatrix.needsUpdate = true;
 		medics3D(WX, WD, st3, dt);
@@ -25511,15 +25526,17 @@ function blockTry3 (p, dir, m) {
 		}
 		cf.mesh.count = n; cf.mesh.instanceMatrix.needsUpdate = true;
 	}
-	// Pyro along the front of the stage: flame jets that fire on the lift, and spark fountains.
+	// Pyro: flame jets behind the team that fire on the lift, and spark fountains at the front corners.
 	function buildPyro3D (C, Q) {
 		const g = new THREE.Group(), jets = [];
 		if (!Q.pyro) { return { g, jets, sparks: null }; }
 		const geo = new THREE.ConeGeometry(3.2, 34, 10, 1, true).translate(0, 17, 0);
 		const mat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
 		const core = new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
-		[ -0.46, -0.2, 0.2, 0.46 ].forEach((u, i) => {
-			const j = new THREE.Mesh(geo, i ? mat : mat); j.position.set(C.sx + u * CER_STAGE.W, CER_STAGE.H, C.frontZ + 10); j.visible = false;
+		// (behind the back row, in the gaps between the men and in front of the board: along the front of the stage
+		// they stood between the low camera at the lift and the team, and the flames hid the men and the trophy)
+		[ -92, -37, 37, 92 ].forEach(dx => {
+			const j = new THREE.Mesh(geo, mat); j.position.set(C.sx + dx, CER_STAGE.H, C.sz - 13); j.visible = false;
 			const c = new THREE.Mesh(geo, core); c.scale.set(0.45, 0.7, 0.45); j.add(c);
 			g.add(j); jets.push(j);
 		});
@@ -25691,7 +25708,7 @@ function blockTry3 (p, dir, m) {
 			const pl = { p, i, start, isCapt, seed, rate: 0.85 + 0.4 * Math.random(), ph0: Math.random() * 40, per: 7 + 5 * Math.random(), jx: (Math.random() - 0.5) * 2.4, jz: (Math.random() - 0.5) * 4.4, qFace: (Math.random() - 0.5) * 0.3,
 				lead: i % 2, idleA: CER_IDLE_A[i % 11], idleB: CER_IDLE_B[i % 11], stageA: CER_STAGE_A[i % 11], stageB: i % 2 ? "wave" : "medal", show: CER_SHOW[i % CER_SHOW.length], party: CER_PARTY[i % CER_PARTY.length], bus: CER_BUS[i % CER_BUS.length],
 				hopPer: 0.56 + 0.2 * Math.random(), hopPh: Math.random(), hopA: i % 4 === 3 ? 0 : 2.6 + 3 * Math.random(), delay: Math.random() * 0.3, P: { g: [] },
-				sty: { dy: CER_STY_DY[i % 5], dx: CER_STY_DX[Math.floor(i / 5) % 3], tw: CER_STY_TW[i % 4], hy: CER_STY_HY[i % 6], el: 0.25 + 0.15 * ((i * 3) % 5) } };
+				sty: { dy: CER_STY_DY[i % 5], dx: CER_STY_DX[Math.floor(i / 5) % 3], tw: CER_STY_TW[i % 4], hy: CER_STY_HY[i % 6], el: 0.2 + 0.2 * ((i * 3) % 5) } };
 			pl.queue = q => [ left - 34 - 20 * q + pl.jx, C.laneS + 0.22 * q * q + pl.jz ];
 			const q0 = pl.queue(0);
 			pl.gather = [ pl.queue(i)[0] + (Math.random() - 0.5) * 26, pl.queue(i)[1] + 10 + Math.random() * 26 ];
@@ -25728,7 +25745,9 @@ function blockTry3 (p, dir, m) {
 		C.busX0 = sx - 520; C.deckY = 52;
 		const opp = C.oppTeam;
 		C.oppPlan = new Map(opp.map((p, i) => [ p, { at: [ sx + W / 2 + 30 + (i % 2) * 19 + (Math.random() - 0.5) * 4, C.frontZ + 36 - Math.floor(i / 2) * 19 + (Math.random() - 0.5) * 4 ], face: Math.PI + (Math.random() - 0.5) * 0.4, kind: [ "hips", "loose", "slowclap", "back", "loose", "front" ][i % 6], ph0: Math.random() * 40, rate: 0.8 + 0.3 * Math.random(), seed: Math.random(), P: { g: [] } } ]));
-		C.presP = { g: [] }; C.seed = new Map();
+		C.presP = { g: [] }; C.offP = { g: [] }; C.seed = new Map();
+		// The second official's place: between the presenter and the plinth, back from the way the men walk.
+		C.trophyMan = { x: C.plinth[0] - 10, z: C.plinth[1] - 1, face0: Math.PI - 0.12 };
 		return C;
 	}
 	// A player's spot (world x, z, height) at time t, the way he faces when standing, and what he is doing there.
@@ -25873,7 +25892,7 @@ function blockTry3 (p, dir, m) {
 		for (const [ kind, w0 ] of P.g) {
 			const w = clamp(w0, 0, 1);
 			if (w <= 0.002) { continue; }
-			if (kind === "rest") { for (let i = 0; i < 2; i++) { r.el[i].rotation.z = lerp3(r.el[i].rotation.z, P.sty ? P.sty.el : 0.3, w); r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.2 * sx, w); } }   // arms hanging: his own elbow bend, and a little forward or back
+			if (kind === "rest") { for (let i = 0; i < 2; i++) { r.el[i].rotation.z = lerp3(r.el[i].rotation.z, P.sty ? P.sty.el : 0.3, w); r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.2 * sx + 0.09 * sy, w); } }   // arms hanging: his own elbow bend, and a little forward or back
 			else if (kind === "hips") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, 0.2 + 0.5 * sx, 16.3 + 0.6 * sy, O(i) * 4.3, -0.5, 0.1, O(i)); } }
 			else if (kind === "folded") { cerArm3(r, 1, w, 3.7 + 0.3 * sx, 20.3 + 0.8 * sy, -2.1, 0.1, -1, 0.7); cerArm3(r, 0, w, 4.2 + 0.3 * sx, 19.6 + 0.8 * sy, 2.1, 0.1, -1, -0.7); }
 			else if (kind === "back") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, -2.9 + 0.3 * sx, 15.6 + sy, O(i) * 1.1, -0.4, 0.2, O(i)); } }
@@ -25982,7 +26001,7 @@ function blockTry3 (p, dir, m) {
 		return true;
 	}
 	// The test hook's view of the medal line: each man's times, and where every man is (cerSpot) at time t.
-	function ceremonyPlan () { return cer ? { left: cer.left, top: cer.top, presX: cer.presX, men: cer.order.map(({ i, isCapt, start, stairs0, stairs1, stopAt, stopEnd, medalAt, end }) => ({ i, isCapt, start, stairs0, stairs1, stopAt, stopEnd, medalAt, end })) } : null; }
+	function ceremonyPlan () { return cer ? { left: cer.left, top: cer.top, presX: cer.presX, men: cer.order.map(({ i, isCapt, start, stairs0, stairs1, stopAt, stopEnd, medalAt, end, grabAt }) => ({ i, isCapt, start, stairs0, stairs1, stopAt, stopEnd, medalAt, end, grabAt })), trophy: cer.trophy ? cer.trophy.position.toArray() : null } : null; }
 	function ceremonySpots (t) { return cer ? cer.order.map(pl => { const s = cerSpot(cer, pl.p, t); return { i: pl.i, x: s.x, z: s.z, h: s.h, stairs: s.stairs }; }) : null; }
 	function ceremonyCam (eye, look, fov) { if (cer) { cer.camTest = eye ? { eye, look, fov } : null; } }
 	function ceremonyInfo () {
@@ -26138,7 +26157,29 @@ function blockTry3 (p, dir, m) {
 		}
 		// The presenter: a handshake, then the ribbon lifted over the man's bowed head and let down round his neck;
 		// between men the next medal is in his other hand, and at the lift he joins the applause.
+		// The second official presents the trophy: he stands between the presenter and the plinth, applauding the
+		// medals, turns to the plinth as the captain comes for it, has both hands on it as it is taken from him, and
+		// then turns to the middle and applauds the lift.
 		officials3.forEach((o, i) => {
+			if (i === 1 && !parade) {
+				const cp = C.plan.get(C.capt), g = t - cp.grabAt, at = C.trophyMan;
+				const toPlinth = cerSmooth((g + 1.6) / 0.5), toMid = cerSmooth((g - 0.9) / 0.6);
+				const face = wrapA(lerp3(lerp3(at.face0, 0, toPlinth), Math.atan2(C.centre[1] - at.z, C.centre[0] - at.x), toMid) || 0);
+				placeFig(C, o, { x: at.x, z: at.z, h: top, face }, k, t, 0);
+				const P = o.cerP = cerOrders(C.offP, 4 + t * 1.68);
+				const hold = cerSmooth((g + 0.8) / 0.4) * (1 - cerSmooth((g - 0.45) / 0.4));
+				if (hold > 0) { P.give = [ -1, 1 ].map(sd => [ C.plinth[0] - 2.4, CER_STAGE.H + 16.5, C.plinth[1] + sd * 3.0 ]); P.g.push([ "give", hold ]); P.lean = 0.06 * hold; }
+				// (applause: for each man as his medal is hung, some of the time, and for the lift)
+				let cl = lifted ? 1 : 0;
+				for (const pl of C.order) { const dt = t - pl.medalAt; if (dt > 0 && dt < 2 && pl.i % 3 !== 2) { cl = Math.max(cl, cerSmooth((dt - 0.1) / 0.3) * (1 - cerSmooth((dt - 1.5) / 0.4))); } }
+				cl *= 1 - hold;
+				if (cl > 0) { P.g.push([ "clap", cl ]); }
+				if (1 - hold - cl > 0) { P.g.push([ "front", 1 - hold - cl ]); }
+				const look = rcv ? C.walk.get(rcv.p) : C.walk.get(C.capt);
+				P.headYaw = look ? -clamp(wrapA(Math.atan2(look.z - at.z, look.x - at.x) - face), -0.9, 0.9) : 0;
+				P.sway = 0.4 * Math.sin(t * 0.5 + 1.3) * (1 - hold);
+				return;
+			}
 			placeFig(C, o, !parade && i === 0 ? presAt : { x: -9000 - i * 50, z: -9000, h: 0, face: 0 }, k, t, 0);
 			if (i !== 0) { o.cerP = undefined; return; }
 			const P = o.cerP = cerOrders(C.presP, t * 1.68);
