@@ -435,13 +435,14 @@
 					varying vec3 vGp; uniform vec4 ffPitch; uniform sampler2D ffTurf;
 					float ffGh (vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 15731.743); }
 					float ffGn (vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ffGh(i), ffGh(i + vec2(1.0, 0.0)), f.x), mix(ffGh(i + vec2(0.0, 1.0)), ffGh(i + vec2(1.0, 1.0)), f.x), f.y); }
-					float ffSq (float p) { return clamp(sin(6.2832 * p) * 3.0, -1.0, 1.0); }`)
+					float ffSq (float p) { return clamp(sin(6.2832 * p) * 9.0, -1.0, 1.0); }`)
 				.replace("#include <map_fragment>", `#include <map_fragment>
 					{
 						vec2 q = vGp.xz; vec3 V = cameraPosition - vGp; float dist = length(V); vec2 v2 = normalize(V.xz + vec2(1e-4));
 						float inP = step(0.0, q.x) * step(q.x, ffPitch.x) * step(0.0, q.y) * step(q.y, ffPitch.y), sheen = 0.0;
-						${night ? `// Under floodlights the light comes from all four corners at once, so the stripes read softly: their
-						// edges blend over a few metres, and from low down (where a mown band seen end-on in the
+						${night ? `// Under floodlights the light comes from all four corners at once, so the stripes read a little softer
+						// than by day: their edges blend over a few units (half a metre, where the mower's passes overlap; over
+						// a few metres they were a blur, not a mown pitch), and from low down (where a mown band seen end-on in the
 						// distance opened into a hard wedge of light or dark) they fade toward one even green.
 						${kind === 1 ? "sheen = -ffSq(q.x / ffPitch.z * 0.5) * v2.y;" : ""}
 						${kind === 2 ? "float cp = 0.5 - 0.5 * ffSq(q.x / (ffPitch.x / 12.0) * 0.5) * ffSq(q.y / (ffPitch.y / 8.0) * 0.5); sheen = mix(v2.x, v2.y, cp);" : ""}
@@ -450,13 +451,13 @@
 						${kind === 1 ? "sheen = (mod(floor(q.x / ffPitch.z), 2.0) * 2.0 - 1.0) * v2.y;" : ""}
 						${kind === 2 ? "float cp = mod(floor(q.x / (ffPitch.x / 12.0)) + floor(q.y / (ffPitch.y / 8.0)), 2.0); sheen = cp > 0.5 ? v2.y : v2.x;" : ""}
 						${kind === 3 ? "vec2 dq = q - ffPitch.xy * 0.5; float u = (dq.x + dq.y) * 0.7071; sheen = (1.0 - 2.0 * mod(floor(u / ffPitch.w), 2.0)) * dot(v2, vec2(-0.7071, 0.7071));" : ""}`}
-						diffuseColor.rgb *= 1.0 + 0.075 * sheen * inP;
+						diffuseColor.rgb *= 1.0 + 0.1 * sheen * inP;
 						// What a season does to a pitch, seen from the gantry: big soft patches lighter and darker, and the
 						// worn ground in both goalmouths, round the penalty spots and in the centre circle (yellowed in the
 						// dry, mud in the wet), with ragged edges.
 						{
 							float b1 = ffGn(q * 0.012), b2 = ffGn(q * 0.031 + 7.0), rag = ffGn(q * 0.09 + 3.0);
-							diffuseColor.rgb *= 1.0 + inP * (0.07 * (b1 - 0.5) + 0.04 * (b2 - 0.5));
+							diffuseColor.rgb *= 1.0 + inP * (0.045 * (b1 - 0.5) + 0.03 * (b2 - 0.5));   // faint: stronger, the patches hid the mowing
 							vec2 c = ffPitch.xy * 0.5; float gw = ffPitch.y * 0.14, gd = ffPitch.x * 0.05, ps = ffPitch.x * 0.105;
 							float wear = 0.0;
 							for (int e = 0; e < 2; e++) {
@@ -489,7 +490,7 @@
 							vec4 n1 = texture2D(ffTurf, q / 90.0 + 0.31);
 							vec4 n2 = texture2D(ffTurf, mat2(0.8, -0.6, 0.6, 0.8) * q / 260.0);
 							vec4 n3 = texture2D(ffTurf, mat2(0.6, 0.8, -0.8, 0.6) * q / 1300.0);
-							float bri = 0.16 * (n1.g - 0.5) + 0.22 * (n2.b - 0.5) + 0.1 * (n2.g - 0.5);
+							float bri = 0.16 * (n1.g - 0.5) + 0.13 * (n2.b - 0.5) + 0.1 * (n2.g - 0.5);
 							float hue = clamp(0.5 + 1.7 * (n3.b - 0.5) + 0.9 * (n2.b - 0.5), 0.0, 1.0);   // dry, yellower clumps against lush, bluer ones
 							${cond.snow ? "float line = 0.0;" : `vec3 s0 = sampledDiffuseColor.rgb;
 							float line = smoothstep(0.6, 0.85, min(s0.r, s0.b) / max(s0.g, 1e-3)) * smoothstep(0.3, 0.55, s0.g);`}
@@ -504,7 +505,7 @@
 						}
 					}`);
 		};
-		mat.customProgramCacheKey = () => `${prevKey}|ff-grass2${kind}${detail ? "d" : ""}${cond.wet ? "w" : ""}${cond.snow ? "s" : ""}${cond.ko === "day" ? "" : "n"}`;
+		mat.customProgramCacheKey = () => `${prevKey}|ff-grass3${kind}${detail ? "d" : ""}${cond.wet ? "w" : ""}${cond.snow ? "s" : ""}${cond.ko === "day" ? "" : "n"}`;
 	}
 	// An afternoon in the sun: the stands' shadow on the grass, painted into the pitch picture once (no cost
 	// per frame). The sun comes over the near stand (as the players' shadows say); the sunlit part of the pitch
@@ -522,7 +523,7 @@
 		const v2 = rv2();
 		s.fillStyle = v2 ? "rgb(8, 26, 52)" : "rgb(4, 14, 22)"; s.fillRect(0, 0, WW, WH);   // v2: the shade a cool blue-green, as on television
 		s.globalCompositeOperation = "destination-out";
-		try { s.filter = "blur(6px)"; } catch (e) { /* a hard edge, then */ }
+		try { s.filter = `blur(${Math.round(6 * k)}px)`; } catch (e) { /* a hard edge, then */ }
 		s.beginPath();
 		r0.forEach((p, i) => {
 			const roofed = gs.roof && (A.ring || Math.abs(p.nz) > 0.92), q = roofed ? rR[i] : rB[i], h = roofed ? P.top + 36 : P.top + 12;
@@ -536,6 +537,8 @@
 	// sky light from a small gradient environment, and a filmic tone curve. Low keeps the painted, unlit
 	// look. Test hook: window.__ffV1 = true draws the old look for comparisons.
 	const rv2 = () => !window.__ffV1 && !!(gfx3() || {}).shadowMap;
+	// Whether this GPU takes a pitch picture at twice the size (it is about 2700 by 1900 then).
+	const pitchTexBig3 = () => { try { return G3.renderer.capabilities.maxTextureSize >= 4096; } catch (e) { return false; } };
 	function envMap3D (day) {
 		const R = G3.renderer;
 		if (!R || !THREE.PMREMGenerator) { return null; }
@@ -699,12 +702,17 @@
 		const ownMat = o => { o.userData.ownMat = true; return o; };
 		// 1. The pitch: painted flat (no stands), laid on the ground. Unlit, so it reads exactly like the
 		// 2D painting; in the rain the floodlights glance off it (a specular sheen).
-		const pc = document.createElement("canvas"); pc.width = Math.ceil(WW); pc.height = Math.ceil(WH);
+		// Medium and High paint it at twice the size: at one pixel a unit, a touchline near the camera was a soft
+		// smear four screen pixels wide; at two the paint has an edge.
+		const pk = Q.grass && pitchTexBig3() ? 2 : 1;
+		const pc = document.createElement("canvas"); pc.width = Math.ceil(WW * pk); pc.height = Math.ceil(WH * pk);
 		const pg = pc.getContext && pc.getContext("2d");
 		if (pg) {
 			const keep = ctx, keepStands = stands;
 			ctx = pg; stands = null;
+			if (pk > 1 && pg.scale) { pg.scale(pk, pk); }
 			try { drawPitch(true); } finally { ctx = keep; stands = keepStands; }
+			G3.pitchTexK = pk;
 			standShadow(pg, gs);
 			const tex = canvasTex3D(pc);
 			const v2 = rv2(), mat = v2 ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, metalness: 0, envMapIntensity: 0.35, color: new THREE.Color(0.44, 0.58, 0.4) }) : new THREE.MeshBasicMaterial({ map: tex });   // (the painted colours are already lit: the lights bring them back up, with shadow and falloff)
@@ -715,6 +723,7 @@
 			ground.position.set(WW / 2 - MX, 0, WH / 2 - MY);
 			ground.receiveShadow = v2;   // Render v2: the players' shadows fall on the grass itself
 			st.add(ground);
+			G3.ground = ground;
 		}
 		// The land round the stadium, seen past the far stand from the gantry: by night near black; by day
 		// muted grass and fields that fade into the haze toward the horizon (the fog does the fading), and the

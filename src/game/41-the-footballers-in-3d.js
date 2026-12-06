@@ -30,6 +30,10 @@
 	// open: the celebrating version of the same face, mouth wide open.
 	// Sixteen faces: four brows (flat, arched, heavy, angled) at two weights, three mouths, three eye
 	// colours, narrower eyes on half of them, and the facial hair below.
+	// The atlas: eight cells by eight, each 256 square and holding only the front half of the head (the back is hair),
+	// so a face has twice the detail each way that it had when a 256 by 128 cell went right round the head. The
+	// faces are still drawn in the old cell's units; FACE_PX3 is how many atlas pixels one of those units is.
+	const FACE_COLS3 = 8, FACE_PX3 = 2;
 	const FACES3 = 16, EXPR3 = 4;   // sixteen faces, each in four expressions (calm, joy, effort, pain)
 	// Facial hair by face: none, stubble, a full beard, a short beard, a moustache, a goatee (with a
 	// moustache), a chin strap along the jaw, or a moustache over stubble. The 2D TV camera reads it too.
@@ -46,7 +50,7 @@
 		g.lineCap = "round";
 		// Soft shadow in the eye sockets and under the cheekbones (the head's shape does the rest), blurred so
 		// nothing has a painted edge.
-		g.filter = "blur(3px)";
+		g.filter = `blur(${3 * FACE_PX3}px)`;
 		g.fillStyle = "rgba(40, 20, 10, 0.26)";
 		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 16, ey - 2, 13, 8.5, 0, 0, Math.PI * 2); g.fill(); }
 		g.fillStyle = "rgba(40, 20, 10, 0.05)";   // faint: the modelled hollow and the light do most of it
@@ -72,7 +76,7 @@
 			g.strokeStyle = "rgba(40, 20, 10, 0.22)"; g.lineWidth = 1; g.beginPath(); g.ellipse(x, ey, ew, eh, 0, Math.PI * 0.2, Math.PI * 0.8); g.stroke();
 			// the brow: flat, arched, heavy or angled; raised when celebrating
 			const by = open ? -4 : eff ? 1.5 : 0, bi = eff ? 4 : sad ? -5.5 : 0, bo = sad ? 1.5 : 0;   // the whole brow, its inner end, its outer end
-			g.strokeStyle = "rgba(34, 21, 14, 0.62)"; g.lineWidth = (brow === 2 ? 3.8 : 2.8) * bw; g.filter = "blur(0.6px)";
+			g.strokeStyle = "rgba(34, 21, 14, 0.62)"; g.lineWidth = (brow === 2 ? 3.8 : 2.8) * bw; g.filter = `blur(${0.6 * FACE_PX3}px)`;
 			g.beginPath();
 			if (brow === 1) { g.moveTo(x - sgn * 10, ey - 10 + by + bi); g.quadraticCurveTo(x, ey - 17 + by + (bi + bo) / 2, x + sgn * 11, ey - 11 + by + bo); }
 			else if (brow === 3) { g.moveTo(x - sgn * 10, ey - 11 + by + bi); g.lineTo(x + sgn * 11, ey - 14 + by + bo); }
@@ -86,7 +90,7 @@
 		if (eff) { g.strokeStyle = "rgba(40, 20, 12, 0.42)"; g.lineWidth = 1.5; for (const sgn of [ -1, 1 ]) { g.beginPath(); g.moveTo(cx + sgn * 2.5, ey - 13); g.lineTo(cx + sgn * 3.5, ey - 6); g.stroke(); } }
 		if (sad) { g.strokeStyle = "rgba(40, 20, 12, 0.3)"; g.lineWidth = 1.3; g.beginPath(); g.moveTo(cx - 9, ey - 21); g.quadraticCurveTo(cx, ey - 24, cx + 9, ey - 21); g.stroke(); }
 		// nostrils and the underside of the nose
-		g.fillStyle = "rgba(50, 20, 12, 0.3)"; g.filter = "blur(0.8px)";
+		g.fillStyle = "rgba(50, 20, 12, 0.3)"; g.filter = `blur(${0.8 * FACE_PX3}px)`;
 		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 3.8, ey + 20, 1.8, 1.1, 0, 0, Math.PI * 2); g.fill(); }
 		g.filter = "none";
 		// stubble or a beard across the jaw (under the mouth, so the lips sit on top)
@@ -94,13 +98,13 @@
 		// line (low under the nose, high at the sides) and runs up into the sideburn by the ear, so there
 		// is no edge on the cheek, and it never depends on canvas blur support.
 		if (fh) {
-			const bc = document.createElement("canvas"); bc.width = 256; bc.height = 128;
-			const bg = bc.getContext("2d"), im = bg.createImageData(256, 128), full = beard || fh === "short" || fh === "chin", A = beard ? 0.74 : fh === "short" ? 0.5 : fh === "chin" ? 0.7 : 0.2, ey0 = ey - y0;
+			const bc = document.createElement("canvas"); bc.width = 256 * FACE_PX3; bc.height = 128 * FACE_PX3;
+			const bg = bc.getContext("2d"), im = bg.createImageData(bc.width, bc.height), full = beard || fh === "short" || fh === "chin", A = beard ? 0.74 : fh === "short" ? 0.5 : fh === "chin" ? 0.7 : 0.2, ey0 = ey - y0;
 			const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-			for (let py = 0; py < 128; py++) {
-				for (let px = 0; px < 256; px++) {
-					const u = Math.abs(px - 128) / 56, dy = py - ey0, ax = Math.abs(px - 128);
-					const n = 0.82 + 0.18 * ((Math.sin(px * 12.9898 + py * 78.233) * 43758.5453) % 1 + 1) % 1;
+			for (let qy = 0; qy < bc.height; qy++) {
+				for (let qx = 0; qx < bc.width; qx++) {
+					const px = qx / FACE_PX3, py = qy / FACE_PX3, u = Math.abs(px - 128) / 56, dy = py - ey0, ax = Math.abs(px - 128);
+					const n = 0.78 + 0.22 * ((Math.sin(qx * 12.9898 + qy * 78.233) * 43758.5453) % 1 + 1) % 1;   // hair by hair
 					let a = 0;
 					if (stubble || full) {
 						const top = 22 - 11 * u * u - 14 * Math.max(0, (u - 0.72) / 0.28) ** 2;   // under the nose, along the cheek, up to the sideburn
@@ -116,10 +120,10 @@
 					}
 					if (fh === "goatee") { const r = Math.hypot(ax / 11, (dy - 39) / 8); a = Math.max(a, 0.66 * (1 - sm(0.7, 1.05, r)) * sm(31.5, 33.5, dy)); }   // and a rounded tuft on the chin
 					a *= n;
-					const o = (py * 256 + px) * 4; im.data[o] = 26; im.data[o + 1] = 16; im.data[o + 2] = 10; im.data[o + 3] = Math.round(255 * a);
+					const o = (qy * bc.width + qx) * 4; im.data[o] = 26; im.data[o + 1] = 16; im.data[o + 2] = 10; im.data[o + 3] = Math.round(255 * a);
 				}
 			}
-			bg.putImageData(im, 0, 0); g.drawImage(bc, x0, y0);
+			bg.putImageData(im, 0, 0); g.drawImage(bc, x0, y0, 256, 128);
 		}
 		// the mouth
 		if (open) {
@@ -139,7 +143,7 @@
 			g.strokeStyle = "rgba(70, 26, 20, 0.75)"; g.lineWidth = 2.2; g.beginPath(); g.moveTo(cx - 11, ey + 34); g.quadraticCurveTo(cx, ey + 26, cx + 11, ey + 34); g.stroke();
 			g.fillStyle = "rgba(70, 30, 24, 0.18)"; g.beginPath(); g.ellipse(cx, ey + 34, 7, 2, 0, 0, Math.PI * 2); g.fill();
 		} else {
-			g.fillStyle = "rgba(105, 42, 34, 0.2)"; g.filter = "blur(0.8px)"; g.beginPath(); g.ellipse(cx, ey + 27.2, 9.5, 2.2, 0, 0, Math.PI * 2); g.fill(); g.filter = "none";
+			g.fillStyle = "rgba(105, 42, 34, 0.2)"; g.filter = `blur(${0.8 * FACE_PX3}px)`; g.beginPath(); g.ellipse(cx, ey + 27.2, 9.5, 2.2, 0, 0, Math.PI * 2); g.fill(); g.filter = "none";
 			g.fillStyle = "rgba(90, 36, 28, 0.16)"; g.beginPath(); g.ellipse(cx, ey + 26.6, 8.5, 1.8, 0, 0, Math.PI * 2); g.fill();   // the upper lip, a shade above the line
 			g.strokeStyle = "rgba(60, 22, 16, 0.78)"; g.lineWidth = 2.2; g.beginPath();
 			if (mouth === 1) { g.moveTo(cx - 10, ey + 28); g.quadraticCurveTo(cx, ey + 34, cx + 10, ey + 28); }
@@ -254,15 +258,16 @@
 		[ -0.3, 0.55, 0.14, 0.16, -0.05, 1 ], [ -0.3, -0.55, 0.14, 0.16, -0.05, 1 ], // hollows under them, an athlete's lean face (shallow: deeper, the light turned them into dark blotches on the cheek)
 		[ -0.55, 0, 0.18, 0.28, 0.1, 1 ],                                           // the muzzle and lips
 		[ -0.84, 0, 0.14, 0.4, 0.2, 1 ],                                            // the chin, broad and square rather than pointed
-		[ -0.55, 0.8, 0.2, 0.18, 0.2, 0 ], [ -0.55, -0.8, 0.2, 0.18, 0.2, 0 ],      // the angle of the jaw, a defined jawline
+		[ -0.55, 0.8, 0.2, 0.18, 0.12, 0 ], [ -0.55, -0.8, 0.2, 0.18, 0.12, 0 ],    // the angle of the jaw, a defined jawline
 		[ 0.6, 0.0, 0.25, 0.5, 0.05, 1 ],                                           // the forehead, rounded
 		[ 0.42, 0.8, 0.16, 0.14, -0.06, 1 ], [ 0.42, -0.8, 0.16, 0.14, -0.06, 1 ]   // temples
 	];
 	function headPoint3 (dx, dy, dz) {
 		let x = dx * HEAD_R3[0], y = dy * HEAD_R3[1], z = dz * HEAD_R3[2];
-		const t = clamp(-dy, 0, 1), front = clamp((dx - 0.15) / 0.5, 0, 1), back = clamp(-dx / 0.6, 0, 1);
+		// (front eases in and out: started on a straight ramp, it left a crease down the side of the head in front of the ear)
+		const t = clamp(-dy, 0, 1), f0 = clamp((dx + 0.05) / 0.7, 0, 1), front = f0 * f0 * (3 - 2 * f0), back = clamp(-dx / 0.6, 0, 1);
 		// the jaw: narrower toward the chin, the angle of the jaw kept under the ears
-		z *= 1 - 0.12 * Math.pow(t, 2.2) * (0.5 + 0.5 * front);   // a man's jaw: square, only a little narrower at the chin
+		z *= 1 - 0.2 * Math.pow(t, 1.8) * (0.45 + 0.55 * front);   // a man's jaw: firm, but narrower than his cheekbones, or the head is a box
 		// under the skull at the back, the head tucks in to the neck; the back of the skull bulges a little
 		x *= 1 - 0.38 * back * Math.pow(t, 1.3) + 0.06 * back * Math.exp(-Math.pow((dy - 0.2) / 0.4, 2));
 		// the face plane is flatter than the skull: the front is pulled back at the sides, kept at the middle
@@ -282,6 +287,9 @@
 			const q = headPoint3(x / n, y / n, z / n); P.setXYZ(i, q[0], q[1], q[2]);
 		}
 		g.setAttribute("aDir", new THREE.BufferAttribute(dir, 3));
+		// the painted face lies on the front half only (a sphere's u runs once round, the front at a half)
+		const U = g.attributes.uv;
+		if (U) { for (let i = 0; i < U.count; i++) { U.setX(i, clamp((U.getX(i) - 0.25) * 2, 0, 1)); } }
 		g.computeVertexNormals();
 		return weldNormals3D(g);
 	}
@@ -304,6 +312,32 @@
 	}
 	// The ear: on the side of the head, its top level with the brows and its lobe with the nose.
 	const EAR3 = (() => { const q = headPoint3(-0.12, 0.01, Math.sqrt(1 - 0.12 * 0.12 - 0.01 * 0.01)); return [ q[0], q[1], q[2] + 0.05 ]; })();
+	// An ear, not a lozenge: a rim (the helix) round a hollow, broader at the top than at the lobe, and standing a
+	// little off the head at the back. The same shape serves both sides, so it is the same either side of its own
+	// middle plane (the half turned to the head is buried in it).
+	function earGeo3 () {
+		const pos = [], idx = [], rings = [ [ 0.3, 0.42 ], [ 0.55, 0.5 ], [ 0.78, 1 ], [ 0.92, 0.92 ], [ 1, 0 ] ], na = 20;   // [ how far out from the middle, how high the surface stands there ]
+		for (const sd of [ 1, -1 ]) {
+			const b = pos.length / 3;
+			pos.push(0, 0, sd * 0.05);
+			for (const [ r, h ] of rings) {
+				for (let j = 0; j < na; j++) {
+					const a = j / na * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a), lobe = clamp(-sn, 0, 1);
+					const out = 0.09 + 0.1 * (1 - c) / 2;   // the back edge stands further off the head than the front
+					pos.push(0.29 * r * c * (1 + 0.24 * sn), 0.5 * r * sn, sd * out * h * (1 - 0.45 * lobe * (h > 0.9 ? 1 : 0)));
+				}
+			}
+			const tri = (p, q, r) => (sd > 0 ? idx.push(b + p, b + q, b + r) : idx.push(b + p, b + r, b + q));
+			for (let j = 0; j < na; j++) { tri(0, 1 + j, 1 + (j + 1) % na); }
+			for (let k = 0; k < rings.length - 1; k++) {
+				for (let j = 0; j < na; j++) { const p = 1 + k * na + j, q = 1 + k * na + (j + 1) % na; tri(p, p + na, q); tri(q, p + na, q + na); }
+			}
+		}
+		const g = new THREE.BufferGeometry();
+		g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+		g.rotateZ(0.18); g.computeVertexNormals();
+		return weldNormals3D(g);
+	}
 	// Where the nose meets the brow: each man's nose is scaled from here, so it never leaves the face.
 	const NOSE_ROOT3 = headPoint3(Math.sqrt(1 - 0.24 * 0.24), 0.24, 0);
 	// The nose: a ridge lofted down the middle of the face from between the eyes to the tip, widening into
@@ -313,7 +347,7 @@
 		const ring = (dy, w, df) => { const y = HEAD_C3[1] + dy * HEAD_R3[1], sx = surf(y); return [ y, w, df, 0.25, sx - 0.25 ]; };
 		// (Sixteen sides and a rounded tip with the underside tucked back in: at ten sides, ending on a flat ring, the
 		// close-up camera saw a block with a hard edge under it.)
-		const g = loft3D([ ring(0.24, 0.16, 0.22), ring(0.14, 0.2, 0.28), ring(0.0, 0.24, 0.4), ring(-0.14, 0.29, 0.54), ring(-0.24, 0.4, 0.62), ring(-0.3, 0.42, 0.58), ring(-0.345, 0.34, 0.42), ring(-0.37, 0.22, 0.2), ring(-0.38, 0.1, 0.06) ], 16, 2.2);
+		const g = loft3D([ ring(0.23, 0.12, 0.2), ring(0.14, 0.15, 0.26), ring(0.03, 0.18, 0.35), ring(-0.09, 0.21, 0.46), ring(-0.18, 0.29, 0.56), ring(-0.245, 0.39, 0.6), ring(-0.295, 0.4, 0.52), ring(-0.33, 0.31, 0.36), ring(-0.352, 0.17, 0.16), ring(-0.36, 0.08, 0.05) ], 18, 2.0)   /* a narrow bridge swelling to the ball of the nose and the wings; it was a broad wedge the length of the face */;
 		return g;
 	}
 	// Hair styles drawn by the hair shader on a copy of the skull surface: [ thickness over the top, at the
@@ -355,6 +389,9 @@
 				#endif
 				float sRim = pow(1.0 - clamp(dot(sN, sV), 0.0, 1.0), 3.0);
 				reflectedLight.directDiffuse += sKey * mix(diffuseColor.rgb, vec3(1.0), 0.4) * sRim * ${(0.26 * k[2]).toFixed(3)} * max(sNear, 0.85 * sFar);
+				${k[1] > 0 ? `// skin shines a little (sweat under the lights), and dark skin shows it most: without that highlight on
+				// the brow, the nose and the cheekbones, a dark face under floodlights was a flat near-black shape
+				sSheen *= 1.5 + 2.6 * (1.0 - smoothstep(0.03, 0.22, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))));` : ""}
 				reflectedLight.directDiffuse += vec3(1.0, 0.95, 0.88) * sSheen * ${(0.045 * k[3]).toFixed(4)} * max(sNear, 0.6 * sFar);
 			}`);
 	}
@@ -386,9 +423,12 @@
 			shortLeg: () => loft3D([ [ 1.1, 1.582, 1.831, 1.898 ], [ 0.2, 1.921, 2.102, 2.057 ], [ -0.9, 1.989, 2.215, 2.057 ], [ -2.2, 1.989, 2.26, 2.011, 0.08 ], [ -3.05, 2.011, 2.283, 2.034, 0.12 ], [ -3.15, 1.876, 2.102, 1.876, 0.12 ], [ -3.2, 1.469, 1.605, 1.469, 0.12 ] ], 22, 2.1),   // shorts to mid-thigh, hanging loose and straight off the quads to a light flare at the hem
 			neck: () => loft3D([ [ -0.8, 2.1, 1.5, 1.75 ], [ -0.2, 1.85, 1.42, 1.62 ], [ 0.5, 1.56, 1.32, 1.44, -0.05 ], [ 1.3, 1.42, 1.24, 1.32, 0.0 ], [ 2.0, 1.34, 1.16, 1.24, 0.08 ], [ 2.3, 0.8, 0.8, 0.8, 0.1 ] ], 18, 2),
 			// With the modelled body on, its own neck carries the head; this slim one only fills the throat under the chin.
-			throat: () => loft3D([ [ 0.3, 0.74, 0.86, 0.6, 0.15 ], [ 1.2, 0.72, 0.9, 0.6, 0.2 ], [ 1.9, 0.66, 0.84, 0.56, 0.25 ], [ 2.3, 0.4, 0.45, 0.4, 0.25 ] ], 16, 2),   // a footballer's neck: thick, flaring into the trapezius at the base, not a stalk
+			// (The body's own neck is a short tube, open at the top, its rim sloping from low at the throat to high at the
+			// nape and standing up as spikes either side of the old narrow throat. This is a round column just wider than
+			// that rim: it starts inside the tube and carries its line on up into the skull, so the neck is one smooth shape.)
+			throat: () => loft3D([ [ 0.3, 0.86, 0.7, 0.9, -0.04 ], [ 0.75, 0.98, 0.93, 0.98, 0.04 ], [ 1.05, 1.03, 0.98, 0.98, 0.08 ], [ 1.45, 1.05, 0.99, 1.0, 0.08 ], [ 1.85, 1.06, 0.97, 0.99, 0.1 ], [ 2.3, 1.04, 0.93, 0.96, 0.12 ], [ 2.9, 0.95, 0.85, 0.9, 0.12 ] ], 24, 2),   // a footballer's neck: thick, flaring into the trapezius at the base, not a stalk
 			head: () => sculpt3D(new T.SphereGeometry(1, 48, 36)),
-		ear: () => { const g = new T.SphereGeometry(0.51, 10, 8); g.scale(0.5, 1.0, 0.32); g.rotateZ(0.18); return g; },
+		ear: () => earGeo3(),
 		nose: () => noseGeo3(),
 		tail: () => new T.SphereGeometry(1, 9, 7),
 			hair: () => sculpt3D(new T.SphereGeometry(1, 48, 36)),   // the skull's own surface; the hair shader lifts it by style
@@ -470,10 +510,19 @@
 		// with an instanced attribute; the painted parts are laid over the skin colour, the rest is skin.
 		// (Not painted any larger: a 2048 by 4096 atlas made every Lambert program fail to validate in Chrome, and the
 		// 3D view fell back to 2D.)
-		const fc = document.createElement("canvas"); fc.width = 1024; fc.height = 2048;
+		// (2048 square is as far as it goes: see above.)
+		const fc = document.createElement("canvas"); fc.width = fc.height = 256 * FACE_COLS3;
 		const fg = fc.getContext && fc.getContext("2d");
-		if (fg) {
-			for (let v = 0; v < FACES3 * EXPR3; v++) { paintFace3D(fg, (v % 4) * 256, Math.floor(v / 4) * 128, v % FACES3, Math.floor(v / FACES3)); }
+		if (fg && fg.clip) {
+			for (let v = 0; v < FACES3 * EXPR3; v++) {
+				// the front half of the old cell (its middle 128 units), drawn twice the size; a few pixels at each side stay
+				// clear, as the back of the head reads the cell's edge
+				const x0 = (v % FACE_COLS3) * 256, y0 = Math.floor(v / FACE_COLS3) * 256;
+				fg.save(); fg.beginPath(); fg.rect(x0 + 4, y0, 248, 256); fg.clip();
+				fg.translate(x0 - 64 * FACE_PX3, y0); fg.scale(FACE_PX3, FACE_PX3);
+				paintFace3D(fg, 0, 0, v % FACES3, Math.floor(v / FACES3));
+				fg.restore();
+			}
 		}
 		const faceTex = tex3D(fc);
 		faceTex.minFilter = T.LinearMipmapLinearFilter; faceTex.magFilter = T.LinearFilter; faceTex.generateMipmaps = true;   // mipmaps: at mid distance the eyes and brows blur to dark marks rather than flicker out
@@ -481,7 +530,7 @@
 		headMat.onBeforeCompile = sh => {
 			sh.vertexShader = sh.vertexShader
 				.replace("#include <common>", "#include <common>\nattribute float aFace; attribute float aJaw; varying float vFaceD; varying float vFaceI;")
-				.replace("#include <uv_vertex>", "#include <uv_vertex>\nvMapUv = (uv + vec2(mod(max(aFace, 0.0), 4.0), 15.0 - floor(max(aFace, 0.0) / 4.0))) / vec2(4.0, 16.0); vFaceI = aFace;")
+				.replace("#include <uv_vertex>", `#include <uv_vertex>\nvMapUv = (uv + vec2(mod(max(aFace, 0.0), ${FACE_COLS3}.0), ${FACE_COLS3 - 1}.0 - floor(max(aFace, 0.0) / ${FACE_COLS3}.0))) / ${FACE_COLS3}.0; vFaceI = aFace;`)
 				.replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.z *= mix(1.0, aJaw, pow(clamp((2.25 - transformed.y) / 2.4, 0.0, 1.0), 2.0));")
 				.replace("#include <project_vertex>", "#include <project_vertex>\nvFaceD = -mvPosition.z;");
 			sh.fragmentShader = sh.fragmentShader
@@ -497,7 +546,7 @@
 		const hairMat = new T.MeshLambertMaterial({ color: 0xffffff });
 		hairMat.onBeforeCompile = sh => {
 			sh.vertexShader = sh.vertexShader
-				.replace("#include <common>", "#include <common>\nattribute vec3 aDir; attribute vec4 aHairA; attribute float aHairB; attribute float aJaw; varying vec3 vHd;")
+				.replace("#include <common>", "#include <common>\nattribute vec3 aDir; attribute vec4 aHairA; attribute float aHairB; attribute float aJaw; attribute vec3 aSkin; varying vec3 vHd; varying vec3 vSkin;")
 				.replace("#include <begin_vertex>", `#include <begin_vertex>
 					vec3 d = aDir;
 					// the hairline: high on the forehead, down to the top of the ear at the side (a narrow
@@ -515,12 +564,12 @@
 					th += aHairA.w * 0.1 * sin(d.x * 23.0) * sin(d.y * 21.0) * sin(d.z * 25.0);
 					transformed += objectNormal * (0.03 + max(th, 0.0) * body);
 					transformed.z *= mix(1.0, aJaw, pow(clamp((2.25 - transformed.y) / 2.4, 0.0, 1.0), 2.0));
-					vHd = d;`);
+					vHd = d; vSkin = aSkin;`);
 			sh.vertexShader = sh.vertexShader.replace("varying vec3 vHd;", "varying vec3 vHd; varying float vCov;");
 			sh.fragmentShader = sh.fragmentShader
-				.replace("#include <common>", "#include <common>\nvarying vec3 vHd; varying float vCov; float ffHash (vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }")
+				.replace("#include <common>", "#include <common>\nvarying vec3 vHd; varying float vCov; varying vec3 vSkin; float ffHash (vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }")
 				.replace("#include <color_fragment>", `#include <color_fragment>
-					if (vCov < 0.014 * (ffHash(vHd * 140.0) - 0.35)) { discard; }   // a soft hairline cut per pixel, never a triangle's edge (barely ragged: more and it read as torn felt)
+					if (vCov < 0.0) { discard; }
 					diffuseColor.rgb *= 0.84 + 0.16 * ffHash(vHd * vec3(70.0, 90.0, 70.0));
 					diffuseColor.rgb *= 0.86 + 0.14 * smoothstep(0.0, 0.12, vCov);   // thinner, darker at the line
 					// Combed strands running from the crown down to the hairline (round the head, so the lines meet
@@ -531,7 +580,10 @@
 					float fine = 0.6 * sin(hAng * 90.0 + 5.0 * sin(vHd.y * 9.0)) + 0.4 * sin(hAng * 53.0 + 7.0 * sin(vHd.y * 13.0 + hAng * 3.0)), clump = sin(hAng * 14.0 + 3.0 * vHd.y);   // two strand sets that drift in and out of step: even single lines read as a knitted hat
 					float near = clamp(1.0 - fwidth(hAng * 90.0) * 0.5, 0.0, 1.0);
 					diffuseColor.rgb += (diffuseColor.rgb * 0.6 + 0.05) * (0.09 * fine * near + 0.06 * clump) * smoothstep(0.0, 0.25, vCov);   // added light, so black hair shows its strands too (less on fair hair, which it bleached toward white)
-					diffuseColor.rgb += (diffuseColor.rgb * 0.06 + 0.03) * smoothstep(0.55, 0.95, vHd.y);`);
+					diffuseColor.rgb += (diffuseColor.rgb * 0.06 + 0.03) * smoothstep(0.55, 0.95, vHd.y);
+					// The hairline is not a cut edge: the hair thins out over its last few millimetres, the skin showing
+					// through it more and more (a fine grain, hair by hair), until at the line itself it is all skin.
+					{ float hDen = smoothstep(0.0, 0.1, vCov), hGr = ffHash(vHd * 260.0) * 0.6 + ffHash(vHd * 97.0) * 0.4; diffuseColor.rgb = mix(vSkin, diffuseColor.rgb, smoothstep(0.0, 1.0, hDen * 1.25 + (hGr - 0.6) * 0.6 * (1.0 - hDen))); }`);
 			sh.fragmentShader = skinLight3D(sh.fragmentShader, HAIR_LIGHT3);
 		};
 		hairMat.customProgramCacheKey = () => "ff-hair";
@@ -583,7 +635,7 @@
 			}
 			const ia = (n, k) => g.setAttribute(n, new T.InstancedBufferAttribute(new Float32Array(cap * k), k).setUsage(T.DynamicDrawUsage));
 			if (name === "head") { ia("aFace", 1); ia("aJaw", 1); }
-			if (name === "hair") { ia("aHairA", 4); ia("aHairB", 1); ia("aJaw", 1); }
+			if (name === "hair") { ia("aHairA", 4); ia("aHairB", 1); ia("aJaw", 1); ia("aSkin", 3); }
 			if (name === "leg" || name === "arm") { for (let c = 0; c < 4; c++) { ia(`aLo${c}`, 4); } }
 			if (name === "leg") { ia("aCol2", 3); }
 			const m = new T.InstancedMesh(g, name === "leg" ? legMat : name === "arm" ? armMat : name === "torso" ? shirtMat : name === "head" ? headMat : name === "hair" ? hairMat : name === "neck" || name === "throat" || name === "ear" || name === "nose" ? skinMat : plain, cap);
@@ -702,7 +754,7 @@
 		catcher.rotation.x = -Math.PI / 2; catcher.position.set(FW / 2, 0.32, FH / 2); catcher.receiveShadow = true; catcher.renderOrder = -1;
 		G3.scene.add(catcher);
 		G3.shadow = { light: sl, catcher, size: 0 };
-		G3.fig = { parts, nums, chest, chestCv: cc, chestTex, chestKey: '', names, nameCv: nmc, nameTex, nameKeys: [], faceTex, rings, blobs, longs, contacts, flags, rigs, cnt: {}, n: 0, M: new T.Matrix4(), M2: new T.Matrix4(), C: new T.Color(), V: new T.Vector3(), S: new T.Vector3(), Q: new T.Quaternion(), prevDir: new WeakMap(), yawSt: new WeakMap() };
+		G3.fig = { parts, nums, chest, chestCv: cc, chestTex, chestKey: '', names, nameCv: nmc, nameTex, nameKeys: [], faceTex, faceCells: [ FACE_COLS3, FACE_COLS3 ], rings, blobs, longs, contacts, flags, rigs, cnt: {}, n: 0, M: new T.Matrix4(), M2: new T.Matrix4(), C: new T.Color(), V: new T.Vector3(), S: new T.Vector3(), Q: new T.Quaternion(), prevDir: new WeakMap(), yawSt: new WeakMap() };
 	}
 	// One figure's joints (the skeleton the body is skinned to), standing at the origin facing +x.
 	function rig3D () {
@@ -1707,7 +1759,7 @@
 				for (let c = 0; c < 4; c++) { ga[`aLo${c}`].setXYZW(k, e[c * 4], e[c * 4 + 1], e[c * 4 + 2], e[c * 4 + 3]); }
 				if (name === "leg") { C.set(kit.socks); ga.aCol2.setXYZ(k, C.r, C.g, C.b); }
 			} else if (name === "head") { const ga = mesh.geometry.attributes; ga.aFace.setX(k, faceCell3D(lk, rig)); ga.aJaw.setX(k, lk.shape[3]); }
-			else if (name === "hair") { const ga = mesh.geometry.attributes, hs = HAIR_STYLES3[hairStyle]; ga.aHairA.setXYZW(k, hs[0], hs[1], hs[2], hs[3]); ga.aHairB.setX(k, hs[4] + lk.shape[4]); ga.aJaw.setX(k, lk.shape[3]); }   // celebrating: the open-mouthed face
+			else if (name === "hair") { const ga = mesh.geometry.attributes, hs = HAIR_STYLES3[hairStyle]; ga.aHairA.setXYZW(k, hs[0], hs[1], hs[2], hs[3]); ga.aHairB.setX(k, hs[4] + lk.shape[4]); ga.aJaw.setX(k, lk.shape[3]); C.set(rig.shirtHead ? kit.shirt : skin); ga.aSkin.setXYZ(k, C.r, C.g, C.b); }   // celebrating: the open-mouthed face
 		}
 		const V = F.V.setFromMatrixPosition(rig.root.matrixWorld), x = V.x, z = V.z, air = Math.max(0, V.y);
 		const [ sux, suz ] = sunDir3D();
@@ -1818,7 +1870,7 @@
 		}
 		const night = !(cond && cond.ko === "day");
 		const headG = sculpt3D(new T.SphereGeometry(1, 32, 22)), hatG = sculpt3D(new T.SphereGeometry(1, 20, 7, 0, Math.PI * 2, 0, 1.25)), capG = sculpt3D(new T.SphereGeometry(1, 20, 6, 0, Math.PI * 2, 0, 1.05));
-		const earG = new T.SphereGeometry(0.51, 8, 6).scale(0.5, 1.0, 0.32), noseG = noseGeo3();
+		const earG = earGeo3(), noseG = noseGeo3();
 		const cylG = new T.CylinderGeometry(1, 1, 1, 12), boxG = new T.BoxGeometry(1, 1, 1), ballG = new T.SphereGeometry(1, 10, 8);
 		const M = new T.Matrix4(), M2 = new T.Matrix4(), N3 = new T.Matrix3(), Q = new T.Quaternion(), V = new T.Vector3(), V2 = new T.Vector3(), S = new T.Vector3(), E = new T.Euler(0, 0, 0, "YXZ"), C = new T.Color();
 		const rgb = c => (Array.isArray(c) ? c : (C.set(c), [ C.r, C.g, C.b ]));
@@ -1830,7 +1882,7 @@
 				V.fromBufferAttribute(P, i).applyMatrix4(m); A.P.push(V.x, V.y, V.z);
 				V.fromBufferAttribute(Nn, i).applyMatrix3(N3).normalize(); A.N.push(V.x, V.y, V.z);
 				A.C.push(k[0], k[1], k[2]); A.B.push(0, 0, 0, -10);
-				if (cell >= 0 && Uv) { A.U.push((Uv.getX(i) + cell % 4) / 4, (Uv.getY(i) + 15 - Math.floor(cell / 4)) / 16, 1); } else { A.U.push(0, 0, 0); }
+				if (cell >= 0 && Uv) { A.U.push((Uv.getX(i) + cell % FACE_COLS3) / FACE_COLS3, (Uv.getY(i) + FACE_COLS3 - 1 - Math.floor(cell / FACE_COLS3)) / FACE_COLS3, 1); } else { A.U.push(0, 0, 0); }
 			}
 			if (geo.index) { const I = geo.index.array; for (let i = 0; i < I.length; i++) { A.I.push(b + I[i]); } }
 			else { for (let i = 0; i < P.count; i++) { A.I.push(b + i); } }
