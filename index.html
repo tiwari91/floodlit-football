@@ -14107,7 +14107,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// at a heavy touch, seldom while you are still taking the ball) the leg goes in. Frame for frame it wins the
 			// ball as often as before, but a miss puts his weight on the wrong foot and the carrier is past him.
 			let tried = false;
-			if (!yours && !sliding) {
+			if (!yours && !sliding && q.role !== "gk") {
 				const go = TACKLE_TRY * (dist(o, ball) > 27 ? 1.5 : 1) * (settling ? 0.3 : 1);
 				if (Math.random() < go) { tried = true; chance = clamp(chance / go, 0.05, 0.9); } else { chance = 0; }
 			}
