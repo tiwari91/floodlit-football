@@ -567,7 +567,8 @@ const lean = await page.evaluate(() => {
 	calm(p); p.celebA = 1; p.hug = 1; out.hug = M(p);
 	// a header, timed from the ball: in the air with the head cocked six frames before it arrives, snapped through it just after
 	{ const B = F.ball, keepB = [ B.x, B.y, B.z, B.vx, B.vy, B.vz, B.lastBy ]; calm(p); B.owner = null; B.lastBy = c; B.vy = 0; B.vx = 4; B.y = p.y;
-		B.x = p.x - 24; B.vz = 0; B.z = 51.3; out.hdEarly = M(p); B.x = p.x + 4; B.vz = -2; B.z = 43.2; out.hdSnap = M(p); [ B.x, B.y, B.z, B.vx, B.vy, B.vz, B.lastBy ] = keepB; }
+		const ht = F.poseProbe(p, 1).root.scale.y;   // (the heights are a man of average height's: a squad is drawn new each run, and a tall man has the ball at his forehead without going up for it)
+		B.x = p.x - 24; B.vz = 0; B.z = 51.3 * ht; out.hdEarly = M(p); B.x = p.x + 4; B.vz = -2; B.z = 43.2 * ht; out.hdSnap = M(p); [ B.x, B.y, B.z, B.vx, B.vy, B.vz, B.lastBy ] = keepB; }
 	calm(p); c.x = p.x + 35; c.y = p.y; c.dir = Math.PI; calm(c); F.ball.owner = c; out.jockey = M(p, 30);
 	calm(p); calm(c); F.ball.owner = p; c.x = p.x - 8; c.y = p.y + 18; out.shield = M(p, 30);
 	calm(p); p.recv = 1; p.recvK = "chest"; p.gotAt = F.frame - 11; out.chest = M(p); p.recv = 0; p.recvK = null;
@@ -782,6 +783,7 @@ const rpBall = await page.evaluate(async () => {
 		const w = weathers[g], keep = {}; for (const k of [ "fog", "snow" ]) { keep[k] = F.cond[k]; F.cond[k] = !!w[k]; } G.stadiumKey = "";
 		for (let i = 0; i < 3000 && (F.state !== "play" || F.setPiece || F.restartWalk); i++) { F.step(1); }
 		F.timeLeft = 1e9; F.autoPilot = true; F.step(240); F.autoPilot = false; F.freeze = 0;
+		window.__ffPlainGoal = true;   // no VAR check: a goal ruled out has no replay to look at
 		F.forceGoal(g % 2);
 		for (let i = 0; i < 600 && !F.replayOn; i++) { F.step(1); }
 		window.__ffCam3D = () => { window.__ffCam3D = null; look(`goal${g}`); };
@@ -790,6 +792,7 @@ const rpBall = await page.evaluate(async () => {
 		for (let i = 0; i < 3000 && (F.state !== "play" || F.setPiece || F.restartWalk); i++) { F.step(1); }
 		Object.assign(F.cond, keep); G.stadiumKey = "";
 	}
+	window.__ffPlainGoal = false;
 	return { n: out.length, bad: out.filter(o => !o.on || !o.near || !o.vis || o.pop < 60) };
 });
 check("replay (3D): the ball is drawn where it was in the clip, on screen and standing out, in both angles and any weather", !rpBall.skip && rpBall.n >= 12 && rpBall.bad.length === 0, JSON.stringify(rpBall));

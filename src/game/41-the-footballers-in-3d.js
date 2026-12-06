@@ -1123,8 +1123,6 @@
 		// gestures stay, nor in an action, a fall, a dive, a celebration or shielding the ball).
 		if (!rm && !acting && cel <= 0 && kneel <= 0 && fall < 0 && dive < 0 && !down && !gk && a > 0.06 && p.team >= 0 && p.role !== "staff" && !(p.shieldW > 0) && !(p.headHands > 0) && !(p.fistPump > 0) && !(p.moan > 0) && !(p.sorry > 0) && !(p.hug > 0) && !(p.flare > 0)) {   // not over a gesture: hands on the head, a fist pump, a hug, a flare-up
 			const ms = (r.mir || 1) > 0 ? 0 : 1;
-			if (animLand3[ms] === null && G.feet && G.feet[0] && G.feet[0].st && a > 0.4 && r.wasSwing0) { animLand3[ms] = ph; }
-			r.wasSwing0 = G.feet && G.feet[0] && !G.feet[0].st;
 			const fwd = spd > 0.05 ? ((p.vx || 0) * Math.cos(p.dir || 0) + (p.vy || 0) * Math.sin(p.dir || 0)) / spd : 1;   // (in the simulation's own frame) the loops run forward: none of it backpedalling or sidestepping
 			if (animLand3[ms] !== null) { animPose3D(r, a, ph, (1 - shuf) * (1 - 0.8 * clamp(plant, 0, 1)) * (1 - sulk) * clamp((fwd - 0.55) / 0.35, 0, 1) * clamp((a - 0.08) / 0.2, 0, 1), idle, G); }   // faded in as he gets going, so the coded stance and its arms hold while he barely moves
 		}
@@ -1736,7 +1734,7 @@
 	// head and neck none (he looks where the game says), the arms most of it, and only the leg swinging through
 	// (the planted one stays where the coded gait set it, so the boot does not slide).
 	const ANIM_W3 = [ 0, 0, 0, 0, 0, 0.3, 0.3, 0.75, 0.3, 0.3, 0.75, ANIM_LEG3, ANIM_LEG3, ANIM_LEG3, ANIM_LEG3, ANIM_LEG3, ANIM_LEG3 ];
-	const animLand3 = [ null, null ];   // the stride phase at which the coded gait puts his first foot down, per side of the mirror (measured once)
+	const animLand3 = [ Math.PI / 2, Math.PI / 2 ];   // the stride phase at which the coded gait puts his first foot down (gait3: foot 0 lands at ph = pi/2), per side of the mirror. It was measured once from the first figure seen landing, but a rig is drawn as a different man from frame to frame, so the reading could catch another man's foot and leave the recorded legs out of step (the planted boot sliding) for the rest of the session
 	function animPose3D (r, a, ph, w, idlePh, G) {
 		if (!ANIM3 || w <= 0) { return; }
 		const A = ANIM3, bones = r.animBones || (r.animBones = [ r.hips, r.spine, r.chest, r.neck, r.head, r.sh[0], r.el[0], r.ha[0], r.sh[1], r.el[1], r.ha[1], r.hip[0], r.kn[0], r.an[0], r.hip[1], r.kn[1], r.an[1] ]);
