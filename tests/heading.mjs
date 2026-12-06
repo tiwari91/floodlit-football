@@ -89,4 +89,4 @@ check("an offside runner is not flicked to", r.offsideRunner === 0, String(r.off
 check("a clearance under a challenge goes less far than a free one", r.tight < r.free - 0.5, `${r.tight.toFixed(2)} vs ${r.free.toFixed(2)}`);
 check("a clearance goes away from his own goal", r.clearVx > 5 && r.clearKind === "clear", String(r.clearVx));
 check("no page errors", errs.length === 0, errs.join(" | "));
-await browser.close(); done();
+await browser.close(); process.exit(done() ? 1 : 0);
