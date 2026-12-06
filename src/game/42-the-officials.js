@@ -129,6 +129,55 @@
 		const along = ((x - ex) * lx + (z - ez) * lz) / L, off = Math.abs((x - ex) * lz - (z - ez) * lx) / L;
 		return along > -10 && along < L - 40 && off < 30 + along * 0.14;
 	}
+	// One player's figure for this picture: his drawn facing (eased), how he is speeding up, braking and turning,
+	// where his head looks, and the pose itself (pose3D). Shared with the test hook moveProbe (51).
+	function poseFigure3D (F, rig, p, WX, WD, dt, st3) {
+		const pd = F.prevDir.get(p), wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+		// The body turns, it doesn't snap: the simulation may swing his facing round in one frame, so
+		// the figure eases toward it (a quick exponential, capped near 9 rad/s), with the head and chest
+		// leading the hips (your own man quicker, ~16 rad/s). Straight to it in a replay, with reduced motion, or when he is moved.
+		let ys = F.yawSt.get(p);
+		if (!ys) { ys = { yaw: p.dir, x: p.x, y: p.y }; F.yawSt.set(p, ys); }
+		// In an action (a kick, a slide, a header, a dive, a fall, a throw) the body faces where the play goes.
+		const acting = p.kickA > 0 || p.slideAI > 0 || (p.lunge > 0 && players.indexOf(p) === ctrl) || p.dive > 0 || diveOn3(p) || p.fall > 0 || p.throwA > 0 || jumpAmt(p) > 0;
+		const jumped = Math.hypot(p.x - ys.x, p.y - ys.y) > 40;   // moved, not run there
+		if (reduceMotion || replayOn() || acting || jumped) { ys.yaw = p.dir; }
+		else { const mine = players.indexOf(p) === ctrl, wind = p.windUp > 0, cap = (mine ? 0.016 : wind ? 0.015 : 0.0095) * frameDt; ys.yaw = wrapA(ys.yaw + clamp(wrapA(p.dir - ys.yaw) * (1 - Math.exp(-frameDt / (mine || wind ? 40 : 65))), -cap, cap)); }   // yours a touch quicker, so control stays crisp; winding up, he squares up to the ball as quick as yours (still a turn, never a snap)
+		ys.x = p.x; ys.y = p.y;
+		// Acceleration along his facing, smoothed, for the lean (none in a replay).
+		// (Against the drawing's own clock, animNow3: the same at any frame rate, in slow motion and in a replay.)
+		const now = animNow3(), dts = ys.t === undefined ? -1 : now - ys.t;
+		if (dts < 0 || dts > 6 || jumped) { ys.ax = ys.ay = 0; ys.pvx = p.vx || 0; ys.pvy = p.vy || 0; ys.t = now; }
+		else if (dts > 1e-3) {
+			const k = 1 - Math.exp(-dts / 6);
+			ys.ax += (((p.vx || 0) - ys.pvx) / dts - ys.ax) * k; ys.ay += (((p.vy || 0) - ys.pvy) / dts - ys.ay) * k;
+			ys.pvx = p.vx || 0; ys.pvy = p.vy || 0; ys.t = now;
+		}
+		const face = ys.yaw, lead = -clamp(wrapA(p.dir - face), -1.2, 1.2), mirS = WX(1) < WX(0) ? -1 : 1;
+		rig.lockF = true; rig.acc = ys.ax * Math.cos(face) + ys.ay * Math.sin(face); rig.lat = mirS * (-ys.ax * Math.sin(face) + ys.ay * Math.cos(face));
+		const turn = pd === undefined ? 0 : wrapA(face - pd) / dt;
+		F.prevDir.set(p, face);
+		const dBall = Math.hypot(ball.x - p.x, ball.y - p.y);
+		const near = p.role === "gk" && !p.cerP ? clamp(1 - dBall / (260 * S), 0, 1) : 0;   // (a keeper in a trophy ceremony is not on his toes for the ball)
+		// How far the head turns to follow the ball: the angle from his facing to it, within a
+		// neck's reach, fading out past 420 units, mirrored with the pitch.
+		const relB = wrapA(Math.atan2(ball.y - p.y, ball.x - p.x) - face);
+		let yaw = -clamp(relB, -0.85, 0.85) * clamp(1 - dBall / (420 * S), 0, 1);
+		// Shoulder checks: off the ball in open play, every few seconds a quick look over the shoulder away
+		// from the ball (to see who is behind him), as a midfielder does before the ball comes. Timed from the
+		// match frame and his own seed, so it is the same each time it is drawn; none in a replay.
+		const chk = p.role !== "gk" && p.team >= 0 && ball.owner && ball.owner !== p && p !== receiver && state === "play" && !replayOn() && !acting && dBall > 90 * S && dBall < 900 * S ? shoulderCheck3(p, ball.owner.team === p.team) : 0;
+		if (chk > 0) { yaw = lerp3(yaw, (relB >= 0 ? 1 : -1) * 1.15, chk); }
+		const mir = WX(1) < WX(0) ? -1 : 1;
+		rig.mir = mir;   // the pose needs it to tell his left from his right
+		const ride = st3 && st3.man && stretcher.p === p ? st3.man : null;   // on the stretcher: lying along it
+		if (ride) { pose3D(rig, p, WX(ride.x), ride.y - st3.ax * 12.5, WD(st3.ax > 0 ? Math.PI / 2 : -Math.PI / 2), 0, 0); rig.root.position.y += ride.h; }   // the figure's root is at his feet: set back half his length so he lies within it
+		else { const ho = huddleOff3(p); pose3D(rig, p, WX(p.x + (ho ? ho[0] : 0)), p.y + (ho ? ho[1] : 0), WD(face), mir * turn, near, mir * yaw, mir * lead); }   // (ho: drawn apart in the goal huddle)
+		if (p.stageY) { rig.root.position.y += p.stageY; }   // up on the trophy stage or the bus (44a)
+		blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100 || !!p.cerP);   // (a ceremony's poses ease themselves)
+		{ build(p); const [ ht, br ] = bodyType3(p); rig.root.scale.set(ht * br, ht, ht * br); }   // tall and short, broad and slight
+		F.rigOf.set(p, rig);
+	}
 	function drawFigures3D (WX, WD) {
 		const F = G3.fig;
 		for (const k in F.parts) { F.cnt[k] = 0; }
@@ -166,45 +215,8 @@
 		for (const p of players) {
 			if (F.n >= MAXF3) { break; }
 			if (inBossLine3D(WX(p.x), p.y)) { continue; }
-			const rig = F.rigs[F.n], pd = F.prevDir.get(p), wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
-			// The body turns, it doesn't snap: the simulation may swing his facing round in one frame, so
-			// the figure eases toward it (a quick exponential, capped near 9 rad/s), with the head and chest
-			// leading the hips (your own man quicker, ~16 rad/s). Straight to it in a replay, with reduced motion, or when he is moved.
-			let ys = F.yawSt.get(p);
-			if (!ys) { ys = { yaw: p.dir, x: p.x, y: p.y }; F.yawSt.set(p, ys); }
-			// In an action (a kick, a slide, a header, a dive, a fall, a throw) the body faces where the play goes.
-			const acting = p.kickA > 0 || p.slideAI > 0 || (p.lunge > 0 && players.indexOf(p) === ctrl) || p.dive > 0 || p.fall > 0 || p.throwA > 0 || jumpAmt(p) > 0;
-			if (reduceMotion || replayOn() || acting || Math.hypot(p.x - ys.x, p.y - ys.y) > 40) { ys.yaw = p.dir; }
-			else { const mine = players.indexOf(p) === ctrl, wind = p.windUp > 0, cap = (mine ? 0.016 : wind ? 0.015 : 0.0095) * frameDt; ys.yaw = wrapA(ys.yaw + clamp(wrapA(p.dir - ys.yaw) * (1 - Math.exp(-frameDt / (mine || wind ? 40 : 65))), -cap, cap)); }   // yours a touch quicker, so control stays crisp; winding up, he squares up to the ball as quick as yours (still a turn, never a snap)
-			ys.x = p.x; ys.y = p.y;
-			// Acceleration along his facing, smoothed, for the lean (none in a replay).
-			const fv = (p.vx || 0) * Math.cos(p.dir) + (p.vy || 0) * Math.sin(p.dir);
-			ys.acc = replayOn() || ys.fv === undefined ? 0 : (ys.acc || 0) + ((fv - ys.fv) / Math.max(dt, 0.25) - (ys.acc || 0)) * (1 - Math.exp(-frameDt / 140));
-			ys.fv = fv; rig.acc = ys.acc;
-			const face = ys.yaw, lead = -clamp(wrapA(p.dir - face), -1.2, 1.2);
-			const turn = pd === undefined ? 0 : wrapA(face - pd) / dt;
-			F.prevDir.set(p, face);
-			const dBall = Math.hypot(ball.x - p.x, ball.y - p.y);
-			const near = p.role === "gk" && !p.cerP ? clamp(1 - dBall / (260 * S), 0, 1) : 0;   // (a keeper in a trophy ceremony is not on his toes for the ball)
-			// How far the head turns to follow the ball: the angle from his facing to it, within a
-			// neck's reach, fading out past 420 units, mirrored with the pitch.
-			const relB = wrapA(Math.atan2(ball.y - p.y, ball.x - p.x) - face);
-			let yaw = -clamp(relB, -0.85, 0.85) * clamp(1 - dBall / (420 * S), 0, 1);
-			// Shoulder checks: off the ball in open play, every few seconds a quick look over the shoulder away
-			// from the ball (to see who is behind him), as a midfielder does before the ball comes. Timed from the
-			// match frame and his own seed, so it is the same each time it is drawn; none in a replay.
-			const chk = p.role !== "gk" && p.team >= 0 && ball.owner && ball.owner !== p && p !== receiver && state === "play" && !replayOn() && !acting && dBall > 90 * S && dBall < 900 * S ? shoulderCheck3(p, ball.owner.team === p.team) : 0;
-			if (chk > 0) { yaw = lerp3(yaw, (relB >= 0 ? 1 : -1) * 1.15, chk); }
-			const mir = WX(1) < WX(0) ? -1 : 1;
-			rig.mir = mir;   // the pose needs it to tell his left from his right
-			const ride = st3 && st3.man && stretcher.p === p ? st3.man : null;   // on the stretcher: lying along it
-			if (ride) { pose3D(rig, p, WX(ride.x), ride.y - st3.ax * 12.5, WD(st3.ax > 0 ? Math.PI / 2 : -Math.PI / 2), 0, 0); rig.root.position.y += ride.h; }   // the figure's root is at his feet: set back half his length so he lies within it
-			else { const ho = huddleOff3(p); pose3D(rig, p, WX(p.x + (ho ? ho[0] : 0)), p.y + (ho ? ho[1] : 0), WD(face), mir * turn, near, mir * yaw, mir * lead); }   // (ho: drawn apart in the goal huddle)
-			if (p.stageY) { rig.root.position.y += p.stageY; }   // up on the trophy stage or the bus (44a)
-			blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100 || !!p.cerP);   // (a ceremony's poses ease themselves)
-			{ build(p); const [ ht, br ] = bodyType3(p); rig.root.scale.set(ht * br, ht, ht * br); }   // tall and short, broad and slight
-			F.rigOf.set(p, rig);
-			commitFigure3D(rig, look(p), kit3D(p), p.num);
+			poseFigure3D(F, F.rigs[F.n], p, WX, WD, dt, st3);
+			commitFigure3D(F.rigs[F.n], look(p), kit3D(p), p.num);
 		}
 		if (state === "play" || state === "goal" || state === "half" || state === "paused") { updateOfficials3(state === "play" || state === "goal" ? dt : 0); }
 		const rk = refKit();

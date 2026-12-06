@@ -963,7 +963,7 @@
 	// idle weight shift, the keeper's set, a kick (pass or shot, its backswing from the power), a
 	// throw-in, a header, a slide, the keeper's dive, a fall when fouled, and the celebrations.
 	function pose3D (r, p, x, z, dir, turn, ballNear, ballYaw = 0, lead = 0) {
-		const acc = r.acc || 0; r.acc = 0;   // set by the player loop for this frame only
+		const acc = r.acc || 0, lat = r.lat || 0, lockF = r.lockF ? 1 : 0; r.acc = 0; r.lat = 0; r.lockF = false;   // set by the player loop for this frame only: how hard he is speeding up (+) or braking, and pushing to his right (+) or left
 		resetRig3D(r);
 		const rm = reduceMotion;
 		const spd = Math.hypot(p.vx || 0, p.vy || 0);
@@ -971,13 +971,18 @@
 		r.expr = p.team >= 0 ? expr3D(p) : 0;
 		const shuf = clamp(p.shuf || 0, 0, 1), cel = r.cel = clamp(p.celebA || 0, 0, 1), kneel = clamp(p.kneel || 0, 0, 1), sulk = clamp(p.sulk || 0, 0, 1);
 		const down = (p.lunge > 0 && players.indexOf(p) === ctrl) || p.slideAI > 0;
-		const fall = p.fall > 0 ? 1 - p.fall / FALL_T : -1, dive = p.dive > 0 ? 1 - p.dive / DIVE_T : -1, thr = p.throwA > 0 ? 1 - p.throwA / THROW_T : -1;
+		const fall = p.fall > 0 ? 1 - p.fall / FALL_T : -1, thr = p.throwA > 0 ? 1 - p.throwA / THROW_T : -1;
 		const idle = rm ? 0 : p.idlePh || 0, gk = p.role === "gk";
+		// A keeper: where a loose ball will reach him, and his dive (41a: timed from the ball reaching him, T).
+		const gAim = gk && fall < 0 ? diveAim3(p, x, z, dir, figScale3(p), r.mir || 1) : null, dT = gk && fall < 0 ? diveT3(p) : null;
+		const dv = dT !== null ? divePose3(r, p, dT, gAim) : null, dive = dv ? 1 : -1;
+		// Speeding up he drives off leaning from the feet, low, the arms pumping; braking he sits back over feet set ahead of him.
+		const dr0 = rm ? 0 : 0.42 * Math.tanh(acc * 5.5), leanF = dr0 > 0 ? dr0 : Math.max(dr0 * 0.8, -0.24), drive = Math.max(0, leanF) / 0.42, brake = clamp(-acc * 5, 0, 1);
 		let y = 0, ox = 0, oz = 0;   // ox, oz: the figure drawn off his spot for a moment (a dive stretching to the ball)
 		// The running cycle: hips swing the thighs, knees fold on the recovery, arms counter-swing.
 		// Each man runs his own way (gv): arm carriage, elbow bend, bounce, lean and twist.
 		const gv = p.build && p.build.arm !== undefined ? p.build : { arm: 1, elbow: 0, lean: 0, bounce: 1, twist: 1 };
-		const armA = (0.25 + 0.95 * a) * (1 - 0.5 * shuf) * gv.arm;   // a real swing from the shoulder, so the arm drives rather than the forearm hanging out in front
+		const armA = (0.25 + 0.95 * a) * (1 - 0.5 * shuf) * gv.arm * (1 + 0.3 * drive);   // a real swing from the shoulder, so the arm drives rather than the forearm hanging out in front
 		for (let i = 0; i < 2; i++) {
 			const phi = ph + (i ? Math.PI : 0), sn = Math.sin(phi);
 			// The arm: the upper arm swings further back than forward, and the forearm is steered to an angle
@@ -997,7 +1002,7 @@
 			r.el[i].rotation.z = lerp3(0.45 + gv.elbow + 0.5 * a, clamp(fore - r.sh[i].rotation.z, 0.75, 1.75), run);
 		}
 		// The legs are placed once the crouches below are known (go: lower the hips, feet wider, one foot eased forward...).
-		const go = { crouch: 0, wide: 0, fwd: [ 0, 0 ], lift: [ 0, 0 ], toe: [ 0, 0 ] };
+		const go = { crouch: 0, wide: 0, back: 0, fwd: [ 0, 0 ], lift: [ 0, 0 ], toe: [ 0, 0 ] };   // back: the hips set back behind the feet (a real crouch: seat back, chest over the knees)
 		r.spine.rotation.z = -(0.06 + 0.2 * a * a + gv.lean * a);   // measured on the rig: -z on the spine leans him forward (forward is +x, the toe and the nose)
 		// The pelvis turns with the leading leg and the shoulders against it; the head stays steady.
 		// A little roll and sideways shift of the hips onto the standing leg.
@@ -1010,7 +1015,7 @@
 			r.spine.rotation.z -= 0.035 * a * Math.abs(Math.sin(ph));
 		}
 		// Speeding up he leans into it; braking, he sits back (r.acc from the caller, smoothed).
-		if (!rm && acc) { r.spine.rotation.z -= clamp(acc * 2.2, -0.16, 0.2); }
+		if (leanF) { r.spine.rotation.z -= 0.45 * leanF; }
 		// Standing, nobody stands to attention: weight on one leg (hips over it, the other knee eased
 		// and that hip dropped, the shoulders tilted back against it), a slight turn, his own elbow bend,
 		// breathing. Run out of legs and he stands bent over with his hands on his knees.
@@ -1032,9 +1037,16 @@
 			}
 		}
 		// Cornering he leans into the turn, the whole body from the feet (and the pelvis a little more).
-		const bank = rm ? 0 : clamp(turn * 6 * clamp(spd / 2, 0, 1.5), -0.32, 0.32);
-		r.root.rotation.x = 0.7 * bank; r.hips.rotation.x += 0.3 * bank;
-		r.neck.rotation.z = -r.spine.rotation.z * 0.85;   // the head stays near level, eyes up the pitch, whatever the lean
+		// (From how hard he is pushing sideways, a turn or a cut, and a little from how fast he is swinging round.)
+		const free = !rm && !acting && kneel <= 0 && !p.cerP;   // nothing else has his feet or his balance
+		const bank = rm ? 0 : clamp(turn * 2.4 * clamp(spd / 2, 0, 1.5) + (free ? 0.44 * Math.tanh(lat * 5) * clamp(spd / 0.8, 0, 1) : 0), -0.46, 0.46);
+		r.root.rotation.x = 0.8 * bank; r.hips.rotation.x += 0.2 * bank; r.neck.rotation.x -= 0.45 * bank;
+		if (free && leanF) {
+			r.root.rotation.z = -0.7 * leanF;   // the whole body from the feet (plantFeet3 keeps the soles on the grass)
+			go.crouch += 1.1 * drive + 0.9 * brake * (p.plant > 0 ? 0 : 1);
+			if (!(p.plant > 0)) { go.fwd[0] += 1.6 * brake; go.fwd[1] += 1.6 * brake; }
+		}
+		r.neck.rotation.z = -r.spine.rotation.z * 0.85 - r.root.rotation.z * 0.7;   // the head stays near level, eyes up the pitch, whatever the lean
 		if (a < 0.2) { r.chest.rotation.y = Math.sin(idle * 0.5) * 0.05; r.sh[0].rotation.z += Math.sin(idle) * 0.03; r.sh[1].rotation.z -= Math.sin(idle) * 0.03; r.head.rotation.y = Math.sin(idle * 0.37) * 0.25; }
 		// Planting to stop or cut: knees bent, weight back, feet wide for a few frames.
 		const plant = !rm && p.plant > 0 && !down && jump <= 0 ? Math.min(1, p.plant / 10) : 0;   // a longer plant (turning back at speed) holds the full crouch, never deeper
@@ -1126,7 +1138,7 @@
 			const J = jockey3(p, a);   // (41a: shared with the TV camera)
 			if (J > 0.02) {
 				r.spine.rotation.z -= 0.2 * J; r.hips.rotation.y += 0.32 * J; r.chest.rotation.y -= 0.18 * J;
-				go.crouch += 1.7 * J; go.wide += 1.2 * J; go.fwd[1] += 1.6 * J; go.fwd[0] -= 1.6 * J; go.toe[0] -= 0.12 * J; go.toe[1] -= 0.12 * J;   // low and side-on, feet apart, one foot ahead of the other, on the balls of his feet
+				go.crouch += 1.7 * J; go.back += 0.6 * J; go.wide += 1.2 * J; go.fwd[1] += 1.6 * J; go.fwd[0] -= 1.6 * J; go.toe[0] -= 0.12 * J; go.toe[1] -= 0.12 * J;   // low and side-on, feet apart, one foot ahead of the other, on the balls of his feet
 				for (let i = 0; i < 2; i++) { r.sh[i].rotation.x += OUT3(i) * 0.32 * J; r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.25, J); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.7, J); }
 			}
 			// Shielding: on the ball, slow, a man at his shoulder or behind: low, and the arm on that side out to hold him off.
@@ -1151,11 +1163,25 @@
 			}
 		}
 		// The keeper on his toes when the ball is near: knees bent, feet apart, hands ready (the arms below).
-		const gSet = gk && ballNear > 0 && !down && jump <= 0 && fall < 0 && dive < 0 && !(p.kickA > 0) ? ballNear * (1 - a) : 0;
-		if (gSet > 0) { go.crouch += 2.6 * gSet; go.wide += 1.3 * gSet; go.toe[0] -= 0.15 * gSet; go.toe[1] -= 0.15 * gSet; }   // up on the balls of his feet
+		// Shuffling across his goal he stays in it; with a shot coming (gkThreat3) he sets: lower, wider, hands ready, however
+		// far out it is struck from. Not with the ball in his hands. Going into a dive he loads out of it, and comes
+		// back to it as he gets up.
+		const threat = gk && !rm && p.team >= 0 ? gkThreat3(p) : 0;
+		const mine = ball && ball.owner === p, got = mine && p.gotAt !== undefined ? frame - p.gotAt : mine ? 99 : -1;
+		const gSet = gk && !down && jump <= 0 && fall < 0 && !(p.kickA > 0) && !(p.windUp > 0) ? Math.max(ballNear, threat) * (1 - 0.85 * a * (1 - shuf)) * (dv ? 1 - smooth3(clamp((dv.T + 12) / 4, 0, 1)) + smooth3(clamp((dv.T - 25) / 4, 0, 1)) : 1) * (got >= 0 ? 1 - smooth3(clamp(got / 12, 0, 1)) : 1) : 0;   // (with the ball safely in his hands he straightens up)
+		if (gSet > 0) { go.crouch += (2.3 + 0.9 * threat) * gSet; go.back += 1.0 * gSet; go.wide += (1.3 + 0.4 * threat) * (1 - shuf * clamp(a * 2, 0, 1)) * gSet; go.toe[0] -= 0.15 * gSet; go.toe[1] -= 0.15 * gSet; }   // up on the balls of his feet
+		if (dv) { const bump = Math.sin(Math.PI * dv.u) * (0.45 + 0.55 * dv.lay); go.crouch += 2.4 * dv.load + 4.2 * bump * (1 - dv.up * 0.5); go.wide += 1.2 * dv.load + 1.5 * bump; go.back += 1.2 * bump; }   // loading the legs to spring; knees under him as he gets up
+		// A ball coming to him that he takes standing (no dive): the gloves go to it; low, he gets down behind it.
+		// (svf: the ball just saved and still on its way in to his gloves, 27 saveFlight: they stay on it.)
+		const svf = gk && ball && ball.saved && ball.saved.by === p && !replayOn() && !odr ? saveFlight(Math.max(0.01, frame - ball.saved.at - animLag)) : null, svOn = svf && svf.over < 1.5 ? svf : null;
+		const catchW = gk && !dv && !rm && fall < 0 && !down && jump <= 0 ? (svOn ? 1 : gAim && gAim.t <= 10 && gAim.d < 26 && ball.lastBy && ball.lastBy.team !== p.team && inHands(p) ? smooth3(clamp(1.15 - gAim.t / 9, 0, 1)) : 0) : 0;
+		const catchH = svOn ? svOn.z * Z3 / figScale3(p) + 2 : gAim ? gAim.h : 0;
+		if (catchW > 0) { const low = clamp((13 - catchH) / 11, 0, 1) * catchW; go.crouch += 4.5 * low; go.back += 1.4 * low; r.spine.rotation.z -= 0.5 * low; }
+		if (go.back) { r.hips.position.x -= go.back; r.hips.rotation.z -= 0.11 * go.back; }
 		// The legs: each foot set down and carried through (see gait3), the hips as high as the planted feet allow.
 		const lk = p.legK === undefined ? 1 : p.legK;   // held back by a man or on the ring: the legs show where he really went
 		const G = r.gait = gait3(rm ? Object.assign(Object.create(p), { vx: 0, vy: 0 }) : lk < 1 ? Object.assign(Object.create(p), { vx: (p.vx || 0) * lk, vy: (p.vy || 0) * lk }) : p, ph, dir, r.mir || 1, go);
+		plantFeet3(r, p, G, x, z, dir, rm || p.cerP || thr >= 0 || kneel > 0 ? 0 : lockF);   // (lockF: a player in the match, not a medic, a mascot or a man on the bench)
 		legsTo3(r, G);
 		// Each touch on the run: the foot coming through reaches on and flicks the ball ahead.
 		if (!rm && ball && ball.owner === p && !acting && p.touchPh !== undefined && a > 0.2) {
@@ -1208,9 +1234,10 @@
 		// Turning: the head and then the chest come round first, the hips follow.
 		if (!rm && lead && fall < 0 && dive < 0 && !down) { r.chest.rotation.y += lead * 0.35; r.neck.rotation.y += lead * 0.3; }
 		if (gSet > 0) {
+			// Hands ready: in front of his hips and apart, elbows bent, not held out stiff in front of him.
 			const g = gSet;
-			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z += 0.75 * g; r.sh[i].rotation.x += OUT3(i) * 0.35 * g; r.el[i].rotation.z += 0.6 * g; }
-			r.spine.rotation.z -= 0.3 * g;
+			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.5, g); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * (0.4 + 0.15 * threat), g); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 1.1 - 0.2 * threat, g); r.ha[i].rotation.y = lerp3(r.ha[i].rotation.y, -OUT3(i) * 0.7, g); }
+			r.spine.rotation.z -= (0.2 + 0.08 * threat) * g; r.neck.rotation.z += 0.2 * g;
 		}
 		// Getting set while you hold the key (kickGather3): the shoulders wound back on the kicking side
 		// against the hips, eyes down, a lean in, the other arm out for balance. Set before the kick block,
@@ -1317,24 +1344,35 @@
 				for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.9 * back * (1 - thr), rel2); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * (0.3 + 0.7 * thr), rel2); }   // the ball held out, dropped, arms out as he swings through it
 			}
 		}
-		// The keeper's dive (divePose3): laid out toward where the ball passes him, the gloves at it; the
-		// leg on that side drawn up, the other driving off; a catch gathered in to the chest.
-		if (dive >= 0) {
-			const dp = divePose3(r, p, dive, x, z, dir), sc = figScale3(p), lead = dp.side > 0 ? 1 : 0;
-			y += dp.yLift * sc; ox += (dp.fwd * Math.cos(dir) - dp.slide * Math.sin(dir)) * sc; oz += (dp.fwd * Math.sin(dir) + dp.slide * Math.cos(dir)) * sc;
-			const hold = dp.caught ? smooth3(clamp((dive - 0.35) / 0.25, 0, 1)) : 0;
+		// The keeper's dive (divePose3): he loads and drives off the near leg, the far knee coming up and across, and
+		// is laid out toward the ball at full stretch as it arrives, the gloves at it (set at the end, once he is
+		// placed); then down on his side, the top knee drawn up, the ball gathered in if he has it; then up: knees
+		// under him, a hand on the turf, and on to his feet.
+		if (dv) {
+			const sc = figScale3(p), nr = dv.side > 0 ? 1 : 0, fr = 1 - nr, ex = dv.ext, lie = dv.down * (1 - dv.up);
+			r.root.rotation.x = dv.side * dv.th; r.root.rotation.z = -0.15 * ex * (1 - dv.up);   // a little forward, attacking the ball rather than falling back
+			y += (dv.lift + 0.7 * dv.lay * Math.sin(Math.PI * clamp(dv.T / 9, 0, 1))) * sc;   // (coming down: the under elbow meets the grass, not goes through it)
+			ox += (dv.fwd * Math.cos(dir) - dv.slide * Math.sin(dir)) * sc; oz += (dv.fwd * Math.sin(dir) + dv.slide * Math.cos(dir)) * sc;
+			const hold = dv.caught ? smooth3(clamp(dv.T / 5, 0, 1)) : 0, legs = ex * (1 - smooth3(clamp((dv.u - 0.45) / 0.3, 0, 1))), tuck = smooth3(clamp(dv.u / 0.35, 0, 1)) * dv.lay;
+			const to = (o, k, v, w) => { o.rotation[k] = lerp3(o.rotation[k], v, w); };
+			// the near leg: straight as it drives him off, eased as he lies, folded under him to get up
+			to(r.hip[nr], "z", lerp3(lerp3(0.08, 0.3, lie), 1.05, tuck), legs); to(r.kn[nr], "z", -lerp3(lerp3(0.1, 0.55, lie), 1.75, tuck), legs); to(r.hip[nr], "x", 0, legs);
+			// the far leg: the knee driven up and across, then resting bent on top
+			to(r.hip[fr], "z", lerp3(lerp3(1.0, 0.65, lie), 1.1, tuck), legs); to(r.kn[fr], "z", -lerp3(lerp3(1.3, 1.0, lie), 1.75, tuck), legs); to(r.hip[fr], "x", (fr ? 1 : -1) * 0.3 * (1 - lie), legs);
+			for (let i = 0; i < 2; i++) { to(r.an[i], "z", -0.45, legs); to(r.an[i], "x", 0, legs); }
+			// the arms: thrown up toward the ball (the gloves themselves are put on it below); gathered in if he
+			// holds it; else down to the turf, the near hand pushing him up
+			const reach = smooth3(clamp((dv.T + 9) / 5, 0, 1)), after = dv.caught ? hold : smooth3(clamp((dv.T - 3) / 7, 0, 1));
 			for (let i = 0; i < 2; i++) {
-				r.sh[i].rotation.z = lerp3(lerp3(-0.4, -2.85, dp.go), 1.25, hold); r.sh[i].rotation.x = lerp3((i ? 1 : -1) * 0.22 * dp.go, -OUT3(i) * 0.25, hold); r.el[i].rotation.z = lerp3(0.12 + 0.5 * dp.sink, 1.75, hold);
-				r.hip[i].rotation.z = i === lead ? 0.15 + 0.5 * dp.go : -0.1 - 0.1 * dp.go; r.kn[i].rotation.z = i === lead ? -0.4 - 0.7 * dp.go : -0.15 - 0.6 * dp.sink;
-				r.hip[i].rotation.x = 0; r.an[i].rotation.z = -0.4 * dp.go;
+				to(r.sh[i], "z", 2.6, reach); to(r.sh[i], "x", OUT3(i) * 0.25, reach); to(r.el[i], "z", 0.25, reach);
+				if (dv.caught) { to(r.sh[i], "z", 1.25, hold); to(r.sh[i], "x", -OUT3(i) * 0.25, hold); to(r.el[i], "z", 1.75, hold); }
+				else { to(r.sh[i], "z", i === nr ? 0.5 : 1.0, after); to(r.sh[i], "x", OUT3(i) * (i === nr ? 0.9 : 0.3), after); to(r.el[i], "z", i === nr ? 0.35 : 0.9, after); }
 			}
-			r.spine.rotation.z = -0.1 - 0.15 * hold; r.neck.rotation.z = 0.15 * dp.go;
-		} else if (gk && p.diveCd > 28 && fall < 0) {
-			// Down after a dive: he gets up, pushing off the grass, knees under him.
-			const D = DIVE3.get(p), k = smooth3(clamp((p.diveCd - 28) / 16, 0, 1)), th = D ? D.th || 1.4 : 1.4, side = D ? D.side || 1 : -(p.diveSide || 1);
-			r.root.rotation.x = side * th * k * k; y += 1.2 * k;
-			for (let i = 0; i < 2; i++) { r.kn[i].rotation.z -= 1.1 * k; r.hip[i].rotation.z += 0.7 * k; r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, -0.4, k); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.6, k); }
-		}
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.1 - 0.2 * hold - 0.35 * Math.sin(Math.PI * dv.u) * dv.lay, Math.max(ex, 0)); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.15, ex * (1 - dv.up));
+			r.chest.rotation.x += dv.side * 0.25 * ex * (1 - dv.down);   // the shoulders tipped on toward it
+			rest = dv.down * (1 - smooth3(clamp((dv.u - 0.75) / 0.25, 0, 1)));   // down on the grass until his feet are under him
+			r.diveGl = !dv.caught && dv.T < 9 ? reach * (1 - smooth3(clamp((dv.T - 2) / 6, 0, 1))) : 0;
+		} else { r.diveGl = 0; }
 		// The ball in his hands (holdW3): gathered in to his chest, forearms up under it, elbows in.
 		const hw = gk && dive < 0 && fall < 0 && !gh ? holdW3(p) : 0;
 		if (hw > 0) {
@@ -1473,6 +1511,12 @@
 		if (p.cerP) { y += cerPose3D(r, p, x, z, dir); }   // at a trophy ceremony: its own poses over this one (44a)
 		r.root.position.set(x + ox, y, z + oz);
 		r.root.rotation.y = -dir;
+		// The keeper's gloves on the ball: where it is to be met in a dive, or where it is coming to him standing.
+		if (gk && (r.diveGl > 0 || catchW > 0)) {
+			const sc = figScale3(p), at = dv ? dv.at : svOn ? null : [ gAim.f, gAim.h, gAim.l ], c = Math.cos(dir), sn = Math.sin(dir);
+			const P = svOn ? [ (r.mir || 1) < 0 ? FW - svOn.x : svOn.x, svOn.z * Z3 + 2, svOn.y ] : [ x + (at[0] * c - at[2] * sn) * sc, at[1] * sc, z + (at[0] * sn + at[2] * c) * sc ];
+			glovesTo3(r, p, P, dv ? r.diveGl : catchW);
+		}
 	}
 	// What a figure wears. Keepers in their own colour with gloves and long sleeves.
 	// Long sleeves: everyone in the snow, most players in the rain, a few at night, nobody on a dry afternoon or in the heat.

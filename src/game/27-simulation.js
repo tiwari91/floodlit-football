@@ -99,6 +99,40 @@
 		else if (p.upT > 0) { p.upT--; }
 	}
 	// On the grass (a slide, getting up from one, a fall, a dive): nothing walks him (a flare-up, a set piece's walk to the marks).
+	// A keeper's dive, for the drawing and the replay: until the ball reaches him (or goes past) where it is against
+	// him (diveL to his side, diveH its height); from then, diveHit = how many frames into the dive that was. The
+	// drawn dive is timed from it: full stretch as the ball arrives, then he lands, lies a moment and gets up.
+	const DIVE_UP = 26;   // frames from the ball reaching him until he is back on his feet
+	function diveTick (p) {
+		if (p.role !== "gk" || p.diveHit > 0) { return; }
+		// (The save itself is made at the edge of his reach, a body length out: the ball is shown carrying on to
+		// his gloves, saveFlight below, and that is the moment the dive is timed to.)
+		if (ball.owner === p || ball.lastBy === p || !shotAt(p)) { const sv = ball.saved; p.diveHit = Math.max(1, 70 - p.diveCd + (sv && sv.by === p && frame - sv.at <= 1 ? sv.T : 0)); return; }
+		p.diveL = (ball.y - p.y) * Math.cos(p.dir) - (ball.x - p.x) * Math.sin(p.dir); p.diveH = ball.z || 0;
+		const v = Math.hypot(ball.vx, ball.vy) || 1, along = ((p.x - ball.x) * ball.vx + (p.y - ball.y) * ball.vy) / v;
+		p.diveHit = -Math.max(0.5, (along - saveArm(p)) / v);   // frames until it is at his gloves
+	}
+	// A keeper takes or parries a ball as it comes within his reach, which is a body length from him. Drawn so, it
+	// would jump that far into his hands or turn back off thin air. So the save is noted (where the ball was, how it
+	// was moving, T frames more to his gloves), and for those few frames the ball is shown carrying on along its
+	// flight (saveFlight); then it is in his gloves, or comes away off them on to where the simulation has it.
+	// How far short of level with him his gloves meet it: out in front of him, but beside him at full stretch.
+	const saveArm = gk => (Math.abs((gk.x - ball.x) * ball.vy - (gk.y - ball.y) * ball.vx) / (Math.hypot(ball.vx, ball.vy) || 1) > 14 ? 2 : 8);
+	function saveMark (gk) {
+		const v = Math.hypot(ball.vx, ball.vy);
+		const T = v > 2 ? clamp((((gk.x - ball.x) * ball.vx + (gk.y - ball.y) * ball.vy) / v - saveArm(gk)) / v, 0, 3.5) : 0;
+		ball.saved = T > 0.3 ? { by: gk, at: frame, P: [ ball.x, ball.y, ball.z || 0 ], V: [ ball.vx, ball.vy, ball.vz || 0 ], T } : null;
+	}
+	// Where the ball is shown t frames after a save was noted: on along its flight until it reaches the gloves
+	// (and held there for a caller that eases it on); null once the save is old, or there was none.
+	function saveFlight (t) {
+		const s = ball.saved;
+		if (!s || t < 0 || t > s.T + 6 || frame - s.at > 12) { return null; }
+		const u = Math.min(t, s.T);
+		return { x: s.P[0] + s.V[0] * u, y: s.P[1] + s.V[1] * u, z: Math.max(0, s.P[2] + s.V[2] * u - 0.5 * GRAV * u * u), over: t - s.T, by: s.by };
+	}
+	// On the grass after a dive (landing, lying, getting up): he does not travel.
+	const diveDown = p => p.role === "gk" && p.diveCd > 0 && p.diveHit > 0 && 70 - p.diveCd - p.diveHit < DIVE_UP;
 	const isDown = p => p.slideAI > 0 || p.upT > 0 || p.fall > 0 || p.dive > 0 || (p.lunge > 0 && players.indexOf(p) === ctrl);
 	function slideStep (p, first) {
 		if (first || !(p.slideV > 0)) { p.slideV = clamp(Math.max(0, p.vx * Math.cos(p.dir) + p.vy * Math.sin(p.dir)) + 3.2, 4.2, 5.8); }
@@ -227,7 +261,7 @@
 		stepReplay();
 		// The players' own step (below) runs only in open play: at a stoppage a slide in progress ends where he is and he gets up.
 		const stopped = state !== "play" || freeze > 0;
-		for (const p of players) { if (p.fall > 0) { p.fall--; } if (p.dive > 0) { p.dive--; } if (p.diveCd > 0) { p.diveCd--; } if (p.throwA > 0) { p.throwA--; } if (p.prepKind && frame - p.prepF > 1) { p.prepKind = null; p.prepT = 0; } if (stopped) { downTick(p); } }
+		for (const p of players) { if (p.fall > 0) { p.fall--; } if (p.dive > 0) { p.dive--; } if (p.diveCd > 0) { p.diveCd--; diveTick(p); } if (p.throwA > 0) { p.throwA--; } if (p.prepKind && frame - p.prepF > 1) { p.prepKind = null; p.prepT = 0; } if (stopped) { downTick(p); } }
 		if (flagCall && --flagCall.t <= 0) { flagCall = null; }
 		// The crowd gets louder as the ball nears either goal, and goes up for goals.
 		if (ball) {
@@ -608,6 +642,7 @@
 				p.dir = turnToward(p.dir, Math.atan2(ball.y - p.y, ball.x - p.x), 0.06);
 				continue;
 			}
+			if (diveDown(p)) { movePlayer(p, 0, 0, cond.grip, 0.45); continue; }   // down after a dive: he slides to a stop where he lands and gets up there
 			let target, setRole = false, jock = null;   // jock: the carrier he is closing down (see jockeyVel)
 			if (ball.owner === p) {
 				target = aiOwnerAct(p);

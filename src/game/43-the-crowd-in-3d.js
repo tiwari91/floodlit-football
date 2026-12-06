@@ -811,6 +811,9 @@
 		// Taken on the chest or the thigh, the ball is drawn dropping from where he met it to his feet.
 		const ow = ball.owner, rs = ow && (ow.recvK === "chest" || ow.recvK === "thigh") && ow.gotAt !== undefined ? frame - ow.gotAt : 99;
 		let h = Math.max(0, ball.z || 0, rs >= 0 && rs < 14 ? (ow.recvZ || 0) * Math.pow(1 - rs / 14, 2) : 0), bx = WX(ball.x), bz = ball.y;
+		// A keeper's save (27, saveFlight): on along its flight into his gloves; parried, away off them on to its path.
+		const sf = !replayOn() && !odr && ball.saved ? saveFlight(frame - ball.saved.at - animLag) : null;
+		if (sf) { const k = ball.owner === sf.by ? 0 : smooth3(clamp(sf.over / 5, 0, 1)); bx = lerp3(WX(sf.x), bx, k); bz = lerp3(sf.y, bz, k); h = lerp3(sf.z, h, k); }
 		const br = G3.ballR = clamp(G3.cam.position.distanceTo(G3.v.set(bx, h * Z3, bz)) * BALL_R_PER_DIST, BALL_R_MIN3, 5);
 		// In the keeper's hands it is drawn between his gloves (heldBall3D), coming up from the grass as he
 		// gathers it, and for a few frames after he lets it go it eases from there onto its true path.

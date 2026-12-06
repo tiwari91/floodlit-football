@@ -145,13 +145,19 @@ const save = await page.evaluate(() => {
 		const B = F.ball, ty = FH / 2 + side * (F.GOAL_B - F.GOAL_T) * 0.2, x0 = FW - 230;
 		B.owner = null; B.x = x0; B.y = FH / 2; B.z = z; B.vz = vz; B.vx = 13; B.vy = (ty - FH / 2) / ((FW - 20 - x0) / 13); B.lastBy = me; B.shot = true; B.kickedAt = F.frame; B.curlT = 0; B.dipG = 0; B.beaten = null; B.pen = null;
 		let best = 1e9, dove = false; const tr = [];
-		for (let f = 0; f < 30 && F.state === "play" && B.owner !== gk; f++) {
+		// (The save is made at the edge of his reach and the ball is shown carrying on into his gloves, saveFlight:
+		// the ball measured is the one drawn, for the few frames after he has it.)
+		let after = 0;
+		for (let f = 0; f < 34 && F.state === "play" && after < 4; f++) {
 			F.step(1); park(); if (gk.dive > 0) { dove = true; }
+			if (B.owner === gk) { after++; }
 			tr.push([ Math.round(B.x - gk.x), Math.round(B.y - gk.y), Math.round(B.z || 0), F.state, B.owner ? B.owner.role : "-" ]);
-			const r = F.poseProbe(gk, 1), b = { x: B.x, y: (B.z || 0) * 0.71, z: B.y };
+			const sv = B.saved && B.saved.by === gk ? F.saveFlight(F.frame - B.saved.at) : null;
+			if (after > 1 && !sv) { break; }
+			const r = F.poseProbe(gk, 1), b = sv ? { x: sv.x, y: sv.z * 0.71, z: sv.y } : { x: B.x, y: (B.z || 0) * 0.71, z: B.y };
 			// (or the frame he holds it: a keeper square to the shot catches it at full reach, about 31 out, and the
 			// window used to miss that frame: the check failed about 1 run in 10)
-			if (Math.abs(B.x - gk.x) < 30 || B.owner === gk) { for (const k of [ 0, 1 ]) { const h = W(r.ha[k]); best = Math.min(best, Math.hypot(h.x - b.x, h.y - b.y, h.z - b.z)); } }
+			if (sv ? sv.over > -1 : Math.abs(B.x - gk.x) < 30 || B.owner === gk) { for (const k of [ 0, 1 ]) { const h = W(r.ha[k]); best = Math.min(best, Math.hypot(h.x - b.x, h.y - b.y, h.z - b.z)); } }
 		}
 		for (let i = 0; i < 600 && F.state !== "play"; i++) { F.step(1); }
 		res.push({ dove, reach: +best.toFixed(1), tr: best > 1e8 ? tr.slice(0, 20) : undefined });

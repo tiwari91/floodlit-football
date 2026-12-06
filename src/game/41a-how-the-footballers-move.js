@@ -9,6 +9,14 @@
 	// drawn part of the way from the last frame to this one (38-camera), and the replays between two
 	// recorded frames, so a strike lands on the frame the ball goes rather than a frame either side.
 	let animLag = 0;
+	// The drawing's own clock, in simulation frames: the match frame less that lag, or along the clip in a replay
+	// (animBase, set by applyReplay). What is drawn from one picture to the next (a planted boot held where it
+	// landed, how hard he is speeding up or turning) is worked out against it, so it holds at any frame rate,
+	// in slow motion and in a replay alike.
+	let animBase = null;
+	const animNow3 = () => (animBase === null ? frame : animBase) - animLag;
+	let probeTick = 0;   // test hooks only (51): each probed pose is its own moment
+	const PROBE3 = { prevDir: new Map(), yawSt: new Map(), rigOf: new Map() };
 	const LEG_A3 = 7.3, LEG_B3 = 6.5, ANK3 = 0.8, HIP_W3 = 2.45, LEG3 = LEG_A3 + LEG_B3;
 	const GRAV_FIG3 = 0.07;   // a man in the air: rig units a frame, a frame (a touch over real gravity, for snap)
 	// A figure's size against the rig (drawFigures3D scales each player: taller and broader men).
@@ -28,12 +36,12 @@
 	// One leg to a point: the ankle at (Dx, Dy, Dz) from the hip joint, in his own frame (x forward, y up,
 	// z to his right). The thigh swings forward on hip z and out on hip x, the knee folds the shin back,
 	// and the ankle lays the foot flat (plus toe: + lifts the toes, - points them).
-	function legIK3 (r, i, Dx, Dy, Dz, toe = 0) {
+	function legIK3 (r, i, Dx, Dy, Dz, toe = 0, roll = 0) {
 		const A = LEG_A3, B = LEG_B3, d = clamp(Math.hypot(Dx, Dy, Dz), 4, A + B - 0.02), lc = Math.hypot(Dy, Dz) || 1e-6;
 		const ax = Math.atan2(-Dz, -Dy), fold = Math.PI - Math.acos(clamp((A * A + B * B - d * d) / (2 * A * B), -1, 1));
 		const az = Math.atan2(Dx, lc) + Math.acos(clamp((A * A + d * d - B * B) / (2 * A * d), -1, 1));
 		r.hip[i].rotation.x = ax; r.hip[i].rotation.z = az;
-		r.kn[i].rotation.z = -fold; r.an[i].rotation.z = fold - az + toe; r.an[i].rotation.x = -ax * 0.8;
+		r.kn[i].rotation.z = -fold; r.an[i].rotation.z = fold - az + toe; r.an[i].rotation.x = -ax * 0.8 + roll;
 	}
 	// The same, with the ankle's target in his own (root) frame: measured from where the hip joint really
 	// is, and turned into the pelvis's frame (it leans, rolls and twists with the stride), so a foot put
@@ -45,9 +53,9 @@
 		const e = r.hips.rotation, v = rx3(ry3(rz3([ 0, -1, i ? HIP_W3 : -HIP_W3 ], e.z), e.y), e.x), P = r.hips.position;
 		return [ P.x + v[0], P.y + v[1], P.z + v[2] ];
 	}
-	function footTo3 (r, i, X, Y, Z, toe = 0) {
+	function footTo3 (r, i, X, Y, Z, toe = 0, roll = 0) {
 		const hj = hipAt3(r, i), e = r.hips.rotation, d = rz3(ry3(rx3([ X - hj[0], Y - hj[1], Z - hj[2] ], -e.x), -e.y), -e.z);
-		legIK3(r, i, d[0], d[1], d[2], toe);
+		legIK3(r, i, d[0], d[1], d[2], toe, roll);
 	}
 	// The run, walk, backpedal or side-shuffle for one frame: where each ankle goes, in his own frame, and
 	// how high the hips ride. ph is the simulation's stride phase; face his drawn facing (the ground speed
@@ -73,7 +81,6 @@
 		const beta = clamp(Math.min(0.62 - 0.26 * jogK - 0.12 * runK + 0.06 * back, Lmax / Math.max(1e-3, vr * T)), 0.16, 0.62);
 		const L = Math.min(vr * beta * T, Lmax), land = 0.4 - 0.12 * back;   // a foot comes down a little ahead of the hip and leaves further behind
 		const mov = clamp(spd / 0.35, 0, 1), still = 1 - mov;
-		const lift = (0.9 + 2.8 * jogK + 5 * runK * runK + 0.6 * shuf) * mov;   // the swinging foot's height: a shuffle, a jog, a sprinter's heel up under him
 		const comp = (0.012 + 0.04 * jogK + 0.04 * runK) * mov;   // the stance knee gives under him, more the harder he runs
 		const hr0 = (0.4 + 0.6 * jogK + 0.8 * runK) * mov;   // the heel peels up before the toe leaves
 		const wide0 = 0.15 + (o.wide || 0) + 0.5 * side * mov;
@@ -81,6 +88,9 @@
 		// Sideways he gallops rather than crossing his feet: the leading foot steps out and the other
 		// follows it in a moment later, instead of the two alternating half a stride apart.
 		const sideK = smooth3(clamp((side - 0.45) / 0.35, 0, 1)) * (1 - back), off1 = Math.PI + sideK * (uz >= 0 ? -0.7 : 0.7) * Math.PI;
+		// The swinging foot's height: a shuffle, a jog, a sprinter's heel up under him. Sideways the feet skim the
+		// grass however fast he goes (heels flung up as in a sprint had a keeper hopping across his goal like a frog).
+		const lift = (0.9 * (1 - 0.45 * sideK) + 2.8 * jogK * (1 - 0.92 * sideK) + 5 * runK * runK * (1 - sideK) + 0.6 * shuf * (1 - 0.7 * sideK)) * mov;
 		const wide = wide0 + 2.6 * sideK * mov;   // and wider, so the following foot comes in beside the leading one, not onto it
 		for (let i = 0; i < 2; i++) {
 			const sgn = i ? 1 : -1, phi = ph + (i ? off1 : 0);
@@ -146,7 +156,60 @@
 	// Put both legs on the feet gait3 chose, and the hips at its height (the hip joint is 1 below the hips).
 	function legsTo3 (r, G) {
 		r.hips.position.y = G.h + 1;
-		for (let i = 0; i < 2; i++) { const f = G.feet[i]; footTo3(r, i, f.x, f.y, f.z, f.toe); }
+		for (let i = 0; i < 2; i++) { const f = G.feet[i]; footTo3(r, i, f.x, f.y, f.z, f.toe, f.roll || 0); }
+	}
+	/* A planted boot stays where it landed. gait3 lays each footfall out for a man holding one speed and one
+	   heading; when he cuts, brakes, drives off or swings round, the body's frame moves under a foot that is down,
+	   and drawn from the gait alone that boot would skate across the grass. So each foot down is held at the spot
+	   on the pitch where it landed (as far as a leg allows: past that it drags, as a real one would), and a foot
+	   leaving the grass eases from where it was held back onto the stride's own path before it lands again.
+	   The body may also be leaning from the feet (root tilted: driving off, braking, banking into a turn): the
+	   ankles are then set so each sole still lies on the grass, and the hips come down as far as the planted leg
+	   needs. x, z, dir: where he is drawn; lock: 0 for none (reduced motion, an action that sets its own feet). */
+	const FEET3 = new WeakMap(), FEETP3 = new WeakMap();
+	function plantFeet3 (r, p, G, x, z, dir, lock) {
+		const bt = bodyType3(p), sc = bt[0] * bt[1], c = Math.cos(dir), s = Math.sin(dir), now = animNow3(), M = r.probe ? FEETP3 : FEET3;
+		let S = M.get(p);
+		const dts = S ? now - S.t : -1, held = lock > 0 && S && dts >= 0 && dts < 5 && Math.hypot(x - S.x, z - S.z) < 16 * sc;
+		if (!S) { S = { f: [ { st: false, x: 0, z: 0, ox: 0, oz: 0 }, { st: false, x: 0, z: 0, ox: 0, oz: 0 } ] }; M.set(p, S); }
+		const R = (0.4 + 6 * G.mov) * sc * lock;   // how far a boot may be held from where the stride alone would have it
+		for (let i = 0; i < 2; i++) {
+			const f = G.feet[i], F = S.f[i], nx = x + (f.x * c - f.z * s) * sc, nz = z + (f.x * s + f.z * c) * sc;
+			let wx = nx, wz = nz;
+			if (!held) { F.ox = F.oz = 0; }
+			else if (dts === 0) { wx = F.x; wz = F.z; }   // the same moment drawn again
+			else if (f.st) {
+				if (F.st) { const ex = F.x - nx, ez = F.z - nz, e = Math.hypot(ex, ez), k = e > R ? R / e : 1; wx = nx + ex * k; wz = nz + ez * k; }   // (just landed: where the stride put it)
+			} else {
+				if (F.st) { F.ox = F.x - nx; F.oz = F.z - nz; }   // leaving the grass: from where it was held
+				const k = 1 - smooth3(clamp(f.sv / 0.7, 0, 1));
+				wx = nx + F.ox * k; wz = nz + F.oz * k;
+			}
+			if (!(held && dts === 0)) { F.st = f.st; F.x = wx; F.z = wz; }
+			const dx = (wx - x) / sc, dz = (wz - z) / sc;
+			f.x = dx * c + dz * s; f.z = -dx * s + dz * c;
+		}
+		S.t = now; S.x = x; S.z = z;
+		// Leaning from the feet: each sole back on the grass, flat.
+		const tz = r.root.rotation.z, tx = r.root.rotation.x;
+		if (Math.abs(tz) + Math.abs(tx) > 1e-3) {
+			const sz = Math.sin(tz), cz = Math.cos(tz), sx = Math.sin(tx), cx = Math.cos(tx);
+			for (const f of G.feet) { f.y = ((f.y + f.z * sx) / cx - f.x * sz) / cz; f.toe -= tz; f.roll = -tx; }
+		}
+		// The hips no higher than a planted leg can reach from; what is left over, the heel comes up.
+		r.hips.position.y = G.h + 1;
+		let drop = 0;
+		for (let i = 0; i < 2; i++) {
+			const f = G.feet[i];
+			if (!f.st) { continue; }
+			const hj = hipAt3(r, i), h2 = (f.x - hj[0]) ** 2 + (f.z - hj[2]) ** 2, mx = LEG3 - 0.05;
+			drop = Math.max(drop, hj[1] - (f.y + Math.sqrt(Math.max(0, mx * mx - h2))));
+		}
+		if (drop > 0) {
+			G.h -= Math.min(drop, 2.6); r.hips.position.y = G.h + 1;
+			const up = Math.min(drop - 2.6, 3);
+			if (up > 0) { for (const f of G.feet) { if (f.st) { const hj = hipAt3(r, f.hz > 0 ? 1 : 0), h2 = (f.x - hj[0]) ** 2 + (f.z - hj[2]) ** 2, mx = LEG3 - 0.05, need = hj[1] - Math.sqrt(Math.max(0, mx * mx - h2)) - f.y; if (need > 0) { const u = Math.min(need, 3); f.y += u; f.toe -= Math.asin(clamp(u / 3.2, 0, 0.9)); } } } }
+		}
 	}
 	/* The strike. kickClock3: frames from the moment the ball leaves his boot, at the drawn moment
 	   (negative while he winds up: the simulation holds the ball at his feet windUp frames, then lets
@@ -298,44 +361,96 @@
 		if (y <= 0 && gather <= 0 && land <= 0 && stoop <= 0) { return null; }
 		return { y: y * near, gather: gather * near, land: land * near, stoop: stoop * near, t, hj, att: ball.lastBy && ball.lastBy.team === p.team, mine: ball.headed && ball.lastBy === p, up: hj > 0 ? y / hj : 0 };
 	}
-	/* The keeper's dive. The simulation starts it (p.dive, p.diveSide) as a shot comes and saves within
-	   his reach; the drawing works out where the ball will pass him (its path run forward, or back once
-	   it has been parried) and lays him out toward that point: flat along the grass for a low shot,
-	   across for one at his hip, springing up for the top corner, the gloves at the ball. Caught, the ball
-	   comes in to his chest; afterwards he gets up (diveCd runs on after the dive). */
+	/* The keeper's dive. The simulation starts it (p.dive, p.diveSide) as a shot comes, and says when the ball
+	   reaches him (p.diveHit: minus the frames still to go, then how far into the dive it was; 27, diveTick).
+	   The drawing is timed from that moment, T frames from the ball reaching him: before it he is set and
+	   stepping across; from about T = -10 he loads the near leg, drives off it and throws his hands at the ball,
+	   at full stretch as it arrives (T = 0); then he comes down on his side, lies a moment and gets up
+	   (to about T = 30). Where the ball is to be met (to his side, how high) lays him out: flat along the grass
+	   for a low shot, across for one at his hip, springing up for the top corner. */
 	const DIVE3 = new WeakMap();
-	function diveAim3 (p, x, z, dir, sc, m) {
-		const c = Math.cos(dir), s = Math.sin(dir);
-		let best = null;
-		if (ball && !ball.owner) {
-			for (let t = -8; t <= 30; t++) {
-				const bz = (ball.z || 0) + (ball.vz || 0) * t - 0.5 * GRAV * t * t;
-				if (bz < 0 && t > 0) { break; }
-				const bx = ball.x + (ball.vx || 0) * t, by = ball.y + (ball.vy || 0) * t, dx = (m < 0 ? FW - bx : bx) - x, dz = by - z;
-				const f = dx * c + dz * s, l = -dx * s + dz * c, d = Math.hypot(f, l);
-				if (!best || d < best.d) { best = { d, f: f / sc, l: l / sc, h: Math.max(0, bz) * Z3 / sc + 2 }; }
-				if (d < 24 * sc && t >= 0) { break; }   // where it comes within his reach (the save is made there)
-			}
-		}
-		return best && best.d < 60 * sc ? best : null;
+	const diveOn3 = p => p.role === "gk" && p.diveCd > 0 && (p.diveHit > 0 ? 70 - p.diveCd - p.diveHit < 30 : p.diveCd > 26);
+	function diveT3 (p) {
+		if (!diveOn3(p)) { return null; }
+		const k = 70 - p.diveCd;
+		return (p.diveHit > 0 ? k - p.diveHit : p.diveHit < 0 ? p.diveHit : k - 14) - animLag;
 	}
-	function divePose3 (r, p, dv, x, z, dir) {
-		const sc = figScale3(p), m = r.mir || 1, live = !replayOn() && !odr;
-		let D = DIVE3.get(p);
-		const aim = diveAim3(p, x, z, dir, sc, m);
-		if (!D || D.at > dv + 0.05 || !live) { D = { at: dv, l: aim ? aim.l : -(p.diveSide || 1) * 22, h: aim ? aim.h : 8, f: aim ? aim.f : 0 }; }
-		if (aim && dv < 0.6) { D.l = aim.l; D.h = aim.h; D.f = aim.f; }   // until it reaches him the aim follows the ball
-		D.at = dv; if (live) { DIVE3.set(p, D); }
-		const side = Math.sign(D.l) || -(p.diveSide || 1), L = Math.abs(D.l), h = clamp(D.h, 1.5, 44), R = 36.5;
+	// Where and when a loose ball reaches him (its path run forward, and his own run on to its line): t frames
+	// from now, at f ahead of him, l to his right and h up (rig units, from where he will be then); d: how near
+	// it comes (pitch units). null if it is not coming his way.
+	function diveAim3 (p, x, z, dir, sc, m) {
+		if (!ball || ball.owner) { return null; }
+		const c = Math.cos(dir), s = Math.sin(dir), bx0 = m < 0 ? FW - ball.x : ball.x, bvx = m * (ball.vx || 0), bvz = ball.vy || 0, sp = Math.hypot(bvx, bvz);
+		if (sp < 1.5 || (x - bx0) * bvx + (z - ball.y) * bvz < 0) { return null; }
+		const pvx = m * (p.vx || 0), pvz = p.vy || 0, pv = Math.hypot(pvx, pvz), tStop = pv > 0.5 ? Math.abs((x - bx0) * bvz - (z - ball.y) * bvx) / sp / pv : 0;
+		let best = null;
+		for (let t = 0; t <= 34; t++) {
+			const bz = Math.max(0, (ball.z || 0) + (ball.vz || 0) * t - 0.5 * GRAV * t * t), tk = Math.min(t, tStop);
+			const dx = bx0 + bvx * t - (x + pvx * tk), dz = ball.y + bvz * t - (z + pvz * tk), d = Math.hypot(dx, dz);
+			if (!best || d < best.d) { best = { d, t, f: (dx * c + dz * s) / sc, l: (-dx * s + dz * c) / sc, h: bz * Z3 / sc + 2 }; }
+			if (d < 9 || d > best.d + 20) { break; }   // at his gloves, or gone by
+		}
+		return best && best.d < 70 ? best : null;
+	}
+	function divePose3 (r, p, T, aim) {
+		const sc = figScale3(p), m = r.mir || 1, live = !replayOn() && !odr, k = 70 - p.diveCd, side = -(p.diveSide || 1) * m;
+		let D = live ? DIVE3.get(p) : null;
+		if (!D || k < D.k - 1) { D = { l: null, h: 8, f: 6 }; }
+		D.k = k;
+		// Where it is to be met: live, where its path will bring it (until it is there); else as the simulation saw it.
+		if (live && !(p.diveHit > 0) && aim) { D.l = aim.l; D.h = aim.h; D.f = aim.f; }
+		else if (D.l === null || !live) { D.l = m * (p.diveL === undefined ? side * m * 22 : p.diveL) / sc; D.h = (p.diveH || 0) * Z3 / sc + 2; D.f = 6; }
+		if (live) { DIVE3.set(p, D); }
+		// A low ball he has got across to, all but at his feet, is no dive: he stoops and gathers it standing (pose3D,
+		// the catch). Settled once, as he would start to go.
+		if ((D.on === undefined && T >= -14) || !live) { D.on = side * D.l >= 14 || D.h >= 22; }
+		if (D.on === false) { return null; }
+		const L = clamp(side * D.l, 10, 40), h = clamp(D.h, 1.5, 44), R = 36.5;
 		// lay: how far over from upright; the root lifted and slid toward the ball so the gloves reach it
-		const th = clamp(Math.atan2(L, Math.max(1, h - 6)), 0.3, 1.5);
-		const go = smooth3(clamp((dv - 0.08) / 0.3, 0, 1)), sink = Math.sin(Math.PI * clamp(dv / 0.16, 0, 1)), down = smooth3(clamp((dv - 0.62) / 0.3, 0, 1));
-		const y0 = clamp(h - R * Math.cos(th), 0, 14), sx = clamp(L - R * Math.sin(th), -4, 12);
-		const thE = lerp3(th, Math.max(th, 1.45), down), yE = lerp3(y0, 1.2, down);
-		r.root.rotation.x = side * thE * go;
-		r.root.rotation.z = -0.15 * go;   // a little forward, attacking the ball rather than falling back
-		D.th = thE; D.side = side;
-		return { side, go, sink, down, yLift: yE * go - 1.5 * sink, slide: side * sx * go, fwd: clamp(D.f - 6, -4, 16) * go, caught: ball && ball.owner === p };
+		const th = clamp(Math.atan2(L, Math.max(1, h - 6)), 0.3, 1.5), y0 = clamp(h - R * Math.cos(th), 0, 14), sx = clamp(L - R * Math.sin(th), -14, 12);   // (a ball close in: his legs go from under him, away from it)
+		const load = smooth3(clamp((T + 14) / 4, 0, 1)) * (1 - smooth3(clamp((T + 7) / 4, 0, 1)));
+		const e0 = clamp((T + 9) / 9, 0, 1), ext = T < 0 ? e0 * e0 * (3 - 2 * e0) : 1;
+		// lay: does he end up on the grass? Not from a ball met high and close to him: he comes down on his feet.
+		const lay = Math.max(smooth3(clamp((L - 11) / 8, 0, 1)), smooth3(clamp((th - 0.9) / 0.4, 0, 1))), down = smooth3(clamp(T / 6, 0, 1)), u = clamp((T - 13) / 16, 0, 1) * lay + (1 - lay) * clamp((T - 4) / 8, 0, 1), up = smooth3(u), rise = smooth3(clamp((u - 0.2) / 0.6, 0, 1));
+		return { T, side, load, ext, lay, down: down * lay, u, up, rise, th: lerp3(th, lerp3(th, Math.max(th, 1.42), lay), down) * ext * (1 - rise), lift: y0 * ext * (1 - down),
+			slide: side * sx * ext * (1 - up), fwd: clamp(D.f - 6, -4, 14) * ext * (1 - up), at: [ D.f, h, side * L ], caught: !!ball && ball.owner === p };
+	}
+	// A shot is coming (their man winding up to hit one, or the ball on its way at his goal): 0..1, eased (drawn state).
+	function gkThreat3 (p) {
+		const o = ball && ball.owner;
+		let w = 0;
+		if (o && o.team !== p.team && o.windUp > 0 && o.windSnap && o.windSnap.shot) { w = 1; }
+		else if (ball && !o && ball.lastBy && ball.lastBy.team !== p.team && (ball.shot || ball.headed) && (p.x - ball.x) * (ball.vx || 0) + (p.y - ball.y) * (ball.vy || 0) > 0 && Math.hypot(ball.vx || 0, ball.vy || 0) > 4) { w = 1; }
+		if (replayOn() || odr) { return w; }
+		p.gkSetW = (p.gkSetW || 0) + (w - (p.gkSetW || 0)) * (w ? 0.3 : 0.08);
+		return p.gkSetW;
+	}
+	// Both gloves to a point on the pitch (P: x, height, z as drawn), w of the way from the pose the arms are in.
+	// The rig must already be where it will be drawn (root placed and turned). Each hand a little to its own
+	// side of the point and behind it, as on a ball.
+	let REACH_V3 = null;
+	function glovesTo3 (r, p, P, w, spread = 1.25) {
+		if (!(w > 0) || typeof THREE === "undefined") { return; }
+		const [ ht, br ] = bodyType3(p), R = r.root, T = REACH_V3 || (REACH_V3 = new THREE.Vector3());
+		R.scale.set(ht * br, ht, ht * br); R.updateMatrixWorld(true);
+		const e = R.matrixWorld.elements, zl = Math.hypot(e[8], e[9], e[10]) || 1, xl = Math.hypot(e[0], e[1], e[2]) || 1;
+		for (let i = 0; i < 2; i++) {
+			const sg = (i ? 1 : -1) * spread, sh = r.sh[i], el = r.el[i], k0 = [ sh.rotation.x, sh.rotation.y, sh.rotation.z, el.rotation.z ];
+			T.set(P[0] + e[8] / zl * sg - e[0] / xl * 0.9, P[1] + e[9] / zl * sg - e[1] / xl * 0.9, P[2] + e[10] / zl * sg - e[2] / xl * 0.9);
+			const sy = r.chest.matrixWorld.elements[13] + 2.75 * ht;
+			T.y = Math.max(T.y, 1.1);   // never under the grass
+			for (let pass = 0; pass < 2; pass++) {
+				sh.rotation.set(OUT3(i) * 0.15, 0, T.y > sy + 3 ? 2.5 : T.y > sy - 6 ? 1.5 : 0.8); el.rotation.z = 0.5;
+				crewReach3(r, i, T);
+				// (nor the elbow behind it: lying at full stretch the under arm bends down into the turf otherwise)
+				el.updateWorldMatrix(true, false);
+				const ey = el.matrixWorld.elements[13];
+				if (ey >= 0.8) { break; }
+				T.y += (0.8 - ey) * 1.8;
+			}
+			sh.rotation.x = lerp3(k0[0], sh.rotation.x, w); sh.rotation.y = lerp3(k0[1], sh.rotation.y, w); sh.rotation.z = lerp3(k0[2], sh.rotation.z, w); el.rotation.z = lerp3(k0[3], el.rotation.z, w);
+		}
+		R.scale.setScalar(1);
 	}
 	// The same swing for the TV camera's side-on figure: the kicking thigh's angle and knee bend (its
 	// contact pose a nominal one: the stand camera never sees the boot meet the ball closely enough to aim it).
@@ -397,8 +512,12 @@ const stab3 = p => (p.pokeA > 0 ? Math.pow(Math.sin(Math.PI * clamp((1 - p.pokeA
 	// gathered up to his chest, 0..1. Up over the first frames after he takes it; down to his feet again
 	// as he winds up to kick it out (the boot meets it on the grass, where the simulation has it).
 	function holdW3 (p) {
-		if (!p || p.role !== "gk" || !ball || ball.owner !== p || !inHands(p) || (setPiece && setPiece.kind === "goalkick") || p.dive > 0 || p.fall > 0) { return 0; }
+		if (!p || p.role !== "gk" || !ball || ball.owner !== p || !inHands(p) || (setPiece && setPiece.kind === "goalkick") || p.fall > 0) { return 0; }
 		const since = p.gotAt !== undefined ? frame - p.gotAt : 99;
+		// A save (27, saveFlight): the ball flies on into his gloves, and from then it is in them.
+		const sv = ball.saved && ball.saved.by === p && frame - ball.saved.at < 14 && !replayOn() && !odr ? ball.saved : null;
+		if (sv) { return smooth3(clamp((frame - sv.at - animLag - sv.T + 0.5) / 1.5, 0, 1)); }
+		if (diveOn3(p)) { return smooth3(clamp((since + 1) / 2, 0, 1)); }   // caught in a dive: it stays in his gloves as he lands
 		let w = smooth3(clamp((since + 1) / 6, 0, 1));
 		if (p.windUp > 0) { w *= smooth3(clamp((p.windUp - 1) / Math.max(1, (p.windN || 1) - 1), 0, 1)); }
 		return w;

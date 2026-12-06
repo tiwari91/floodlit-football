@@ -4,7 +4,7 @@
 	   build-up, in slow motion, from another angle (high behind the goal, or low at the side of it),
 	   then back to the scorer and the restart. Any key or tap skips it, as it does the celebration.
 	   The match clock is stopped throughout, as it is for any goal. */
-	const REC_F = [ "x", "y", "dir", "stride", "runAmt", "vx", "vy", "kickA", "kickPow", "jump", "slideAI", "fall", "dive", "diveSide", "throwA", "idlePh", "shuf", "celebA", "kneel", "sulk", "celebK", "hug", "windUp", "windN", "kickLoft", "lungeCd", "diveCd", "plant", "pokeA" ];
+	const REC_F = [ "x", "y", "dir", "stride", "runAmt", "vx", "vy", "kickA", "kickPow", "jump", "slideAI", "fall", "dive", "diveSide", "throwA", "idlePh", "shuf", "celebA", "kneel", "sulk", "celebK", "hug", "windUp", "windN", "kickLoft", "lungeCd", "diveCd", "plant", "pokeA", "diveHit", "diveL", "diveH" ];
 	const REC_N = 360, REC_P = 24, REC_W = REC_P * REC_F.length + 5 + 15 + 2;   // frames kept, players, floats a frame (the ball, the officials, who has it and who last touched it)
 	const REPLAY_AT = 230, REPLAY_BENCH = 220, REPLAY_BEFORE = 150, REPLAY_AFTER = 28, REPLAY_SPEED = 0.64;
 	const REPLAY_FR = Math.round((REPLAY_BEFORE + REPLAY_AFTER) / REPLAY_SPEED);   // frames on screen
@@ -20,7 +20,8 @@
 			if (p.lunge > 0 && i === ctrl) { b[o + 10] = 1; }   // your slide shows as a slide
 		}
 		const ob = o0 + REC_P * NF;
-		b[ob] = ball.x; b[ob + 1] = ball.y; b[ob + 2] = ball.z || 0; b[ob + 3] = ball.vx; b[ob + 4] = ball.vy;
+		const sf = saveFlight(frame - (ball.saved ? ball.saved.at : 0)), fly = sf && sf.over < 0 ? sf : null;   // a save: the ball as it is shown, on into the gloves
+		b[ob] = fly ? fly.x : ball.x; b[ob + 1] = fly ? fly.y : ball.y; b[ob + 2] = fly ? fly.z : ball.z || 0; b[ob + 3] = ball.vx; b[ob + 4] = ball.vy;
 		officials3.forEach((f, k) => { const q = ob + 5 + k * 5; b[q] = f.x; b[q + 1] = f.y; b[q + 2] = f.dir; b[q + 3] = f.stride; b[q + 4] = f.runAmt; });
 		b[ob + 20] = players.indexOf(ball.owner); b[ob + 21] = players.indexOf(ball.lastBy);   // -1: nobody
 		rec.head = (rec.head + 1) % REC_N;
@@ -59,6 +60,7 @@
 	function applyReplay (clip = replay, f = replayPos(), spd = REPLAY_SPEED) {
 		const i0 = Math.floor(f), t = f - i0, NF = REC_F.length, b = rec.buf;
 		animLag = -t;   // the recorded timers are frame i0's: the picture is t of a frame on from them
+		animBase = 1e6 + i0;   // (and the drawing's clock runs along the clip: see animNow3)
 		const row = k => (clip.end - (clip.len - 1 - k) + REC_N * 2) % REC_N;
 		const r0 = row(i0), r1 = row(Math.min(clip.len - 1, i0 + 1)), who = rec.who[r0] || players;
 		const keep = [], keepPlayers = players, keepCtrl = ctrl;
@@ -85,7 +87,7 @@
 		officials3.forEach((o, k) => { const q = ob0 + 5 + k * 5, q1 = ob1 + 5 + k * 5; o.x = b[q] + (b[q1] - b[q]) * t; o.y = b[q + 1] + (b[q1 + 1] - b[q + 1]) * t; o.dir = b[q + 2]; o.stride = b[q + 3]; o.runAmt = b[q + 4]; });
 		players = who; ctrl = -1;
 		return () => {
-			animLag = 0;
+			animLag = 0; animBase = null;
 			for (const [ p, saved ] of keep) { Object.assign(p, saved); }
 			[ ball.x, ball.y, ball.z, ball.vx, ball.vy, ball.owner, ball.lastBy ] = keepBall;
 			officials3.forEach((o, k) => { [ o.x, o.y, o.dir, o.stride, o.runAmt ] = keepOff[k]; });

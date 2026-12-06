@@ -251,7 +251,7 @@
 			const cx = ball.x + vx * tt, cy = clamp(ball.y + vy * tt, GOAL_T - 10, GOAL_B + 10);
 			if (!(p.dive > 0) && !(p.diveCd > 0) && sh.tt < 26 && Math.abs(cy - p.y) > 15 && Math.hypot(vx, vy) > 8) {
 				const lat = (cy - p.y) * Math.cos(p.dir) - (cx - p.x) * Math.sin(p.dir);
-				p.dive = DIVE_T; p.diveSide = lat > 0 ? -1 : 1; p.diveCd = 70;
+				p.dive = DIVE_T; p.diveSide = lat > 0 ? -1 : 1; p.diveCd = 70; p.diveHit = 0; p.diveL = lat; p.diveH = ball.z || 0;
 			}
 			return [ cx, cy ];
 		}
