@@ -946,16 +946,10 @@
 		if (!rm && !acting && cel <= 0 && !down && p.team >= 0 && p.role !== "staff" && state === "play") {
 			const o = ball && ball.owner, wrap = v => Math.atan2(Math.sin(v), Math.cos(v));
 			// Jockeying: goal-side of the carrier, facing him, not flat out: crouched, side-on, arms out.
-			let jw = 0;
-			if (o && o.team !== p.team && !gk && o.role !== "gk") {
-				const d = dist(p, o), facing = Math.cos(wrap(Math.atan2(o.y - p.y, o.x - p.x) - (p.dir || 0)));
-				jw = clamp((55 - d) / 15, 0, 1) * clamp((facing - 0.5) / 0.3, 0, 1) * clamp((0.75 - a) / 0.35, 0, 1);
-			}
-			p.jockW = (p.jockW || 0) + (jw - (p.jockW || 0)) * 0.15;
-			const J = p.jockW;
+			const J = jockey3(p, a);   // (41a: shared with the TV camera)
 			if (J > 0.02) {
-				r.spine.rotation.z -= 0.18 * J; r.hips.rotation.y += 0.32 * J; r.chest.rotation.y -= 0.18 * J;
-				go.crouch += 1.6 * J; go.wide += 1.0 * J; go.fwd[1] += 2.2 * J; go.fwd[0] -= 2.2 * J;   // low and side-on, feet apart, one foot ahead of the other
+				r.spine.rotation.z -= 0.2 * J; r.hips.rotation.y += 0.32 * J; r.chest.rotation.y -= 0.18 * J;
+				go.crouch += 1.7 * J; go.wide += 1.2 * J; go.fwd[1] += 1.6 * J; go.fwd[0] -= 1.6 * J; go.toe[0] -= 0.12 * J; go.toe[1] -= 0.12 * J;   // low and side-on, feet apart, one foot ahead of the other, on the balls of his feet
 				for (let i = 0; i < 2; i++) { r.sh[i].rotation.x += OUT3(i) * 0.32 * J; r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.25, J); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.7, J); }
 			}
 			// Shielding: on the ball, slow, a man at his shoulder or behind: low, and the arm on that side out to hold him off.
@@ -1193,14 +1187,30 @@
 		// A standing tackle won (pokeA): the leg nearest the ball stabs out at it, the knee nearly straight and the
 		// toe up, the standing knee giving and the body dropping and leaning in behind it, then back.
 		if (p.pokeA > 0 && !gk && !down && fall < 0) {
-			const t = 1 - p.pokeA / POKE_N3, e = rm ? 0.6 : Math.pow(Math.sin(Math.PI * clamp(t * 1.15, 0, 1)), 0.7), kf = p.build && p.build.left ? 0 : 1, pl = 1 - kf;
+			const e = rm ? 0.6 : stab3(p), kf = p.build && p.build.left ? 0 : 1, pl = 1 - kf;
 			r.hip[kf].rotation.z = lerp3(r.hip[kf].rotation.z, 1.05, e); r.hip[kf].rotation.x = lerp3(r.hip[kf].rotation.x, OUT3(kf) * 0.3, e);
 			r.kn[kf].rotation.z = lerp3(r.kn[kf].rotation.z, -0.12, e); r.an[kf].rotation.z = lerp3(r.an[kf].rotation.z, 0.35, e);
 			r.hip[pl].rotation.z = lerp3(r.hip[pl].rotation.z, -0.25, e); r.kn[pl].rotation.z = lerp3(r.kn[pl].rotation.z, -0.75, e);
 			r.hips.position.y -= 2.6 * e; r.spine.rotation.z -= 0.22 * e; r.chest.rotation.y += (kf ? 1 : -1) * 0.2 * e;
 			r.sh[pl].rotation.x = lerp3(r.sh[pl].rotation.x, OUT3(pl) * 0.8, e); r.sh[kf].rotation.z = lerp3(r.sh[kf].rotation.z, -0.5, e);
 		}
+		// It missed (p.missT): caught on the wrong foot, stretched over the leg that went in, an arm out to stay up.
+		if (p.missT > 0 && !gk && !down && fall < 0 && !rm) {
+			const m = Math.sin(Math.PI * clamp(1 - p.missT / 16, 0, 1)), pl = p.build && p.build.left ? 1 : 0;
+			r.spine.rotation.z -= 0.2 * m; r.root.rotation.x += (pl ? 1 : -1) * 0.12 * m; r.sh[pl].rotation.x = lerp3(r.sh[pl].rotation.x, OUT3(pl) * 1.0, m); r.neck.rotation.y += (pl ? -1 : 1) * 0.3 * m;
+		}
 		const blk = !gk && !down && fall < 0 && !rm ? block3(p) : 0;
+		// Getting in the way of a shot (blockTry3): the leg on that side thrown out across it, the standing knee
+		// giving, turned a little side-on, hands held behind him.
+		const bt = blk <= 0 && !gk && !down && fall < 0 && !rm && !kp && !(air && air.y > 0) && cel <= 0 && getUp <= 0 && !(p.pokeA > 0) && state === "play" ? blockTry3(p, dir, r.mir || 1) : null;
+		if (bt) {
+			const w = bt.w, i = bt.side > 0 ? 1 : 0, sg = i ? 1 : -1, f0 = G.feet[1 - i], f1 = G.feet[i];
+			r.hips.position.y -= 1.5 * w; r.hips.position.z += sg * 0.8 * w;
+			footTo3(r, 1 - i, f0.x, f0.y, f0.z, f0.toe);
+			footTo3(r, i, lerp3(f1.x, 2.2, w), f1.y + 3 * w, lerp3(f1.z, sg * (HIP_W3 + 8.5), w), f1.toe + 0.45 * w);
+			r.chest.rotation.y += sg * 0.3 * w; r.spine.rotation.z -= 0.08 * w; r.root.rotation.x += sg * 0.1 * w;
+			for (let k = 0; k < 2; k++) { r.sh[k].rotation.z = lerp3(r.sh[k].rotation.z, -0.45, w); r.sh[k].rotation.x = lerp3(r.sh[k].rotation.x, -OUT3(k) * 0.15, w); r.el[k].rotation.z = lerp3(r.el[k].rotation.z, 0.7, w); }
+		}
 		if (blk > 0) {
 			const b = blk < 0.2 ? smooth3(blk / 0.2) : 1 - smooth3((blk - 0.2) / 0.8);
 			r.chest.rotation.y += 0.5 * b; r.spine.rotation.z -= 0.16 * b; r.neck.rotation.z -= 0.25 * b; y -= 1.2 * b;

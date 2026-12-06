@@ -11473,10 +11473,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// with nobody behind him, only if it is there to be won.
 	function slideOdds (p, o) {
 		const moving = Math.hypot(o.vx, o.vy) > 0.5;
-		const behind = moving && Math.cos(Math.atan2(o.y - p.y, o.x - p.x) - Math.atan2(o.vy, o.vx)) > 0.55;
+		const from = moving ? Math.cos(Math.atan2(o.y - p.y, o.x - p.x) - Math.atan2(o.vy, o.vx)) : 0, behind = from > 0.55;
+		const front = from < -0.55;   // squarely in his way: he stays on his feet and jockeys (27), going to ground mostly from the side
 		const loose = dist(o, ball) > 24;
 		const last = !players.some(q => q.team === p.team && q !== p && q.role !== "gk" && rel(p.team, q.x) < rel(p.team, p.x));
-		return (loose ? 2 : 1) * (behind ? 0.3 : 1) * (last && !loose ? 0.4 : 1);
+		return (loose ? 2 : 1) * (behind ? 0.3 : front ? 0.35 : 1) * (last && !loose ? 0.4 : 1);
 	}
 	/* ---------- runs off the ball ----------
 	   With the ball, one player at a time (two in eleven-a-side) makes a run: in behind the back
@@ -12097,6 +12098,31 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		return [ dx / d * s, dy / d * s ];
 	}
 
+	// Closing a man down. From a distance he sprints at the spot goal-side of the carrier; coming up to him he slows
+	// (a defender who arrives flat out is beaten by one touch), and from there he moves with him: backing off at the
+	// carrier's own pace a couple of yards away, between him and the goal, stepping across as he tries to go round.
+	// dvx, dvy: the flat-out run at his spot (tx, ty), which this eases into as he gets near; top: his best pace.
+	const JOCKEY_FROM = 175, JOCKEY_BY = 85;   // starts to slow this far from the carrier, moving with him by this
+	function jockeyVel (p, o, tx, ty, dvx, dvy, top) {
+		const d = dist(p, o);
+		if (d >= JOCKEY_FROM) { return [ dvx, dvy ]; }
+		const k = clamp((JOCKEY_FROM - d) / (JOCKEY_FROM - JOCKEY_BY), 0, 1);
+		let wx = o.vx + (tx - p.x) * 0.06, wy = o.vy + (ty - p.y) * 0.06;
+		const w = Math.hypot(wx, wy);
+		if (w > top) { wx *= top / w; wy *= top / w; }
+		return [ dvx + (wx - dvx) * k * (2 - k), dvy + (wy - dvy) * k * (2 - k) ];
+	}
+
+	// A slide tackle. He goes to ground at the pace he was running plus the push off his standing leg, and the grass
+	// slows him from there, further on a wet pitch (it used to be twice a sprint all the way, from a standing start
+	// too). When it is over he is on the grass: SLIDE_UP frames getting to his feet before he can run again.
+	const SLIDE_UP = 12;
+	function slideStep (p, first) {
+		if (first || !(p.slideV > 0)) { p.slideV = clamp(Math.max(0, p.vx * Math.cos(p.dir) + p.vy * Math.sin(p.dir)) + 3.2, 4.2, 5.8); }
+		else { p.slideV *= cond.wet ? 0.95 : 0.93; }
+		movePlayer(p, Math.cos(p.dir) * p.slideV, Math.sin(p.dir) * p.slideV, cond.grip, 9);
+	}
+
 	// With the ball in his own box, a marker holds the line with his man rather than following him back out: he
 	// stands no further from goal than his back line plus a stride or two (the runner can step offside if he wants
 	// to be deeper). Following runners out had the line hovering round the penalty spot with the ball on the six-yard line.
@@ -12439,6 +12465,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			if (p.jump > 0) { p.jump--; }
 			if (p.lungeCd > 0) { p.lungeCd--; }
 			if (p.windUp > 0 && !windUpStep(p)) { continue; }
+			// A standing tackle that missed (contest): his weight is on the leg that went in. He carries on that way for
+			// a moment, slowing, before he can turn and go after the man who has gone past him.
+			if (p.missT > 0) { p.missT--; movePlayer(p, p.vx * 0.8, p.vy * 0.8); continue; }
+			// Down after a slide (slideStep): getting up, going nowhere but where the slide still carries him.
+			if (p.upT > 0 && !(p.lunge > 0) && !(p.slideAI > 0)) { p.upT--; if (p.slideCd > 0) { p.slideCd--; } movePlayer(p, 0, 0, cond.grip, 9); continue; }
 			const isHuman = p.team === 0 && players.indexOf(p) === ctrl && !autoPilot;
 			// Only the player you control slides; leftovers would fire when you next control them.
 			if (!isHuman || p === receiver) { p.lunge = 0; }
@@ -12537,8 +12568,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					inp.y = 0;
 				}
 				if (p.lunge > 0) {
-					p.lunge--;
-					movePlayer(p, Math.cos(p.dir) * BASE_SPD * 2, Math.sin(p.dir) * BASE_SPD * 2, cond.grip, 9);
+					slideStep(p, p.lunge === 14);
+					if (--p.lunge <= 0) { p.upT = SLIDE_UP; }
 				} else {
 					// Your player answers the keys a little faster than the AI, and stops when you let go:
 					// from a run that is a plant, weight back, before he is still.
@@ -12562,8 +12593,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// AI slide tackles: a defender alongside the carrier sometimes goes to ground.
 			if (p.slideCd > 0) { p.slideCd--; }
 			if (p.slideAI > 0) {
-				p.slideAI--;
-				movePlayer(p, Math.cos(p.dir) * BASE_SPD * 2, Math.sin(p.dir) * BASE_SPD * 2, cond.grip, 9);
+				slideStep(p, p.slideAI === 12);
+				if (--p.slideAI <= 0) { p.upT = SLIDE_UP; }
 				continue;
 			}
 			const carrier = ball.owner;
@@ -12585,7 +12616,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				p.dir = turnToward(p.dir, Math.atan2(ball.y - p.y, ball.x - p.x), 0.06);
 				continue;
 			}
-			let target, setRole = false;
+			let target, setRole = false, jock = null;   // jock: the carrier he is closing down (see jockeyVel)
 			if (ball.owner === p) {
 				target = aiOwnerAct(p);
 				if (!target) { continue; }
@@ -12599,7 +12630,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				// Against a man on the ball he jockeys rather than diving in: goal-side, showing him away from
 				// goal, tight when a teammate is covering behind him, a stride off to delay him when he is alone.
 				const o = ball.owner, helped = players.some(q => q.team === p.team && q !== p && q.role !== "gk" && rel(p.team, q.x) < rel(p.team, o.x) && dist(q, o) < 130 * Math.sqrt(S));
-				target = goalSide(o, p.team, dist(p, o) > 70 ? 10 : helped ? 5 : 13);
+				// Alone and well out from his goal he gives ground and delays, a few yards off; with cover behind him, on a
+				// pressing trigger, in a high press or near his own box he gets tight enough to put a foot in.
+				const tight = helped || press[p.team] === "high" || rel(p.team, o.x) < FW * 0.36 || pressTrigger(o);
+				target = goalSide(o, p.team, helped ? 12 : tight ? 17 : 32); jock = o;
 			} else if (p === chaser1 || autoChaser(p)) {
 				// Read a ball in the air: run to where it will come down (his own side's pass: perhaps to meet it at chest height).
 				target = ball.z > 0 ? (lastTouch === p.team ? meetPoint() : [ ball.landX, ball.landY ]) : [ ball.x + ball.vx * 6, ball.y + ball.vy * 6 ];
@@ -12607,7 +12641,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				const own = { x: FW, y: FH / 2 };
 				const k = press[1] === "high" ? 0.12 : press[1] === "low" ? 0.45 : 0.3;
 				const in1 = dist(p, ball) < pressReach(1, ball.owner) * 0.55 * lv.press;
-				target = in1 ? goalSide(ball.owner || ball, 1, dist(p, ball) > 70 ? 14 : 6) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
+				target = in1 ? goalSide(ball.owner || ball, 1, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
+				if (in1 && ball.owner) { jock = ball.owner; }
 			} else if (p === second1 || p === second0) {
 				target = goalSide(ball.owner || ball, p.team, 80 * Math.sqrt(S));
 			} else if (p === cover0) {
@@ -12616,7 +12651,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				// Your teammate presses like the computer does: if he's nearer the carrier than you, he goes.
 				const dp = dist(p, ball), nearer = dp < dist(human(), ball);
 				const reach = pressReach(0, ball.owner), goes = (nearer && dp < reach) || dp < reach * 0.55;
-				target = goes ? goalSide(ball.owner || ball, 0, dist(p, ball) > 70 ? 14 : 6) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
+				target = goes ? goalSide(ball.owner || ball, 0, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
+				if (goes && ball.owner) { jock = ball.owner; }
 			} else if (marks1.has(p)) {
 				const q = marks1.get(p), qx = q.x + q.vx * 8, qy = q.y + q.vy * 8, gx = FW - qx, gy = FH / 2 - qy, gd = Math.hypot(gx, gy) || 1;
 				const gap = clamp(40 - (A(p, "def") - 65) * 0.6, 22, 55);   // tight, tighter for good markers
@@ -12672,8 +12708,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const k = ball.owner === p || p === chaser1 ? 1 : p.run && p.run.kind === "behind" && ours ? (p.run.burst ? 0.3 : 0.15) : p === cover1 || p === cover0 || p === second1 || p === second0 ? 0.3 : (0.03 + ((p.idx * 7 + p.team * 3) % 5) * 0.012) * (ours ? 1 : 1.8);
 			p.tx += (target[0] - p.tx) * k;
 			p.ty += (target[1] - p.ty) * k;
-			const [ dvx, dvy ] = steer(p, diving ? target[0] : p.tx, diving ? target[1] : p.ty, BASE_SPD * spdMul * sprint, Math.hypot(target[0] - p.x, target[1] - p.y));
-			movePlayer(p, dvx, dvy, diving ? 0.4 : cond.grip, diving ? 9 : p.role === "gk" ? 0.16 : ball.owner === p ? 0.13 : ACC_AI);   // a dive is explosive
+			let [ dvx, dvy ] = steer(p, diving ? target[0] : p.tx, diving ? target[1] : p.ty, BASE_SPD * spdMul * sprint, Math.hypot(target[0] - p.x, target[1] - p.y));
+			if (jock && !diving) { [ dvx, dvy ] = jockeyVel(p, jock, p.tx, p.ty, dvx, dvy, BASE_SPD * spdMul * sprint); }
+			movePlayer(p, dvx, dvy, diving ? 0.4 : cond.grip, diving ? 9 : p.role === "gk" ? 0.16 : ball.owner === p || jock ? 0.13 : ACC_AI);   // a dive is explosive; a man jockeying is on his toes
 			// Where he looks: the man on the ball looks where he's going; everyone else keeps his
 			// eyes on the ball, backpedalling when he drops off and turning to run only when he must.
 			const sp = Math.hypot(p.vx, p.vy);
@@ -14066,7 +14103,20 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			chance *= holdMul(o, q);   // his dribbling and strength against the tackler's
 			if (sliding) { chance = 0.3 * defMul(q) * (tr(q, "winner") ? 1.2 : 1) * clamp(1 - 0.2 * phyD(o) + 0.1 * phyD(q), 0.75, 1.25); }   // a strong man rides a slide
 			if (settling) { chance *= sliding ? 0.5 : 0.15; }
+			// The computer's standing tackle is a moment he picks, not a toll for being near him: every so often (sooner
+			// at a heavy touch, seldom while you are still taking the ball) the leg goes in. Frame for frame it wins the
+			// ball as often as before, but a miss puts his weight on the wrong foot and the carrier is past him.
+			let tried = false;
+			if (!yours && !sliding) {
+				const go = TACKLE_TRY * (dist(o, ball) > 27 ? 1.5 : 1) * (settling ? 0.3 : 1);
+				if (Math.random() < go) { tried = true; chance = clamp(chance / go, 0.05, 0.9); } else { chance = 0; }
+			}
 			const won = Math.random() < chance;
+			if (tried && !won) {
+				const a = Math.atan2(ball.y - q.y, ball.x - q.x);
+				q.pokeA = POKE_N3; q.missT = TACKLE_MISS; q.kickCd = TACKLE_MISS + 14; q.dir = a;
+				q.vx = q.vx * 0.4 + Math.cos(a) * 1.3; q.vy = q.vy * 0.4 + Math.sin(a) * 1.3;   // the step in after it
+			}
 			// A slide that arrives and misses the ball takes the man instead, from behind most of all.
 			if (!won && sliding && !q.slideHit) {
 				q.slideHit = true;
@@ -14094,6 +14144,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 	}
 
+	const TACKLE_TRY = 0.03, TACKLE_MISS = 16;   // the computer's standing tackle: how often the leg goes in (a frame, in reach), and the frames a miss costs him
 	// A header at goal: better finishers place it; everyone else just gets it on target, maybe.
 	function header (p) {
 		const gx = attackX(p.team) + (p.team === 0 ? 20 : -20), sho = A(p, "sho"), z0 = Math.max(6, ball.z);
@@ -18216,12 +18267,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const upW = reduceMotion || dvTV >= 0 ? 0 : smooth3(clamp(gu, 0, 1)), hw = gk && dvTV < 0 ? holdW3(p) : 0;
 		const blkT = !gk && !down && !reduceMotion ? blk0 : 0, bW = blkT > 0 ? (blkT < 0.2 ? smooth3(blkT / 0.2) : 1 - smooth3((blkT - 0.2) / 0.8)) : 0;
 		const ch = !down && upW <= 0 && !ks && !jump && cel <= 0 && bW <= 0 && !gk && p.team >= 0 && !reduceMotion ? challenge3(p, p.x, p.y, p.dir, 1) : null;
-		const shove = ch ? ch.shove : 0, poke = ch ? ch.poke : 0, stum = ch ? ch.stumble : 0;
+		const btTV = down || reduceMotion || gk || bW > 0 || state !== "play" ? null : blockTry3(p, p.dir, 1);   // a leg out across a shot, as in 3D
+		const shove = ch ? ch.shove : 0, poke = down || reduceMotion || gk ? 0 : Math.max(ch ? ch.poke : 0, stab3(p), btTV ? 0.85 * btTV.w : 0), stum = ch ? ch.stumble : 0;   // the leg goes in for every standing tackle, won or missed
+		// Jockeying (jockey3, as in 3D): low, knees bent, leaning in a little, backing off with the carrier.
+		const jk = down || reduceMotion || gk || jump > 0 || cel > 0 || ks || p.team < 0 || state !== "play" ? 0 : jockey3(p, a);
 		// Leaning into the run, back against a planted cut, upright when shuffling.
-		const lean = down ? -1.05 : a * a * 0.26 * (1 - 0.6 * shuf) - (p.plant > 0 ? 0.2 * p.plant / 10 : 0) + (ks ? 0.08 : 0) + 0.75 * upW + 0.22 * shove + 0.4 * stum - 0.1 * poke + 0.2 * bW + (ch ? 0.06 * ch.lean : 0);   // sliding: leaning right back
+		const lean = down ? -1.05 : a * a * 0.26 * (1 - 0.6 * shuf) - (p.plant > 0 ? 0.2 * p.plant / 10 : 0) + (ks ? 0.08 : 0) + 0.75 * upW + 0.22 * shove + 0.4 * stum - 0.1 * poke + 0.2 * bW + (ch ? 0.06 * ch.lean : 0) + 0.16 * jk;   // sliding: leaning right back
 		const bob = reduceMotion ? 0 : Math.abs(Math.cos(ph)) * a * H * 0.035;
 		if (!reduceMotion && a < 0.15 && !down && !jump) { X += Math.sin(p.idlePh || 0) * H * 0.012; }   // standing: shifting his weight
-		const hipX = X, hipY = down ? Y - H * 0.11 : Y - H * 0.5 - bob + shuf * H * 0.035 + H * (0.2 * upW + 0.04 * stum + 0.035 * bW + 0.02 * poke);
+		const hipX = X, hipY = down ? Y - H * 0.11 : Y - H * 0.5 - bob + shuf * H * 0.035 + H * (0.2 * upW + 0.04 * stum + 0.035 * bW + 0.02 * poke + 0.05 * jk);
 		const shX = hipX + face * Math.sin(lean) * H * 0.32, shY = hipY - Math.cos(lean) * H * 0.32;
 		const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16); return `rgb(${[ n >> 16, (n >> 8) & 255, n & 255 ].map(v => Math.round(v * f)).join(",")})`; };
 		const Lt = H * 0.26, Ls = H * 0.26, Lu = H * 0.16, Lf = H * 0.15;
@@ -18231,7 +18285,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const armOff = i => (i ? 1 : -1) * face * H * 0.115 * still, legOff = i => (i ? 1 : -1) * face * H * 0.035 * still;
 		// Running, walking, shuffling: each foot set down on the grass and carried through (gait3, shared
 		// with 3D), the knee found from hip and foot, so the boots never slide along the turf.
-		const GT = down || jump > 0 || reduceMotion || upW > 0.05 || poke > 0.05 || stum > 0.05 || bW > 0.05 ? null : gait3(p, ph, p.dir, 1, {}), sc32 = H / 32;
+		const GT = down || jump > 0 || reduceMotion || upW > 0.05 || poke > 0.05 || stum > 0.05 || bW > 0.05 ? null : gait3(p, ph, p.dir, 1, jk > 0.02 ? { crouch: 1.7 * jk, wide: 1.2 * jk, fwd: [ -1.6 * jk, 1.6 * jk ] } : {}), sc32 = H / 32;
 		const legGait = i => {
 			const f = GT.feet[i], ox = f.x * Math.cos(p.dir) - f.z * Math.sin(p.dir), q = tvProj(p.x + ox, p.y, 0);
 			const hx = hipX + legOff(i), hy = hipY + (LEG3 + ANK3 - GT.h) * sc32 * 0.6, fx = q ? q.x : X, fy = Y - (f.y - ANK3) * sc32 + H * 0.02;
@@ -18282,6 +18336,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const cock = prTV && prTV.K === "keeper-short" && i === 1;   // the throwing arm cocked back
 			if (cock) { ua = ua * (1 - prTV.e) - 1.5 * prTV.e; eb = eb * (1 - prTV.e) + 0.6 * prTV.e; }
 			if (hw > 0 && !cock) { ua = ua * (1 - hw) + 0.45 * hw; eb = eb * (1 - hw) + 1.15 * hw; }   // forearms up under the ball at his chest
+			if (jk > 0) { ua = ua * (1 - jk) + (i ? 0.45 : -0.4) * jk; eb = eb * (1 - jk) + 0.55 * jk; }   // jockeying: arms out from his sides for balance
 			if (bW > 0) { ua = ua * (1 - bW) + 0.2 * bW; eb = eb * (1 - bW) + 2.0 * bW; }   // arms tucked in to his body
 			if (shove > 0 && i === 0) { ua = ua * (1 - shove) + 1.0 * shove; eb = eb * (1 - shove) + 1.0 * shove; }   // the near arm bracing into him
 			if (stum > 0) { ua = ua * (1 - stum) + (i ? 1.3 : -0.9) * stum; eb = eb * (1 - stum) + 0.3 * stum; }   // arms out, catching his balance
@@ -21150,16 +21205,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (!rm && !acting && cel <= 0 && !down && p.team >= 0 && p.role !== "staff" && state === "play") {
 			const o = ball && ball.owner, wrap = v => Math.atan2(Math.sin(v), Math.cos(v));
 			// Jockeying: goal-side of the carrier, facing him, not flat out: crouched, side-on, arms out.
-			let jw = 0;
-			if (o && o.team !== p.team && !gk && o.role !== "gk") {
-				const d = dist(p, o), facing = Math.cos(wrap(Math.atan2(o.y - p.y, o.x - p.x) - (p.dir || 0)));
-				jw = clamp((55 - d) / 15, 0, 1) * clamp((facing - 0.5) / 0.3, 0, 1) * clamp((0.75 - a) / 0.35, 0, 1);
-			}
-			p.jockW = (p.jockW || 0) + (jw - (p.jockW || 0)) * 0.15;
-			const J = p.jockW;
+			const J = jockey3(p, a);   // (41a: shared with the TV camera)
 			if (J > 0.02) {
-				r.spine.rotation.z -= 0.18 * J; r.hips.rotation.y += 0.32 * J; r.chest.rotation.y -= 0.18 * J;
-				go.crouch += 1.6 * J; go.wide += 1.0 * J; go.fwd[1] += 2.2 * J; go.fwd[0] -= 2.2 * J;   // low and side-on, feet apart, one foot ahead of the other
+				r.spine.rotation.z -= 0.2 * J; r.hips.rotation.y += 0.32 * J; r.chest.rotation.y -= 0.18 * J;
+				go.crouch += 1.7 * J; go.wide += 1.2 * J; go.fwd[1] += 1.6 * J; go.fwd[0] -= 1.6 * J; go.toe[0] -= 0.12 * J; go.toe[1] -= 0.12 * J;   // low and side-on, feet apart, one foot ahead of the other, on the balls of his feet
 				for (let i = 0; i < 2; i++) { r.sh[i].rotation.x += OUT3(i) * 0.32 * J; r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.25, J); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.7, J); }
 			}
 			// Shielding: on the ball, slow, a man at his shoulder or behind: low, and the arm on that side out to hold him off.
@@ -21397,14 +21446,30 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// A standing tackle won (pokeA): the leg nearest the ball stabs out at it, the knee nearly straight and the
 		// toe up, the standing knee giving and the body dropping and leaning in behind it, then back.
 		if (p.pokeA > 0 && !gk && !down && fall < 0) {
-			const t = 1 - p.pokeA / POKE_N3, e = rm ? 0.6 : Math.pow(Math.sin(Math.PI * clamp(t * 1.15, 0, 1)), 0.7), kf = p.build && p.build.left ? 0 : 1, pl = 1 - kf;
+			const e = rm ? 0.6 : stab3(p), kf = p.build && p.build.left ? 0 : 1, pl = 1 - kf;
 			r.hip[kf].rotation.z = lerp3(r.hip[kf].rotation.z, 1.05, e); r.hip[kf].rotation.x = lerp3(r.hip[kf].rotation.x, OUT3(kf) * 0.3, e);
 			r.kn[kf].rotation.z = lerp3(r.kn[kf].rotation.z, -0.12, e); r.an[kf].rotation.z = lerp3(r.an[kf].rotation.z, 0.35, e);
 			r.hip[pl].rotation.z = lerp3(r.hip[pl].rotation.z, -0.25, e); r.kn[pl].rotation.z = lerp3(r.kn[pl].rotation.z, -0.75, e);
 			r.hips.position.y -= 2.6 * e; r.spine.rotation.z -= 0.22 * e; r.chest.rotation.y += (kf ? 1 : -1) * 0.2 * e;
 			r.sh[pl].rotation.x = lerp3(r.sh[pl].rotation.x, OUT3(pl) * 0.8, e); r.sh[kf].rotation.z = lerp3(r.sh[kf].rotation.z, -0.5, e);
 		}
+		// It missed (p.missT): caught on the wrong foot, stretched over the leg that went in, an arm out to stay up.
+		if (p.missT > 0 && !gk && !down && fall < 0 && !rm) {
+			const m = Math.sin(Math.PI * clamp(1 - p.missT / 16, 0, 1)), pl = p.build && p.build.left ? 1 : 0;
+			r.spine.rotation.z -= 0.2 * m; r.root.rotation.x += (pl ? 1 : -1) * 0.12 * m; r.sh[pl].rotation.x = lerp3(r.sh[pl].rotation.x, OUT3(pl) * 1.0, m); r.neck.rotation.y += (pl ? -1 : 1) * 0.3 * m;
+		}
 		const blk = !gk && !down && fall < 0 && !rm ? block3(p) : 0;
+		// Getting in the way of a shot (blockTry3): the leg on that side thrown out across it, the standing knee
+		// giving, turned a little side-on, hands held behind him.
+		const bt = blk <= 0 && !gk && !down && fall < 0 && !rm && !kp && !(air && air.y > 0) && cel <= 0 && getUp <= 0 && !(p.pokeA > 0) && state === "play" ? blockTry3(p, dir, r.mir || 1) : null;
+		if (bt) {
+			const w = bt.w, i = bt.side > 0 ? 1 : 0, sg = i ? 1 : -1, f0 = G.feet[1 - i], f1 = G.feet[i];
+			r.hips.position.y -= 1.5 * w; r.hips.position.z += sg * 0.8 * w;
+			footTo3(r, 1 - i, f0.x, f0.y, f0.z, f0.toe);
+			footTo3(r, i, lerp3(f1.x, 2.2, w), f1.y + 3 * w, lerp3(f1.z, sg * (HIP_W3 + 8.5), w), f1.toe + 0.45 * w);
+			r.chest.rotation.y += sg * 0.3 * w; r.spine.rotation.z -= 0.08 * w; r.root.rotation.x += sg * 0.1 * w;
+			for (let k = 0; k < 2; k++) { r.sh[k].rotation.z = lerp3(r.sh[k].rotation.z, -0.45, w); r.sh[k].rotation.x = lerp3(r.sh[k].rotation.x, -OUT3(k) * 0.15, w); r.el[k].rotation.z = lerp3(r.el[k].rotation.z, 0.7, w); }
+		}
 		if (blk > 0) {
 			const b = blk < 0.2 ? smooth3(blk / 0.2) : 1 - smooth3((blk - 0.2) / 0.8);
 			r.chest.rotation.y += 0.5 * b; r.spine.rotation.z -= 0.16 * b; r.neck.rotation.z -= 0.25 * b; y -= 1.2 * b;
@@ -22596,7 +22661,23 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		return best < 1e9 ? { shove, poke, stumble, lean, side } : null;
 	}
-	// The keeper's distribution from his hands: he held it (in his area, not a goal kick) just before the
+	// Jockeying the man on the ball: how far into the stance he is, 0..1 (low, side-on, arms out for balance, the
+// weight on the balls of his feet). Close to the carrier and facing him, standing off or backing away with him;
+// not once he has turned to run. Eased in and out here (p.jockW is drawn state only); both cameras use it.
+function jockey3 (p, a) {
+	const o = ball && ball.owner;
+	let jw = 0;
+	if (o && o.team !== p.team && p.role !== "gk" && o.role !== "gk" && !(p.missT > 0)) {
+		const d = dist(p, o), to = Math.atan2(o.y - p.y, o.x - p.x) - (p.dir || 0), facing = Math.cos(to);
+		jw = clamp((72 - d) / 20, 0, 1) * clamp((facing - 0.5) / 0.3, 0, 1) * clamp((0.95 - a) / 0.3, 0, 1);
+	}
+	p.jockW = (p.jockW || 0) + (jw - (p.jockW || 0)) * 0.15;
+	return p.jockW;
+}
+// A standing tackle: the leg going in for the ball and coming back (p.pokeA counts down from POKE_N3), 0..1..0.
+// Won or missed it looks the same going in; a miss (p.missT) leaves him stretched and off balance after it.
+const stab3 = p => (p.pokeA > 0 ? Math.pow(Math.sin(Math.PI * clamp((1 - p.pokeA / POKE_N3) * 1.15, 0, 1)), 0.7) : 0);
+// The keeper's distribution from his hands: he held it (in his area, not a goal kick) just before the
 	// kick, and the kind follows the ball: along the grass short a roll, lofted and soft a throw, else a punt.
 	const HELD3 = new WeakMap();
 	function gkHand3 (p) {
@@ -22627,7 +22708,29 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const t = (frame - s.at) / BLOCK_T3;
 		return t >= 0 && t < 1 ? t : 0;
 	}
-	// Slides seen, so the getting up afterwards is his: both cameras keep this up to date every frame.
+	// A block attempt: a shot from the other side that is about to pass him (as their man winds up to hit it, and for
+// the first frames of its flight). He throws the leg on that side out across its path and makes himself big, hands
+// behind him. Drawn only: whether it hits him is the simulation's (blockShot), and then block3 above takes over.
+// w: how far into it, 0..1; side: which of his legs (+1 his right), dir and m as challenge3.
+function blockTry3 (p, dir, m) {
+	if (!ball || p.role === "gk" || p.team < 0 || replayOn() || odr) { return null; }
+	const o = ball.owner;
+	let w, vx, vy;
+	if (o && o.team !== p.team && o.windUp > 0 && o.windSnap && o.windSnap.shot) {
+		w = 0.6 * smooth3(clamp(1 - (o.windUp - 1) / Math.max(2, o.windN || 2), 0, 1)); const sv = o.windSnap, sp = Math.hypot(sv.vx || 0, sv.vy || 0);   // the flight it is about to take
+		vx = sp > 0.5 ? sv.vx / sp : Math.cos(o.dir || 0); vy = sp > 0.5 ? sv.vy / sp : Math.sin(o.dir || 0);
+	} else if (!o && ball.shot && !ball.headed && ball.lastBy && ball.lastBy.team !== p.team && ball.kickedAt !== undefined && frame - ball.kickedAt < 11 && (ball.z || 0) < 22) {
+		const sp = Math.hypot(ball.vx || 0, ball.vy || 0);
+		if (sp < 2) { return null; }
+		w = Math.sin(Math.PI * clamp((frame - ball.kickedAt + 5) / 16, 0, 1)); vx = ball.vx / sp; vy = ball.vy / sp;
+	} else { return null; }
+	const rx = p.x - ball.x, ry = p.y - ball.y, along = rx * vx + ry * vy, lat = -rx * vy + ry * vx;   // where he stands against its path
+	if (along < -45 || along > 120 || Math.abs(lat) > 32) { return null; }
+	const dx = -lat * -vy * m, dz = -lat * vx, l = -dx * Math.sin(dir) + dz * Math.cos(dir);   // from him to the nearest point of the path, in his own frame
+	w *= clamp((32 - Math.abs(lat)) / 10, 0, 1) * clamp((120 - along) / 40, 0, 1) * clamp((along + 45) / 20, 0, 1);
+	return w > 0.02 ? { w, side: l >= 0 ? 1 : -1 } : null;
+}
+// Slides seen, so the getting up afterwards is his: both cameras keep this up to date every frame.
 	function getUp3 (p, down) {
 		if (down) { SLID3.set(p, true); }
 		else if (!(p.lungeCd > 17) && !(p.slideCd > 94)) { SLID3.delete(p); }

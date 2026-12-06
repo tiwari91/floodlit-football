@@ -275,12 +275,15 @@
 		const upW = reduceMotion || dvTV >= 0 ? 0 : smooth3(clamp(gu, 0, 1)), hw = gk && dvTV < 0 ? holdW3(p) : 0;
 		const blkT = !gk && !down && !reduceMotion ? blk0 : 0, bW = blkT > 0 ? (blkT < 0.2 ? smooth3(blkT / 0.2) : 1 - smooth3((blkT - 0.2) / 0.8)) : 0;
 		const ch = !down && upW <= 0 && !ks && !jump && cel <= 0 && bW <= 0 && !gk && p.team >= 0 && !reduceMotion ? challenge3(p, p.x, p.y, p.dir, 1) : null;
-		const shove = ch ? ch.shove : 0, poke = ch ? ch.poke : 0, stum = ch ? ch.stumble : 0;
+		const btTV = down || reduceMotion || gk || bW > 0 || state !== "play" ? null : blockTry3(p, p.dir, 1);   // a leg out across a shot, as in 3D
+		const shove = ch ? ch.shove : 0, poke = down || reduceMotion || gk ? 0 : Math.max(ch ? ch.poke : 0, stab3(p), btTV ? 0.85 * btTV.w : 0), stum = ch ? ch.stumble : 0;   // the leg goes in for every standing tackle, won or missed
+		// Jockeying (jockey3, as in 3D): low, knees bent, leaning in a little, backing off with the carrier.
+		const jk = down || reduceMotion || gk || jump > 0 || cel > 0 || ks || p.team < 0 || state !== "play" ? 0 : jockey3(p, a);
 		// Leaning into the run, back against a planted cut, upright when shuffling.
-		const lean = down ? -1.05 : a * a * 0.26 * (1 - 0.6 * shuf) - (p.plant > 0 ? 0.2 * p.plant / 10 : 0) + (ks ? 0.08 : 0) + 0.75 * upW + 0.22 * shove + 0.4 * stum - 0.1 * poke + 0.2 * bW + (ch ? 0.06 * ch.lean : 0);   // sliding: leaning right back
+		const lean = down ? -1.05 : a * a * 0.26 * (1 - 0.6 * shuf) - (p.plant > 0 ? 0.2 * p.plant / 10 : 0) + (ks ? 0.08 : 0) + 0.75 * upW + 0.22 * shove + 0.4 * stum - 0.1 * poke + 0.2 * bW + (ch ? 0.06 * ch.lean : 0) + 0.16 * jk;   // sliding: leaning right back
 		const bob = reduceMotion ? 0 : Math.abs(Math.cos(ph)) * a * H * 0.035;
 		if (!reduceMotion && a < 0.15 && !down && !jump) { X += Math.sin(p.idlePh || 0) * H * 0.012; }   // standing: shifting his weight
-		const hipX = X, hipY = down ? Y - H * 0.11 : Y - H * 0.5 - bob + shuf * H * 0.035 + H * (0.2 * upW + 0.04 * stum + 0.035 * bW + 0.02 * poke);
+		const hipX = X, hipY = down ? Y - H * 0.11 : Y - H * 0.5 - bob + shuf * H * 0.035 + H * (0.2 * upW + 0.04 * stum + 0.035 * bW + 0.02 * poke + 0.05 * jk);
 		const shX = hipX + face * Math.sin(lean) * H * 0.32, shY = hipY - Math.cos(lean) * H * 0.32;
 		const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16); return `rgb(${[ n >> 16, (n >> 8) & 255, n & 255 ].map(v => Math.round(v * f)).join(",")})`; };
 		const Lt = H * 0.26, Ls = H * 0.26, Lu = H * 0.16, Lf = H * 0.15;
@@ -290,7 +293,7 @@
 		const armOff = i => (i ? 1 : -1) * face * H * 0.115 * still, legOff = i => (i ? 1 : -1) * face * H * 0.035 * still;
 		// Running, walking, shuffling: each foot set down on the grass and carried through (gait3, shared
 		// with 3D), the knee found from hip and foot, so the boots never slide along the turf.
-		const GT = down || jump > 0 || reduceMotion || upW > 0.05 || poke > 0.05 || stum > 0.05 || bW > 0.05 ? null : gait3(p, ph, p.dir, 1, {}), sc32 = H / 32;
+		const GT = down || jump > 0 || reduceMotion || upW > 0.05 || poke > 0.05 || stum > 0.05 || bW > 0.05 ? null : gait3(p, ph, p.dir, 1, jk > 0.02 ? { crouch: 1.7 * jk, wide: 1.2 * jk, fwd: [ -1.6 * jk, 1.6 * jk ] } : {}), sc32 = H / 32;
 		const legGait = i => {
 			const f = GT.feet[i], ox = f.x * Math.cos(p.dir) - f.z * Math.sin(p.dir), q = tvProj(p.x + ox, p.y, 0);
 			const hx = hipX + legOff(i), hy = hipY + (LEG3 + ANK3 - GT.h) * sc32 * 0.6, fx = q ? q.x : X, fy = Y - (f.y - ANK3) * sc32 + H * 0.02;
@@ -341,6 +344,7 @@
 			const cock = prTV && prTV.K === "keeper-short" && i === 1;   // the throwing arm cocked back
 			if (cock) { ua = ua * (1 - prTV.e) - 1.5 * prTV.e; eb = eb * (1 - prTV.e) + 0.6 * prTV.e; }
 			if (hw > 0 && !cock) { ua = ua * (1 - hw) + 0.45 * hw; eb = eb * (1 - hw) + 1.15 * hw; }   // forearms up under the ball at his chest
+			if (jk > 0) { ua = ua * (1 - jk) + (i ? 0.45 : -0.4) * jk; eb = eb * (1 - jk) + 0.55 * jk; }   // jockeying: arms out from his sides for balance
 			if (bW > 0) { ua = ua * (1 - bW) + 0.2 * bW; eb = eb * (1 - bW) + 2.0 * bW; }   // arms tucked in to his body
 			if (shove > 0 && i === 0) { ua = ua * (1 - shove) + 1.0 * shove; eb = eb * (1 - shove) + 1.0 * shove; }   // the near arm bracing into him
 			if (stum > 0) { ua = ua * (1 - stum) + (i ? 1.3 : -0.9) * stum; eb = eb * (1 - stum) + 0.3 * stum; }   // arms out, catching his balance

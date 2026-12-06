@@ -368,7 +368,23 @@
 		}
 		return best < 1e9 ? { shove, poke, stumble, lean, side } : null;
 	}
-	// The keeper's distribution from his hands: he held it (in his area, not a goal kick) just before the
+	// Jockeying the man on the ball: how far into the stance he is, 0..1 (low, side-on, arms out for balance, the
+// weight on the balls of his feet). Close to the carrier and facing him, standing off or backing away with him;
+// not once he has turned to run. Eased in and out here (p.jockW is drawn state only); both cameras use it.
+function jockey3 (p, a) {
+	const o = ball && ball.owner;
+	let jw = 0;
+	if (o && o.team !== p.team && p.role !== "gk" && o.role !== "gk" && !(p.missT > 0)) {
+		const d = dist(p, o), to = Math.atan2(o.y - p.y, o.x - p.x) - (p.dir || 0), facing = Math.cos(to);
+		jw = clamp((72 - d) / 20, 0, 1) * clamp((facing - 0.5) / 0.3, 0, 1) * clamp((0.95 - a) / 0.3, 0, 1);
+	}
+	p.jockW = (p.jockW || 0) + (jw - (p.jockW || 0)) * 0.15;
+	return p.jockW;
+}
+// A standing tackle: the leg going in for the ball and coming back (p.pokeA counts down from POKE_N3), 0..1..0.
+// Won or missed it looks the same going in; a miss (p.missT) leaves him stretched and off balance after it.
+const stab3 = p => (p.pokeA > 0 ? Math.pow(Math.sin(Math.PI * clamp((1 - p.pokeA / POKE_N3) * 1.15, 0, 1)), 0.7) : 0);
+// The keeper's distribution from his hands: he held it (in his area, not a goal kick) just before the
 	// kick, and the kind follows the ball: along the grass short a roll, lofted and soft a throw, else a punt.
 	const HELD3 = new WeakMap();
 	function gkHand3 (p) {
@@ -399,7 +415,29 @@
 		const t = (frame - s.at) / BLOCK_T3;
 		return t >= 0 && t < 1 ? t : 0;
 	}
-	// Slides seen, so the getting up afterwards is his: both cameras keep this up to date every frame.
+	// A block attempt: a shot from the other side that is about to pass him (as their man winds up to hit it, and for
+// the first frames of its flight). He throws the leg on that side out across its path and makes himself big, hands
+// behind him. Drawn only: whether it hits him is the simulation's (blockShot), and then block3 above takes over.
+// w: how far into it, 0..1; side: which of his legs (+1 his right), dir and m as challenge3.
+function blockTry3 (p, dir, m) {
+	if (!ball || p.role === "gk" || p.team < 0 || replayOn() || odr) { return null; }
+	const o = ball.owner;
+	let w, vx, vy;
+	if (o && o.team !== p.team && o.windUp > 0 && o.windSnap && o.windSnap.shot) {
+		w = 0.6 * smooth3(clamp(1 - (o.windUp - 1) / Math.max(2, o.windN || 2), 0, 1)); const sv = o.windSnap, sp = Math.hypot(sv.vx || 0, sv.vy || 0);   // the flight it is about to take
+		vx = sp > 0.5 ? sv.vx / sp : Math.cos(o.dir || 0); vy = sp > 0.5 ? sv.vy / sp : Math.sin(o.dir || 0);
+	} else if (!o && ball.shot && !ball.headed && ball.lastBy && ball.lastBy.team !== p.team && ball.kickedAt !== undefined && frame - ball.kickedAt < 11 && (ball.z || 0) < 22) {
+		const sp = Math.hypot(ball.vx || 0, ball.vy || 0);
+		if (sp < 2) { return null; }
+		w = Math.sin(Math.PI * clamp((frame - ball.kickedAt + 5) / 16, 0, 1)); vx = ball.vx / sp; vy = ball.vy / sp;
+	} else { return null; }
+	const rx = p.x - ball.x, ry = p.y - ball.y, along = rx * vx + ry * vy, lat = -rx * vy + ry * vx;   // where he stands against its path
+	if (along < -45 || along > 120 || Math.abs(lat) > 32) { return null; }
+	const dx = -lat * -vy * m, dz = -lat * vx, l = -dx * Math.sin(dir) + dz * Math.cos(dir);   // from him to the nearest point of the path, in his own frame
+	w *= clamp((32 - Math.abs(lat)) / 10, 0, 1) * clamp((120 - along) / 40, 0, 1) * clamp((along + 45) / 20, 0, 1);
+	return w > 0.02 ? { w, side: l >= 0 ? 1 : -1 } : null;
+}
+// Slides seen, so the getting up afterwards is his: both cameras keep this up to date every frame.
 	function getUp3 (p, down) {
 		if (down) { SLID3.set(p, true); }
 		else if (!(p.lungeCd > 17) && !(p.slideCd > 94)) { SLID3.delete(p); }

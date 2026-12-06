@@ -586,7 +586,20 @@
 			chance *= holdMul(o, q);   // his dribbling and strength against the tackler's
 			if (sliding) { chance = 0.3 * defMul(q) * (tr(q, "winner") ? 1.2 : 1) * clamp(1 - 0.2 * phyD(o) + 0.1 * phyD(q), 0.75, 1.25); }   // a strong man rides a slide
 			if (settling) { chance *= sliding ? 0.5 : 0.15; }
+			// The computer's standing tackle is a moment he picks, not a toll for being near him: every so often (sooner
+			// at a heavy touch, seldom while you are still taking the ball) the leg goes in. Frame for frame it wins the
+			// ball as often as before, but a miss puts his weight on the wrong foot and the carrier is past him.
+			let tried = false;
+			if (!yours && !sliding) {
+				const go = TACKLE_TRY * (dist(o, ball) > 27 ? 1.5 : 1) * (settling ? 0.3 : 1);
+				if (Math.random() < go) { tried = true; chance = clamp(chance / go, 0.05, 0.9); } else { chance = 0; }
+			}
 			const won = Math.random() < chance;
+			if (tried && !won) {
+				const a = Math.atan2(ball.y - q.y, ball.x - q.x);
+				q.pokeA = POKE_N3; q.missT = TACKLE_MISS; q.kickCd = TACKLE_MISS + 14; q.dir = a;
+				q.vx = q.vx * 0.4 + Math.cos(a) * 1.3; q.vy = q.vy * 0.4 + Math.sin(a) * 1.3;   // the step in after it
+			}
 			// A slide that arrives and misses the ball takes the man instead, from behind most of all.
 			if (!won && sliding && !q.slideHit) {
 				q.slideHit = true;
@@ -614,6 +627,7 @@
 		}
 	}
 
+	const TACKLE_TRY = 0.03, TACKLE_MISS = 16;   // the computer's standing tackle: how often the leg goes in (a frame, in reach), and the frames a miss costs him
 	// A header at goal: better finishers place it; everyone else just gets it on target, maybe.
 	function header (p) {
 		const gx = attackX(p.team) + (p.team === 0 ? 20 : -20), sho = A(p, "sho"), z0 = Math.max(6, ball.z);

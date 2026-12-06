@@ -69,6 +69,31 @@
 		return [ dx / d * s, dy / d * s ];
 	}
 
+	// Closing a man down. From a distance he sprints at the spot goal-side of the carrier; coming up to him he slows
+	// (a defender who arrives flat out is beaten by one touch), and from there he moves with him: backing off at the
+	// carrier's own pace a couple of yards away, between him and the goal, stepping across as he tries to go round.
+	// dvx, dvy: the flat-out run at his spot (tx, ty), which this eases into as he gets near; top: his best pace.
+	const JOCKEY_FROM = 175, JOCKEY_BY = 85;   // starts to slow this far from the carrier, moving with him by this
+	function jockeyVel (p, o, tx, ty, dvx, dvy, top) {
+		const d = dist(p, o);
+		if (d >= JOCKEY_FROM) { return [ dvx, dvy ]; }
+		const k = clamp((JOCKEY_FROM - d) / (JOCKEY_FROM - JOCKEY_BY), 0, 1);
+		let wx = o.vx + (tx - p.x) * 0.06, wy = o.vy + (ty - p.y) * 0.06;
+		const w = Math.hypot(wx, wy);
+		if (w > top) { wx *= top / w; wy *= top / w; }
+		return [ dvx + (wx - dvx) * k * (2 - k), dvy + (wy - dvy) * k * (2 - k) ];
+	}
+
+	// A slide tackle. He goes to ground at the pace he was running plus the push off his standing leg, and the grass
+	// slows him from there, further on a wet pitch (it used to be twice a sprint all the way, from a standing start
+	// too). When it is over he is on the grass: SLIDE_UP frames getting to his feet before he can run again.
+	const SLIDE_UP = 12;
+	function slideStep (p, first) {
+		if (first || !(p.slideV > 0)) { p.slideV = clamp(Math.max(0, p.vx * Math.cos(p.dir) + p.vy * Math.sin(p.dir)) + 3.2, 4.2, 5.8); }
+		else { p.slideV *= cond.wet ? 0.95 : 0.93; }
+		movePlayer(p, Math.cos(p.dir) * p.slideV, Math.sin(p.dir) * p.slideV, cond.grip, 9);
+	}
+
 	// With the ball in his own box, a marker holds the line with his man rather than following him back out: he
 	// stands no further from goal than his back line plus a stride or two (the runner can step offside if he wants
 	// to be deeper). Following runners out had the line hovering round the penalty spot with the ball on the six-yard line.
@@ -411,6 +436,11 @@
 			if (p.jump > 0) { p.jump--; }
 			if (p.lungeCd > 0) { p.lungeCd--; }
 			if (p.windUp > 0 && !windUpStep(p)) { continue; }
+			// A standing tackle that missed (contest): his weight is on the leg that went in. He carries on that way for
+			// a moment, slowing, before he can turn and go after the man who has gone past him.
+			if (p.missT > 0) { p.missT--; movePlayer(p, p.vx * 0.8, p.vy * 0.8); continue; }
+			// Down after a slide (slideStep): getting up, going nowhere but where the slide still carries him.
+			if (p.upT > 0 && !(p.lunge > 0) && !(p.slideAI > 0)) { p.upT--; if (p.slideCd > 0) { p.slideCd--; } movePlayer(p, 0, 0, cond.grip, 9); continue; }
 			const isHuman = p.team === 0 && players.indexOf(p) === ctrl && !autoPilot;
 			// Only the player you control slides; leftovers would fire when you next control them.
 			if (!isHuman || p === receiver) { p.lunge = 0; }
@@ -509,8 +539,8 @@
 					inp.y = 0;
 				}
 				if (p.lunge > 0) {
-					p.lunge--;
-					movePlayer(p, Math.cos(p.dir) * BASE_SPD * 2, Math.sin(p.dir) * BASE_SPD * 2, cond.grip, 9);
+					slideStep(p, p.lunge === 14);
+					if (--p.lunge <= 0) { p.upT = SLIDE_UP; }
 				} else {
 					// Your player answers the keys a little faster than the AI, and stops when you let go:
 					// from a run that is a plant, weight back, before he is still.
@@ -534,8 +564,8 @@
 			// AI slide tackles: a defender alongside the carrier sometimes goes to ground.
 			if (p.slideCd > 0) { p.slideCd--; }
 			if (p.slideAI > 0) {
-				p.slideAI--;
-				movePlayer(p, Math.cos(p.dir) * BASE_SPD * 2, Math.sin(p.dir) * BASE_SPD * 2, cond.grip, 9);
+				slideStep(p, p.slideAI === 12);
+				if (--p.slideAI <= 0) { p.upT = SLIDE_UP; }
 				continue;
 			}
 			const carrier = ball.owner;
@@ -557,7 +587,7 @@
 				p.dir = turnToward(p.dir, Math.atan2(ball.y - p.y, ball.x - p.x), 0.06);
 				continue;
 			}
-			let target, setRole = false;
+			let target, setRole = false, jock = null;   // jock: the carrier he is closing down (see jockeyVel)
 			if (ball.owner === p) {
 				target = aiOwnerAct(p);
 				if (!target) { continue; }
@@ -571,7 +601,10 @@
 				// Against a man on the ball he jockeys rather than diving in: goal-side, showing him away from
 				// goal, tight when a teammate is covering behind him, a stride off to delay him when he is alone.
 				const o = ball.owner, helped = players.some(q => q.team === p.team && q !== p && q.role !== "gk" && rel(p.team, q.x) < rel(p.team, o.x) && dist(q, o) < 130 * Math.sqrt(S));
-				target = goalSide(o, p.team, dist(p, o) > 70 ? 10 : helped ? 5 : 13);
+				// Alone and well out from his goal he gives ground and delays, a few yards off; with cover behind him, on a
+				// pressing trigger, in a high press or near his own box he gets tight enough to put a foot in.
+				const tight = helped || press[p.team] === "high" || rel(p.team, o.x) < FW * 0.36 || pressTrigger(o);
+				target = goalSide(o, p.team, helped ? 12 : tight ? 17 : 32); jock = o;
 			} else if (p === chaser1 || autoChaser(p)) {
 				// Read a ball in the air: run to where it will come down (his own side's pass: perhaps to meet it at chest height).
 				target = ball.z > 0 ? (lastTouch === p.team ? meetPoint() : [ ball.landX, ball.landY ]) : [ ball.x + ball.vx * 6, ball.y + ball.vy * 6 ];
@@ -579,7 +612,8 @@
 				const own = { x: FW, y: FH / 2 };
 				const k = press[1] === "high" ? 0.12 : press[1] === "low" ? 0.45 : 0.3;
 				const in1 = dist(p, ball) < pressReach(1, ball.owner) * 0.55 * lv.press;
-				target = in1 ? goalSide(ball.owner || ball, 1, dist(p, ball) > 70 ? 14 : 6) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
+				target = in1 ? goalSide(ball.owner || ball, 1, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
+				if (in1 && ball.owner) { jock = ball.owner; }
 			} else if (p === second1 || p === second0) {
 				target = goalSide(ball.owner || ball, p.team, 80 * Math.sqrt(S));
 			} else if (p === cover0) {
@@ -588,7 +622,8 @@
 				// Your teammate presses like the computer does: if he's nearer the carrier than you, he goes.
 				const dp = dist(p, ball), nearer = dp < dist(human(), ball);
 				const reach = pressReach(0, ball.owner), goes = (nearer && dp < reach) || dp < reach * 0.55;
-				target = goes ? goalSide(ball.owner || ball, 0, dist(p, ball) > 70 ? 14 : 6) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
+				target = goes ? goalSide(ball.owner || ball, 0, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
+				if (goes && ball.owner) { jock = ball.owner; }
 			} else if (marks1.has(p)) {
 				const q = marks1.get(p), qx = q.x + q.vx * 8, qy = q.y + q.vy * 8, gx = FW - qx, gy = FH / 2 - qy, gd = Math.hypot(gx, gy) || 1;
 				const gap = clamp(40 - (A(p, "def") - 65) * 0.6, 22, 55);   // tight, tighter for good markers
@@ -644,8 +679,9 @@
 			const k = ball.owner === p || p === chaser1 ? 1 : p.run && p.run.kind === "behind" && ours ? (p.run.burst ? 0.3 : 0.15) : p === cover1 || p === cover0 || p === second1 || p === second0 ? 0.3 : (0.03 + ((p.idx * 7 + p.team * 3) % 5) * 0.012) * (ours ? 1 : 1.8);
 			p.tx += (target[0] - p.tx) * k;
 			p.ty += (target[1] - p.ty) * k;
-			const [ dvx, dvy ] = steer(p, diving ? target[0] : p.tx, diving ? target[1] : p.ty, BASE_SPD * spdMul * sprint, Math.hypot(target[0] - p.x, target[1] - p.y));
-			movePlayer(p, dvx, dvy, diving ? 0.4 : cond.grip, diving ? 9 : p.role === "gk" ? 0.16 : ball.owner === p ? 0.13 : ACC_AI);   // a dive is explosive
+			let [ dvx, dvy ] = steer(p, diving ? target[0] : p.tx, diving ? target[1] : p.ty, BASE_SPD * spdMul * sprint, Math.hypot(target[0] - p.x, target[1] - p.y));
+			if (jock && !diving) { [ dvx, dvy ] = jockeyVel(p, jock, p.tx, p.ty, dvx, dvy, BASE_SPD * spdMul * sprint); }
+			movePlayer(p, dvx, dvy, diving ? 0.4 : cond.grip, diving ? 9 : p.role === "gk" ? 0.16 : ball.owner === p || jock ? 0.13 : ACC_AI);   // a dive is explosive; a man jockeying is on his toes
 			// Where he looks: the man on the ball looks where he's going; everyone else keeps his
 			// eyes on the ball, backpedalling when he drops off and turning to run only when he must.
 			const sp = Math.hypot(p.vx, p.vy);

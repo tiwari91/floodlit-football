@@ -132,8 +132,9 @@
 	// with nobody behind him, only if it is there to be won.
 	function slideOdds (p, o) {
 		const moving = Math.hypot(o.vx, o.vy) > 0.5;
-		const behind = moving && Math.cos(Math.atan2(o.y - p.y, o.x - p.x) - Math.atan2(o.vy, o.vx)) > 0.55;
+		const from = moving ? Math.cos(Math.atan2(o.y - p.y, o.x - p.x) - Math.atan2(o.vy, o.vx)) : 0, behind = from > 0.55;
+		const front = from < -0.55;   // squarely in his way: he stays on his feet and jockeys (27), going to ground mostly from the side
 		const loose = dist(o, ball) > 24;
 		const last = !players.some(q => q.team === p.team && q !== p && q.role !== "gk" && rel(p.team, q.x) < rel(p.team, p.x));
-		return (loose ? 2 : 1) * (behind ? 0.3 : 1) * (last && !loose ? 0.4 : 1);
+		return (loose ? 2 : 1) * (behind ? 0.3 : front ? 0.35 : 1) * (last && !loose ? 0.4 : 1);
 	}
