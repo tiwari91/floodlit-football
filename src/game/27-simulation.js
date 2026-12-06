@@ -443,10 +443,10 @@
 		}
 		planRuns(0); planRuns(1);
 		stepCornerPlan();
-		// A cross or long ball dropping into a box: the two nearest attackers attack the drop, and
-		// the two nearest defenders go with them, goal-side.
-		const airMen = new Map();
-		if (!cornerPlan && !ball.owner && ball.z > 4 && ball.landT > 4 && !ball.shot && lastTouch >= 0) {
+		// A cross: the runs into the box and the defenders going with them (30a). Else a long ball dropping into a
+		// box: the two nearest attackers attack the drop, and the two nearest defenders go with them, goal-side.
+		const airMen = crossMen();
+		if (!airMen.size && !cornerPlan && !ball.owner && ball.z > 4 && ball.landT > 4 && !ball.shot && lastTouch >= 0) {
 			const def = 1 - lastTouch, land = { x: ball.landX, y: ball.landY };
 			if (rel(def, land.x) < FMT.box + 60 && Math.abs(land.y - FH / 2) < FMT.goal / 2 + FMT.box) {
 				const near = t => outfield(t).filter(q => !(t === 0 && players.indexOf(q) === ctrl) && q !== receiver).sort((a, b) => dist(a, land) - dist(b, land)).slice(0, 2);
@@ -639,7 +639,7 @@
 				target = aiOwnerAct(p);
 				if (!target) { continue; }
 			} else if (p.role === "gk") {
-				target = gkTarget(p);
+				target = gkTarget(p); setRole = p.claiming === frame;   // coming for a cross: straight at it, flat out
 			} else if (cornerPlan && cornerPlan.role.has(p)) {
 				target = cornerTarget(p); setRole = true;
 			} else if (airMen.has(p)) {
@@ -714,7 +714,7 @@
 			// Attacking a ball in the air (or a corner run once it's struck): flat out, straight at it.
 			if (setRole) {
 				const live = (!setPiece || (cornerPlan && cornerPlan.running)) && (!cornerPlan || cornerPlan.delivered || cornerPlan.running);
-				sprint = live ? 1.05 : Math.min(sprint, 0.5);
+				sprint = live ? crossPace.get(p) || 1.05 : Math.min(sprint, 0.5);
 				p.tx = target[0]; p.ty = target[1];
 			}
 			// Smooth where AI players are heading so they don't twitch as the ball moves.

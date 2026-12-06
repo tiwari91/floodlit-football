@@ -53,6 +53,7 @@
 29-fouls-free-kicks-penalties.js
 29a-flare-ups.js
 30-substitutions.js
+30a-crosses-and-the-keeper.js
 31-flow.js
 32-corner-shootout.js
 33-tutorial.js

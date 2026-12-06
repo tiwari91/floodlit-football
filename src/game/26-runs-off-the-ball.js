@@ -242,6 +242,9 @@
 
 	function gkTarget (p) {
 		const ownLine = p.team === 0 ? 0 : FW;
+		// A cross coming down in front of his goal: his call (30a), before it could be read as a shot.
+		const cc = crossLive() && rel(p.team, ball.landX) > 8 ? gkCrossCall(p) : null;
+		if (cc) { return cc; }
 		// A shot on its way: go to where it will cross the line (better keepers read it earlier).
 		const sh = shotAt(p);
 		if (sh) {
@@ -255,14 +258,9 @@
 			}
 			return [ cx, cy ];
 		}
-		// A cross dropping into his area: come and claim it if he can get there first.
-		if (!ball.owner && lastTouch !== p.team && (ball.z > 6 || ball.vz > 0) && !ball.shot && ball.landT > 0) {
-			const lr = rel(p.team, ball.landX), ly = Math.abs(ball.landY - FH / 2);
-			if (lr < FMT.box * (shoot ? 0.38 : tr(p, "sweeper") ? 0.78 : 0.6) && ly < FMT.goal / 2 + FMT.box * (shoot ? 0.2 : 0.4)) {
-				const reach = (ball.landT + 10) * BASE_SPD * 1.15;
-				if (Math.hypot(ball.landX - p.x, ball.landY - p.y) < reach) { p.claiming = frame; return [ ball.landX, ball.landY ]; }
-			}
-		}
+		// A ball dropping into his area: come and claim it if he can get there first, else stay on his line (30a).
+		const cl = gkCrossCall(p);
+		if (cl) { return cl; }
 		const loose = !ball.owner;
 		const r = rel(p.team, ball.x);
 		const sweeperK = tr(p, "sweeper");
@@ -325,6 +323,7 @@
 	const prepDone = p => { p.prepKind = null; p.prepT = 0; };
 	// Which way the keeper will play it (see gkDistribute): short to an open man, else long.
 	const gkPrepKind = p => {
+		if (p.gkPlan) { return p.gkPlan.kind === "roll" || p.gkPlan.kind === "throw" ? "keeper-short" : "keeper-long"; }
 		const m = outfield(p.team).filter(q => dist(q, p) > 90 && !(offsideOn() && isOffside(q, offsideLine(p.team)))).sort((a, b) => openness(b) - openness(a))[0];
 		return m && openness(m) > 45 ? "keeper-short" : "keeper-long";
 	};
@@ -443,12 +442,13 @@
 			// A second or so with the ball, so the team can spread out before he plays it. The computer's
 			// keeper wastes time when his side leads in the last ten minutes: four to ten seconds.
 			const wasting = p.team === 1 && score[1] > score[0] && minuteNow() >= 80 && !setPiece;
-			const H = p.holdFor || (p.holdFor = wasting ? 240 + Math.floor(Math.random() * 360) : 60 + Math.floor(Math.random() * 30));
+			if (!p.holdFor) { p.gkPlan = gkPlan(p, wasting); p.holdFor = p.gkPlan.H; }   // a look, then short or long (30a)
+			const H = p.holdFor;
 			// The Premier League's eight-second rule: the referee counts down the last five out loud
 			// (from three seconds in), and a keeper who holds it longer gives away a corner.
 			if (p.hold === KEEPER_COUNT_AT) { toast("The referee is counting: the keeper has five seconds", "#f2b52e"); }
 			if (p.hold > KEEPER_LIMIT) { prepDone(p); keeperTooLong(p); return null; }
-			if (p.hold < H) { prepRelease(p, H - p.hold, () => gkPrepKind(p)); return null; }
+			if (p.hold < H) { prepRelease(p, H - p.hold, () => gkPrepKind(p)); return gkCarry(p); }
 			prepDone(p);
 			gkDistribute(p);
 			return null;
@@ -463,10 +463,12 @@
 		}
 		if (--p.think <= 0) {
 			p.think = Math.max(2, thinkOf(p) + (p.team === 1 ? lv.think : 0) + Math.round(6 * edge(1 - p.team) - 2 * edge(p.team)));   // rattled players dither; confident ones play quicker
-			// Wide in the final third: cross it into the box.
-			if (rel(p.team, p.x) > FW * 0.72 && isWide(p.y) && Math.random() < 0.45) {
+			// Wide in the final third: cross it into the box (from the byline, or early, from deeper, with runners going in: 30a).
+			if (crossFrom(p) && Math.random() < 0.45) {
 				const goalX = attackX(p.team);
 				const box = outfield(p.team).filter(m => m !== p && inAttackBox(m) && !(offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))));   // (not a man he can see is offside)
+				const aim = crossAim(p);   // at the spot a runner is attacking (30a)
+				if (aim) { loftTo(p, aim[0] + (Math.random() * 2 - 1) * (14 + 40 * edge(1 - p.team)), aim[1] + (Math.random() * 2 - 1) * (18 + 40 * edge(1 - p.team)), (Math.random() < 0.5 ? 1 : -1) * (8 + Math.random() * 16) * GH); aiHandOff(p, aim[2], 170); return null; }
 				if (box.length) {
 					const m = box.sort((a, b) => openness(b) - openness(a))[0];
 					const bend = (Math.random() < 0.5 ? 1 : -1) * (8 + Math.random() * 16) * GH;

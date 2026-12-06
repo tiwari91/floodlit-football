@@ -1174,7 +1174,8 @@
 		// A ball coming to him that he takes standing (no dive): the gloves go to it; low, he gets down behind it.
 		// (svf: the ball just saved and still on its way in to his gloves, 27 saveFlight: they stay on it.)
 		const svf = gk && ball && ball.saved && ball.saved.by === p && !replayOn() && !odr ? saveFlight(Math.max(0.01, frame - ball.saved.at - animLag)) : null, svOn = svf && svf.over < 1.5 ? svf : null;
-		const catchW = gk && !dv && !rm && fall < 0 && !down && jump <= 0 ? (svOn ? 1 : gAim && gAim.t <= 10 && gAim.d < 26 && ball.lastBy && ball.lastBy.team !== p.team && inHands(p) ? smooth3(clamp(1.15 - gAim.t / 9, 0, 1)) : 0) : 0;
+		const cl = gk && !rm && !dv && fall < 0 && !down ? claimAir3(p) : null;
+		const catchW = gk && !dv && !rm && fall < 0 && !down && jump <= 0 && !cl ? (svOn ? 1 : gAim && gAim.t <= 10 && gAim.d < 26 && ball.lastBy && ball.lastBy.team !== p.team && inHands(p) ? smooth3(clamp(1.15 - gAim.t / 9, 0, 1)) : 0) : 0;
 		const catchH = svOn ? svOn.z * Z3 / figScale3(p) + 2 : gAim ? gAim.h : 0;
 		if (catchW > 0) { const low = clamp((13 - catchH) / 11, 0, 1) * catchW; go.crouch += 4.5 * low; go.back += 1.4 * low; r.spine.rotation.z -= 0.5 * low; }
 		if (go.back) { r.hips.position.x -= go.back; r.hips.rotation.z -= 0.11 * go.back; }
@@ -1293,7 +1294,7 @@
 			r.neck.rotation.z += 0.32 * cock - (flick ? -0.3 : hk === "down" ? 0.75 : goal ? 0.55 : 0.05) * snap + 0.35 * st;
 		}
 		// Up for a header: legs tucked, arms out, the head snaps forward at the top.
-		if (jump > 0 && !air && (gk || state !== "play")) {   // a keeper going up to claim, a celebration hop (a header's jump is timed from the ball above)
+		if (jump > 0 && !air && state !== "play") {   // a celebration hop (a header's jump is timed from the ball above, a keeper's claim from claimAir3)
 			y += jump * 13;
 			for (let i = 0; i < 2; i++) { r.hip[i].rotation.z = 0.35 * jump + (i ? 0.25 : -0.1) * jump; r.kn[i].rotation.z = -1.1 * jump; r.sh[i].rotation.x = OUT3(i) * 2.2 * jump; r.sh[i].rotation.z = -0.5 * jump; r.el[i].rotation.z = 0.35; }
 			r.spine.rotation.z = 0.2 * jump - 0.35 * Math.max(0, jump - 0.75) * 4;
@@ -1373,11 +1374,25 @@
 			rest = dv.down * (1 - smooth3(clamp((dv.u - 0.75) / 0.25, 0, 1)));   // down on the grass until his feet are under him
 			r.diveGl = !dv.caught && dv.T < 9 ? reach * (1 - smooth3(clamp((dv.T - 2) / 6, 0, 1))) : 0;
 		} else { r.diveGl = 0; }
-		// The ball in his hands (holdW3): gathered in to his chest, forearms up under it, elbows in.
+		// The ball in his hands (holdW3): gathered in to his chest, forearms up under it, elbows in (not up by his face),
+		// and while he holds it his head turns as he looks for a man.
 		const hw = gk && dive < 0 && fall < 0 && !gh ? holdW3(p) : 0;
 		if (hw > 0) {
-			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.75, hw); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, -OUT3(i) * 0.2, hw); r.sh[i].rotation.y = lerp3(r.sh[i].rotation.y, 0, hw); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 1.6, hw); }
-			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.06, hw);
+			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.28, hw); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, -OUT3(i) * 0.12, hw); r.sh[i].rotation.y = lerp3(r.sh[i].rotation.y, 0, hw); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 2.0, hw); }
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.04, hw);
+			if (!rm && !(p.windUp > 0) && !(p.prepT > 0)) { const g0 = p.gotAt !== undefined ? frame - p.gotAt : 0; r.neck.rotation.y += 0.45 * Math.sin(g0 * 0.045) * smooth3(clamp((g0 - 14) / 16, 0, 1)) * hw; }
+		}
+		// Coming for a cross (claimAir3): off one foot, the other knee driven up, both hands over his head to it; then down
+		// with it into his chest, or both fists up through it for a punch.
+		if (cl) {
+			const sc = figScale3(p), up = cl.up, kn = cl.knee * (cl.y > 0.3 ? 1 : 0.4), lead = p.build && p.build.left ? 0 : 1;
+			y += cl.y * sc;
+			r.hip[lead].rotation.z += 1.25 * kn; r.kn[lead].rotation.z -= 1.6 * kn; r.kn[1 - lead].rotation.z -= 0.25 * kn;
+			for (let i = 0; i < 2; i++) {
+				r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 2.85 + 0.25 * cl.punch, up); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, -OUT3(i) * 0.08, up); r.sh[i].rotation.y = lerp3(r.sh[i].rotation.y, 0, up);
+				r.el[i].rotation.z = lerp3(r.el[i].rotation.z, cl.punch > 0 ? 0.55 * (1 - cl.punch) : 0.35, up);
+			}
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.12, up * 0.6); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.35, up);   // eyes up on the ball
 		}
 		// The wind-up (prep3): a kick's gather and backswing (the kicking thigh back, heel up, the standing knee
 		// giving, the other arm out); a keeper's throw cocked back; a throw-in taken back behind the head.

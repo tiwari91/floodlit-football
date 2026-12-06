@@ -390,14 +390,12 @@
 		setPiece = null;
 	}
 
-	// A keeper plays it out: to the most open teammate who has found space, or long if nobody has.
+	// A keeper plays it out: rolled or thrown to a free man near him, or kicked long (30a, gkPlan).
 	function gkDistribute (p) {
-		p.holdFor = 0;
-		const mates = outfield(p.team).filter(m => dist(m, p) > 90 && !(offsideOn() && isOffside(m, offsideLine(p.team))));
-		const m = mates.sort((a, b) => openness(b) - openness(a))[0];
+		const pl = p.gkPlan && frame - p.gkPlan.at < 600 ? p.gkPlan : gkPlan(p, false);
+		p.holdFor = 0; p.gkPlan = null;
 		if (setPiece && setPiece.taker === p) { setPiece = null; }
-		if (m && openness(m) > 45) { passTo(p, m); } else if (m) { loftTo(p, m.x + (attackX(p.team) === FW ? 60 : -60), m.y); } else { kick(p, attackX(p.team), FH / 2, 13); }
-		if (p.team === 0 && m) { handOff(m, 160); }
+		gkRelease(p, pl);
 	}
 
 	// Taking whatever set piece you are standing over.
@@ -562,7 +560,7 @@
 					// One save attempt per shot: beaten once, the keeper stays beaten for that shot.
 					if (isGk) {
 						if (ball.lift) { save = Math.min(0.9, save * 1.9); }
-						if (ball.headed) { save = Math.min(0.9, save * 1.35); }
+						if (ball.headed) { save = Math.min(0.9, save * 1.5); }   // (1.35 before the runs into the box made more headers: 30a)
 						if (body && ball.z > 30) { save *= 1 - SHOT_HIGH * clamp((ball.z - 30) / 25, 0, 1); }   // under the bar is the hardest to reach
 						if (ball.pen && ball.pen.gk === p) { if (!ball.pen.saved) { continue; } }
 						else if (ball.beaten === p) { continue; }
@@ -697,11 +695,11 @@
 		// How far it goes: a big man attacking a driven ball sends it back a long way; one with a forward
 		// climbing on his back gets less on it.
 		const hp = headPower(p, away > 0 ? 0 : Math.PI), far = clamp(1 + 0.08 * phyD(p) + 0.025 * (hp.vin - 7) + 0.1 * hp.run - (contested ? 0.12 : 0), 0.78, 1.22);
-		// Away from goal and out towards the flank the ball came from: never back across the six-yard box.
+		// High and wide: away from goal and out towards the flank the ball came from, never back across the six-yard box.
 		const wide = Math.sign(p.y - FH / 2) || (Math.random() < 0.5 ? 1 : -1);
-		kick(p, p.x + away * (200 + Math.random() * 120) * Math.sqrt(S), clamp(p.y + wide * (60 + Math.random() * 160), 40, FH - 40), (10 + Math.random() * 3) * far, "header");
+		kick(p, p.x + away * (190 + Math.random() * 120) * Math.sqrt(S), clamp(p.y + wide * (110 + Math.random() * 170), 40, FH - 40), (10 + Math.random() * 3) * far, "header");
 		ball.z = z0;
-		ball.vz = (3.5 + Math.random() * 1.5) * (0.6 + 0.4 * far);
+		ball.vz = (4.6 + Math.random() * 1.8) * (0.6 + 0.4 * far);
 		ball.headed = true;
 		p.headK = "clear";
 		p.jump = JUMP;
@@ -790,28 +788,26 @@
 		if (ball.z > 64 || ball.z < 4 || ball.vz > 1 || ball.shot) { return false; }
 		for (const gk of players) {
 			if (gk.role !== "gk" || gk.kickCd > 0 || gk.team === lastTouch || dist(gk, ball) > 32) { continue; }
+			if (dist(gk, ball) > 14 && Math.hypot(ball.x + ball.vx - gk.x, ball.y + ball.vy - gk.y) < dist(gk, ball)) { continue; }   // still coming to him: he meets it at its nearest (30a draws the hands to it)
 			if (rel(gk.team, gk.x) > FMT.box + 20 || Math.abs(gk.y - FH / 2) > FMT.goal / 2 + FMT.box) { continue; }
-			const crowd = players.filter(q => q.team !== gk.team && dist(q, gk) < 26).length;
-			const r = Math.random(), catchP = clamp((0.6 + (A(gk, "def") - 65) * 0.012 - crowd * 0.14) * cond.handling * (shoot ? 0.7 : 1), 0.15, 0.9);
+			const r = Math.random(), odds = claimOdds(gk), catchP = odds.hold;   // (30a)
 			gk.jump = JUMP;
 			if (r < catchP) {
+				noteClaim(gk, "catch");
 				tally.claims[gk.team]++;
 				gainBall(gk);
 				burst(gk.x, gk.y, "Claimed");
 				crowdReact("save", gk.team);
 				return true;
 			}
-			if (r < catchP + (1 - catchP) * 0.6) {
-				// A punch: out towards the edge of the box and beyond.
-				const away = gk.team === 0 ? 1 : -1, z0 = ball.z;
-				kick(gk, gk.x + away * (170 + Math.random() * 120) * Math.sqrt(S), clamp(gk.y + (Math.random() * 2 - 1) * 220, 40, FH - 40), 9 + Math.random() * 3, "header");
-				ball.z = z0; ball.vz = 3 + Math.random() * 2; predictLanding();
+			if (r < odds.punch) {
+				punchClear(gk);   // high and away, out to the side (30a)
 				tally.punches[gk.team]++;
 				burst(gk.x, gk.y, "Punched");
 				crowdReact("clear", gk.team);
 				return true;
 			}
-			gk.kickCd = 24;   // he flapped at it and missed: it's anyone's
+			gk.kickCd = 24; noteClaim(gk, "flap");   // he flapped at it and missed: it's anyone's
 			crowdReact("chance", 1 - gk.team);
 			return false;
 		}
@@ -870,7 +866,8 @@
 	// A keeper's save that doesn't stick: pushed away from goal, live for whoever gets there first.
 	function spill (gk, label) {
 		slowMotion(45);   // a parry: the moment in slow motion
-		const out = gk.team === 0 ? 1 : -1, a = (Math.random() * 2 - 1) * 1.1, sp = 3.2 + Math.random() * 2.8;
+		// Pushed away from goal and out to the side it was going, round the post if he can: rarely back into the middle.
+		const out = gk.team === 0 ? 1 : -1, side = Math.sign(ball.y - FH / 2 + ball.vy * 3) || (Math.random() < 0.5 ? 1 : -1), a = side * (Math.random() < 0.15 ? Math.random() * 0.5 : 0.6 + Math.random() * 0.7), sp = 3.2 + Math.random() * 2.8;
 		ball.owner = null;
 		ball.vx = Math.cos(a) * sp * out; ball.vy = Math.sin(a) * sp;
 		ball.z = 0; ball.vz = Math.random() < 0.5 ? 2 + Math.random() * 2 : 0;

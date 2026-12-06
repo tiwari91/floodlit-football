@@ -234,6 +234,7 @@
 		p.windSnap = null; p.windGhost = null;
 		Object.assign(ball, s);
 		ball.owner = null; ball.x = bx; ball.y = by; ball.kickedAt = frame;
+		if (ball.cross) { ball.cross = { ...ball.cross, at: frame }; }   // a cross is the ball as struck (30a)
 		const a = p.windAim; p.windAim = null;
 		if (a && players.includes(a.m)) {
 			const ax = a.loft ? a.lx : a.bx + a.ux * a.along, ay = a.loft ? a.ly : a.by + a.uy * a.along;
@@ -278,6 +279,7 @@
 		ball.lift = false;
 		ball.headed = false;
 		ball.shot = false;
+		ball.cross = null;   // (loftTo marks a cross after the kick)
 		ball.curlT = 0; ball.landT = 0;
 		ball.lastBy = p;
 		ball.kickedAt = frame;
@@ -316,7 +318,9 @@
 		ball.landY = clamp(ty, 12, FH - 12);
 		ball.landT = T;
 		ball.meetChest = Math.random() < 0.55; ball.chestX = null;
-		if (Math.abs(p.y - FH / 2) > FH * 0.2 && rel(p.team, p.x) > FW * 0.62) { tally.crosses[p.team]++; }
+		const cross = Math.abs(p.y - FH / 2) > FH * 0.2 && rel(p.team, p.x) > FW * 0.62;
+		if (cross) { tally.crosses[p.team]++; }
+		ball.cross = cross ? { team: p.team, at: frame, sy: p.y < FH / 2 ? -1 : 1 } : null;   // a cross, for the runs and the keeper's call (30a)
 	}
 	// Swing: a sideways push off the line at the strike, and a steady pull back that brings the
 	// ball onto its landing spot after T frames (drag included), so the flight bends like a

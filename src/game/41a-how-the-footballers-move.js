@@ -518,9 +518,37 @@ const stab3 = p => (p.pokeA > 0 ? Math.pow(Math.sin(Math.PI * clamp((1 - p.pokeA
 		const sv = ball.saved && ball.saved.by === p && frame - ball.saved.at < 14 && !replayOn() && !odr ? ball.saved : null;
 		if (sv) { return smooth3(clamp((frame - sv.at - animLag - sv.T + 0.5) / 1.5, 0, 1)); }
 		if (diveOn3(p)) { return smooth3(clamp((since + 1) / 2, 0, 1)); }   // caught in a dive: it stays in his gloves as he lands
+		if (p.claimK === "catch" && frame - p.claimAt < 20 && since < 20) { return 1; }   // a cross taken in the air: in his gloves from the moment he meets it (claimAir3 brings them down)
 		let w = smooth3(clamp((since + 1) / 6, 0, 1));
 		if (p.windUp > 0) { w *= smooth3(clamp((p.windUp - 1) / Math.max(1, (p.windN || 1) - 1), 0, 1)); }
 		return w;
+	}
+	/* The keeper coming for a cross (30a: p.crossCall, then keeperClaim notes p.claimAt, claimK, claimZ). He takes off a
+	   beat before it arrives, driving one knee up, and meets it at the top of his jump with both hands over his head.
+	   Caught, he brings it down into his chest as he lands (holdW3 has it in his gloves from the catch); punched, both
+	   fists go up through it and come down after; flapped at, the arms go up and come down empty. Before the meeting
+	   it is timed from the ball's flight (its closest pass to him); after, from the frame it happened.
+	   Returns { T, y (lift, rig units), up (arms up 0..1), knee, kind } or null. */
+	function claimAir3 (p) {
+		if (!ball || p.role !== "gk") { return null; }
+		const live = !replayOn() && !odr, sc = figScale3(p);
+		let T = null, kind = null, h = 0;
+		if (p.claimAt !== undefined && frame - p.claimAt < 18 && frame >= p.claimAt) { T = frame - p.claimAt; kind = p.claimK; h = p.claimZ || 0; }
+		else if (live && !ball.owner && p.crossCall && p.crossCall.go && p.crossCall.key === ball.kickedAt && (ball.z || 0) > 8) {
+			let best = null;
+			for (let t = 0; t <= 18; t++) {
+				const z = (ball.z || 0) + (ball.vz || 0) * t - 0.5 * GRAV * t * t, d = Math.hypot(ball.x + ball.vx * t - (p.x + (p.vx || 0) * t), ball.y + ball.vy * t - (p.y + (p.vy || 0) * t));
+				if (z > 3 && (!best || d < best.d)) { best = { t, d, z }; }
+			}
+			if (!best || best.d > 40) { return null; }
+			T = -best.t; kind = "come"; h = best.z;
+		}
+		if (T === null) { return null; }
+		T -= animLag;
+		const hj = clamp(h * Z3 / sc - 34, 0, 11), air = Math.abs(T) < 9 ? 1 - (T / 9) * (T / 9) : 0;
+		const rise = smooth3(clamp((T + 11) / 8, 0, 1));
+		const back = kind === "catch" ? smooth3(clamp((T - 2) / 10, 0, 1)) : kind === "punch" ? smooth3(clamp((T - 4) / 9, 0, 1)) : kind === "flap" ? smooth3(clamp((T - 2) / 7, 0, 1)) : 0;
+		return { T, kind, y: hj * air, up: rise * (1 - back), knee: Math.sin(Math.PI * clamp((T + 9) / 18, 0, 1)), punch: kind === "punch" ? Math.sin(Math.PI * clamp((T + 2) / 8, 0, 1)) : 0 };
 	}
 	// A shot blocked by an outfield man: blockShot sends the ball back off him and sets his kickCd to 12,
 	// the shooter still the ball's last touch. Seen as that rise in kickCd (to 9..12, allowing for skipped

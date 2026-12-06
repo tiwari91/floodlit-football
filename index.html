@@ -10496,6 +10496,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		p.windSnap = null; p.windGhost = null;
 		Object.assign(ball, s);
 		ball.owner = null; ball.x = bx; ball.y = by; ball.kickedAt = frame;
+		if (ball.cross) { ball.cross = { ...ball.cross, at: frame }; }   // a cross is the ball as struck (30a)
 		const a = p.windAim; p.windAim = null;
 		if (a && players.includes(a.m)) {
 			const ax = a.loft ? a.lx : a.bx + a.ux * a.along, ay = a.loft ? a.ly : a.by + a.uy * a.along;
@@ -10540,6 +10541,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		ball.lift = false;
 		ball.headed = false;
 		ball.shot = false;
+		ball.cross = null;   // (loftTo marks a cross after the kick)
 		ball.curlT = 0; ball.landT = 0;
 		ball.lastBy = p;
 		ball.kickedAt = frame;
@@ -10578,7 +10580,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		ball.landY = clamp(ty, 12, FH - 12);
 		ball.landT = T;
 		ball.meetChest = Math.random() < 0.55; ball.chestX = null;
-		if (Math.abs(p.y - FH / 2) > FH * 0.2 && rel(p.team, p.x) > FW * 0.62) { tally.crosses[p.team]++; }
+		const cross = Math.abs(p.y - FH / 2) > FH * 0.2 && rel(p.team, p.x) > FW * 0.62;
+		if (cross) { tally.crosses[p.team]++; }
+		ball.cross = cross ? { team: p.team, at: frame, sy: p.y < FH / 2 ? -1 : 1 } : null;   // a cross, for the runs and the keeper's call (30a)
 	}
 	// Swing: a sideways push off the line at the strike, and a steady pull back that brings the
 	// ball onto its landing spot after T frames (drag included), so the flight bends like a
@@ -11878,6 +11882,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 
 	function gkTarget (p) {
 		const ownLine = p.team === 0 ? 0 : FW;
+		// A cross coming down in front of his goal: his call (30a), before it could be read as a shot.
+		const cc = crossLive() && rel(p.team, ball.landX) > 8 ? gkCrossCall(p) : null;
+		if (cc) { return cc; }
 		// A shot on its way: go to where it will cross the line (better keepers read it earlier).
 		const sh = shotAt(p);
 		if (sh) {
@@ -11891,14 +11898,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			}
 			return [ cx, cy ];
 		}
-		// A cross dropping into his area: come and claim it if he can get there first.
-		if (!ball.owner && lastTouch !== p.team && (ball.z > 6 || ball.vz > 0) && !ball.shot && ball.landT > 0) {
-			const lr = rel(p.team, ball.landX), ly = Math.abs(ball.landY - FH / 2);
-			if (lr < FMT.box * (shoot ? 0.38 : tr(p, "sweeper") ? 0.78 : 0.6) && ly < FMT.goal / 2 + FMT.box * (shoot ? 0.2 : 0.4)) {
-				const reach = (ball.landT + 10) * BASE_SPD * 1.15;
-				if (Math.hypot(ball.landX - p.x, ball.landY - p.y) < reach) { p.claiming = frame; return [ ball.landX, ball.landY ]; }
-			}
-		}
+		// A ball dropping into his area: come and claim it if he can get there first, else stay on his line (30a).
+		const cl = gkCrossCall(p);
+		if (cl) { return cl; }
 		const loose = !ball.owner;
 		const r = rel(p.team, ball.x);
 		const sweeperK = tr(p, "sweeper");
@@ -11961,6 +11963,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	const prepDone = p => { p.prepKind = null; p.prepT = 0; };
 	// Which way the keeper will play it (see gkDistribute): short to an open man, else long.
 	const gkPrepKind = p => {
+		if (p.gkPlan) { return p.gkPlan.kind === "roll" || p.gkPlan.kind === "throw" ? "keeper-short" : "keeper-long"; }
 		const m = outfield(p.team).filter(q => dist(q, p) > 90 && !(offsideOn() && isOffside(q, offsideLine(p.team)))).sort((a, b) => openness(b) - openness(a))[0];
 		return m && openness(m) > 45 ? "keeper-short" : "keeper-long";
 	};
@@ -12079,12 +12082,13 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// A second or so with the ball, so the team can spread out before he plays it. The computer's
 			// keeper wastes time when his side leads in the last ten minutes: four to ten seconds.
 			const wasting = p.team === 1 && score[1] > score[0] && minuteNow() >= 80 && !setPiece;
-			const H = p.holdFor || (p.holdFor = wasting ? 240 + Math.floor(Math.random() * 360) : 60 + Math.floor(Math.random() * 30));
+			if (!p.holdFor) { p.gkPlan = gkPlan(p, wasting); p.holdFor = p.gkPlan.H; }   // a look, then short or long (30a)
+			const H = p.holdFor;
 			// The Premier League's eight-second rule: the referee counts down the last five out loud
 			// (from three seconds in), and a keeper who holds it longer gives away a corner.
 			if (p.hold === KEEPER_COUNT_AT) { toast("The referee is counting: the keeper has five seconds", "#f2b52e"); }
 			if (p.hold > KEEPER_LIMIT) { prepDone(p); keeperTooLong(p); return null; }
-			if (p.hold < H) { prepRelease(p, H - p.hold, () => gkPrepKind(p)); return null; }
+			if (p.hold < H) { prepRelease(p, H - p.hold, () => gkPrepKind(p)); return gkCarry(p); }
 			prepDone(p);
 			gkDistribute(p);
 			return null;
@@ -12099,10 +12103,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		if (--p.think <= 0) {
 			p.think = Math.max(2, thinkOf(p) + (p.team === 1 ? lv.think : 0) + Math.round(6 * edge(1 - p.team) - 2 * edge(p.team)));   // rattled players dither; confident ones play quicker
-			// Wide in the final third: cross it into the box.
-			if (rel(p.team, p.x) > FW * 0.72 && isWide(p.y) && Math.random() < 0.45) {
+			// Wide in the final third: cross it into the box (from the byline, or early, from deeper, with runners going in: 30a).
+			if (crossFrom(p) && Math.random() < 0.45) {
 				const goalX = attackX(p.team);
 				const box = outfield(p.team).filter(m => m !== p && inAttackBox(m) && !(offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))));   // (not a man he can see is offside)
+				const aim = crossAim(p);   // at the spot a runner is attacking (30a)
+				if (aim) { loftTo(p, aim[0] + (Math.random() * 2 - 1) * (14 + 40 * edge(1 - p.team)), aim[1] + (Math.random() * 2 - 1) * (18 + 40 * edge(1 - p.team)), (Math.random() < 0.5 ? 1 : -1) * (8 + Math.random() * 16) * GH); aiHandOff(p, aim[2], 170); return null; }
 				if (box.length) {
 					const m = box.sort((a, b) => openness(b) - openness(a))[0];
 					const bend = (Math.random() < 0.5 ? 1 : -1) * (8 + Math.random() * 16) * GH;
@@ -12629,10 +12635,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		planRuns(0); planRuns(1);
 		stepCornerPlan();
-		// A cross or long ball dropping into a box: the two nearest attackers attack the drop, and
-		// the two nearest defenders go with them, goal-side.
-		const airMen = new Map();
-		if (!cornerPlan && !ball.owner && ball.z > 4 && ball.landT > 4 && !ball.shot && lastTouch >= 0) {
+		// A cross: the runs into the box and the defenders going with them (30a). Else a long ball dropping into a
+		// box: the two nearest attackers attack the drop, and the two nearest defenders go with them, goal-side.
+		const airMen = crossMen();
+		if (!airMen.size && !cornerPlan && !ball.owner && ball.z > 4 && ball.landT > 4 && !ball.shot && lastTouch >= 0) {
 			const def = 1 - lastTouch, land = { x: ball.landX, y: ball.landY };
 			if (rel(def, land.x) < FMT.box + 60 && Math.abs(land.y - FH / 2) < FMT.goal / 2 + FMT.box) {
 				const near = t => outfield(t).filter(q => !(t === 0 && players.indexOf(q) === ctrl) && q !== receiver).sort((a, b) => dist(a, land) - dist(b, land)).slice(0, 2);
@@ -12825,7 +12831,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				target = aiOwnerAct(p);
 				if (!target) { continue; }
 			} else if (p.role === "gk") {
-				target = gkTarget(p);
+				target = gkTarget(p); setRole = p.claiming === frame;   // coming for a cross: straight at it, flat out
 			} else if (cornerPlan && cornerPlan.role.has(p)) {
 				target = cornerTarget(p); setRole = true;
 			} else if (airMen.has(p)) {
@@ -12900,7 +12906,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// Attacking a ball in the air (or a corner run once it's struck): flat out, straight at it.
 			if (setRole) {
 				const live = (!setPiece || (cornerPlan && cornerPlan.running)) && (!cornerPlan || cornerPlan.delivered || cornerPlan.running);
-				sprint = live ? 1.05 : Math.min(sprint, 0.5);
+				sprint = live ? crossPace.get(p) || 1.05 : Math.min(sprint, 0.5);
 				p.tx = target[0]; p.ty = target[1];
 			}
 			// Smooth where AI players are heading so they don't twitch as the ball moves.
@@ -14115,14 +14121,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		setPiece = null;
 	}
 
-	// A keeper plays it out: to the most open teammate who has found space, or long if nobody has.
+	// A keeper plays it out: rolled or thrown to a free man near him, or kicked long (30a, gkPlan).
 	function gkDistribute (p) {
-		p.holdFor = 0;
-		const mates = outfield(p.team).filter(m => dist(m, p) > 90 && !(offsideOn() && isOffside(m, offsideLine(p.team))));
-		const m = mates.sort((a, b) => openness(b) - openness(a))[0];
+		const pl = p.gkPlan && frame - p.gkPlan.at < 600 ? p.gkPlan : gkPlan(p, false);
+		p.holdFor = 0; p.gkPlan = null;
 		if (setPiece && setPiece.taker === p) { setPiece = null; }
-		if (m && openness(m) > 45) { passTo(p, m); } else if (m) { loftTo(p, m.x + (attackX(p.team) === FW ? 60 : -60), m.y); } else { kick(p, attackX(p.team), FH / 2, 13); }
-		if (p.team === 0 && m) { handOff(m, 160); }
+		gkRelease(p, pl);
 	}
 
 	// Taking whatever set piece you are standing over.
@@ -14287,7 +14291,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					// One save attempt per shot: beaten once, the keeper stays beaten for that shot.
 					if (isGk) {
 						if (ball.lift) { save = Math.min(0.9, save * 1.9); }
-						if (ball.headed) { save = Math.min(0.9, save * 1.35); }
+						if (ball.headed) { save = Math.min(0.9, save * 1.5); }   // (1.35 before the runs into the box made more headers: 30a)
 						if (body && ball.z > 30) { save *= 1 - SHOT_HIGH * clamp((ball.z - 30) / 25, 0, 1); }   // under the bar is the hardest to reach
 						if (ball.pen && ball.pen.gk === p) { if (!ball.pen.saved) { continue; } }
 						else if (ball.beaten === p) { continue; }
@@ -14422,11 +14426,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// How far it goes: a big man attacking a driven ball sends it back a long way; one with a forward
 		// climbing on his back gets less on it.
 		const hp = headPower(p, away > 0 ? 0 : Math.PI), far = clamp(1 + 0.08 * phyD(p) + 0.025 * (hp.vin - 7) + 0.1 * hp.run - (contested ? 0.12 : 0), 0.78, 1.22);
-		// Away from goal and out towards the flank the ball came from: never back across the six-yard box.
+		// High and wide: away from goal and out towards the flank the ball came from, never back across the six-yard box.
 		const wide = Math.sign(p.y - FH / 2) || (Math.random() < 0.5 ? 1 : -1);
-		kick(p, p.x + away * (200 + Math.random() * 120) * Math.sqrt(S), clamp(p.y + wide * (60 + Math.random() * 160), 40, FH - 40), (10 + Math.random() * 3) * far, "header");
+		kick(p, p.x + away * (190 + Math.random() * 120) * Math.sqrt(S), clamp(p.y + wide * (110 + Math.random() * 170), 40, FH - 40), (10 + Math.random() * 3) * far, "header");
 		ball.z = z0;
-		ball.vz = (3.5 + Math.random() * 1.5) * (0.6 + 0.4 * far);
+		ball.vz = (4.6 + Math.random() * 1.8) * (0.6 + 0.4 * far);
 		ball.headed = true;
 		p.headK = "clear";
 		p.jump = JUMP;
@@ -14515,28 +14519,26 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (ball.z > 64 || ball.z < 4 || ball.vz > 1 || ball.shot) { return false; }
 		for (const gk of players) {
 			if (gk.role !== "gk" || gk.kickCd > 0 || gk.team === lastTouch || dist(gk, ball) > 32) { continue; }
+			if (dist(gk, ball) > 14 && Math.hypot(ball.x + ball.vx - gk.x, ball.y + ball.vy - gk.y) < dist(gk, ball)) { continue; }   // still coming to him: he meets it at its nearest (30a draws the hands to it)
 			if (rel(gk.team, gk.x) > FMT.box + 20 || Math.abs(gk.y - FH / 2) > FMT.goal / 2 + FMT.box) { continue; }
-			const crowd = players.filter(q => q.team !== gk.team && dist(q, gk) < 26).length;
-			const r = Math.random(), catchP = clamp((0.6 + (A(gk, "def") - 65) * 0.012 - crowd * 0.14) * cond.handling * (shoot ? 0.7 : 1), 0.15, 0.9);
+			const r = Math.random(), odds = claimOdds(gk), catchP = odds.hold;   // (30a)
 			gk.jump = JUMP;
 			if (r < catchP) {
+				noteClaim(gk, "catch");
 				tally.claims[gk.team]++;
 				gainBall(gk);
 				burst(gk.x, gk.y, "Claimed");
 				crowdReact("save", gk.team);
 				return true;
 			}
-			if (r < catchP + (1 - catchP) * 0.6) {
-				// A punch: out towards the edge of the box and beyond.
-				const away = gk.team === 0 ? 1 : -1, z0 = ball.z;
-				kick(gk, gk.x + away * (170 + Math.random() * 120) * Math.sqrt(S), clamp(gk.y + (Math.random() * 2 - 1) * 220, 40, FH - 40), 9 + Math.random() * 3, "header");
-				ball.z = z0; ball.vz = 3 + Math.random() * 2; predictLanding();
+			if (r < odds.punch) {
+				punchClear(gk);   // high and away, out to the side (30a)
 				tally.punches[gk.team]++;
 				burst(gk.x, gk.y, "Punched");
 				crowdReact("clear", gk.team);
 				return true;
 			}
-			gk.kickCd = 24;   // he flapped at it and missed: it's anyone's
+			gk.kickCd = 24; noteClaim(gk, "flap");   // he flapped at it and missed: it's anyone's
 			crowdReact("chance", 1 - gk.team);
 			return false;
 		}
@@ -14595,7 +14597,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// A keeper's save that doesn't stick: pushed away from goal, live for whoever gets there first.
 	function spill (gk, label) {
 		slowMotion(45);   // a parry: the moment in slow motion
-		const out = gk.team === 0 ? 1 : -1, a = (Math.random() * 2 - 1) * 1.1, sp = 3.2 + Math.random() * 2.8;
+		// Pushed away from goal and out to the side it was going, round the post if he can: rarely back into the middle.
+		const out = gk.team === 0 ? 1 : -1, side = Math.sign(ball.y - FH / 2 + ball.vy * 3) || (Math.random() < 0.5 ? 1 : -1), a = side * (Math.random() < 0.15 ? Math.random() * 0.5 : 0.6 + Math.random() * 0.7), sp = 3.2 + Math.random() * 2.8;
 		ball.owner = null;
 		ball.vx = Math.cos(a) * sp * out; ball.vy = Math.sin(a) * sp;
 		ball.z = 0; ball.vz = Math.random() < 0.5 ? 2 + Math.random() * 2 : 0;
@@ -14722,6 +14725,228 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 	}
 
+	/* ---------- crosses and the keeper ----------
+	   A cross is a lofted ball from wide in the last third: loftTo marks it (ball.cross, for that kick only).
+	   Before it goes in, the forwards take up their starting spots round the box, onside; as it is struck they
+	   attack it: one at the ball, the others at the near post, the far post and the penalty spot, each run
+	   paced to get there as the ball does. The defenders go with them, goal-side, and the nearest attacks the
+	   ball. The keeper makes his call once, from the flight: if he can get to it in his area before it drops
+	   below his reach and the traffic lets him, he comes and catches or punches it; otherwise he stays on his line.
+	   With the ball in his hands he looks up, then rolls or throws it to a free man near him, or, with nobody
+	   free, walks it to the edge of his area and kicks it long. */
+
+	// A cross in the air now (the mark goes with the kick: any later touch is a new ball).
+	const crossLive = () => !ball.owner && !!ball.cross && ball.cross.at === ball.kickedAt && lastTouch === ball.cross.team && (ball.z > 0 || ball.vz > 0) && ball.landT > 0;
+
+	// The ball's flight from now, frame by frame, flown as stepBall flies it (worked out once a frame).
+	let flightAt = -1, flightPts = [];
+	function ballFlight () {
+		if (flightAt === frame) { return flightPts; }
+		flightAt = frame; flightPts = [];
+		let x = ball.x, y = ball.y, z = ball.z || 0, vx = ball.vx, vy = ball.vy, vz = ball.vz || 0, ct = ball.curlT || 0;
+		for (let k = 1; k <= 100 && (z > 0 || vz > 0); k++) {
+			x += vx; y += vy; z += vz; vz -= GRAV;
+			if (ct > 0) { vx += ball.cax; vy += ball.cay; ct--; }
+			if (cond.wind.s) { const h = Math.min(1, Math.max(0, z) / 30); vx += cond.wind.ax * h; vy += cond.wind.ay * h; }
+			vx *= AIR_DRAG; vy *= AIR_DRAG;
+			flightPts.push({ k, x, y, z: Math.max(0, z), vz });
+		}
+		return flightPts;
+	}
+
+	// Where a run is going (p.crossSpot) and how hard: crossPace, a share of his top speed.
+	const crossPace = new Map();
+	const HEAD_REACH = 44;   // as high as a man attacking it gets his head (aerial: up to 50 off the jump)
+	// Who attacks a cross, and where: a Map of player to [x, y] for the step (27). Empty when there is none.
+	function crossMen () {
+		const men = new Map();
+		crossPace.clear();
+		if (cornerPlan || setPiece || state !== "play" || tut || shoot) { return men; }
+		const free = q => !steered(q) && q !== receiver && !(q.slideAI > 0) && !(q.upT > 0) && !(q.fall > 0);
+		const o = ball.owner;
+		if (crossLive()) {
+			const att = ball.cross.team, def = 1 - att, gx = attackX(att), inward = gx === FW ? -1 : 1, back = def === 0 ? -1 : 1;
+			const pts = ballFlight(), hp = pts.find(q => q.vz < 0 && q.z <= HEAD_REACH) || { x: ball.landX, y: ball.landY, k: ball.landT };
+			if (rel(def, hp.x) > FMT.box + 70 || Math.abs(hp.y - FH / 2) > FMT.goal / 2 + FMT.box) { return men; }   // not into the box: no business of the runners
+			const Z = cornerSpots(gx, inward, ball.cross.sy);
+			const pool = outfield(att).filter(q => free(q) && q !== ball.intended && rel(att, q.x) > FW * 0.55);
+			const reach = 40 + (hp.k + 24) * BASE_SPD;
+			// The man it was played to attacks it by himself (27); one more goes at the drop, the rest to the zones it is not.
+			const zones = [ [ hp.x, hp.y, 1 ] ];
+			for (const k of [ "near", "far", "spot" ]) { if (Math.hypot(Z[k][0] - hp.x, Z[k][1] - hp.y) > 55) { zones.push([ Z[k][0], Z[k][1], 0 ]); } }
+			const runners = [];
+			for (const [ zx, zy, isBall ] of zones) {
+				if (runners.length >= 3) { break; }
+				let best = null, bd = Infinity;
+				for (const q of pool) { const d = Math.hypot(q.x - zx, q.y - zy); if (!runners.some(r => r.q === q) && d < reach && d < bd) { bd = d; best = q; } }
+				if (!best) { continue; }
+				runners.push({ q: best, x: zx, y: zy });
+				men.set(best, [ zx, zy ]);
+				// Paced to arrive with the ball: flat out at the drop, the others as quick as they need to be (and no slower than a stride).
+				crossPace.set(best, isBall ? 1.05 : clamp(bd / (Math.max(6, hp.k + 3) * BASE_SPD), 0.6, 1.05));
+			}
+			// The defenders: the nearest attacks the ball, goal-side of it; the next ones go with the runners, goal-side.
+			const dpool = outfield(def).filter(q => free(q));
+			const take = (x, y, r) => {
+				let best = null, bd = Infinity;
+				for (const q of dpool) { const d = Math.hypot(q.x - x, q.y - y); if (!men.has(q) && d < r && d < bd) { bd = d; best = q; } }
+				return best;
+			};
+			const first = take(hp.x, hp.y, reach + 60);
+			if (first) { men.set(first, [ hp.x + back * 6, hp.y ]); crossPace.set(first, 1.05); }
+			for (const r of runners) {
+				if (Math.hypot(r.x - hp.x, r.y - hp.y) < 40) { continue; }
+				const m = take(r.q.x, r.q.y, 130);
+				if (m) { men.set(m, [ r.x + back * 10, r.y + (FH / 2 - r.y) * 0.1 ]); crossPace.set(m, 1.05); }
+			}
+			return men;
+		}
+		// A cross coming: a wide man on the ball near their byline. The forwards take up their spots round the box,
+		// onside, ready to go as he strikes it (a man standing on his spot shuffles there, never stock still).
+		if (o && o.role !== "gk" && rel(o.team, o.x) > FW * (CROSS_FROM - 0.03) && isWide(o.y, CROSS_WIDE) && !inHands(o)) {
+			const att = o.team, gx = attackX(att), inward = gx === FW ? -1 : 1, sy = o.y < FH / 2 ? -1 : 1, b = FMT.box;
+			const Z = cornerSpots(gx, inward, sy), cap = offsideOn() ? offsideLine(att) - 8 : FW;
+			const onside = ([ x, y ]) => { const r = Math.min(rel(att, x), cap); return [ att === 0 ? r : FW - r, y ]; };
+			const spots = [ onside([ Z.near[0] + inward * 48, Z.near[1] + sy * -10 ]), onside([ gx + inward * (FMT.spot + 40), FH / 2 - sy * 12 ]), onside([ Z.far[0] + inward * 40, Z.far[1] - sy * 26 ]) ];
+			const pool = outfield(att).filter(q => q !== o && free(q) && (q.role === "fwd" || q.role === "mid") && rel(att, q.x) > FW * 0.55 && !(q.run && q.run.kind === "behind"));
+			for (const s of spots) {
+				let best = null, bd = Infinity;
+				for (const q of pool) { const d = Math.hypot(q.x - s[0], q.y - s[1]); if (!men.has(q) && d < 420 * Math.sqrt(S) && d < bd) { bd = d; best = q; } }
+				if (!best) { continue; }
+				const j = Math.sin(frame * 0.05 + best.idx) * 6;   // never quite still on his spot
+				men.set(best, [ s[0] + j, s[1] - j ]); crossPace.set(best, bd > 60 ? 0.85 : 0.5);
+				best.crossSpot = frame;
+			}
+		}
+		return men;
+	}
+	// Where a wide man looks to cross from: wide in the last third, from the byline back to an early ball from deeper.
+	const crossFrom = p => rel(p.team, p.x) > FW * CROSS_FROM && isWide(p.y, CROSS_WIDE);
+	const CROSS_FROM = 0.66, CROSS_WIDE = 0.2;
+	// The computer's cross: at the spot a runner is attacking (near post, far post or the spot), not at where the
+	// man stands now. Returns [x, y, m] or null (then it goes to the most open man in the box, as before).
+	function crossAim (p) {
+		const t = p.team, gx = attackX(t), inward = gx === FW ? -1 : 1, sy = p.y < FH / 2 ? -1 : 1, Z = cornerSpots(gx, inward, sy);
+		const line = offsideOn() ? offsideLine(t) : FW;
+		const opts = [];
+		for (const k of [ "near", "far", "spot" ]) {
+			const [ zx, zy ] = Z[k];
+			const m = outfield(t).filter(q => q !== p && q.crossSpot >= frame - 2 && !(offsideOn() && isOffside(q, line + lineEye(p)))).sort((a, b) => Math.hypot(a.x - zx, a.y - zy) - Math.hypot(b.x - zx, b.y - zy))[0];
+			if (!m || Math.hypot(m.x - zx, m.y - zy) > 160) { continue; }
+			// The zone with the fewest of theirs round it.
+			const crowd = players.filter(q => q.team !== t && Math.hypot(q.x - zx, q.y - zy) < 45).length;
+			opts.push({ zx, zy, m, s: crowd + Math.random() * 1.2 });
+		}
+		if (!opts.length) { return null; }
+		opts.sort((a, b) => a.s - b.s);
+		return [ opts[0].zx, opts[0].zy, opts[0].m ];
+	}
+
+	/* The keeper's call on a ball coming into his area (gkTarget asks it first). Made once a kick, from the flight:
+	   the first point on its way down that is in his area, no higher than he can take it, and that he can get to
+	   before it does. He goes if he can make it and nobody of theirs gets his head to it first (above their heads it
+	   is his alone), and the traffic is not too thick, except in his six-yard box, which is his. Otherwise he stays
+	   on his line, shading across toward where it drops. p.crossCall: { key, go, x, y, k, punch, stay }. */
+	const GK_REACH = 62;   // arms up, off one foot (keeperClaim takes a ball up to 64)
+	function gkCrossCall (p) {
+		if (ball.owner || ball.shot || lastTouch === p.team || !(ball.z > 4 || ball.vz > 0) || !(ball.landT > 0) || setPiece) { p.crossCall = null; return null; }
+		let c = p.crossCall;
+		if (!c || c.key !== ball.kickedAt) { c = p.crossCall = crossDecide(p); }
+		if (c.go) { p.claiming = frame; return [ c.x, c.y ]; }
+		return crossLive() ? c.stay : null;   // (a long ball he leaves: the rest of his game decides where he stands)
+	}
+	function crossDecide (p) {
+		const key = ball.kickedAt, t = p.team, sweep = tr(p, "sweeper"), pts = ballFlight();
+		const zx = FMT.box * (shoot ? 0.38 : sweep ? 0.8 : 0.68), zy = FMT.goal / 2 + FMT.box * (shoot ? 0.2 : 0.42);
+		const inZone = q => rel(t, q.x) < zx && rel(t, q.x) > 0 && Math.abs(q.y - FH / 2) < zy;
+		const drops = pts.filter(q => q.vz < 0 && q.z <= GK_REACH + 3 * phyD(p) && q.z >= 3 && inZone(q));
+		if (!drops.length) { return { key, go: false, stay: null }; }   // never comes down in his area: not his ball
+		const v = BASE_SPD * 1.1 * (0.92 + 0.08 * defMul(p)), read = 6;
+		const opp = outfield(1 - t);
+		let best = null;
+		for (const q of drops) {
+			if (read + Math.hypot(q.x - p.x, q.y - p.y) / v <= q.k + 1) { best = q; break; }
+		}
+		const last = drops[drops.length - 1], lineX = t === 0 ? 18 : FW - 18;
+		const stay = [ lineX, FH / 2 + clamp((last.y - FH / 2) * 0.35, -FMT.goal * 0.3, FMT.goal * 0.3) ];
+		if (!best) { return { key, go: false, stay }; }
+		// Can one of theirs get his head to it before he can get his hands to it (on its way down, up to then)?
+		const theirs = pts.some(q => q.k <= best.k + 1 && q.vz < 0 && q.z <= HEAD_REACH && q.z >= 8 && opp.some(o => Math.hypot(q.x - o.x, q.y - o.y) - 14 <= q.k * BASE_SPD * 1.08));
+		const crowd = players.filter(q => q !== p && Math.hypot(q.x - best.x, q.y - best.y) < 45).length;
+		const six = rel(t, best.x) < FMT.box * 0.34 && Math.abs(best.y - FH / 2) < FMT.goal / 2 + 25;
+		const go = six || (!theirs && (crowd <= 3 || Math.random() < 0.35 * defMul(p)));
+		return { key, go, x: best.x, y: best.y, k: best.k, punch: crowd >= 3 || Math.hypot(ball.vx, ball.vy) > 12, stay };
+	}
+	// A keeper meeting a cross (keeperClaim): his chance to hold it, and, if not, whether he punches it.
+	// Coming for one he called, from a clear run, he holds most; with bodies round him, a ball whipped in, or a wet
+	// one, he punches it, and now and then he flaps.
+	function claimOdds (gk) {
+		const crowd = players.filter(q => q.team !== gk.team && dist(q, gk) < 26).length, called = gk.crossCall && gk.crossCall.go && gk.crossCall.key === ball.kickedAt;
+		const pace = Math.hypot(ball.vx, ball.vy);
+		let c = (0.64 + (A(gk, "def") - 65) * 0.012 - crowd * 0.13 - (pace > 12 ? 0.12 : 0) + (called ? 0.08 : -0.06)) * cond.handling * (shoot ? 0.7 : 1);
+		if (called && gk.crossCall.punch) { c -= 0.4; }   // he has seen the traffic: he means to punch it
+		c = clamp(c, 0.12, 0.9);
+		return { hold: c, punch: c + (1 - c) * (called ? 0.82 : 0.6) };
+	}
+	// A punch: two fists through it, high and away from goal, out toward the side it came from (never back across his goal).
+	function punchClear (gk) {
+		const away = gk.team === 0 ? 1 : -1, z0 = ball.z, side = Math.sign(ball.y - FH / 2) || (Math.random() < 0.5 ? 1 : -1);
+		const tx = gk.x + away * (180 + Math.random() * 120) * Math.sqrt(S), ty = clamp(FH / 2 + side * (FMT.goal * 0.5 + 60 + Math.random() * 160), 40, FH - 40);
+		kick(gk, tx, ty, 9 + Math.random() * 3, "header");
+		ball.z = Math.max(z0, 30); ball.vz = 4.5 + Math.random() * 2; predictLanding();
+		noteClaim(gk, "punch", z0);
+	}
+	// For the drawing (claimAir3): when he met it, how, and how high.
+	function noteClaim (gk, kind, z) { gk.claimAt = frame; gk.claimK = kind; gk.claimZ = z === undefined ? ball.z || 0 : z; }
+
+	/* The keeper with the ball in his hands (aiOwnerAct). He takes a moment to look, the ball in to his chest, then:
+	   a free man near him (nobody of theirs close to him or in the way) gets it at once, rolled along the grass or
+	   thrown; with nobody free he walks it to the edge of his area and kicks it long, a punt or a lower drop-kick
+	   to a man up the pitch. p.gkPlan: { kind: "roll" | "throw" | "punt" | "drop", m, H, at }. */
+	function gkPlan (p, wasting) {
+		const t = p.team, line = offsideLine(t);
+		const mates = outfield(t).filter(m => !(offsideOn() && isOffside(m, line)));
+		let best = null, bs = -Infinity;
+		for (const m of mates) {
+			const d = dist(m, p);
+			if (d < 70 || d > 330 * Math.sqrt(S)) { continue; }
+			const o = openness(m);
+			if (o < 70 * Math.sqrt(S) || laneBlockers(p, m, 1 - t) > 0) { continue; }
+			const s = o / 100 - d / 400 + (rel(t, m.x) - rel(t, p.x)) / 600;
+			if (s > bs) { bs = s; best = m; }
+		}
+		if (best && !wasting && !(setPiece && setPiece.kind === "goalkick")) {
+			return { kind: dist(best, p) < 200 * Math.sqrt(S) ? "roll" : "throw", m: best, H: 46 + Math.floor(Math.random() * 30), at: frame };
+		}
+		// Long: to the most open man up the pitch (a target man first).
+		const up = mates.filter(m => rel(t, m.x) > FW * 0.42).sort((a, b) => (openness(b) + (tr(b, "target") ? 60 : 0)) - (openness(a) + (tr(a, "target") ? 60 : 0)))[0] || mates.sort((a, b) => openness(b) - openness(a))[0] || null;
+		const drop = !!up && dist(up, p) < 640 * Math.sqrt(S) && Math.random() < 0.4;
+		return { kind: drop ? "drop" : "punt", m: up, H: wasting ? 240 + Math.floor(Math.random() * 360) : 105 + Math.floor(Math.random() * 55), at: frame };
+	}
+	// While he holds it for a long kick: after a look, a few strides out to the edge of his area (a target point a
+	// little ahead of him, so he goes at a jog). null: he stands.
+	function gkCarry (p) {
+		const pl = p.gkPlan;
+		if (!pl || setPiece || (pl.kind !== "punt" && pl.kind !== "drop") || p.hold < 30 || p.hold > pl.H - 10) { return null; }
+		const t = p.team, edgeR = FMT.box - 18, r = rel(t, p.x);
+		if (r >= edgeR) { return null; }
+		const fwd = t === 0 ? 1 : -1, step = Math.min(9, edgeR - r + 2);
+		return [ p.x + fwd * step, p.y + (FH / 2 - p.y) * 0.04 ];
+	}
+	// Letting it go, as planned (the short man still free, else long after all).
+	function gkRelease (p, pl) {
+		const t = p.team;
+		let m = pl && pl.m && players.includes(pl.m) ? pl.m : null, kind = pl ? pl.kind : "punt";
+		if ((kind === "roll" || kind === "throw") && (!m || openness(m) < 45 * Math.sqrt(S))) { const re = gkPlan(p, false); kind = re.kind === "roll" || re.kind === "throw" ? re.kind : "punt"; m = re.m; }
+		if (kind === "roll" && m) { passTo(p, m); }
+		else if (kind === "throw" && m) { loftTo(p, m.x + m.vx * 10, m.y + m.vy * 10, 0, 0.55); }
+		else if (m) {
+			const [ lx, ly ] = leadPoint(p, m), err = 40 + 30 * edge(1 - t);
+			loftTo(p, lx + (Math.random() * 2 - 1) * err, ly + (Math.random() * 2 - 1) * err, 0, kind === "drop" ? 0.72 : 1);
+		} else { kick(p, attackX(t), FH / 2, 13); }
+		tally.gkOut = tally.gkOut || {}; tally.gkOut[kind] = (tally.gkOut[kind] || 0) + 1;
+		if (t === 0 && m) { handOff(m, 160); } else if (m) { ball.intended = m; }
+	}
 	/* ---------- flow ---------- */
 	function newMatch () {
 		if (watchFix && watchFix.done) { endWatch(); }   // a watched match is over: your club again (18l)
@@ -21693,7 +21918,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// A ball coming to him that he takes standing (no dive): the gloves go to it; low, he gets down behind it.
 		// (svf: the ball just saved and still on its way in to his gloves, 27 saveFlight: they stay on it.)
 		const svf = gk && ball && ball.saved && ball.saved.by === p && !replayOn() && !odr ? saveFlight(Math.max(0.01, frame - ball.saved.at - animLag)) : null, svOn = svf && svf.over < 1.5 ? svf : null;
-		const catchW = gk && !dv && !rm && fall < 0 && !down && jump <= 0 ? (svOn ? 1 : gAim && gAim.t <= 10 && gAim.d < 26 && ball.lastBy && ball.lastBy.team !== p.team && inHands(p) ? smooth3(clamp(1.15 - gAim.t / 9, 0, 1)) : 0) : 0;
+		const cl = gk && !rm && !dv && fall < 0 && !down ? claimAir3(p) : null;
+		const catchW = gk && !dv && !rm && fall < 0 && !down && jump <= 0 && !cl ? (svOn ? 1 : gAim && gAim.t <= 10 && gAim.d < 26 && ball.lastBy && ball.lastBy.team !== p.team && inHands(p) ? smooth3(clamp(1.15 - gAim.t / 9, 0, 1)) : 0) : 0;
 		const catchH = svOn ? svOn.z * Z3 / figScale3(p) + 2 : gAim ? gAim.h : 0;
 		if (catchW > 0) { const low = clamp((13 - catchH) / 11, 0, 1) * catchW; go.crouch += 4.5 * low; go.back += 1.4 * low; r.spine.rotation.z -= 0.5 * low; }
 		if (go.back) { r.hips.position.x -= go.back; r.hips.rotation.z -= 0.11 * go.back; }
@@ -21812,7 +22038,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			r.neck.rotation.z += 0.32 * cock - (flick ? -0.3 : hk === "down" ? 0.75 : goal ? 0.55 : 0.05) * snap + 0.35 * st;
 		}
 		// Up for a header: legs tucked, arms out, the head snaps forward at the top.
-		if (jump > 0 && !air && (gk || state !== "play")) {   // a keeper going up to claim, a celebration hop (a header's jump is timed from the ball above)
+		if (jump > 0 && !air && state !== "play") {   // a celebration hop (a header's jump is timed from the ball above, a keeper's claim from claimAir3)
 			y += jump * 13;
 			for (let i = 0; i < 2; i++) { r.hip[i].rotation.z = 0.35 * jump + (i ? 0.25 : -0.1) * jump; r.kn[i].rotation.z = -1.1 * jump; r.sh[i].rotation.x = OUT3(i) * 2.2 * jump; r.sh[i].rotation.z = -0.5 * jump; r.el[i].rotation.z = 0.35; }
 			r.spine.rotation.z = 0.2 * jump - 0.35 * Math.max(0, jump - 0.75) * 4;
@@ -21892,11 +22118,25 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			rest = dv.down * (1 - smooth3(clamp((dv.u - 0.75) / 0.25, 0, 1)));   // down on the grass until his feet are under him
 			r.diveGl = !dv.caught && dv.T < 9 ? reach * (1 - smooth3(clamp((dv.T - 2) / 6, 0, 1))) : 0;
 		} else { r.diveGl = 0; }
-		// The ball in his hands (holdW3): gathered in to his chest, forearms up under it, elbows in.
+		// The ball in his hands (holdW3): gathered in to his chest, forearms up under it, elbows in (not up by his face),
+		// and while he holds it his head turns as he looks for a man.
 		const hw = gk && dive < 0 && fall < 0 && !gh ? holdW3(p) : 0;
 		if (hw > 0) {
-			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.75, hw); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, -OUT3(i) * 0.2, hw); r.sh[i].rotation.y = lerp3(r.sh[i].rotation.y, 0, hw); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 1.6, hw); }
-			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.06, hw);
+			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.28, hw); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, -OUT3(i) * 0.12, hw); r.sh[i].rotation.y = lerp3(r.sh[i].rotation.y, 0, hw); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 2.0, hw); }
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.04, hw);
+			if (!rm && !(p.windUp > 0) && !(p.prepT > 0)) { const g0 = p.gotAt !== undefined ? frame - p.gotAt : 0; r.neck.rotation.y += 0.45 * Math.sin(g0 * 0.045) * smooth3(clamp((g0 - 14) / 16, 0, 1)) * hw; }
+		}
+		// Coming for a cross (claimAir3): off one foot, the other knee driven up, both hands over his head to it; then down
+		// with it into his chest, or both fists up through it for a punch.
+		if (cl) {
+			const sc = figScale3(p), up = cl.up, kn = cl.knee * (cl.y > 0.3 ? 1 : 0.4), lead = p.build && p.build.left ? 0 : 1;
+			y += cl.y * sc;
+			r.hip[lead].rotation.z += 1.25 * kn; r.kn[lead].rotation.z -= 1.6 * kn; r.kn[1 - lead].rotation.z -= 0.25 * kn;
+			for (let i = 0; i < 2; i++) {
+				r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 2.85 + 0.25 * cl.punch, up); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, -OUT3(i) * 0.08, up); r.sh[i].rotation.y = lerp3(r.sh[i].rotation.y, 0, up);
+				r.el[i].rotation.z = lerp3(r.el[i].rotation.z, cl.punch > 0 ? 0.55 * (1 - cl.punch) : 0.35, up);
+			}
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.12, up * 0.6); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.35, up);   // eyes up on the ball
 		}
 		// The wind-up (prep3): a kick's gather and backswing (the kicking thigh back, heel up, the standing knee
 		// giving, the other arm out); a keeper's throw cocked back; a throw-in taken back behind the head.
@@ -23308,9 +23548,37 @@ const stab3 = p => (p.pokeA > 0 ? Math.pow(Math.sin(Math.PI * clamp((1 - p.pokeA
 		const sv = ball.saved && ball.saved.by === p && frame - ball.saved.at < 14 && !replayOn() && !odr ? ball.saved : null;
 		if (sv) { return smooth3(clamp((frame - sv.at - animLag - sv.T + 0.5) / 1.5, 0, 1)); }
 		if (diveOn3(p)) { return smooth3(clamp((since + 1) / 2, 0, 1)); }   // caught in a dive: it stays in his gloves as he lands
+		if (p.claimK === "catch" && frame - p.claimAt < 20 && since < 20) { return 1; }   // a cross taken in the air: in his gloves from the moment he meets it (claimAir3 brings them down)
 		let w = smooth3(clamp((since + 1) / 6, 0, 1));
 		if (p.windUp > 0) { w *= smooth3(clamp((p.windUp - 1) / Math.max(1, (p.windN || 1) - 1), 0, 1)); }
 		return w;
+	}
+	/* The keeper coming for a cross (30a: p.crossCall, then keeperClaim notes p.claimAt, claimK, claimZ). He takes off a
+	   beat before it arrives, driving one knee up, and meets it at the top of his jump with both hands over his head.
+	   Caught, he brings it down into his chest as he lands (holdW3 has it in his gloves from the catch); punched, both
+	   fists go up through it and come down after; flapped at, the arms go up and come down empty. Before the meeting
+	   it is timed from the ball's flight (its closest pass to him); after, from the frame it happened.
+	   Returns { T, y (lift, rig units), up (arms up 0..1), knee, kind } or null. */
+	function claimAir3 (p) {
+		if (!ball || p.role !== "gk") { return null; }
+		const live = !replayOn() && !odr, sc = figScale3(p);
+		let T = null, kind = null, h = 0;
+		if (p.claimAt !== undefined && frame - p.claimAt < 18 && frame >= p.claimAt) { T = frame - p.claimAt; kind = p.claimK; h = p.claimZ || 0; }
+		else if (live && !ball.owner && p.crossCall && p.crossCall.go && p.crossCall.key === ball.kickedAt && (ball.z || 0) > 8) {
+			let best = null;
+			for (let t = 0; t <= 18; t++) {
+				const z = (ball.z || 0) + (ball.vz || 0) * t - 0.5 * GRAV * t * t, d = Math.hypot(ball.x + ball.vx * t - (p.x + (p.vx || 0) * t), ball.y + ball.vy * t - (p.y + (p.vy || 0) * t));
+				if (z > 3 && (!best || d < best.d)) { best = { t, d, z }; }
+			}
+			if (!best || best.d > 40) { return null; }
+			T = -best.t; kind = "come"; h = best.z;
+		}
+		if (T === null) { return null; }
+		T -= animLag;
+		const hj = clamp(h * Z3 / sc - 34, 0, 11), air = Math.abs(T) < 9 ? 1 - (T / 9) * (T / 9) : 0;
+		const rise = smooth3(clamp((T + 11) / 8, 0, 1));
+		const back = kind === "catch" ? smooth3(clamp((T - 2) / 10, 0, 1)) : kind === "punch" ? smooth3(clamp((T - 4) / 9, 0, 1)) : kind === "flap" ? smooth3(clamp((T - 2) / 7, 0, 1)) : 0;
+		return { T, kind, y: hj * air, up: rise * (1 - back), knee: Math.sin(Math.PI * clamp((T + 9) / 18, 0, 1)), punch: kind === "punch" ? Math.sin(Math.PI * clamp((T + 2) / 8, 0, 1)) : 0 };
 	}
 	// A shot blocked by an outfield man: blockShot sends the ball back off him and sets his kickCd to 12,
 	// the shooter still the ball's last touch. Seen as that rise in kickCd (to 9..12, allowing for skipped
@@ -27529,6 +27797,7 @@ function blockTry3 (p, dir, m) {
 	// Offside, the two commentators and the chants.
 	if (window.__ff) { Object.assign(window.__ff, { kickTest (p, x, y, sp, restart) { if (restart) { deadBall = { kind: restart, taker: p }; } ball.owner = null; kick(p, x, y, sp); }, aerialTest (t) { lastTouch = t; return aerial(); }, chantLogTest () { return chantLog.slice(); }, CALLERS, COLOUR, GOAL_SHOUT, goalShout }); }
 	if (window.__ff) { Object.assign(window.__ff, { shotKind, shotFlight, shootAt, header, headPass, clearance, flickOn, headPower, GRAV, finQ }); }   // the strike and the header (22a)
+	if (window.__ff) { Object.assign(window.__ff, { loftTo, crossMen, crossLive, crossAim, gkCrossCall, claimOdds, punchClear, gkPlan, gkCarry, gkRelease, gkDistribute, spill, keeperClaim, ballFlight, cornerSpots, aiOwnerAct, gkTarget, crossPace, get lastTouch () { return lastTouch; }, set lastTouch (v) { lastTouch = v; } }); }   // crosses and the keeper (30a)
 	if (window.__ff) { Object.assign(window.__ff, { trophyCeremony, ceremonySeek, ceremonyInfo, ceremonyPlan, ceremonySpots, ceremonyCam, endCeremony, queueTrophy, trophyDue, lastCeremony: () => lastCeremony }); }
 	if (window.__ff) { Object.assign(window.__ff, { setOpponent, yourKit, matchGround, welcomeCall, openMatchCentre, closeMatchCentre, formOf, makeSub, subPool, startSubWalk, applause, subPerf, youStrTest (v) { YOU.str = v; }, logGoalTest (t, n) { (t === 0 ? matchGoals : matchGoalsOpp).push(n); } }); Object.defineProperties(window.__ff, { subWalks: { get: () => subWalks }, lastApplause: { get: () => lastApplause } }); }
 	if (window.__ff) { Object.assign(window.__ff, { ensureCont, contNight, contFixture, contSimAll, contQualify, contNext, contSeed, setCcStart, ccPath, ccGroups, ccTable, ccAgg, ccWinner, renderCont, CC_NIGHTS, currentFixture, simulateMine, restoreGuest, saveLeague, renderLeague }); }
