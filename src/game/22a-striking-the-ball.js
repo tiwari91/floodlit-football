@@ -18,7 +18,7 @@
 	}
 	// How much of gravity each kind of shot is spared at the strike (0 = none of it, 1 = all of it).
 	const SHOT_HIGH = 0.12;   // how much harder a shot right under the bar is to save than one at his waist (see contest)
-	const SHOT_PACE = { roll: 0.92, place: 0.92, drive: 1, dip: 0.95, volley: 1.04 };
+	const SHOT_PACE = { roll: 0.92, place: 0.92, drive: 1, dip: 1, volley: 1.04 };
 	// A struck shot loses pace to the air much as a rolling ball does to the grass (a floated pass, hit
 	// softly, loses far less: AIR_DRAG). So a shot from distance arrives slow enough for a set keeper to
 	// get across, as it always has here; close in there is no time for it to matter.
@@ -40,8 +40,8 @@
 		const z0 = volleyZ(p), far = Math.abs(goalX - p.x) > FW * 0.27;
 		const kind = o.kind || shotKind({ power, far, volley: z0 > 4, calm: o.calm });
 		p.kickK = kind; ball.shotK = kind;
-		// Pace at the strike: a side-foot gives up some for the placing, a dipper is hit with spin rather
-		// than through it, a volley caught right flies.
+		// Pace at the strike: a side-foot gives up some for the placing,
+		// a volley caught right flies.
 		const pace = SHOT_PACE[kind];
 		ball.vx *= pace; ball.vy *= pace;
 		if (kind === "roll") { return kind; }
