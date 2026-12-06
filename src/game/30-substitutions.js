@@ -546,7 +546,7 @@
 					}
 					else {
 						// Outfielders don't catch a hard ball; defenders may get in the way of it.
-						if (p.team !== lastTouch && Math.random() < 0.17 * defMul(p)) { blockShot(p); return; }
+						if (p.team !== lastTouch && Math.random() < 0.12 * defMul(p)) { blockShot(p); return; }   // (0.17 before defenders jockeyed: they now stand in the way far more often)
 						continue;
 					}
 				}

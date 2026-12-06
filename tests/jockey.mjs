@@ -9,7 +9,7 @@ process.on("exit", () => server.stop());
 const { check, done } = tally();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 await ctx.addInitScript(() => { try { localStorage.setItem("ff-cam2", "top"); localStorage.setItem("ff-mode", "friendly"); localStorage.setItem("ff-diff", "normal"); localStorage.setItem("ff-coach-done", "1"); } catch (e) { /* none */ } });
-await ctx.route(/fonts\.googleapis|fonts\.gstatic|zgo\.at|goatcounter/, r => r.abort());   // the web fonts and the visit counter are not under test, and a slow answer from either holds the page up
+await ctx.route(/fonts\.googleapis|fonts\.gstatic|zgo\.at|goatcounter|three\.module/, r => r.abort());   // the web fonts and the visit counter are not under test, and a slow answer from either holds the page up
 const page = await ctx.newPage(), errs = [];
 page.on("pageerror", e => errs.push("pageerror: " + e.message));
 const url = server.url.replace("index.html", fs.existsSync(`${root}/${which}.html`) ? `${which}.html` : `tests/out/${which}.html`);
