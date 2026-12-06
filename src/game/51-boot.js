@@ -107,7 +107,7 @@
 			step (n = 1) { for (let i = 0; i < n; i++) { snapshotPrev(); update(); } },
 			// Open play with nothing pending: any free kick, restart walk, review or pass in flight left over from
 			// an earlier check (a slide that fouled after it was measured) is dropped, and nobody is mid-tackle or squaring up.
-			calm () { setPiece = null; deadBall = null; restartWalk = null; review = null; cornerPlan = null; stretcher = null; receiver = null; freeze = 0; for (const p of players) { p.lunge = 0; p.lungeCd = 0; p.fall = 0; p.kickCd = 0; p.vx = p.vy = 0; p.flare = 0; p.flareWith = null; p.flareGather = null; } },
+			get subsLeft () { return subsLeft; }, subTest (p) { const pl = subPool()[0]; if (!pl) { return false; } (typeof askSub === "function" ? askSub : makeSub)(p, pl); return true; }, calm () { setPiece = null; deadBall = null; restartWalk = null; review = null; cornerPlan = null; stretcher = null; receiver = null; freeze = 0; for (const p of players) { p.lunge = 0; p.lungeCd = 0; p.fall = 0; p.kickCd = 0; p.vx = p.vy = 0; p.flare = 0; p.flareWith = null; p.flareGather = null; } },
 			fmtClock,
 			key (code, on) { if (on) { keys.add(code); } else { keys.delete(code); } },
 			press (code) { window.dispatchEvent(new KeyboardEvent("keydown", { code })); },

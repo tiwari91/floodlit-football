@@ -298,6 +298,7 @@
 		}
 		if (freeze > 0) {
 			freeze--;
+			if (frame % 15 === 0) { cpuSubCheck(); }   // play is stopped: a moment for a change
 			if (freezeKind === "kickoff") {
 				if (freeze === 0) { sfx("whistle"); goFlash = 30; } else if (freeze % 30 === 0) { sfx("tick"); }
 			}
@@ -332,7 +333,8 @@
 		if (timeLeft <= 0 && !shoot) { if (!addedDone[1] && !tut) { startAdded(1); } else if (stall <= 0) { endMatch(); return; } }
 
 		if (frame % 120 === 0) { saveLive(); }
-		if (frame % 60 === 0) { cpuSubCheck(); tiredNudge(); }
+		if (frame % 15 === 0) { cpuSubCheck(); }   // changes are made at a stoppage: look often enough to catch a short one
+		if (frame % 60 === 0) { tiredNudge(); }
 		if (surge && frame >= surge.until) { const t = surge.team; endSurge(); toast(t === 0 ? `${opp.short} have steadied` : "You've steadied", "#eef6ea"); }
 		if (surge && frame % 90 === 0) { swing(surge.team, 0.02); }
 		if (frame % 60 === 0 && leagueMatch !== undefined) {

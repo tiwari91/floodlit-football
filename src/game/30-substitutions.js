@@ -12,7 +12,7 @@
 			genericBench = genericBench || BENCH_POS.map(pos => genPlayer(pos, youSquad ? cpuOvr(friendlyYouStr()) - 2 : 64));   // a friendly bench as good as theirs
 			pool = genericBench;
 		}
-		return pool.filter(pl => !onNow.has(pl.name) && !wentOff.includes(pl.name) && !(pl.inj > 0) && !(pl.ban > 0));
+		return pool.filter(pl => !onNow.has(pl.name) && !wentOff.includes(pl.name) && !subQueue.some(q => q.on === pl) && !(pl.inj > 0) && !(pl.ban > 0));
 	}
 
 	/* The walk-off: play stops (the clock with it, as for the stretcher). The man going off walks to the
@@ -69,6 +69,25 @@
 		subWalks = subWalks.filter(w => w.n < w.end);
 		if (!subWalks.length) { freeze = 0; }
 	}
+	// The ball is out of play: a restart is waiting (throw-in, goal kick, corner, free kick, penalty, kick-off)
+	// or play is stopped. Changes are made only then, as in a real match: the board goes up at the next stoppage.
+	const ballDead = () => !!(deadBall || setPiece || restartWalk || freeze > 0 || goalTimer > 0);
+	let subQueue = [];
+	let subWinAt = [];   // the frame each side last used one of its windows   // your changes asked for while the ball was in play: made at the next stoppage
+	const subsFree = () => subsLeft - subQueue.length;
+	function askSub (off, on) {
+		if (!off || !on || subsFree() <= 0 || subQueue.some(s => s.off === off || s.on === on)) { return; }
+		if ((state !== "play" && state !== "paused") || ballDead()) { makeSub(off, on); return; }
+		subQueue.push({ off, on });
+		toast(`Change ready: ${on.name} on for ${off.name || "your man"} at the next stoppage`, "#f2b52e");
+		updateSubsBtn();
+	}
+	function flushSubs () {
+		const q = subQueue;
+		subQueue = [];
+		for (const s of q) { if (players.includes(s.off) && subPool().includes(s.on)) { makeSub(s.off, s.on); } }
+		if (q.length) { updateSubsBtn(); }
+	}
 	function makeSub (p, pl, quiet = false, extra = false) {   // extra: a concussion substitute, not one of the five (10-injuries)
 		if ((subsLeft <= 0 && !extra) || !players.includes(p) || p.team !== 0) { return; }
 		wentOff.push(p.name);
@@ -98,7 +117,8 @@
 	// fresh man in the same position. Your side gets the same
 	// bench calls while the computer plays it for you (autopilot), so neither side has fresher legs.
 	function cpuSubCheck () {
-		if (tut || shoot || mode === "tutorial" || state !== "play") { return; }
+		if (tut || shoot || mode === "tutorial" || state !== "play" || !ballDead()) { return; }
+		flushSubs();
 		benchCall(1);
 		if (autoPilot) { benchCall(0); }
 	}
@@ -107,9 +127,11 @@
 		if (left <= 0) { return; }
 		const f = 1 - timeLeft / Math.max(1, matchLen), wins = [ 0.58, 0.7, 0.8 ], w = subWin[t];
 		if (w >= wins.length || f < wins[w]) { return; }
+		if (frame - (subWinAt[t] ?? -1e9) < 600) { return; }   // one window a stoppage: the next waits a while
 		const lim = [ 0.74, 0.68, 0.64 ][w];
 		subWin[t] = w + 1;
-		const cands = outfield(t).filter(p => ball.owner !== p && !(setPiece && setPiece.taker === p) && (p.injured || staOf(p) < lim)).sort((a, b) => (b.injured ? 1 : 0) - (a.injured ? 1 : 0) || staOf(a) - staOf(b));
+		subWinAt[t] = frame;
+		const cands = outfield(t).filter(p => ball.owner !== p && !(setPiece && setPiece.taker === p) && !(deadBall && deadBall.taker === p) && !(restartWalk && restartWalk.p === p) && (p.injured || staOf(p) < lim)).sort((a, b) => (b.injured ? 1 : 0) - (a.injured ? 1 : 0) || staOf(a) - staOf(b));
 		// Like for like: a tired defender makes way for a defender (an extra forward for a side behind only propped up the weaker side).
 		for (const p of cands.slice(0, Math.min(left, w + 1 === 3 ? 1 : 2))) {
 			if (t === 1) { cpuSub(p, p.role, p.injured ? "injured" : "tired"); continue; }
@@ -142,8 +164,8 @@
 		const b = $("subsBtn");
 		if (!b) { return; }
 		b.hidden = mode === "tutorial";
-		b.textContent = `Subs (${subsLeft})`;
-		b.classList.toggle("alert", subsLeft > 0 && players.some(p => p.team === 0 && (p.injured || (p.role !== "gk" && staOf(p) < TIRED_STA))));
+		b.textContent = `Subs (${subsFree()})`;
+		b.classList.toggle("alert", subsFree() > 0 && players.some(p => p.team === 0 && (p.injured || (p.role !== "gk" && staOf(p) < TIRED_STA))));
 	}
 
 	const ovCard = () => (ovTitle.closest ? ovTitle.closest(".card") : null);
@@ -168,7 +190,7 @@
 	function renderSubs () {
 		const box = $("subPanel");
 		box.replaceChildren();
-		box.append(el("h3", "", `Substitutions · ${subsLeft} of ${SUBS_MAX} left`));
+		box.append(el("h3", "", `Substitutions · ${subsFree()} of ${SUBS_MAX} left`));
 		const cols = el("div", "subcols"), offCol = el("div", "subcol"), onCol = el("div", "subcol");
 		offCol.append(el("h4", "", "Take off"));
 		const mine = team(0).slice().sort((a, b) => ({ gk: 0, def: 1, mid: 2, fwd: 3 }[a.role] - { gk: 0, def: 1, mid: 2, fwd: 3 }[b.role]));
@@ -195,14 +217,16 @@
 		if (!pool.length) { onCol.append(el("p", "sub-note", "Nobody left to bring on.")); }
 		cols.append(offCol, onCol);
 		box.append(cols);
-		const note = subsLeft <= 0 ? "No changes left this match."
+		const waiting = subQueue.map(q => `${q.on.name} on for ${q.off.name || "your man"}`).join(", ");
+		const note = waiting && !(subPick.off && subPick.on) ? `Waiting for the next stoppage: ${waiting}.`
+			: subsFree() <= 0 ? "No changes left this match."
 			: subPick.off && subPick.on ? `${subPick.on.name} on for ${subPick.off.name}.`
 			: "Pick a player to take off and one to bring on.";
 		box.append(el("p", "sub-note", note));
 		const acts = el("div", "sub-actions"), go = el("button", "primary", "Make the change"), done = el("button", "", "Done");
 		go.type = done.type = "button";
-		go.disabled = !(subPick.off && subPick.on && subsLeft > 0);
-		go.addEventListener("click", () => { makeSub(subPick.off, subPick.on); subPick = {}; renderSubs(); });
+		go.disabled = !(subPick.off && subPick.on && subsFree() > 0);
+		go.addEventListener("click", () => { askSub(subPick.off, subPick.on); subPick = {}; renderSubs(); });
 		done.addEventListener("click", closeSubs);
 		acts.append(go, done);
 		box.append(acts);
