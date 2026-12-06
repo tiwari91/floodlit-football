@@ -55,7 +55,7 @@
 		let zG;
 		if (kind === "place") { zG = 5 + Math.abs(gauss()) * 8; }
 		else if (kind === "dip") { zG = 22 + gauss() * (9 + 4 * q); }
-		else if (kind === "volley") { zG = 24 + gauss() * (20 + 6 * q); }
+		else if (kind === "volley") { zG = 26 + gauss() * (26 + 6 * q); }
 		else { zG = 8 + power * 14 + wild * 10 + dl / 50 + gauss() * (6 + 5 * q + 8 * wild + dl / 60) + Math.max(0, 65 - sho) * 0.4 * power; }
 		zG = clamp(zG, 1.5, o.pen ? 46 : 110);
 		// Gravity on it: lighter than on a floated ball; on the dipper it grows past full by the line (topspin).

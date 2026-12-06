@@ -1090,8 +1090,11 @@
 			}
 			const snap = smooth3(clamp((1.5 - air.t) / 3, 0, 1)) * (1 - smooth3(clamp((-air.t - 5) / 6, 0, 1))), cock = clamp(air.t / 6, 0, 1) * (up + st) * (1 - snap);
 			const goal = air.mine ? !!ball.shot : air.att;
-			r.spine.rotation.z += 0.22 * cock - (goal ? 0.45 : 0.28) * snap * Math.max(up, st, 0.5) - 0.85 * st;
-			r.neck.rotation.z += 0.32 * cock - (goal ? 0.55 : 0.05) * snap + 0.35 * st;
+			// His own header, by what he did with it (30, p.headK): headed down he nods hard through it; a
+			// flick-on is no nod at all, he stays tall and lets it skim on off the top of his head, chin up.
+			const hk = air.mine ? p.headK : null, flick = hk === "flick";
+			r.spine.rotation.z += 0.22 * cock - (flick ? -0.1 : goal ? 0.45 : 0.28) * snap * Math.max(up, st, 0.5) - 0.85 * st;
+			r.neck.rotation.z += 0.32 * cock - (flick ? -0.3 : hk === "down" ? 0.75 : goal ? 0.55 : 0.05) * snap + 0.35 * st;
 		}
 		// Up for a header: legs tucked, arms out, the head snaps forward at the top.
 		if (jump > 0 && !air && (gk || state !== "play")) {   // a keeper going up to claim, a celebration hop (a header's jump is timed from the ball above)
