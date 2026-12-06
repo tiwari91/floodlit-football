@@ -89,7 +89,7 @@
 			// pushes him back is running on the spot.
 			const nx = p.x + mx, ny = p.y + my;
 			if (players.some(q => q !== p && Math.hypot(q.x - nx, q.y - ny) < 27 && Math.hypot(q.x - nx, q.y - ny) < dist(q, p))) { mx = my = 0; }
-			if (mine && a !== null) { p.dir = a; p.x += mx; p.y += my; p.vx = mx; p.vy = my; }
+			if (mine && a !== null && !isDown(p)) { p.dir = a; p.x += mx; p.y += my; p.vx = mx; p.vy = my; }   // on the grass, he gets up first
 			if (p.flare <= 0) { p.flareWith = null; p.flareGather = null; }
 		}
 	}

@@ -88,6 +88,18 @@
 	// slows him from there, further on a wet pitch (it used to be twice a sprint all the way, from a standing start
 	// too). When it is over he is on the grass: SLIDE_UP frames getting to his feet before he can run again.
 	const SLIDE_UP = 12;
+	// At a stoppage (the per-player step does not run): a slide or lunge ends where he is, without carrying him on,
+	// and the get-up runs its course. Their clocks used to stop with play, so a man who slid in and gave the foul lay
+	// in the slide pose through the whole free-kick set-up, walked to his mark or into a flare-up lying down.
+	function downTick (p) {
+		if (p.slideCd > 0) { p.slideCd--; }
+		if (p.lungeCd > 0) { p.lungeCd--; }
+		if (p.slideAI > 0) { if (--p.slideAI <= 0) { p.upT = SLIDE_UP; } }
+		else if (p.lunge > 0) { if (--p.lunge <= 0) { p.upT = SLIDE_UP; } }
+		else if (p.upT > 0) { p.upT--; }
+	}
+	// On the grass (a slide, getting up from one, a fall, a dive): nothing walks him (a flare-up, a set piece's walk to the marks).
+	const isDown = p => p.slideAI > 0 || p.upT > 0 || p.fall > 0 || p.dive > 0 || (p.lunge > 0 && players.indexOf(p) === ctrl);
 	function slideStep (p, first) {
 		if (first || !(p.slideV > 0)) { p.slideV = clamp(Math.max(0, p.vx * Math.cos(p.dir) + p.vy * Math.sin(p.dir)) + 3.2, 4.2, 5.8); }
 		else { p.slideV *= cond.wet ? 0.95 : 0.93; }
@@ -213,7 +225,9 @@
 		windUpBegin();   // a kick from a key press since the last frame
 		frame++;
 		stepReplay();
-		for (const p of players) { if (p.fall > 0) { p.fall--; } if (p.dive > 0) { p.dive--; } if (p.diveCd > 0) { p.diveCd--; } if (p.throwA > 0) { p.throwA--; } if (p.prepKind && frame - p.prepF > 1) { p.prepKind = null; p.prepT = 0; } }
+		// The players' own step (below) runs only in open play: at a stoppage a slide in progress ends where he is and he gets up.
+		const stopped = state !== "play" || freeze > 0;
+		for (const p of players) { if (p.fall > 0) { p.fall--; } if (p.dive > 0) { p.dive--; } if (p.diveCd > 0) { p.diveCd--; } if (p.throwA > 0) { p.throwA--; } if (p.prepKind && frame - p.prepF > 1) { p.prepKind = null; p.prepT = 0; } if (stopped) { downTick(p); } }
 		if (flagCall && --flagCall.t <= 0) { flagCall = null; }
 		// The crowd gets louder as the ball nears either goal, and goes up for goals.
 		if (ball) {
@@ -560,7 +574,9 @@
 				}
 				continue;
 			}
-			if (inFlare(p)) { continue; }   // squaring up, or going over to it: the flare-up walks him (29a)
+			// Squaring up, or going over to it: the flare-up walks him (29a). A slide he was in still ends (the slider
+			// whose foul started it), and he gets up (upT, above) before it walks him anywhere.
+			if (inFlare(p)) { if (p.slideCd > 0) { p.slideCd--; } if (p.slideAI > 0 && --p.slideAI <= 0) { p.upT = SLIDE_UP; } continue; }
 			// AI slide tackles: a defender alongside the carrier sometimes goes to ground.
 			if (p.slideCd > 0) { p.slideCd--; }
 			if (p.slideAI > 0) {

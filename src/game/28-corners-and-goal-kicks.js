@@ -22,6 +22,7 @@
 		if (!w || !players.includes(w.p)) { restartWalk = null; freeze = 0; return; }
 		w.n++;
 		const go = (q, x, y, spd) => {
+			if (isDown(q)) { q.vx = q.vy = 0; return false; }   // on the grass: he gets up first (the walk's time limit still holds)
 			const dx = x - q.x, dy = y - q.y, d = Math.hypot(dx, dy);
 			if (d <= spd) { q.x = x; q.y = y; q.vx = q.vy = 0; return true; }
 			q.vx = dx / d * spd; q.vy = dy / d * spd; q.x += q.vx; q.y += q.vy;
