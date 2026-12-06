@@ -1,6 +1,6 @@
 // Run: node tests/styles.mjs   League and country styles (05a): squads tilt by league, strength per tier stays put,
 // a player keeps a little of his own country's game, squads are deterministic, saves load.
-import { launch, serve, tally } from "./_env.mjs";
+import { launch, serve, tally, hostNoise } from "./_env.mjs";
 const server = serve(8803), URL = server.url;
 process.on("exit", () => server.stop());
 const { check, done } = tally();
@@ -8,7 +8,7 @@ const browser = await launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 const page = await ctx.newPage(), errs = [];
 page.on("pageerror", e => errs.push("pageerror: " + e.message));
-page.on("console", m => { if (m.type() === "error" && !/GL Driver|ERR_NETWORK/.test(m.text())) { errs.push(m.text().slice(0, 200)); } });
+page.on("console", m => { if (m.type() === "error" && !hostNoise(m.text()) && !/ERR_NETWORK/.test(m.text())) { errs.push(m.text().slice(0, 200)); } });
 const ready = () => page.waitForFunction(() => window.__ff && window.__ff.league && window.__ff.league.club && window.__ff.styleOf, null, { timeout: 60000 });
 await page.goto(URL); await page.waitForSelector("#ovButton"); await ready();
 

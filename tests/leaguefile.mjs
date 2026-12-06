@@ -2,7 +2,7 @@
 // Every name here is invented for the test.
 import fs from "node:fs";
 import path from "node:path";
-import { launch, serve, tally, root } from "./_env.mjs";
+import { launch, serve, tally, root, hostNoise } from "./_env.mjs";
 const server = serve(8805), URL = server.url;
 process.on("exit", () => server.stop());
 const { check, done } = tally();
@@ -11,7 +11,7 @@ const browser = await launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: false });
 const page = await ctx.newPage(), errs = [];
 page.on("pageerror", e => errs.push("pageerror: " + e.message));
-page.on("console", m => { if (m.type() === "error" && !/GL Driver|ERR_NETWORK/.test(m.text())) { errs.push(m.text().slice(0, 200)); } });
+page.on("console", m => { if (m.type() === "error" && !hostNoise(m.text()) && !/ERR_NETWORK/.test(m.text())) { errs.push(m.text().slice(0, 200)); } });
 const ready = async () => { await page.waitForSelector("#ovButton"); await page.waitForFunction(() => window.__ff && window.__ff.league && window.__ff.league.club && window.__ff.switchLeague, null, { timeout: 60000 }); };
 
 // Invented names: letters only, so they pass the player-name check.

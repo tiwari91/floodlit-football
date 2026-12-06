@@ -1,5 +1,5 @@
 // Run: node tests/move.mjs   (see tests/_env.mjs for the Playwright and Chrome settings)
-import { launch, serve, sleep, tally, OUT, devices } from "./_env.mjs";
+import { launch, serve, sleep, tally, OUT, devices, hostNoise } from "./_env.mjs";
 const server = serve(8797), URL = server.url;
 const { check, done } = tally();
 const browser = await launch();
@@ -7,7 +7,7 @@ const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
 const page = await ctx.newPage();
 const errs = [];
 page.on("pageerror", e => errs.push("pageerror: " + e.message));
-page.on("console", m => { if (m.type() === "error" && !/GL Driver/.test(m.text())) { errs.push(m.text().slice(0, 160)); } });
+page.on("console", m => { if (m.type() === "error" && !hostNoise(m.text())) { errs.push(m.text().slice(0, 160)); } });
 await page.goto(URL); await page.waitForSelector("#ovButton"); await page.click("#ovButton");
 await page.waitForFunction(() => window.__ff && window.__ff.state === "play", null, { timeout: 90000 });
 
@@ -84,8 +84,8 @@ const anim = await page.evaluate(() => {
 	const owner = F.ball.owner; F.ball.owner = null; F.ball.x = 30; F.ball.y = 30; F.ball.z = 0;
 	const skate = p => {
 		const keep = [ p.x, p.y, p.vx, p.vy, p.dir, p.stride, p.runAmt, p.shuf ], res = {};
-		const saved = {}; for (const k of [ "kickA", "windUp", "lunge", "slideAI", "fall", "celebA", "jump", "dive", "plant", "recv", "jockW", "shieldW", "sta", "sprintAmt", "legK" ]) { saved[k] = p[k]; }
-		Object.assign(p, { kickA: 0, windUp: 0, lunge: 0, slideAI: 0, fall: 0, celebA: 0, jump: 0, dive: 0, plant: 0, recv: 0, jockW: 0, shieldW: 0, sta: 1, sprintAmt: 0, legK: 1 });
+		const saved = {}; for (const k of [ "kickA", "windUp", "lunge", "slideAI", "fall", "celebA", "jump", "dive", "plant", "recv", "jockW", "shieldW", "sta", "sprintAmt", "legK", "kneel", "throwA", "pokeA" ]) { saved[k] = p[k]; }
+		Object.assign(p, { kickA: 0, windUp: 0, lunge: 0, slideAI: 0, fall: 0, celebA: 0, jump: 0, dive: 0, plant: 0, recv: 0, jockW: 0, shieldW: 0, sta: 1, sprintAmt: 0, legK: 1, kneel: 0, throwA: 0, pokeA: 0 });
 		// Skating: a planted sole's ground speed against his own, running forward and backpedalling.
 		for (const [ name, vx, dir ] of [ [ "run", 2.6, 0 ], [ "back", 1.3, Math.PI ] ]) {
 			p.x = F.FW / 2; p.y = F.FH / 2; p.dir = dir; p.vx = vx; p.vy = 0; p.stride = 0; p.runAmt = 0.6; p.shuf = name === "back" ? 1 : 0;
@@ -811,7 +811,10 @@ check("VAR: a checked goal is ruled out (score back, play on with a free kick) o
 // X: a slide tackle on its own key, from further out than a tap of A slides (110 units from the carrier).
 await page.waitForFunction(() => window.__ff.state === "play", null, { timeout: 20000 }).catch(() => {});
 const slideX = await page.evaluate(() => {
-	const F = window.__ff, me = F.human(), o = F.outfield(1)[2];
+	const F = window.__ff;
+	// Back to open play by the game's own frames (the goal that stood is still being celebrated on a slow machine).
+	F.hold = true; for (let i = 0; i < 3000 && F.state !== "play"; i++) { F.step(1); } F.calm(); F.hold = false;
+	const me = F.human(), o = F.outfield(1)[2];
 	F.freeze = 0; F.ball.owner = o; me.lunge = 0; me.lungeCd = 0;
 	me.x = F.FW / 2; me.y = F.FH / 2; o.x = me.x + 110; o.y = me.y; o.vx = o.vy = 0;
 	window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyX", key: "x" }));

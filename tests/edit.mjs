@@ -2,7 +2,7 @@
 // FF_SHOTS=<dir> also saves screenshots of the editor and the import preview there.
 import fs from "node:fs";
 import path from "node:path";
-import { launch, serve, tally, OUT, showTab } from "./_env.mjs";
+import { launch, serve, tally, OUT, showTab, hostNoise } from "./_env.mjs";
 const server = serve(8793), URL = server.url;
 const { check, done } = tally();
 const SHOTS = process.env.FF_SHOTS || OUT;
@@ -12,7 +12,7 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
 const page = await ctx.newPage();
 const errs = [];
 page.on("pageerror", e => errs.push("pageerror: " + e.message));
-page.on("console", m => { if (m.type() === "error" && !/GL Driver|ERR_NETWORK/.test(m.text())) { errs.push(m.text().slice(0, 160)); } });
+page.on("console", m => { if (m.type() === "error" && !hostNoise(m.text()) && !/ERR_NETWORK/.test(m.text())) { errs.push(m.text().slice(0, 160)); } });
 const ready = async () => { await page.waitForSelector("#ovButton"); await page.waitForFunction(() => window.__ff && window.__ff.league && window.__ff.league.club && window.__ff.openEditor, null, { timeout: 60000 }); };
 try {
 	await page.goto(URL); await ready();

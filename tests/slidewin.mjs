@@ -29,4 +29,4 @@ const r = await page.evaluate(() => {
 check("slides happen in live play", r.slides >= 3, JSON.stringify(r));
 check("a man mid-slide never has the ball at his feet", r.owned === 0, JSON.stringify(r));
 check("no page errors", errs.length === 0, errs.join(" | "));
-await browser.close(); done();
+await browser.close(); process.exit(done() ? 1 : 0);

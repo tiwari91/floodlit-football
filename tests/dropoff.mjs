@@ -29,4 +29,4 @@ const r = await page.evaluate(() => {
 });
 check("fast outfielders almost never run backwards (under 3% of samples)", r.fast > 2000 && r.back / r.fast < 0.03, JSON.stringify(r));
 check("no page errors", errs.length === 0, errs.join(" | "));
-await browser.close(); done();
+await browser.close(); process.exit(done() ? 1 : 0);

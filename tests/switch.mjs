@@ -1,5 +1,5 @@
 // Run: node tests/switch.mjs   (see tests/_env.mjs for the Playwright and Chrome settings)
-import { launch, serve, sleep, tally, OUT, devices } from "./_env.mjs";
+import { launch, serve, sleep, tally, OUT, devices, hostNoise } from "./_env.mjs";
 const server = serve(8791), URL = server.url;
 const { check, done } = tally();
 const browser = await launch();
@@ -7,7 +7,7 @@ const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
 const page = await ctx.newPage();
 const errs = [];
 page.on("pageerror", e => errs.push("pageerror: " + e.message));
-page.on("console", m => { if (m.type() === "error" && !/GL Driver/.test(m.text())) { errs.push(m.text().slice(0, 200)); } });
+page.on("console", m => { if (m.type() === "error" && !hostNoise(m.text())) { errs.push(m.text().slice(0, 200)); } });
 await page.goto(URL);
 await page.waitForSelector("#ovButton");
 await page.click("#ovButton");
@@ -16,6 +16,7 @@ await page.waitForFunction(() => window.__ff && window.__ff.state === "play", nu
 // scene: kind = "carrier" (opponent stands on the ball), "loose" (ball lying still), "rolling" (ball rolling to the teammate)
 const scene = (opts) => page.evaluate((o) => {
 	const F = window.__ff;
+	F.calm();   // nothing left over from the last check: a free kick or restart would move everyone mid-check
 	F.timeLeft = 1e9; F.freeze = 0; F.autoSwitchMode = o.mode; F.manualLock = 0; F.switchCd = 0; F.autoHold = 0; F.steerSwitchDone = false;
 	const FW = F.FW, FH = F.FH;
 	const q = F.outfield(1)[3], mine = F.outfield(0), m = mine[2], d = mine[5];
@@ -35,23 +36,26 @@ const scene = (opts) => page.evaluate((o) => {
 	const setDir = (dx, dy) => { const n = Math.hypot(dx, dy) || 1; const want = { ArrowLeft: dx / n < -0.38, ArrowRight: dx / n > 0.38, ArrowUp: dy / n < -0.38, ArrowDown: dy / n > 0.38 }; for (const k in want) { if (want[k] !== arrows[k]) { arrows[k] = want[k]; F.key(k, want[k]); } } };
 	const tgt = () => F.ball.owner || F.ball;
 	if (o.steer) { setDir(tgt().x - m.x, tgt().y - m.y); } else { setDir(0, 0); F.steerAt = -1000; }
-	let involuntary = 0, kinds = [], ran = 0, firstAt = -1, to = null;
+	let involuntary = 0, kinds = [], ran = 0, firstAt = -1, to = null, firstWon = false;
 	const qx = q.x, qy = q.y;
 	for (let i = 0; i < o.frames; i++) {
 		ran++;
 		if (o.kind === "carrier" && !o.far && !(F.ball.owner && F.ball.owner.team === 0)) { F.ball.owner = q; q.x = qx; q.y = qy; q.vx = q.vy = 0; F.ball.x = qx - 18; F.ball.y = qy; F.ball.z = 0; F.ball.vx = F.ball.vy = 0; }
-		const h0 = F.human();
+		const h0 = F.human(), f0 = F.frame;
 		if (o.steer) { const t = tgt(); setDir(t.x - h0.x, t.y - h0.y); } else { setDir(0, 0); }
 		F.step(1);
 		const o2 = F.ball.owner;
 		if (F.human() !== h0) {
-			if (!(o2 && o2.team === 0 && o2 === F.human() && F.lastSwitchKind !== "near")) { involuntary++; kinds.push(F.lastSwitchKind); }
-			if (firstAt < 0) { firstAt = ran; to = F.human() === d ? "d" : F.human() === m ? "m" : "other"; }
+			// A teammate who wins the ball is yours (the first-touch rule, in every mode), even when his slide
+			// knocks it on and it is loose again by the end of the step.
+			const won = (o2 && o2.team === 0 && o2 === F.human()) || F.human().gotAt > f0;
+			if (!(won && F.lastSwitchKind !== "near")) { involuntary++; kinds.push(F.lastSwitchKind); }
+			if (firstAt < 0) { firstAt = ran; firstWon = won; to = F.human() === d ? "d" : F.human() === m ? "m" : "other"; }
 			if (!o.keepGoing) { break; }
 		}
 	}
 	setDir(0, 0);
-	return { involuntary, kinds, ran, firstAt, to, autoHold: F.autoHold, state: F.state, owner: F.ball.owner ? (F.ball.owner.team === 0 ? (F.ball.owner === d ? "d" : "mine") : "theirs") : "loose", humanIsD: F.human() === d };
+	return { involuntary, kinds, ran, firstAt, to, firstWon, autoHold: F.autoHold, state: F.state, owner: F.ball.owner ? (F.ball.owner.team === 0 ? (F.ball.owner === d ? "d" : "mine") : "theirs") : "loose", humanIsD: F.human() === d };
 }, opts);
 
 // 1. The reported case: a loose ball at a teammate's feet, your man 200 away steering toward it.
@@ -72,8 +76,9 @@ check("Aggressive + steering: near-ball switch", r.to === "d" && r.firstAt <= 15
 r = await scene({ mode: "assisted", kind: "loose", steer: true, frames: 30, bothClose: true, ballDx: 20 });
 check("Both close to the ball: your man is left alone (no near switch)", !r.kinds.includes("near"), JSON.stringify(r));
 // 6. The earlier guarantees still hold: a carrier standing 70 from a teammate, you 200 away steering.
+// (Or the teammate wins it himself with a slide that knocks it on: he is yours by the first-touch rule.)
 r = await scene({ mode: "assisted", kind: "carrier", steer: true, frames: 120 });
-check("Assisted + steering toward a carrier: no yank until a teammate is on the ball, then he is yours within a second", r.involuntary === 1 && r.kinds[0] === "near" && r.firstAt > 10 && r.firstAt <= 60 && r.state === "play", JSON.stringify(r));
+check("Assisted + steering toward a carrier: no yank until a teammate is on the ball, then he is yours within a second", ((r.involuntary === 1 && r.kinds[0] === "near") || (r.involuntary === 0 && r.firstWon && r.to === "d")) && r.firstAt > 10 && r.firstAt <= 60 && r.state === "play", JSON.stringify(r));
 r = await scene({ mode: "assisted", kind: "carrier", steer: false, frames: 120 });
 check("Assisted idle: the clearly better defender is picked", r.involuntary === 1 && r.kinds[0] === "idle", JSON.stringify(r));
 r = await scene({ mode: "manual", kind: "carrier", steer: false, frames: 120 });
@@ -117,21 +122,24 @@ const tackleKey = (gap, holdFor, double = 0) => page.evaluate(async ([ gap, hold
 	// The live loop stands still and play is open: between checks a foul or restart left from the last one
 	// (more likely on a busy machine) would otherwise move the players back to a set piece mid-test.
 	F.hold = true; for (let i = 0; i < 30; i++) { F.step(1); }   // a moment between checks first: two taps close together are a double tap (a slide)
-	F.hold = true; F.state = "play";
+	F.hold = true; F.state = "play"; F.calm();   // and nothing left over from it (a slide that fouled after it was measured)
 	F.timeLeft = 1e9; F.freeze = 0; F.autoSwitchMode = "manual"; F.manualLock = 0; F.switchCd = 0; F.autoHold = 0;
 	const q = F.outfield(1)[3], mine = F.outfield(0), m = mine[2];
 	for (const p of F.players) { p.vx = p.vy = 0; p.lunge = 0; p.lungeCd = 0; p.kickCd = 0; }
 	for (const p of F.outfield(1)) { if (p !== q) { p.x = FW - 60; p.y = 40 + 30 * F.outfield(1).indexOf(p); } }
 	for (const p of mine) { if (p !== m) { p.x = 60; p.y = 40 + 30 * mine.indexOf(p); } }
 	q.x = FW * 0.5; q.y = FH / 2; q.dir = Math.PI; m.x = q.x - gap; m.y = q.y; m.dir = 0;
+	// Let go of A with the dice fixed high: a shoulder challenge is neither won (about one in three)
+	// nor called a foul (about one in fifteen), so a check about when the tackle comes is never upset by what it leads to.
+	const letGo = () => { const r = Math.random; Math.random = () => 0.99; try { F.release("KeyA"); } finally { Math.random = r; } };
 	const pin = () => { F.ball.owner = q; q.x = FW * 0.5; q.y = FH / 2; q.vx = q.vy = 0; F.ball.x = q.x - 18; F.ball.y = q.y; F.ball.z = 0; F.ball.vz = 0; F.ball.vx = F.ball.vy = 0; };
 	pin(); F.ctrl = F.players.indexOf(m); F.possTeam = 1;
-	if (double) { F.press("KeyA"); for (let i = 0; i < 4; i++) { F.step(1); pin(); } F.release("KeyA"); for (let i = 0; i < double; i++) { F.step(1); pin(); } if (double > 20) { for (const p of F.players) { p.lunge = 0; p.lungeCd = 0; } } }
+	if (double) { F.press("KeyA"); for (let i = 0; i < 4; i++) { F.step(1); pin(); } letGo(); for (let i = 0; i < double; i++) { F.step(1); pin(); } if (double > 20) { for (const p of F.players) { p.lunge = 0; p.lungeCd = 0; } } }
 	F.press("KeyA");
 	let actedEarly = false, slid = false;
 	for (let i = 0; i < holdFor; i++) { F.step(1); pin(); if (m.lungeCd > 0 || m.lunge > 0) { actedEarly = true; } }
 	const closed = Math.round(gap - Math.hypot(m.x - q.x, m.y - q.y));
-	F.release("KeyA");
+	letGo();
 	const lunge0 = m.lunge;
 	F.step(1);
 	slid = lunge0 > 0 || m.lunge > 0;

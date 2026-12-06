@@ -35,4 +35,4 @@ check("TV shot, ball on the near touchline: the picture shows the near boards an
 check("TV shot, ball in midfield: the same holds", mid.z <= mid.FH + 13 + 60 + 15, JSON.stringify(mid));
 check("no page errors", !errs.length, errs.join(" | "));
 await browser.close();
-done();
+process.exit(done() ? 1 : 0);

@@ -44,4 +44,4 @@ check("last third, no pressure: no ball back to the free man behind", r.late !==
 check("under pressure he still finds a man", r.pressed !== "none", JSON.stringify(r));
 check("no page errors", !errs.length, errs.join(" | "));
 await browser.close();
-done();
+process.exit(done() ? 1 : 0);

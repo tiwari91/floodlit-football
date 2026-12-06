@@ -39,4 +39,4 @@ const end = await page.evaluate(() => ({ state: window.__ff.state, pause: !docum
 check("the full-time card has no official's board left over (added time)", !end.board, JSON.stringify(end));
 check("after full time Pause and Subs are gone", end.state === "full" && !end.pause && !end.subs, JSON.stringify(end));
 check("no page errors", errs.length === 0, errs.join(" | "));
-await browser.close(); done();
+await browser.close(); process.exit(done() ? 1 : 0);

@@ -29,4 +29,4 @@ check("your taker is on his feet over the ball", !r[0].length, JSON.stringify(r)
 check("their taker is on his feet over the ball", !r[1].length, JSON.stringify(r));
 check("no page errors", !errs.length, errs.join(" | "));
 await browser.close();
-done();
+process.exit(done() ? 1 : 0);

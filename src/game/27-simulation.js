@@ -682,8 +682,10 @@
 		} else if (setPiece && ball.owner !== setPiece.taker) {
 			setPiece = null;
 		}
-		stepLimbs();
+		// Clear of a keeper with the ball in his hands first, then the legs: run at him and he is eased back out
+		// each frame, and judged the other way round his legs ran at full speed on the spot (matchSpeed).
 		keepClear();
+		stepLimbs();
 		windUpBegin();
 		syncOwnedBall();
 		stepBall();

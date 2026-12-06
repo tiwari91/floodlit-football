@@ -1,5 +1,5 @@
 // Run: node tests/homegrown.mjs   (the homegrown rule: 18n-homegrown.js)
-import { launch, serve, tally } from "./_env.mjs";
+import { launch, serve, tally, hostNoise } from "./_env.mjs";
 const server = serve(8827), URL = server.url;
 const { check, done } = tally();
 const browser = await launch();
@@ -7,7 +7,7 @@ const errs = [];
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 const page = await ctx.newPage();
 page.on("pageerror", e => errs.push("pageerror: " + e.message));
-page.on("console", m => { if (m.type() === "error" && !/GL Driver|ERR_NETWORK/.test(m.text())) { errs.push(m.text().slice(0, 160)); } });
+page.on("console", m => { if (m.type() === "error" && !hostNoise(m.text()) && !/ERR_NETWORK/.test(m.text())) { errs.push(m.text().slice(0, 160)); } });
 await page.goto(URL); await page.waitForSelector("#ovButton");
 await page.waitForFunction(() => window.__ff && window.__ff.league && window.__ff.league.club, null, { timeout: 60000 });
 const note = () => page.evaluate(() => { const t = [ ...document.querySelectorAll("[role=tab]") ].find(x => /^Transfers/i.test(x.textContent.trim())); t.click(); return document.getElementById("winNote").textContent; });

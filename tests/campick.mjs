@@ -31,4 +31,4 @@ check("the settings select switches the camera too", s.cam === "3d" && s.label =
 await page.reload(); await page.waitForSelector("#ovButton");
 check("the pick is remembered after a reload", (await page.evaluate(() => document.getElementById("camSel").value)) === "3d");
 check("no page errors", errs.length === 0, errs.join(" | "));
-await browser.close(); done();
+await browser.close(); process.exit(done() ? 1 : 0);

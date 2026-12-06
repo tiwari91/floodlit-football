@@ -13,6 +13,34 @@ const from = process.env.FF_PLAYWRIGHT_FROM || path.join(root, "package.json");
 export const { chromium, devices } = createRequire(from)("playwright");
 export const CHROME = process.env.FF_CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Console errors that say nothing about the game, only about the machine it runs on: the GL driver's own chatter,
+// the audio device failing (several browsers share it), and a shader that could not be checked because the GL
+// context was lost (several browsers at once on one GPU). Three.js then reports "Shader Error 0" (or 1282) with
+// VALIDATE_STATUS false and no compile log; a real compile error carries its log ("ERROR: 0:12: ...") and still counts.
+// After several losses Chrome refuses the page a new context ("Web page caused context loss and was blocked"); the
+// page then goes on without 3D, which the checks that need 3D see for themselves.
+export const hostNoise = t => /GL Driver|AudioContext encountered an error from the audio device|caused context loss and was blocked|Error creating WebGL context/.test(t) || (/Shader Error (0|1282) - VALIDATE_STATUS false/.test(t) && !/ERROR: \d+:\d+/.test(t));
+// The game's draws a second over a window of ms, beside the display's own ticks (rAF) and the ticks the game's
+// frame cap lets through (cap: 60 or 30 a second; the same rule as the loop: a tick at least 1000/cap - 2.5 ms
+// after the last one taken). A window in which the page was starved (the display ticking under 50 a second, as
+// happens with several browsers on one machine) is measured again, up to tries times; ok(m) says when a window
+// is good enough to stop. Returns the last window measured.
+export async function drawRate (page, { cap = 60, ms = 2000, tries = 4, ok = () => true, before = null } = {}) {
+	let m = null;
+	for (let k = 0; k < tries; k++) {
+		if (before) { await before(); }   // (put the page back where the window should be measured)
+		m = await page.evaluate(async ([ cap, ms ]) => {
+			const F = window.__ff, MIN = 1000 / cap - 2.5, d0 = F.drawn, t0 = performance.now();
+			let raf = 0, due = 0, lastT = -1e9;
+			await new Promise(res => { function f (t) { raf++; if (t - lastT >= MIN) { due++; lastT = t; } if (performance.now() - t0 < ms) { requestAnimationFrame(f); } else { res(); } } requestAnimationFrame(f); });
+			const s = (performance.now() - t0) / 1000;
+			return { fps: +((F.drawn - d0) / s).toFixed(1), raf: +(raf / s).toFixed(1), due: +(due / s).toFixed(1), ms: +F.drawMs.toFixed(2) };
+		}, [ cap, ms ]);
+		m.starved = m.raf < 50; m.tries = k + 1;
+		if (ok(m)) { break; }
+	}
+	return m;
+}
 export function serve (port) {
 	port += Number(process.env.FF_PORT_SHIFT || 0);   // a second checkout running its checks at the same time picks another port
 	// A port still held (a server left over from a crashed run, or another checkout's) would serve someone
@@ -36,8 +64,16 @@ while os.getppid() == ppid:
 	spawnSync("python3", [ "-c", `import socket,time\nfor _ in range(200):\n    try:\n        socket.create_connection(("127.0.0.1", ${port}), 0.2).close(); break\n    except OSError: time.sleep(0.05)` ]);
 	return { url: `http://127.0.0.1:${port}/index.html?test`, stop, close: stop };
 }
-export function launch () {
-	return chromium.launch({ executablePath: CHROME, headless: true, args: [ "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required" ] });
+// Playwright gives up on a click or a wait after 30 s. Several suites at once (and anything else the machine is
+// doing) can stall a page that long while it loads three.js or builds a scene, so every page here waits up to
+// FF_TIMEOUT ms (default 90 s) for an action. A check's own explicit timeout is left as it is.
+const ACTION_TIMEOUT = Number(process.env.FF_TIMEOUT || 90000);
+export async function launch () {
+	const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: [ "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required" ] });
+	const newContext = browser.newContext.bind(browser), newPage = browser.newPage.bind(browser);
+	browser.newContext = async (...a) => { const ctx = await newContext(...a); ctx.setDefaultTimeout(ACTION_TIMEOUT); return ctx; };
+	browser.newPage = async (...a) => { const page = await newPage(...a); page.setDefaultTimeout(ACTION_TIMEOUT); return page; };
+	return browser;
 }
 export function tally () {
 	let pass = 0, fail = 0;

@@ -65,8 +65,9 @@
 		return vic && dist(vic, p) < 60 ? flareUp(p, vic, false, "", { tackle: true }) : null;
 	}
 	// In a flare-up the flare-up walks him, not the match: the match leaves him alone (27). The man on the ball
-	// and the one you control play on.
-	function inFlare (p) { return p.flare > 0 && p.role !== "gk" && ball.owner !== p && !(p.team === 0 && players.indexOf(p) === ctrl); }
+	// and the one you control play on, and so does a man a loose pass is meant for: the match runs him onto it (27),
+	// and walking him to the flare-up as well moved him twice in a frame, his feet twice as fast as his legs.
+	function inFlare (p) { return p.flare > 0 && p.role !== "gk" && ball.owner !== p && !(p.team === 0 && players.indexOf(p) === ctrl) && !((p === receiver || p === ball.intended) && !ball.owner); }
 	// Each frame: the two face off and lean in; the others drift toward them. Called from the commentary tick.
 	// The step is also his speed, so his legs walk at the pace he really moves.
 	function flareTick () {

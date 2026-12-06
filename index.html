@@ -12622,8 +12622,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		} else if (setPiece && ball.owner !== setPiece.taker) {
 			setPiece = null;
 		}
-		stepLimbs();
+		// Clear of a keeper with the ball in his hands first, then the legs: run at him and he is eased back out
+		// each frame, and judged the other way round his legs ran at full speed on the spot (matchSpeed).
 		keepClear();
+		stepLimbs();
 		windUpBegin();
 		syncOwnedBall();
 		stepBall();
@@ -13358,8 +13360,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		return vic && dist(vic, p) < 60 ? flareUp(p, vic, false, "", { tackle: true }) : null;
 	}
 	// In a flare-up the flare-up walks him, not the match: the match leaves him alone (27). The man on the ball
-	// and the one you control play on.
-	function inFlare (p) { return p.flare > 0 && p.role !== "gk" && ball.owner !== p && !(p.team === 0 && players.indexOf(p) === ctrl); }
+	// and the one you control play on, and so does a man a loose pass is meant for: the match runs him onto it (27),
+	// and walking him to the flare-up as well moved him twice in a frame, his feet twice as fast as his legs.
+	function inFlare (p) { return p.flare > 0 && p.role !== "gk" && ball.owner !== p && !(p.team === 0 && players.indexOf(p) === ctrl) && !((p === receiver || p === ball.intended) && !ball.owner); }
 	// Each frame: the two face off and lean in; the others drift toward them. Called from the commentary tick.
 	// The step is also his speed, so his legs walk at the pace he really moves.
 	function flareTick () {
@@ -26279,6 +26282,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			olaTest () { crowdMood.olaT = 15; crowdMood.olaLast = performance.now(); },
 			raiseFlagTest (kind) { raiseFlag(ball.x, kind === "offside" ? "off" : "out"); flagCall.t = 600; },
 			step (n = 1) { for (let i = 0; i < n; i++) { snapshotPrev(); update(); } },
+			// Open play with nothing pending: any free kick, restart walk, review or pass in flight left over from
+			// an earlier check (a slide that fouled after it was measured) is dropped, and nobody is mid-tackle or squaring up.
+			calm () { setPiece = null; deadBall = null; restartWalk = null; review = null; cornerPlan = null; stretcher = null; receiver = null; freeze = 0; for (const p of players) { p.lunge = 0; p.lungeCd = 0; p.fall = 0; p.kickCd = 0; p.vx = p.vy = 0; p.flare = 0; p.flareWith = null; p.flareGather = null; } },
 			fmtClock,
 			key (code, on) { if (on) { keys.add(code); } else { keys.delete(code); } },
 			press (code) { window.dispatchEvent(new KeyboardEvent("keydown", { code })); },

@@ -36,4 +36,4 @@ check("about 50 seconds of open play ran", r.live > 1500, JSON.stringify(r));
 check("nobody ran on the spot (legs at a run, feet under 40% of it, 10 frames or more)", r.cases === 0, JSON.stringify(r));
 check("no page errors", !errs.length, errs.join(" | "));
 await browser.close();
-done();
+process.exit(done() ? 1 : 0);

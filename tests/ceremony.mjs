@@ -1,6 +1,6 @@
 // Run: node tests/ceremony.mjs   The trophy ceremony: it starts, it can be skipped, it leaves nothing behind.
 // FF_SHOTS=<dir> also saves a picture of each part.
-import { launch, serve, sleep, tally } from "./_env.mjs";
+import { launch, serve, sleep, tally, hostNoise, drawRate as rateOf } from "./_env.mjs";
 const server = serve(8800), URL = server.url;
 process.on("exit", () => server.stop());   // never leave the server behind, even on a failure
 const { check, done } = tally();
@@ -12,20 +12,20 @@ async function open (gfx, extra = {}) {
 	const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, ...extra });
 	const page = await ctx.newPage(), errs = [];
 	page.on("pageerror", e => errs.push("pageerror: " + e.message));
-	page.on("console", m => { if (m.type() === "error" && !/GL Driver|ERR_NETWORK/.test(m.text())) { errs.push(m.text().slice(0, 200)); } });
+	page.on("console", m => { if (m.type() === "error" && !hostNoise(m.text()) && !/ERR_NETWORK/.test(m.text())) { errs.push(m.text().slice(0, 200)); } });
 	await page.addInitScript(g => { localStorage.setItem("ff-cam2", "tv"); if (g) { localStorage.setItem("ff-gfx", g); } }, gfx);
 	await page.goto(URL); await page.waitForSelector("#ovButton");
-	await page.waitForFunction(() => window.__ff && window.__ff.league && window.__ff.league.club, null, { timeout: 60000 });
+	await page.waitForFunction(() => window.__ff && window.__ff.league && window.__ff.league.club, null, { timeout: 120000 });
 	if (gfx) { await page.evaluate(g => window.__ff.setGfx(g), gfx); }
 	await page.click("#ovButton");
 	// Both halves cut short: the whistle, the half-time card, the whistle again.
 	for (let half = 0; half < 3; half++) {
-		await page.waitForFunction(() => [ "play", "half", "full" ].includes(window.__ff.state), null, { timeout: 60000 });
+		await page.waitForFunction(() => [ "play", "half", "full" ].includes(window.__ff.state), null, { timeout: 120000 });
 		const st = await page.evaluate(() => window.__ff.state);
 		if (st === "full") { break; }
 		if (st === "half") { await page.click("#ovButton"); await page.waitForFunction(() => window.__ff.state === "play", null, { timeout: 30000 }); }
 		await page.evaluate(() => { window.__ff.timeLeft = 0.05; });
-		await page.waitForFunction(() => window.__ff.state !== "play", null, { timeout: 60000 });
+		await page.waitForFunction(() => window.__ff.state !== "play", null, { timeout: 120000 });
 	}
 	await page.waitForFunction(() => window.__ff.state === "full", null, { timeout: 30000 });
 	await sleep(800);
@@ -40,7 +40,9 @@ const drawRate = page => page.evaluate(async () => { const F = window.__ff, d0 =
 	const started = await page.evaluate(() => { const F = window.__ff; F.celebrateTrophy("league trophy"); return F.ceremonyInfo(); });
 	check("the ceremony starts after a title is won", started.on && started.phase === "stage" && started.team >= 5 && started.tEnd > 25 && started.tEnd < 50, JSON.stringify(started));
 	const shot = async (name, t) => {
-		await page.evaluate(t => window.__ff.ceremonySeek(t), t); await sleep(1100);
+		const d0 = await page.evaluate(t => { window.__ff.ceremonySeek(t); return window.__ff.drawn; }, t); await sleep(1100);
+		// The captions and the phase follow the pictures: on a machine too busy to draw, wait for a few to be drawn.
+		await page.waitForFunction(d0 => window.__ff.drawn >= d0 + 3, d0, { timeout: 30000 }).catch(() => {});
 		const info = await page.evaluate(() => window.__ff.ceremonyInfo());
 		if (SHOTS) { await snap(page, `${SHOTS}/${name}.png`); }
 		return info;
@@ -72,7 +74,7 @@ const drawRate = page => page.evaluate(async () => { const F = window.__ff, d0 =
 	check("a tap skips it", tapped.why === "skip", JSON.stringify(tapped));
 	// It plays to the end on its own.
 	await page.evaluate(() => { const F = window.__ff; F.celebrateTrophy("Continental Champions Cup"); F.ceremonySeek(F.ceremonyInfo().tEnd - 0.4); });
-	await sleep(1500);
+	await page.waitForFunction(() => !window.__ff.ceremonyInfo().on, null, { timeout: 15000 }).catch(() => {});   // its last 0.4 s, however slowly they are drawn
 	const ended = await page.evaluate(() => ({ info: window.__ff.ceremonyInfo(), last: window.__ff.lastCeremony() }));
 	check("left alone it ends by itself", !ended.info.on && ended.last.why === "done", JSON.stringify(ended));
 	const m3 = await mem(page);
@@ -84,15 +86,18 @@ const drawRate = page => page.evaluate(async () => { const F = window.__ff, d0 =
 	const { ctx, page, errs } = await open("light");
 	const s = await page.evaluate(() => { const F = window.__ff; F.celebrateTrophy("League Cup"); return F.ceremonyInfo(); });
 	await sleep(500);
-	await page.evaluate(t => window.__ff.ceremonySeek(t), s.tLift + 1.5); await sleep(800);
-	const lift = await drawRate(page);
+	// Holding 30: at least 24 drawn a second. A window in which the whole page was starved (the display itself
+	// ticking under 50 a second, several browsers on one machine) is measured again; if every one is, it still
+	// passes when Light drew on (nearly) every tick its 30 cap allowed and a picture costs under 33 ms.
+	const hold30 = m => m.fps >= 24 || (m.starved && m.fps >= m.due * 0.8 && m.ms < 33);
+	const at = t => async () => { await page.evaluate(t => window.__ff.ceremonySeek(t), t); await sleep(800); };
+	const lift = await rateOf(page, { cap: 30, ok: hold30, before: at(s.tLift + 1.5) });
 	if (SHOTS) { await snap(page, `${SHOTS}/ceremony-light-lift.png`); }
-	await page.evaluate(t => window.__ff.ceremonySeek(t), s.tParade + 3); await sleep(800);
-	const parade = await drawRate(page);
+	const parade = await rateOf(page, { cap: 30, ok: hold30, before: at(s.tParade + 3) });
 	if (SHOTS) { await snap(page, `${SHOTS}/ceremony-light-parade.png`); }
 	console.log(`Light: lift ${JSON.stringify(lift)}, parade ${JSON.stringify(parade)}`);
 	const light = await page.evaluate(() => window.__ff.ceremonyInfo());
-	check("Light draws a simpler ceremony (fewer objects) and holds 30 frames a second", light.on && lift.fps >= 24 && parade.fps >= 24, JSON.stringify({ light, lift, parade }));
+	check("Light draws a simpler ceremony (fewer objects) and holds 30 frames a second", light.on && hold30(lift) && hold30(parade), JSON.stringify({ light, lift, parade }));
 	await page.keyboard.press("Escape");
 	check("no console errors (Light)", errs.length === 0, errs.join(" | "));
 	await ctx.close();

@@ -1,5 +1,5 @@
 // Run: node tests/props.mjs   The Polyfork match-day kit round the pitch: loaded, merged, at true size, not on Light.
-import { launch, serve, sleep, tally, OUT } from "./_env.mjs";
+import { launch, serve, sleep, tally, OUT, hostNoise } from "./_env.mjs";
 const server = serve(8813), URL = server.url;
 const { check, done } = tally();
 const browser = await launch();
@@ -16,7 +16,7 @@ const props = page => page.evaluate(() => {
 async function open (fmt, gfx) {
 	const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } }), page = await ctx.newPage(), errs = [];
 	page.on("pageerror", e => errs.push("pageerror: " + e.message));
-	page.on("console", m => { if ((m.type() === "error" && !/GL Driver/.test(m.text())) || /Polyfork/.test(m.text())) { errs.push(m.text().slice(0, 160)); } });
+	page.on("console", m => { if ((m.type() === "error" && !hostNoise(m.text())) || /Polyfork/.test(m.text())) { errs.push(m.text().slice(0, 160)); } });
 	await page.addInitScript(([ f, g ]) => { localStorage.setItem("ff-cam2", "tv"); localStorage.setItem("ff-fmt", f); localStorage.setItem("ff-gfx", g); localStorage.setItem("ff-mode", "friendly"); }, [ fmt, gfx ]);
 	await page.goto(URL); await sleep(1500);
 	await page.click("#ovButton"); await sleep(6500);
