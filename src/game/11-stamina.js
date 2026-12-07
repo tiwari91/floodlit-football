@@ -19,7 +19,7 @@
 	}
 	let possFrames = [ 0, 0 ];
 	// Counts for the test harness and the match report: both sides, counted where they happen.
-	const newTally = () => ({ shots: [ 0, 0 ], heads: [ 0, 0 ], headGoals: [ 0, 0 ], corners: [ 0, 0 ], cornerGoals: [ 0, 0 ], claims: [ 0, 0 ], punches: [ 0, 0 ], crosses: [ 0, 0 ], clears: [ 0, 0 ], goals: [ 0, 0 ], offsides: [ 0, 0 ], fks: [ 0, 0 ], fkGoals: [ 0, 0 ], pens: [ 0, 0 ], penGoals: [ 0, 0 ], spills: [ 0, 0 ], indirect: 0, walks: 0, tight: 0, by: {}, carry: [ [], [] ], dribbleShots: [ 0, 0 ], air: { none: 0, attWin: 0, defWin: 0, noAct: 0 } });
+	const newTally = () => ({ shots: [ 0, 0 ], heads: [ 0, 0 ], headGoals: [ 0, 0 ], corners: [ 0, 0 ], cornerGoals: [ 0, 0 ], claims: [ 0, 0 ], punches: [ 0, 0 ], crosses: [ 0, 0 ], clears: [ 0, 0 ], goals: [ 0, 0 ], offsides: [ 0, 0 ], fks: [ 0, 0 ], fkGoals: [ 0, 0 ], pens: [ 0, 0 ], penGoals: [ 0, 0 ], spills: [ 0, 0 ], saves: [ 0, 0 ], blocks: [ 0, 0 ], yellows: [ 0, 0 ], reds: [ 0, 0 ], indirect: 0, walks: 0, tight: 0, by: {}, carry: [ [], [] ], dribbleShots: [ 0, 0 ], air: { none: 0, attWin: 0, defWin: 0, noAct: 0 } });
 	let tally = newTally(), cornerAt = [ -9999, -9999 ];
 	// Per-player counts for the test harness (headers won, runs, tackles), keyed team-index.
 	const tallyBy = (p, k) => {

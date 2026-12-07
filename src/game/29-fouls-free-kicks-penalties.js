@@ -1,7 +1,7 @@
 	/* ---------- fouls, free kicks, penalties ---------- */
 	// A foul by `off` on `vic`: a free kick where it happened, or a penalty in the box.
 	// From behind it's likely a yellow card and sometimes an injury.
-	function commitFoul (off, vic, behind) {
+	function commitFoul (off, vic, behind, how = {}) {   // how: { yellow, hurt } odds for a foul of another kind (a tug, a push)
 		if (state !== "play" || setPiece || tut || inHands(vic)) { return; }
 		if (shoot) { if (shoot.live) { sfx("whistle"); shootEnd(off.team === shoot.att ? "Foul by the attacker" : "Foul in the box: no goal, retaken next round"); } return; }
 		const t = vic.team;
@@ -12,7 +12,7 @@
 		let card = "", red = false;
 		const mark = kind => { if (off.team === 0 && off.name && leagueMatch) { matchCards.push({ id: keyOf(off), name: off.name, kind }); } };
 		if (behind && off.role !== "gk" && Math.random() < 0.08) { red = true; card = "Straight red card"; mark("r"); }
-		else if (Math.random() < (behind ? 0.5 : 0.1)) {
+		else if (Math.random() < (how.yellow ?? (behind ? 0.5 : 0.1))) {
 			off.yellow = (off.yellow || 0) + 1;
 			if (off.yellow >= 2 && off.role !== "gk") { red = true; card = "Second yellow, red card"; mark("r2"); }
 			else { card = "Yellow card"; mark("y"); }
@@ -21,7 +21,7 @@
 		if (red && team(off.team).length - 1 < (N === 11 ? 7 : 3)) { red = false; card = "Yellow card, last warning"; matchCards = matchCards.filter(c => !((c.id || c.name) === keyOf(off) && c.kind !== "y")); }
 		let hurt = false, serious = false;
 		const rough = { hard: 1.6, normal: 1, careful: 0.6 }[tackling[off.team]] || 1;
-		if (!vic.injured && Math.random() < (behind ? 0.2 : 0.05) * rough) {
+		if (!vic.injured && Math.random() < (how.hurt ?? (behind ? 0.2 : 0.05)) * rough) {
 			hurt = true;
 			serious = Math.random() < (behind ? 0.42 : 0.22) * (rough > 1 ? 1.25 : 1) && !tut && !shoot;
 			noteInjury(vic, rollInjury(serious));
@@ -30,7 +30,7 @@
 		benchReact("foul", { fouled: t, offender: off.team, card: !!card, red });   // the touchline cam: the fouled side's manager lets the referee know
 		vic.fall = FALL_T; vic.vx = vic.vy = 0;
 		ev3d("foul");
-		{ const s = off.team === 0 ? stats : oppStats; s.fouls = (s.fouls || 0) + 1; if (card) { s.cards = (s.cards || 0) + 1; } }
+		{ const s = off.team === 0 ? stats : oppStats; s.fouls = (s.fouls || 0) + 1; if (card) { s.cards = (s.cards || 0) + 1; tally[red ? "reds" : "yellows"][off.team]++; } }
 		sfx("foul");
 		const inBox = inAttackBox(vic) && Math.abs(vic.x - attackX(t)) < FMT.box + 20;
 		const who = off.name ? ` by ${off.name}` : "";

@@ -528,6 +528,7 @@
 			const gk = ball.pen.gk;
 			gk.y = ball.y; gk.x = ball.x;
 			ball.pen = null;
+			tally.saves[gk.team]++;
 			ooh();
 			crowdReact("save", gk.team);
 			// Half the time he can only push it back out, and the rebound is anyone's (more so on a wet ball).
@@ -538,6 +539,11 @@
 		}
 		if (!ball.owner) {
 			if (aerial()) { return; }
+			// A cross struck into the man closing the crosser down comes off him, up and usually behind for a corner.
+			if (ball.cross && !ball.cross.hit && ball.z < 24 && frame - (ball.kickedAt || -99) < 8) {
+				const q = players.find(m => m.team !== lastTouch && m.role !== "gk" && !isDown(m) && dist(m, ball) < 30);
+				if (q) { ball.cross.hit = true; if (Math.random() < CROSS_BLOCK) { blockCross(q); return; } }
+			}
 			let taker = null, td = Infinity;
 			for (const p of players) {
 				if (p.kickCd > 0) { continue; }
@@ -569,11 +575,11 @@
 						// A keeper who has seen it all the way from distance is set for it: the shot he gets to from
 						// thirty yards is rarely the one that beats him; a strike from close in is all reflexes.
 						const seen = ball.pen ? 0 : clamp((frame - (ball.kickedAt ?? frame) - SEEN_0) / SEEN_T, 0, 1);
-						if (!(ball.pen && ball.pen.gk === p) && Math.random() > 1 - Math.max(0, 1 - save * 1.2) * (1 - SEEN_K * seen)) { ball.beaten = p; continue; }
+						if (!(ball.pen && ball.pen.gk === p) && Math.random() > 1 - Math.max(0, 1 - save * SAVE_K) * (1 - SEEN_K * seen)) { ball.beaten = p; continue; }
 					}
 					else {
 						// Outfielders don't catch a hard ball; defenders may get in the way of it.
-						if (p.team !== lastTouch && Math.random() < 0.12 * defMul(p)) { blockShot(p); return; }   // (0.17 before defenders jockeyed: they now stand in the way far more often)
+						if (p.team !== lastTouch && Math.random() < SHOT_BLOCK * defMul(p)) { blockShot(p); return; }
 						continue;
 					}
 				}
@@ -581,13 +587,20 @@
 			}
 			if (taker && taker.role === "gk") { saveMark(taker); }   // (27: the ball is shown on into his gloves)
 			if (taker && taker.role === "gk" && speed > 11) {
+				if (ball.shot && ball.lastBy && ball.lastBy.team !== taker.team) { tally.saves[taker.team]++; }
 				ooh(); ev3d("save", taker.team); crowdReact("save", taker.team); benchReact("near", { team: taker.team });
 				if (ball.lastBy && ball.lastBy.team !== taker.team) { moment("save", ball.lastBy, { keeper: taker, shooter: ball.lastBy }); }
 				// Not every save sticks: a hard shot or a wet ball can be spilled back into play.
 				if (Math.random() < 0.1 + (speed > 14 ? 0.06 : 0) + 0.7 * (1 - cond.handling)) { spill(taker, cond.wet ? "Spilled" : "Parried"); return; }
+				// A real keeper turns a good share of the shots he gets to round the post or over the bar rather than
+				// holding them: a firm one, one at full stretch, or one under the bar (they used to stick almost every time).
+				if (ball.shot && Math.random() > 1 - TIP_BEHIND * (speed > 14 ? 1.3 : 1) * (Math.abs(ball.y - taker.y) > 14 || ball.z > 30 ? 1.4 : 0.7)) { spill(taker, "Tipped round", true); return; }   // (the top of the draw: the spill above takes the bottom)
 			}
 			// A man on the grass mid-slide does not stop a loose ball at his feet: it comes off his boot.
 			if (taker && taker.role !== "gk" && (taker.slideAI > 0 || taker.lunge > 0)) { knockOn(taker, ball.vx, ball.vy); return; }
+			// A man stretching to cut out the other side's pass does not always kill it: a firm one comes off his leg
+			// and runs loose at an angle, out of play now and then (every cut-out used to stick to his boot).
+			if (taker && taker.role !== "gk" && taker.team !== lastTouch && taker !== (receiver || ball.intended) && ball.z < 16 && speed > 3 && !steered(taker) && Math.random() < CUT_OFF_LEG * clamp((speed - 3) / 5, 0.3, 1)) { offLeg(taker, speed); return; }
 			if (taker) { gainBall(taker); }
 			return;
 		}
@@ -597,6 +610,7 @@
 		// and only one challenger gets a go each step, so two men closing you down
 		// don't double the odds.
 		const settling = steered(o) && frame - (o.gotAt || 0) < 22;
+		if (duelFoul(o)) { return; }
 		for (const q of players) {
 			if (q.team === o.team || q.kickCd > 0 || q.role === "gk" && rel(q.team, q.x) > 160 * GH) { continue; }
 			const isHuman = steered(q);
@@ -627,6 +641,13 @@
 				const a = Math.atan2(ball.y - q.y, ball.x - q.x);
 				q.pokeA = POKE_N3; q.missT = TACKLE_MISS; q.kickCd = TACKLE_MISS + 14; q.dir = a;
 				q.vx = q.vx * 0.4 + Math.cos(a) * 1.3; q.vy = q.vy * 0.4 + Math.sin(a) * 1.3;   // the step in after it
+				// A leg that goes in and misses the ball often catches the man: most fouls in a real match are
+				// standing challenges that arrive late, more so from behind, from a tired or rattled tackler, or with
+				// the tackling set to Hard. In his own box a defender holds back (a penalty is a big price).
+				const moving = Math.hypot(o.vx, o.vy) > 0.5;
+				const behind = moving && Math.cos(Math.atan2(o.y - q.y, o.x - q.x) - Math.atan2(o.vy, o.vx)) > 0.55;
+				const late = MISS_FOUL * (behind ? 1.8 : 1) * (1.5 - 0.5 * staOf(q)) * (1 + 0.5 * edge(1 - q.team)) * TACKLE_FX[tackling[q.team]].foul * (inOwnBox(q) ? 0.35 : 1);
+				if (Math.random() < late) { commitFoul(q, o, behind && Math.random() < 0.5); return; }
 			}
 			// A slide that arrives and misses the ball takes the man instead, from behind most of all.
 			if (!won && sliding && !q.slideHit) {
@@ -655,10 +676,35 @@
 		}
 	}
 
+	// Fouls in the run of play. The computer's defenders jockey and seldom dive in, so standing tackles alone gave
+	// about one foul in five matches; in a real match most fouls come from the duels around the ball: a man
+	// leaning on a striker's back as the ball reaches him, and the defender a carrier has just gone past, who does
+	// not let him go (a tug of the shirt, an arm across him, a clip of the heels: often a booking when it stops an
+	// attack). Each chance is taken once per carry and defender; likelier the nearer his own goal the danger is,
+	// from a tired or rattled man and with the tackling set to Hard, and seldom in his own box.
+	const BACK_FOUL = 0.26, BEATEN_FOUL = 0.45;
+	function duelFoul (o) {
+		if (shoot || tut || o.role === "gk" || setPiece || frame - (o.gotAt || 0) < 1) { return false; }
+		const fresh = frame - o.gotAt <= 2, key = o.gotAt * 64 + o.idx + o.team * 32;
+		const atGoal = Math.hypot(o.vx, o.vy) > 1.2 && Math.cos(Math.atan2(FH / 2 - o.y, attackX(o.team) - o.x) - Math.atan2(o.vy, o.vx)) > 0.3;
+		if (!fresh && !atGoal) { return false; }
+		for (const q of players) {
+			if (q.team === o.team || q.role === "gk" || steered(q) || isDown(q) || q.beatKey === key) { continue; }
+			const d = dist(q, o), past = rel(q.team, q.x) - rel(q.team, o.x);   // past > 0: the carrier is nearer q's goal than q is
+			const kind = fresh && d < 30 ? "back" : atGoal && d < 36 && past > 6 ? "beaten" : null;
+			if (!kind) { continue; }
+			q.beatKey = key;
+			const danger = clamp(1.4 - rel(q.team, o.x) / (FW * 0.5), 0.4, 1.4);
+			const chance = (kind === "back" ? BACK_FOUL : BEATEN_FOUL * danger) * (1.5 - 0.5 * staOf(q)) * (1 + 0.5 * edge(1 - q.team)) * TACKLE_FX[tackling[q.team]].foul * (inOwnBox(q) ? 0.3 : 1);
+			if (Math.random() < chance) { commitFoul(q, o, false, { yellow: kind === "beaten" ? 0.45 * danger : 0.1, hurt: 0.02 }); return true; }
+		}
+		return false;
+	}
+
 	// A keeper sees a shot coming (contest): from SEEN_0 frames after the strike he is getting set, and by SEEN_T more
 	// the chance of the ball beating him once he reaches it is down by SEEN_K.
-	const SEEN_0 = 10, SEEN_T = 20, SEEN_K = 0.7;
-	const TACKLE_TRY = 0.03, TACKLE_MISS = 16;   // the computer's standing tackle: how often the leg goes in (a frame, in reach), and the frames a miss costs him
+	const SEEN_0 = 10, SEEN_T = 20, SEEN_K = 0.7, SAVE_K = 1.3;   // SAVE_K: how surely a keeper who gets to a shot keeps it out (1.2 let in two in five of the shots on target; a real keeper saves about seven in ten)
+	const TACKLE_TRY = 0.03, TACKLE_MISS = 16, MISS_FOUL = 0.1;   // the computer's standing tackle: how often the leg goes in (a frame, in reach), and the frames a miss costs him
 	// A header at goal: better finishers place it; everyone else just gets it on target, maybe.
 	function header (p) {
 		const gx = attackX(p.team) + (p.team === 0 ? 20 : -20), sho = A(p, "sho"), z0 = Math.max(6, ball.z);
@@ -699,7 +745,12 @@
 		const hp = headPower(p, away > 0 ? 0 : Math.PI), far = clamp(1 + 0.08 * phyD(p) + 0.025 * (hp.vin - 7) + 0.1 * hp.run - (contested ? 0.12 : 0), 0.78, 1.22);
 		// High and wide: away from goal and out towards the flank the ball came from, never back across the six-yard box.
 		const wide = Math.sign(p.y - FH / 2) || (Math.random() < 0.5 ? 1 : -1);
-		kick(p, p.x + away * (190 + Math.random() * 120) * Math.sqrt(S), clamp(p.y + wide * (110 + Math.random() * 170), 40, FH - 40), (10 + Math.random() * 3) * far, "header");
+		// With a man on his back, or the ball whipped across him from the byline, it can come off the side of his
+		// head and go behind: real defenders concede a good share of a match's corners that way.
+		if (Math.random() < (contested ? 0.3 : 0.12)) {
+			kick(p, p.x - away * (120 + Math.random() * 80), FH / 2 + wide * (FMT.goal / 2 + (40 + Math.random() * 120) * GH), 5 + Math.random() * 3, "header");   // wide of the post, never back into his own goal
+		}
+		else { kick(p, p.x + away * (190 + Math.random() * 120) * Math.sqrt(S), clamp(p.y + wide * (110 + Math.random() * 170), 40, FH - 40), (10 + Math.random() * 3) * far, "header"); }
 		ball.z = z0;
 		ball.vz = (4.6 + Math.random() * 1.8) * (0.6 + 0.4 * far);
 		ball.headed = true;
@@ -781,7 +832,7 @@
 	// A ball dropping at head height: the nearest two go up for it, one from each side if
 	// they are both close; the better placed (and the better in the air) wins it. The
 	// keeper claims it in his own area instead (see contest).
-	const JUMP = 22, HEAD_DOWN = 0.6;   // HEAD_DOWN: how many headers at goal (met above the shoulder) are headed down into the turf
+	const JUMP = 22, HEAD_DOWN = 0.6, AIR_FOUL = 0.1;   // HEAD_DOWN: how many headers at goal (met above the shoulder) are headed down into the turf; AIR_FOUL: how often the man beaten in the air climbs all over the one who won it (0.04 gave too few fouls)
 	let headIntent = null;   // what you asked your player to do with a ball coming down to him
 	const jumpAmt = p => p.jump > 0 ? Math.sin(Math.PI * (1 - p.jump / JUMP)) : 0;
 	// A keeper coming for a cross in his area: catch it, punch it clear, or flap at it and miss.
@@ -852,7 +903,7 @@
 		if (l) {
 			l.jump = JUMP; l.kickCd = 26;   // beaten in the air, he comes down a step behind
 			// Now and then the man who lost it climbs all over the one who won it.
-			if (Math.random() < 0.04) { w.jump = JUMP; commitFoul(l, w, false); return true; }
+			if (Math.random() < AIR_FOUL) { w.jump = JUMP; commitFoul(l, w, false); return true; }
 		}
 		// A man who was offside when the ball was played and now heads it, or goes up to challenge for it, is
 		// penalised: he has become involved (a header used to go straight through, never flagged).
@@ -866,12 +917,17 @@
 	// A block: the ball comes off the defender at an angle, and it's their touch
 	// (so if it goes over their own goal line, it's a corner).
 	// A keeper's save that doesn't stick: pushed away from goal, live for whoever gets there first.
-	function spill (gk, label) {
+	function spill (gk, label, behind = false) {
 		slowMotion(45);   // a parry: the moment in slow motion
 		// Pushed away from goal and out to the side it was going, round the post if he can: rarely back into the middle.
 		const out = gk.team === 0 ? 1 : -1, side = Math.sign(ball.y - FH / 2 + ball.vy * 3) || (Math.random() < 0.5 ? 1 : -1), a = side * (Math.random() < 0.15 ? Math.random() * 0.5 : 0.6 + Math.random() * 0.7), sp = 3.2 + Math.random() * 2.8;
 		ball.owner = null;
 		ball.vx = Math.cos(a) * sp * out; ball.vy = Math.sin(a) * sp;
+		if (behind) {
+			// Tipped round the post: on past him, over his own line wide of the post, for a corner.
+			const lx = gk.team === 0 ? -6 : FW + 6, ly = FH / 2 + side * (FMT.goal / 2 + (25 + Math.random() * 50) * GH), d = Math.hypot(lx - ball.x, ly - ball.y) || 1, v = 3.6 + Math.random() * 1.6;
+			ball.vx = (lx - ball.x) / d * v; ball.vy = (ly - ball.y) / d * v;
+		}
 		ball.z = 0; ball.vz = Math.random() < 0.5 ? 2 + Math.random() * 2 : 0;
 		ball.dipG = 0; ball.dipR = 0; ball.airK = 0; ball.curlT = 0;
 		ball.lastBy = gk; ball.kickedAt = frame; ball.shot = false; ball.indirect = null; ball.pen = null; ball.beaten = gk;
@@ -885,8 +941,16 @@
 
 	function blockShot (p) {
 		if (rel(p.team, p.x) < 40 * GH && Math.abs(p.y - FH / 2) < FMT.goal * 0.7) { slowMotion(45); }   // cleared off the line
-		ball.vx = -ball.vx * (0.2 + Math.random() * 0.25);
-		ball.vy = ball.vy * 0.4 + (Math.random() * 2 - 1) * 3.5;
+		tally.blocks[p.team]++;
+		if (Math.random() < BLOCK_ON) {
+			// Off his shin and on, wide of where it was going: as often as not behind for a corner.
+			const a = Math.atan2(ball.vy, ball.vx) + (Math.random() < 0.5 ? 1 : -1) * (0.45 + Math.random() * 0.7), sp = Math.hypot(ball.vx, ball.vy) * (0.35 + Math.random() * 0.25);
+			ball.vx = Math.cos(a) * sp; ball.vy = Math.sin(a) * sp;
+		}
+		else {
+			ball.vx = -ball.vx * (0.2 + Math.random() * 0.25);
+			ball.vy = ball.vy * 0.4 + (Math.random() * 2 - 1) * 3.5;
+		}
 		ball.z = 0; ball.vz = Math.random() < 0.4 ? 2.5 : 0;
 		ball.dipG = 0; ball.dipR = 0; ball.airK = 0; ball.curlT = 0;
 		lastTouch = p.team;
@@ -914,6 +978,27 @@
 	}
 	// The ball off a sliding man's boot: on a few yards along his slide (with a little of the pace it had), and
 	// he cannot touch it again until he is back up.
+	// SHOT_BLOCK: a defender in the way of a shot gets something on it, a frame at a time (0.17 before defenders jockeyed,
+	// then 0.12; that blocked one shot in eight where a real league blocks one in four).
+	const SHOT_BLOCK = 0.36, BLOCK_ON = 0.5, TIP_BEHIND = 0.35, CUT_OFF_LEG = 0.4, CROSS_BLOCK = 0.6;   // a blocked shot that deflects on; a save turned behind; a cut-out off the leg; a cross into the man closing
+	function offLeg (q, speed) {
+		const a = Math.atan2(ball.vy, ball.vx) + (Math.random() < 0.5 ? 1 : -1) * (0.4 + Math.random() * 0.9), sp = speed * (0.45 + Math.random() * 0.3);
+		ball.owner = null; ball.vx = Math.cos(a) * sp; ball.vy = Math.sin(a) * sp; ball.vz = Math.random() < 0.3 ? 2 : 0;
+		ball.lastBy = q; ball.kickedAt = frame; ball.intended = null; receiver = null; ball.indirect = null; ball.from = null;
+		lastTouch = q.team;   // (a deflection does not reset offside)
+		q.kickCd = 10;
+		sfx("kick");
+	}
+	function blockCross (q) {
+		const back = q.team === 0 ? -1 : 1;   // toward his own goal line
+		ball.vx = back * (3.5 + Math.random() * 3.5); ball.vy = ball.vy * 0.3 + (Math.random() * 2 - 1) * 1.5;
+		ball.z = Math.max(ball.z, 6); ball.vz = 2.5 + Math.random() * 2.5;
+		ball.dipG = 0; ball.dipR = 0; ball.airK = 0; ball.curlT = 0; ball.cross = null; ball.intended = null; receiver = null;
+		lastTouch = q.team; q.kickCd = 12;
+		predictLanding();
+		if (q.team === 0) { burst(q.x, q.y, "Blocked"); }
+		sfx("kick");
+	}
 	function knockOn (q, vx, vy) {
 		const a = q.dir || 0;
 		ball.owner = null; ball.lastBy = q; ball.kickedAt = frame; ball.z = 0; ball.vz = 0;

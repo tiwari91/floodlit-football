@@ -157,8 +157,10 @@
 	// how far a shot strays grows with the distance it is struck from (a miss is an angle off his line: from the
 	// edge of the area he is a little sharper than before, from thirty yards a good deal wilder) and when a man is
 	// on him as he strikes it (no time to set himself). d: his distance from the goal.
-	const SPREAD_0 = 0.35, SPREAD_K = 0.45, SPREAD_PRESS = 0.25;
-	const shotStray = (p, d) => clamp(SPREAD_0 + SPREAD_K * d / FMT.box, 0.7, 1.7) * (1 + SPREAD_PRESS * clamp((60 - openness(p)) / 40, 0, 1));
+	// (0.35 + 0.45 per box depth, at most 1.7, left shots from twenty-five yards on target half the time and in one in
+	// eight: a real league puts about a quarter of them on target and scores one in twenty.)
+	const SPREAD_0 = 0.2, SPREAD_K = 0.75, SPREAD_PRESS = 0.25;
+	const shotStray = (p, d) => clamp(SPREAD_0 + SPREAD_K * d / FMT.box, 0.7, 2.4) * (1 + SPREAD_PRESS * clamp((60 - openness(p)) / 40, 0, 1));
 	// a carrier's close control (passing and pace) against a challenge,
 	const shieldMul = o => clamp(1 - ((A(o, "pas") + A(o, "pac")) / 2 - 71) * 0.04, 0.5, 1.6);
 	// how far a computer-run pass strays (everyone takes the same beat to make up his mind: a quicker one for good passers only rushed them).
