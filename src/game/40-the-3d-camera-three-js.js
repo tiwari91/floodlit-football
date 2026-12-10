@@ -589,7 +589,7 @@
 	// (a few meshes each, colours on the vertices, no textures, sizes in metres) and merged at true size into
 	// two meshes: the near side's (by the dugouts, hidden with them) and the rest.
 	// The VAR review monitor is our own, modelled with Sculta (assets/sculta, source script beside it).
-	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", dugseats: "sculta/dugout-seats", dugkit: "sculta/dugout-kit", clocktower: "sculta/clock-tower", scoreboard: "sculta/scoreboard-legs", totem: "sculta/totem-clock", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
+	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", dugseats: "sculta/dugout-seats", dugkit: "sculta/dugout-kit", clocktower: "sculta/clock-tower", scoreboard: "sculta/scoreboard-legs", totem: "sculta/totem-clock", pylon: "sculta/pylon-lattice", pylonhead: "sculta/pylon-head", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
 	// A .glb file as flat triangle lists { pos, nor, col }: centred on its footprint, standing on y = 0, in metres.
 	function glb3 (buf) {
 		const dv = new DataView(buf);
@@ -667,11 +667,11 @@
 		let first = true;
 		for (const side of [ "near", "far" ]) {
 			const A = acc3();
-			for (const [ n, x, z, ry, y = 0, sx = 1, tilt = 0 ] of at[side]) {   // (y: off the ground; sx: stretched along its length; tilt: its length tipped up or down, for the roof trusses)
+			for (const [ n, x, z, ry, y = 0, sx = 1, tilt = 0, sy = 1 ] of at[side]) {   // (y: off the ground; sx: stretched along its length; tilt: its length tipped up or down, for the roof trusses; sy: stretched upwards, for the pylons)
 				if (n === "raildolly") { continue; }   // the rail camera moves: its own mesh, below
 				const p = lib[n], c = Math.cos(ry), s = Math.sin(ry), tc = Math.cos(tilt), ts = Math.sin(tilt);
 				for (let i = 0; i < p.pos.length; i += 3) {
-					const qx = p.pos[i] * K * sx, qy = p.pos[i + 1] * K, px = qx * tc - qy * ts, py = qx * ts + qy * tc, pz = p.pos[i + 2] * K;
+					const qx = p.pos[i] * K * sx, qy = p.pos[i + 1] * K * sy, px = qx * tc - qy * ts, py = qx * ts + qy * tc, pz = p.pos[i + 2] * K;
 					const mx = p.nor[i] * tc - p.nor[i + 1] * ts, my = p.nor[i] * ts + p.nor[i + 1] * tc, nz = p.nor[i + 2];
 					A.pos.push(x + px * c + pz * s, y + py, z - px * s + pz * c);
 					A.nor.push(mx * c + nz * s, my, -mx * s + nz * c);
@@ -979,7 +979,7 @@
 		const roofLights = gs.roof && gs.lights === "roof";
 		const lines = [], nearLines = [];
 		let gantry3 = null;
-		const trussFar3 = [], trussNear3 = [];
+		const trussFar3 = [], trussNear3 = [], pylonFar3 = [], pylonNear3 = [];
 		if (gs.roof) {
 			const rIn = P.back * A.roofIn, rOut = P.back + 8, hIn = P.top + 36, hOut = P.top + 24;
 			const roofBase = gs.roofCol || [ 0.11, 0.12, 0.14 ], under = roofBase.map(v => v * 0.55 + 0.1);
@@ -1176,7 +1176,6 @@
 				const ax = FW / 2 + F_END3, az = FH / 2 + F_SIDE3, r0 = Math.min(A.rc, az - 20, ax - 20), R = r0 + P.back + 46;
 				const cx = FW / 2 + sx * (ax - r0) + sx * R * 0.7071, cz = FH / 2 + sz * (az - r0) + sz * R * 0.7071;
 				const leg = (h, i) => { const w = 15 - 10 * h / PH; return [ cx + (i & 1 ? w : -w), h, cz + (i & 2 ? w : -w) ]; };
-				const order = [ 0, 1, 3, 2 ];
 				if (gs.pylon === "pole") {
 					// A slim steel pole (the newer grounds'): a tapering tube in three sections, a collar at each joint.
 					for (let k = 0; k < 3; k++) {
@@ -1184,18 +1183,16 @@
 						accBeam3(T, [ cx, h0, cz ], [ cx, h1 + 0.5, cz ], w, steel);
 						accBox3(T, cx, h1, cz, w + 1.4, 1.6, w + 1.4, steel.map(v => v * 0.8));
 					}
-				} else { for (let i = 0; i < 4; i++) { accBeam3(T, leg(0, i), leg(PH, i), 2.2, steel); } }
-				if (Q.lattice && gs.pylon !== "pole") {
-					for (let h = 26; h < PH - 4; h += 26) {
-						for (let k = 0; k < 4; k++) {
-							const a = order[k], b = order[(k + 1) % 4];
-							accBeam3(T, leg(h, a), leg(h, b), 0.9, steel);
-							accBeam3(T, leg(h - 26, a), leg(h, b), 0.7, steel);
-						}
-					}
+				} else if (!Q.lattice) { for (let i = 0; i < 4; i++) { accBeam3(T, leg(0, i), leg(PH, i), 2.2, steel); } }
+				// Medium and High: the lattice tower and the steel frame round the lamp bank, with its walkway, from the kit
+				// (assets/sculta/pylon-lattice and pylon-head), the tower stretched up to this ground's height.
+				const ry = Math.atan2(FW / 2 - cx, FH / 2 - cz), fx = Math.sin(ry), fz = Math.cos(ry), Km = 55 * Z3 / 2.44;
+				if (Q.lattice) {
+					const L3 = sz > 0 ? pylonNear3 : pylonFar3;
+					if (gs.pylon !== "pole") { L3.push([ "pylon", cx, cz, ry, 0, 1, 0, PH / (16 * Km) ]); }
+					L3.push([ "pylonhead", cx, cz, ry, PH - 1.6 * Km ]);
 				}
 				// The lamp bank, turned to the centre spot and tipped down at it.
-				const ry = Math.atan2(FW / 2 - cx, FH / 2 - cz), fx = Math.sin(ry), fz = Math.cos(ry);
 				accBox3(T, cx, PH + 14, cz, 74, 40, 5, [ 0.16, 0.17, 0.19 ], ry, 0.42);
 				// a lamp on the bank's face: centre (lx, ly) across and up it, half-size h, d out from the face
 				const lampQ = (lx, ly, h, d, col) => {
@@ -1609,7 +1606,7 @@
 				const lm = gs.landmark || 0, sgn = lm < 3 ? -1 : 1, ax = FW / 2 + F_END3, az = FH / 2 + F_SIDE3, r0 = Math.min(A.rc, az - 20, ax - 20);
 				far.push([ [ "clocktower", "scoreboard", "totem" ][lm % 3], FW / 2 + sgn * (ax - r0), FH / 2 - az - P.back - 75, -sgn * 0.35 ]);
 			}
-			far.push(...trussFar3); near.push(...trussNear3);
+			far.push(...trussFar3, ...pylonFar3); near.push(...trussNear3, ...pylonNear3);
 			if (gantry3) { near.push([ "gantry", FW / 2, gantry3.z, Math.PI, gantry3.y ]); }   // the TV gantry, cameras to the pitch (its rods are in the stand)
 			st.userData.propsAt = { near, far };
 			loadProps3D();

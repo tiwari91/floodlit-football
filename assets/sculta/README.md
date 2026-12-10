@@ -25,3 +25,5 @@ To rebuild a model (Sculta kept outside the repo, version pinned):
 | `clock-tower.glb` | Brick clock tower, about 24 m tall, a clock face on each side. One of three landmarks behind a far corner (each ground picks one, and the corner). |
 | `scoreboard-legs.glb` | Scoreboard on two steel legs with a clock on top; the game shows the big screen's picture on it. A landmark choice. |
 | `totem-clock.glb` | Slim white totem with a lit panel (the big screen's picture) and a round clock on top. A landmark choice. |
+| `pylon-lattice.glb` | Floodlight pylon shaft, 16 m, a square lattice tapering from 1.86 m to 0.62 m, X-braced, with a caged ladder. At the corners of grounds lit from lattice pylons (Medium and High), stretched to the ground's pylon height. |
+| `pylon-head.glb` | The steel frame the lamp bank hangs on, with a walkway, railings and brackets. On top of every pylon (Medium and High); the game draws the lamps on it. |
