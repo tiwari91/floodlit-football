@@ -20300,9 +20300,24 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					// Seen from outside, the top: a translucent rooflight band (pale by day, lit from below at night),
 					// purlins across the ribs and a capping strip along the front edge, so it reads as built, not a slab.
 					const fH = f => hIn + (hOut - hIn) * f, fD = f => rIn + (rOut - rIn) * f;
-					if (!cond.snow) { strip(T, j, fD(0.4), fH(0.4) + 0.35, fD(0.56), fH(0.56) + 0.35, cond.ko === "day" ? [ 0.46, 0.5, 0.54 ] : [ 0.42, 0.37, 0.27 ]); }
-					for (const f of [ 0.22, 0.4, 0.56, 0.78 ]) { accBeam3(T, at(j, fD(f), 0, fH(f) + 0.7), at(j, fD(f), 1, fH(f) + 0.7), 0.7, roofC.map(v => v * 0.6)); }
-					accBeam3(T, at(j, rIn + 0.6, 0, hIn + 0.8), at(j, rIn + 0.6, 1, hIn + 0.8), 1.4, [ 0.5, 0.52, 0.55 ]);   // the front capping
+					// The sheeting in panels a bay wide, a shade apart, so the slope reads as laid sheets; a rooflight in every
+					// other panel (pale by day, lit from below at night); and along the front a clear strip, the trusses' tops
+					// showing through it as dark lines.
+					const np = Math.max(2, Math.round(L / 30)), day = cond.ko === "day", clear = day ? [ 0.7, 0.78, 0.84 ] : [ 0.4, 0.45, 0.5 ];
+					for (let q = 0; q < np && !cond.snow; q++) {
+						const u0 = q / np, u1 = (q + 1) / np;
+						strip(T, j, fD(0.12), fH(0.12) + 0.25, rOut, hOut + 0.25, q % 2 ? shade(under, 0.8) : under, u0, u1);
+						if (q % 2 === 0) { strip(T, j, fD(0.42), fH(0.42) + 0.35, fD(0.56), fH(0.56) + 0.35, day ? [ 0.5, 0.55, 0.6 ] : [ 0.38, 0.38, 0.34 ], u0 + 0.12 / np, u1 - 0.12 / np); }
+					}
+					if (!cond.snow) {
+						strip(T, j, rIn + 1.6, hIn + 0.3, fD(0.12), fH(0.12) + 0.3, clear);
+						const nt = Math.max(1, Math.round(L / 60));
+						for (let k = 0; k <= nt; k++) { accBeam3(T, at(j, rIn + 2, k / nt, hIn + 0.45), at(j, fD(0.12), k / nt, fH(0.12) + 0.45), 0.8, roofC.map(v => v * 0.5)); }
+					}
+					for (const f of [ 0.12, 0.22, 0.4, 0.56, 0.78 ]) { accBeam3(T, at(j, fD(f), 0, fH(f) + 0.7), at(j, fD(f), 1, fH(f) + 0.7), 0.7, roofC.map(v => v * 0.6)); }
+					// The front edge: a deep fascia with a light trim line along it, and a dark gutter on top.
+					accBeam3(T, at(j, rIn + 0.9, 0, hIn + 1.1), at(j, rIn + 0.9, 1, hIn + 1.1), 2.2, [ 0.16, 0.17, 0.19 ]);   // the front gutter
+					accBeam3(T, at(j, rIn - 0.4, 0, hIn - 4), at(j, rIn - 0.4, 1, hIn - 4), 1.1, [ 0.86, 0.87, 0.89 ]);   // the fascia's trim
 					accBeam3(T, at(j, rOut + 1, 0, hOut - 0.5), at(j, rOut + 1, 1, hOut - 0.5), 2.2, [ 0.2, 0.21, 0.23 ]);   // the gutter
 					accBeam3(T, at(j, rOut + 0.3, 0, hOut - 3), at(j, rOut + 0.3, 1, hOut - 3), 1.2, [ 0.32, 0.33, 0.36 ]);   // the fascia under it
 					// Under it, a steel truss (assets/sculta/roof-truss, placed with the kit below) every bay from just behind
