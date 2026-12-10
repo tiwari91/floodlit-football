@@ -560,7 +560,8 @@
 		to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
 	}
 	/* A goal banner pops, holds, then clears so the celebration underneath can be seen. */
-	.banner.goal { animation: pop 0.5s ease-out, bannerout 0.5s ease-in 1.9s forwards; }
+	/* In the scorers' colour with a heavy dark outline and a deep shadow, so a pale kit still reads over a bright crowd. */
+	.banner.goal { animation: pop 0.5s ease-out, bannerout 0.5s ease-in 2.8s forwards; -webkit-text-stroke: 0.06em rgba(4, 7, 9, 0.95); paint-order: stroke fill; text-shadow: 0 0.04em 0 #04070a, 0 0.08em 0.02em rgba(0, 0, 0, 0.7), 0 0 0.35em rgba(0, 0, 0, 0.75); filter: saturate(1.25) brightness(1.08); }
 	@keyframes bannerout { to { transform: translate(-50%, -80%) scale(0.85); opacity: 0; } }
 
 	/* Mode switch: the page's first decision. */

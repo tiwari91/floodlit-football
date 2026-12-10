@@ -86,7 +86,7 @@ check("a near-miss cutaway is cleared when a goal follows", nmg.had ? nmg.state 
 // The kick-off line-ups make way as soon as you press a key in play.
 const lu = await page.evaluate(async () => { const F = window.__ff; for (let i = 0; i < 4000 && F.state !== "play"; i++) { F.step(1); } const box = document.getElementById("bcLineups"); box.hidden = false; window.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowUp", key: "ArrowUp" })); window.dispatchEvent(new KeyboardEvent("keyup", { code: "ArrowUp", key: "ArrowUp" })); return { state: window.__ff.state, hidden: box.hidden }; });
 check("the kick-off line-ups close on your first key in play", lu.state === "play" && lu.hidden, JSON.stringify(lu));
-// Goal banner clears after about two seconds; the officials' board sits under the canvas tags;
+// Goal banner clears after about three seconds; the officials' board sits under the canvas tags;
 // the half-time comparison fits without scrolling and its possession bar has width.
 const ov = await page.evaluate(async () => {
 	const F = window.__ff, wait = ms => new Promise(r => setTimeout(r, ms)), bn = document.getElementById("banner");
@@ -95,14 +95,14 @@ const ov = await page.evaluate(async () => {
 	const cls = bn.className, clear = document.getElementById("bcLineups").hidden && document.getElementById("coachMark").hidden;
 	await wait(400);
 	const early = +getComputedStyle(bn).opacity;
-	await wait(2300);
+	await wait(3200);
 	const gone = bn.hidden || +getComputedStyle(bn).opacity < 0.05;
 	F.board([ [ "Added time", "add", "+3" ] ], 3000);
 	const cv = document.getElementById("pitch").getBoundingClientRect(), bd = document.getElementById("bcBoard").getBoundingClientRect();
 	const tagBottom = 88 * cv.height / (document.getElementById("pitch").height / F.scale);
 	return { cls, clear, early, gone, boardTop: bd.top - cv.top, tagBottom };
 });
-check("a goal banner shows alone (no line-ups or tip over it), then clears within ~2.7 s", /\bgoal\b/.test(ov.cls) && ov.clear && ov.early > 0.5 && ov.gone, JSON.stringify(ov));
+check("a goal banner shows alone (no line-ups or tip over it), then clears within ~3.6 s", /\bgoal\b/.test(ov.cls) && ov.clear && ov.early > 0.5 && ov.gone, JSON.stringify(ov));
 check("the officials' board sits below the weather and tactic tags", ov.boardTop >= ov.tagBottom, JSON.stringify(ov));
 const ht = await page.evaluate(async () => {
 	const F = window.__ff; F.oppStats.cards = (F.oppStats.cards || 0) + 1; F.halfTime();   // with the Cards row: the longest table
