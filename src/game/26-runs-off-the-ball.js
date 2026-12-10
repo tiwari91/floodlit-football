@@ -272,16 +272,35 @@
 			const nearest = mates.reduce((a, b) => (dist(a, ball) < dist(b, ball) ? a : b));
 			if (nearest === p) { return [ ball.x, ball.y ]; }
 		}
+		// A ball played through toward his goal along the grass: off his line for it if he will get there clearly
+		// before any of them, and before his own defenders (he does not take it off a man who has it covered).
+		if (loose && (ball.z || 0) < 10 && (p.team === 0 ? ball.vx < -1.5 : ball.vx > 1.5) && !(p.kickCd > 0)) {
+			const tk = timeToBall(p) * (sweeperK ? 0.85 : 1), [ ix, iy ] = interceptPoint(p);
+			if (rel(p.team, ix) < (sweeperK ? 330 : 240) * GH + high * 0.6 && Math.abs(iy - FH / 2) < (sweeperK ? 280 : 200) * GH) {
+				const them = Math.min(...outfield(1 - p.team).map(timeToBall)), ours = Math.min(...outfield(p.team).map(timeToBall));
+				if (tk + 10 < them && tk < ours + 4) { p.gkOut = frame; return [ ix, iy ]; }
+			}
+		}
 		// An attacker running at goal: come off the line along the line to the ball and narrow the
 		// angle, further the closer he gets; one on one with nobody between, rush out to smother it.
 		const carrier = ball.owner && ball.owner.team !== p.team ? ball.owner : null;
 		if (carrier && !setPiece) {
 			const gxl = p.team === 0 ? 0 : FW, db = Math.hypot(ball.x - gxl, ball.y - FH / 2) || 1, R = 420 * Math.sqrt(S);
+			// He sets as the man shoots: on his spot already, he stops moving and plants (a keeper still moving as it
+			// is struck cannot push off either way).
+			if (carrier.windUp > 0 && carrier.windSnap && carrier.windSnap.shot && db < R && !(p.dive > 0)) { p.vx *= 0.55; p.vy *= 0.55; return [ p.x, p.y ]; }
 			if (db < R) {
 				const between = players.some(q => q.team === p.team && q.role !== "gk" && rel(p.team, q.x) < rel(p.team, carrier.x) - 8 && Math.abs(q.y - carrier.y) < 70 * Math.sqrt(S));
 				const rush = !between && db < (sweeperK ? 310 : 240) * Math.sqrt(S) && Math.abs(ball.y - FH / 2) < FMT.goal / 2 + FMT.box * (sweeperK ? 0.9 : 0.6);
 				const out = rush ? Math.min(db * 0.6, (sweeperK ? 170 : 120) * GH) : 22 + clamp((R - db) * 0.1, 0, 40 * GH);
-				return [ gxl + (ball.x - gxl) / db * out, FH / 2 + (ball.y - FH / 2) / db * out * 0.85 ];
+				// On the angle: on the line that splits the angle between the posts as the man on the ball sees them
+				// (it meets the goal line nearer the near post, the more so the wider he is), not the line to the middle.
+				const dT = Math.hypot(gxl - ball.x, GOAL_T - ball.y), dB = Math.hypot(gxl - ball.x, GOAL_B - ball.y), ay = GOAL_T + FMT.goal * dT / (dT + dB);
+				const ax = ball.x - gxl, ayy = ball.y - ay, al = Math.hypot(ax, ayy) || 1;
+				const sx = gxl + ax / al * out, sy = ay + ayy / al * out;
+				// (on his spot he stays put rather than chase every small step the man takes: set, not shuffling)
+				if (!rush && Math.hypot(p.x - sx, p.y - sy) < 9) { return [ p.x, p.y ]; }
+				return [ sx, sy ];
 			}
 		}
 		// All-out attack, or a sweeper keeper with his side on the ball: he stands well off his line.
