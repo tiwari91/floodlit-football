@@ -46,6 +46,7 @@
 	// A substitution: the slot's number goes off; the new man gets the next bench number (12, 13 ...).
 	function subBoard (t, p) {
 		const on = 11 + (++subNo[t]);
+		if (typeof subBoard3D === "function") { subBoard3D(p && p.num ? p.num : 0, on); }   // the fourth official holds up the board
 		board([ [ t === 0 ? "You" : opp.short, "off", String(p && p.num ? p.num : "–") ], [ "", "on", String(on) ] ], 5000);
 	}
 	// Added time: a minute, and half as many again as the stoppages (goals, cards, subs, knocks) in the half.

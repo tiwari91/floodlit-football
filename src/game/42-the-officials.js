@@ -240,6 +240,7 @@
 		F.flags.instanceMatrix.needsUpdate = true;
 		medics3D(WX, WD, st3, dt);
 		staff3D(WX);
+		fourth3D();
 		warmups3D();
 		ballKids3D();
 		for (const k in F.parts) {

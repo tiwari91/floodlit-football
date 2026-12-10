@@ -322,6 +322,50 @@
 			commitFigure3D(r, q.look, top, null);
 		}
 	}
+	// The fourth official: on the near side by the halfway line, beside the tunnel opposite the review monitor, in
+	// the referees' kit, watching the play. At a substitution he holds the board up over his head (its numbers lit:
+	// off in red, on in green) until the change is made, and at least six seconds.
+	const fourth3 = { x: 0, y: 0, vx: 0, vy: 0, dir: -Math.PI / 2, stride: 0, runAmt: 0, idlePh: 0.7, role: "ref", team: -1, look: { skin: "#c68a5e", hair: "#2a1c12", style: "short", face: 8 } };
+	let sub3 = { off: 0, on: 0, until: 0 };
+	function subBoard3D (off, on) { sub3 = { off, on, until: performance.now() + 6500 }; }
+	function fourth3D () {
+		const F = G3.fig, B = G3.subBoard;
+		if (B) { B.mesh.visible = false; }
+		if (!F || !ball || bulkSim || state === "intro" || F.n >= MAXF3) { return; }
+		const q = fourth3, sw = endsSwapped(), bx = sw ? FW - ball.x : ball.x;
+		q.x = FW / 2 - 36; q.y = FH + 7;
+		q.dir = Math.atan2(ball.y - q.y, bx - q.x); q.idlePh += 0.02 * frameDt / 16.7;
+		const up = performance.now() < sub3.until || (typeof subWalks !== "undefined" && subWalks.length > 0);
+		if (up) { q.dir = -Math.PI / 2; }   // the board square to the pitch
+		const r = F.rigs[F.n];
+		pose3D(r, q, q.x, q.y, q.dir, 0, 0);
+		if (up) { for (let i = 0; i < 2; i++) { r.sh[i].rotation.set(OUT3(i) * 2.95, 0, 0.25); r.el[i].rotation.z = 0.4; } }
+		else { for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = -0.6; r.sh[i].rotation.x = -OUT3(i) * 0.3; r.el[i].rotation.z = 0.8; r.sh[i].rotation.y = OUT3(i) * 0.4; } }   // hands behind his back
+		commitFigure3D(r, q.look, refKit(), null);
+		if (!up || !B) { return; }
+		// The board in his hands, its grips at their height.
+		const V = G3.fourthV || (G3.fourthV = [ new THREE.Vector3(), new THREE.Vector3() ]), a = r.ha[0].getWorldPosition(V[0]), b = r.ha[1].getWorldPosition(V[1]);
+		B.mesh.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 - 0.2 * 55 * Z3 / 2.44, (a.z + b.z) / 2);
+		B.mesh.rotation.set(0, 0, 0);
+		B.mesh.visible = true;
+		const key = `${sub3.off}|${sub3.on}`;
+		if (B.key !== key) {
+			B.key = key;
+			const g = B.cv.getContext && B.cv.getContext("2d");
+			if (g) {
+				const w = B.cv.width, h = B.cv.height;
+				g.fillStyle = "#020202"; g.fillRect(0, 0, w, h);
+				g.font = "800 84px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+				g.fillStyle = "#ff2a1e"; g.fillText(String(sub3.off || "–"), w * 0.235, h / 2 + 4, w * 0.44);
+				g.fillStyle = "#33ff4e"; g.fillText(String(sub3.on), w * 0.765, h / 2 + 4, w * 0.44);
+				g.fillStyle = "#000000"; g.fillRect(w * 0.47, 0, w * 0.06, h);   // the frame between the two windows
+				g.fillStyle = "rgba(0, 0, 0, 0.45)";   // the LEDs' grid
+				for (let x = 0; x < w; x += 4) { g.fillRect(x, 0, 1, h); }
+				for (let y = 0; y < h; y += 4) { g.fillRect(0, y, w, 1); }
+				B.tex.needsUpdate = true;
+			}
+		}
+	}
 	// The manager mid-run, for the broadcast to cut to: his spot, while the run is on.
 	function bossRun3D () {
 		for (const sf of staff3) { if (sf.sprint) { const se = (performance.now() - sf.sprint.t0) / 1000; if (se > 0.4 && se < 4.6) { return sf.mgr; } } }

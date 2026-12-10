@@ -1,0 +1,7 @@
+# The fourth official's light-up substitution board, held up by its two grips. Z-up, metres. Both faces alike:
+# two dark display windows each side (number off on the left, number on on the right); the game lights them.
+body = box(0.92, 0.07, 0.48, at=(0,0,0.42)) | bevel(all, 0.025) | mat("body", color=(0.07,0.07,0.08), roughness=0.5)
+band = box(0.93, 0.074, 0.07, at=(0,0,0.62)) | mat("band", color=(0.95,0.75,0.12), roughness=0.5)
+windows = box(0.38, 0.076, 0.28, at=[(-0.215,0,0.40), (0.215,0,0.40)]) | mat("window", color=(0.02,0.02,0.02), roughness=0.3)
+grips = box(0.05, 0.045, 0.20, at=[(-0.30,0,0.10), (0.30,0,0.10)]) | bevel(vertical, 0.012) | mat("grip", color=(0.16,0.16,0.17), roughness=0.8)
+caps = box(0.09, 0.05, 0.03, at=[(-0.30,0,0.015), (0.30,0,0.015)]) | mat("cap", color=(0.30,0.30,0.32), metallic=0.4)

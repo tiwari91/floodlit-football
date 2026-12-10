@@ -589,7 +589,7 @@
 	// (a few meshes each, colours on the vertices, no textures, sizes in metres) and merged at true size into
 	// two meshes: the near side's (by the dugouts, hidden with them) and the rest.
 	// The VAR review monitor is our own, modelled with Sculta (assets/sculta, source script beside it).
-	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
+	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
 	// A .glb file as flat triangle lists { pos, nor, col }: centred on its footprint, standing on y = 0, in metres.
 	function glb3 (buf) {
 		const dv = new DataView(buf);
@@ -695,6 +695,27 @@
 				G3.railcam = { mesh: m, x0: rc[1], half: rc[3] * K - 0.6 * K, x: rc[1] };
 			}
 		}
+		// The fourth official's substitution board: its own mesh, carried by him (fourth3D), with the two numbers lit
+		// on both faces (a canvas, unlit, so they glow): the number off in red, the number on in green.
+		const sb = lib.subboard;
+		if (sb) {
+			const A = acc3();
+			for (let i = 0; i < sb.pos.length; i += 3) { A.pos.push(sb.pos[i] * K, sb.pos[i + 1] * K, sb.pos[i + 2] * K); A.nor.push(sb.nor[i], sb.nor[i + 1], sb.nor[i + 2]); A.col.push(sb.col[i], sb.col[i + 1], sb.col[i + 2]); }
+			const m = meshAcc3(A, material);
+			if (m) {
+				if (first) { m.userData.ownMat = true; first = false; }
+				const cv = document.createElement("canvas"); cv.width = 288; cv.height = 100;
+				const tex = canvasTex3D(cv), lit = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }), plane = new THREE.PlaneGeometry(0.81 * K, 0.28 * K);
+				for (const f of [ 1, -1 ]) {   // the windows' faces (assets/sculta/sub-board.sculta: 0.81 m by 0.28 m round a centre 0.40 m up)
+					const q = new THREE.Mesh(plane, lit);
+					q.position.set(0, 0.4 * K, f * 0.04 * K); q.rotation.y = f > 0 ? 0 : Math.PI;
+					m.add(q);
+				}
+				m.userData.subBoard = { lit, plane };
+				m.visible = false; st.add(m);
+				G3.subBoard = { mesh: m, cv, tex, key: "" };
+			}
+		}
 		if (first) { material.dispose(); }
 	}
 	// Each frame: the rail camera rolls along its track to stay level with the ball, eased, at a cart's top speed.
@@ -718,7 +739,9 @@
 				if (o.material && o.userData.matOnly) { o.material.dispose(); }   // its own material over a shared texture
 				if (o.isInstancedMesh && o.userData.matOnly) { o.dispose(); }
 				if (o.material && o.userData.ownMat) { if (o.material.map) { o.material.map.dispose(); } if (o.material.emissiveMap) { o.material.emissiveMap.dispose(); } o.material.dispose(); }
+				if (o.userData.subBoard) { o.userData.subBoard.lit.map.dispose(); o.userData.subBoard.lit.dispose(); o.userData.subBoard.plane.dispose(); }
 			});
+			G3.subBoard = null;
 		}
 		G3.stadiumKey = key; G3.standsRef = stands;
 		queueMicrotask(() => { G3.buildMs = Math.round(performance.now() - t0); });

@@ -14,3 +14,4 @@ To rebuild a model (Sculta kept outside the repo, version pinned):
 | `railcam-track.glb` | Rail-camera track: 30 m of twin rails on sleepers, yellow end stops. Along the far touchline. |
 | `railcam-dolly.glb` | Robotic rail-camera cart: cart, mast and camera head. Its own mesh in the game, so it rolls after the ball. |
 | `tv-gantry.glb` | TV gantry: a 14 m deck with railings, three cameras and their operators, and a commentary desk. Hung under the near stand's roof on the halfway line (the game adds the rods). |
+| `sub-board.glb` | The fourth official's light-up substitution board, with two grips. The game lights the numbers (off in red, on in green) and he holds it up at each change. |
