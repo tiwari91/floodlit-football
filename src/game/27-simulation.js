@@ -903,6 +903,9 @@
 		return { mood: ctx.diff === 0 && ctx.first ? "opener" : "standard", style: 0, run: 0, mgr: 0.3, comm: null, sulk: "normal" };
 	}
 	const celebTracking = () => state === "goal" && celeb && celeb.t > 45 && !replayOn();   // the camera is on the scorer
+	// A celebration keeps this far inside the lines (2 m): the scorer's run and his knee slide, and the team-mates
+	// chasing him, stop short of the boards and of what stands in front of them (the benches, the tunnel, the kit).
+	const CELEB_EDGE = 34;
 	function celebrate () {
 		const C = celeb;
 		if (!C) { return; }
@@ -945,7 +948,9 @@
 				} else if (kneeling) {
 					// Sliding on his knees: he carries his pace into the slide and it bleeds away.
 					p.vx *= 0.955; p.vy *= 0.955;
-					p.x = clamp(p.x + p.vx, 12, FW - 12); p.y = clamp(p.y + p.vy, 12, FH - 12);
+					const nx = clamp(p.x + p.vx, CELEB_EDGE, FW - CELEB_EDGE), ny = clamp(p.y + p.vy, CELEB_EDGE, FH - CELEB_EDGE);
+					if (nx !== p.x + p.vx) { p.vx = 0; } if (ny !== p.y + p.vy) { p.vy = 0; }   // (the slide stops at the edge, it does not run along it)
+					p.x = clamp(p.x, CELEB_EDGE, FW - CELEB_EDGE) === p.x ? nx : p.x; p.y = clamp(p.y, CELEB_EDGE, FH - CELEB_EDGE) === p.y ? ny : p.y;
 					p.kneel = Math.min(1, (p.kneel || 0) + 0.12);
 					p.celebA = 1;
 					continue;
@@ -962,7 +967,7 @@
 					const d = dist(p, hero);
 					// Far off, they run to where he is going (he may be off to the fans or the bench), not where he is.
 					const lead = d > 120 ? Math.min(90, d / (BASE_SPD * 1.6)) * 0.85 : 0;
-					if (d > 36) { tx = clamp(hero.x + hero.vx * lead, 20, FW - 20); ty = clamp(hero.y + hero.vy * lead, 20, FH - 20); spd = BASE_SPD * (d > 120 ? (wild ? 1.65 : 1.45) : 0.85); }
+					if (d > 36) { tx = clamp(hero.x + hero.vx * lead, CELEB_EDGE, FW - CELEB_EDGE); ty = clamp(hero.y + hero.vy * lead, CELEB_EDGE, FH - CELEB_EDGE); spd = BASE_SPD * (d > 120 ? (wild ? 1.65 : 1.45) : 0.85); }
 					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 20 : 120) && !(p.jump > 0) && Math.random() < (wild ? 0.09 : 0.04)) { p.jump = JUMP; }
 				}
 			} else if (scored) {   // their keeper wanders out of his goal
@@ -983,6 +988,7 @@
 			}
 			const sRate = C.sulk === "costly" ? 0.07 : C.sulk === "light" ? 0.012 : 0.03, sCap = C.sulk === "light" ? 0.35 : 1;
 			p.sulk = clamp((p.sulk || 0) + (!scored && p.role !== "gk" && !home ? sRate : -0.05), 0, sCap);
+			if (p === hero && !home && !muted) { tx = clamp(tx, CELEB_EDGE, FW - CELEB_EDGE); ty = clamp(ty, CELEB_EDGE, FH - CELEB_EDGE); }
 			const far = Math.hypot(tx - p.x, ty - p.y);
 			const [ dvx, dvy ] = spd && far > 6 ? steer(p, tx, ty, spd, far) : [ 0, 0 ];
 			movePlayer(p, dvx, dvy, cond.grip, acc);
