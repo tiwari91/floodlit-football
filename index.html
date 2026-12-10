@@ -11398,10 +11398,24 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		fx.push({ x, y, t: 0, life: 26, label: null, color: "rgba(205, 225, 255, 0.8)" });
 	}
 
+	// Match-wide messages at the top: one at a time, each up for about a second and a half. One that comes
+	// while another has been up for less than about half a second waits its turn (only the latest waits).
+	const TOAST_LIFE = 80, TOAST_MIN = 32;
+	let toastNext = null;
 	function toast (label, color) {
+		const cur = fx.find(f => f.toast);
+		if (cur && cur.t < TOAST_MIN && cur.label !== label) { toastNext = { label, color }; return; }
+		toastNext = null;
 		fx = fx.filter(f => !f.toast);
-		fx.push({ x: FW / 2, y: 90, t: 0, life: 110, label, color, toast: true });
+		fx.push({ x: FW / 2, y: 90, t: 0, life: TOAST_LIFE, label, color, toast: true });
 	}
+	// Each tick: a waiting message goes up once the one showing has had its turn.
+	function toastTick () {
+		if (!toastNext) { return; }
+		const cur = fx.find(f => f.toast);
+		if (!cur || cur.t >= TOAST_MIN) { const n = toastNext; toastNext = null; toast(n.label, n.color); }
+	}
+	function toastClear () { toastNext = null; fx = fx.filter(f => !f.toast); }
 
 	// White pulse that follows a player, so your eye finds who you now control.
 	function flashPlayer (p) {
@@ -12604,6 +12618,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (fx.length) {
 			for (const f of fx) { f.t++; }
 			fx = fx.filter(f => f.t < (f.life || 40));
+			toastTick();
 		}
 		if (state === "goal") {
 			celebrate();
@@ -15715,7 +15730,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function showOverlay (title, text, btn, statRows) {
 		hideLineups();   // never stack the kick-off line-ups over a half-time or full-time card
 		hideBoard();   // nor the official's board (added time could still be up when the whistle went)
-		fx = fx.filter(f => !f.toast);   // nor a pop-up from the play ("5 passes in a row") peeking over the card
+		toastClear();   // nor a pop-up from the play ("5 passes in a row") peeking over the card
 		ovTitle.textContent = title;
 		ovText.textContent = text;
 		ovText.classList.remove("lines");
@@ -18138,23 +18153,23 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	}
 
 	// Match-wide messages, drawn on the screen rather than the pitch.
-	// A broadcast strip at the top centre, one per message, stacked: dark backing, the message's colour
+	// A broadcast strip at the top centre, one message at a time (23, toast): dark backing, the message's colour
 	// as an accent bar and the text. Out of the way of play rather than written across the stands.
 	function drawToasts () {
 		ctx.textAlign = "left";
 		ctx.textBaseline = "middle";
-		ctx.font = "800 19px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
+		ctx.font = "800 15px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
 		let row = 0;
 		for (const f of fx) {
 			if (!f.toast) { continue; }
-			const txt = f.label.toUpperCase(), tw = ctx.measureText(txt).width, w = tw + 30, h = 28;
+			const txt = f.label.toUpperCase(), tw = ctx.measureText(txt).width, w = tw + 24, h = 22;
 			const k = Math.min(1, (1 - f.t / f.life) * 2.5), slide = reduceMotion ? 0 : Math.max(0, 1 - f.t / 10) * 8;
-			const x = SW / 2 - w / 2, y = 64 + row * 34 - slide;
+			const x = SW / 2 - w / 2, y = 62 + row * 28 - slide;
 			ctx.globalAlpha = k;
 			ctx.fillStyle = "rgba(9, 13, 16, 0.82)";
 			if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(x, y, w, h, 4); ctx.fill(); } else { ctx.fillRect(x, y, w, h); }
-			ctx.fillStyle = f.color; ctx.fillRect(x, y, 4, h);
-			ctx.fillText(txt, x + 18, y + h / 2 + 1);
+			ctx.fillStyle = f.color; ctx.fillRect(x, y, 3, h);
+			ctx.fillText(txt, x + 14, y + h / 2 + 1);
 			row++;
 		}
 		ctx.globalAlpha = 1;
@@ -28234,7 +28249,7 @@ function blockTry3 (p, dir, m) {
 		const btn = ([ label, on, act ], i) => {
 			const b = document.createElement("button");
 			b.type = "button"; b.textContent = label; b.className = on ? "on" : ""; b.dataset.k = String(i);
-			b.addEventListener("click", () => { act(); fx = fx.filter(f => !f.toast); renderQuick(b.dataset.k); });
+			b.addEventListener("click", () => { act(); toastClear(); renderQuick(b.dataset.k); });
 			return b;
 		};
 		const row = (title, list, cls, at) => { const r = document.createElement("div"); r.className = `quick-row ${cls}`; if (title) { const h = document.createElement("span"); h.className = "quick-h"; h.textContent = title; r.append(h); } r.append(...list.map((it, i) => btn(it, at + i))); return r; };

@@ -225,7 +225,7 @@
 	function showOverlay (title, text, btn, statRows) {
 		hideLineups();   // never stack the kick-off line-ups over a half-time or full-time card
 		hideBoard();   // nor the official's board (added time could still be up when the whistle went)
-		fx = fx.filter(f => !f.toast);   // nor a pop-up from the play ("5 passes in a row") peeking over the card
+		toastClear();   // nor a pop-up from the play ("5 passes in a row") peeking over the card
 		ovTitle.textContent = title;
 		ovText.textContent = text;
 		ovText.classList.remove("lines");

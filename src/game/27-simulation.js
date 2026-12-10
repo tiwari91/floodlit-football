@@ -285,6 +285,7 @@
 		if (fx.length) {
 			for (const f of fx) { f.t++; }
 			fx = fx.filter(f => f.t < (f.life || 40));
+			toastTick();
 		}
 		if (state === "goal") {
 			celebrate();

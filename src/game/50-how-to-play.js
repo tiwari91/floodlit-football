@@ -130,7 +130,7 @@
 		const btn = ([ label, on, act ], i) => {
 			const b = document.createElement("button");
 			b.type = "button"; b.textContent = label; b.className = on ? "on" : ""; b.dataset.k = String(i);
-			b.addEventListener("click", () => { act(); fx = fx.filter(f => !f.toast); renderQuick(b.dataset.k); });
+			b.addEventListener("click", () => { act(); toastClear(); renderQuick(b.dataset.k); });
 			return b;
 		};
 		const row = (title, list, cls, at) => { const r = document.createElement("div"); r.className = `quick-row ${cls}`; if (title) { const h = document.createElement("span"); h.className = "quick-h"; h.textContent = title; r.append(h); } r.append(...list.map((it, i) => btn(it, at + i))); return r; };
