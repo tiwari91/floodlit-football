@@ -129,6 +129,20 @@
 		const along = ((x - ex) * lx + (z - ez) * lz) / L, off = Math.abs((x - ex) * lz - (z - ez) * lx) / L;
 		return along > -10 && along < L - 40 && off < 30 + along * 0.14;
 	}
+	// His shirt's hem, loose over the shorts (kitLine3D): it trails back as he runs and further as he drives off, is
+	// thrown forward when he pulls up, flaps out to the side with each stride and lifts a little as he lands. A light
+	// spring on the drawn figure (ys, from poseFigure3D), so it lags and settles rather than snapping. Rig units, in
+	// his own frame (x forward, y up, z to one side). Still in an action, a replay or with reduced motion.
+	function hemSwing3 (p, ys, face, still) {
+		const k = Math.min(2, frameDt / 16.7);
+		if (still || replayOn() || !(p.team >= 0)) { ys.hem = null; return null; }
+		const h = ys.hem || (ys.hem = [ 0, 0, 0, 0, 0, 0 ]), a = clamp(p.runAmt || 0, 0, 1), ph = p.stride || 0;
+		const accF = (ys.ax || 0) * Math.cos(face) + (ys.ay || 0) * Math.sin(face);
+		const tx = -0.6 * a - clamp(accF * 3, -0.5, 0.4), ty = 0.16 * a * Math.cos(2 * ph), tz = 0.32 * a * Math.sin(ph);
+		const T = [ tx, ty, tz ];
+		for (let i = 0; i < 3; i++) { h[i + 3] += ((T[i] - h[i]) * 0.16 - h[i + 3] * 0.3) * k; h[i] += h[i + 3] * k; }
+		return [ h[0], h[1], h[2] ];
+	}
 	// One player's figure for this picture: his drawn facing (eased), how he is speeding up, braking and turning,
 	// where his head looks, and the pose itself (pose3D). Shared with the test hook moveProbe (51).
 	function poseFigure3D (F, rig, p, WX, WD, dt, st3) {
@@ -175,7 +189,10 @@
 		else { const ho = huddleOff3(p); pose3D(rig, p, WX(p.x + (ho ? ho[0] : 0)), p.y + (ho ? ho[1] : 0), WD(face), mir * turn, near, mir * yaw, mir * lead); }   // (ho: drawn apart in the goal huddle)
 		if (p.stageY) { rig.root.position.y += p.stageY; }   // up on the trophy stage or the bus (44a)
 		blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100 || !!p.cerP);   // (a ceremony's poses ease themselves)
-		{ build(p); const [ ht, br ] = bodyType3(p); rig.root.scale.set(ht * br, ht, ht * br); }   // tall and short, broad and slight
+		// Tall and short, broad and slight: his height scales all of him, his breadth only a little of his width (or a
+		// broad man had a broad head and wide feet); the rest of it is in his limbs and sides (buildKit3D, kitLine3D).
+		{ build(p); const [ ht, br ] = bodyType3(p), bw = 1 + 0.4 * (br - 1); rig.root.scale.set(ht * bw, ht, ht * bw); }
+		rig.hem = hemSwing3(p, ys, face, ride || acting || reduceMotion);
 		F.rigOf.set(p, rig);
 	}
 	function drawFigures3D (WX, WD) {
