@@ -15,3 +15,5 @@ To rebuild a model (Sculta kept outside the repo, version pinned):
 | `railcam-dolly.glb` | Robotic rail-camera cart: cart, mast and camera head. Its own mesh in the game, so it rolls after the ball. |
 | `tv-gantry.glb` | TV gantry: a 14 m deck with railings, three cameras and their operators, and a commentary desk. Hung under the near stand's roof on the halfway line (the game adds the rods). |
 | `sub-board.glb` | The fourth official's light-up substitution board, with two grips. The game lights the numbers (off in red, on in green) and he holds it up at each change. |
+| `warmup-cones.glb` | A line of seven flat disc cones, orange and yellow, 1.8 m apart. One along each side's warm-up run on the far strip. |
+| `warmup-corner.glb` | Warm-up kit: a pop-up mini goal, four slalom poles, a stack of tall cones and a bag of balls. Behind the goal line by each far corner. |

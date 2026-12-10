@@ -1,0 +1,4 @@
+# A line of flat disc cones along the substitutes' warm-up run, orange and yellow in turn, 1.8 m apart. Z-up, metres.
+def disc(x) = cone(0.10, 0.035, 0.055, segs=16) | move(x, 0, 0.0275)
+orange = cone(0.10, 0.035, 0.055, segs=16, at=[(-5.4+3.6*i,0,0.0275) for i in range(4)]) | mat("orange", color=(1.0,0.42,0.06), roughness=0.6)
+yellow = cone(0.10, 0.035, 0.055, segs=16, at=[(-3.6+3.6*i,0,0.0275) for i in range(3)]) | mat("yellow", color=(0.98,0.86,0.10), roughness=0.6)

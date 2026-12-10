@@ -1,0 +1,13 @@
+# The substitutes' warm-up kit, stood by the far corner: a pop-up mini goal facing the pitch, four slalom poles in
+# their bases, a stack of tall cones and a net bag of balls. Z-up, metres; the goal's mouth faces -Y (the pitch).
+gframe = tube([(-0.55,-0.25,0.0), (-0.55,-0.25,0.62), (0.55,-0.25,0.62), (0.55,-0.25,0.0)], r=0.022) | mat("frame", color=(0.95,0.95,0.95), roughness=0.4)
+gback = tube([(-0.55,-0.25,0.62), (-0.55,0.22,0.03), (0.55,0.22,0.03), (0.55,-0.25,0.62)], r=0.018) | mat("back", color=(0.92,0.92,0.92), roughness=0.4)
+gbase = tube([(-0.55,-0.25,0.02), (-0.55,0.22,0.02)], r=0.018) | mat("base", color=(0.92,0.92,0.92))
+gbase2 = tube([(0.55,-0.25,0.02), (0.55,0.22,0.02)], r=0.018) | mat("base2", color=(0.92,0.92,0.92))
+gnet = box(1.08, 0.015, 0.75) | rot(38.6,0,0) | move(0,-0.015,0.325) | mat("net", color=(0.55,0.58,0.6), roughness=0.9)
+poles = cyl(0.016, 1.55, segs=8, at=[(0.85+0.17*i,0.05,0.82) for i in range(4)]) | mat("poles", color=(0.98,0.84,0.10), roughness=0.5)
+polebands = cyl(0.018, 0.25, segs=8, at=[(0.85+0.17*i,0.05,1.45) for i in range(4)]) | mat("polebands", color=(0.10,0.10,0.11))
+polefeet = cyl(0.07, 0.05, segs=12, at=[(0.85+0.17*i,0.05,0.025) for i in range(4)]) | mat("polefeet", color=(0.12,0.12,0.13))
+cones = cone(0.12, 0.025, 0.42, segs=14, at=[(-0.85,0.0,0.21+0.05*i) for i in range(5)]) | mat("cones", color=(1.0,0.45,0.05), roughness=0.6)
+bag = sphere(0.24, segs=12, at=(-0.85,-0.02,0.24)) | scale(1.0,0.8,1.0) | move(-0.42,0.0,0.0) | mat("bag", color=(0.10,0.12,0.16), roughness=0.9)
+balls = sphere(0.11, segs=10, at=[(-1.27,-0.16,0.42), (-1.19,0.06,0.44), (-1.37,0.0,0.45)]) | mat("balls", color=(0.96,0.96,0.96), roughness=0.5)
