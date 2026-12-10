@@ -528,7 +528,7 @@
 		const v2 = rv2();
 		s.fillStyle = v2 ? "rgb(8, 26, 52)" : "rgb(4, 14, 22)"; s.fillRect(0, 0, WW, WH);   // v2: the shade a cool blue-green, as on television
 		s.globalCompositeOperation = "destination-out";
-		try { s.filter = `blur(${Math.round(6 * k)}px)`; } catch (e) { /* a hard edge, then */ }
+		try { s.filter = `blur(${Math.round(16 * k)}px)`; } catch (e) { /* a hard edge, then */ }   // a soft edge (a stand's roof line is far from the grass, so its shadow is a wide blur)
 		s.beginPath();
 		r0.forEach((p, i) => {
 			const roofed = gs.roof && (A.ring || Math.abs(p.nz) > 0.92), q = roofed ? rR[i] : rB[i], h = roofed ? P.top + 36 : P.top + 12;
@@ -536,7 +536,7 @@
 			if (i) { s.lineTo(x, y); } else { s.moveTo(x, y); }
 		});
 		s.closePath(); s.fill();
-		g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = v2 ? (cond.heat ? 0.62 : 0.55) : cond.heat ? 0.4 : 0.33; g.drawImage(c, 0, 0); g.restore();
+		g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = v2 ? (cond.heat ? 0.47 : 0.4) : cond.heat ? 0.32 : 0.26; g.drawImage(c, 0, 0); g.restore();   // light enough that the players in it read clearly
 	}
 	// Render v2 (Medium and High): a lit pitch under a real sun or floodlight (with its shadows on the grass),
 	// sky light from a small gradient environment, and a filmic tone curve. Low keeps the painted, unlit
