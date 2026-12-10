@@ -76,12 +76,22 @@
 			g.strokeStyle = "rgba(40, 20, 10, 0.22)"; g.lineWidth = 1; g.beginPath(); g.ellipse(x, ey, ew, eh, 0, Math.PI * 0.2, Math.PI * 0.8); g.stroke();
 			// the brow: flat, arched, heavy or angled; raised when celebrating
 			const by = open ? -4 : eff ? 1.5 : 0, bi = eff ? 4 : sad ? -5.5 : 0, bo = sad ? 1.5 : 0;   // the whole brow, its inner end, its outer end
-			g.strokeStyle = "rgba(34, 21, 14, 0.62)"; g.lineWidth = (brow === 2 ? 3.8 : 2.8) * bw; g.filter = `blur(${0.6 * FACE_PX3}px)`;
-			g.beginPath();
-			if (brow === 1) { g.moveTo(x - sgn * 10, ey - 10 + by + bi); g.quadraticCurveTo(x, ey - 17 + by + (bi + bo) / 2, x + sgn * 11, ey - 11 + by + bo); }
-			else if (brow === 3) { g.moveTo(x - sgn * 10, ey - 11 + by + bi); g.lineTo(x + sgn * 11, ey - 14 + by + bo); }
-			else { g.moveTo(x - sgn * 10, ey - 12 + by + bi); g.quadraticCurveTo(x, ey - 14 + by + (bi + bo) / 2, x + sgn * 11, ey - 11.5 + by + bo); }
-			g.stroke(); g.filter = "none";
+			// Its line from the inner end (p0) through a control point (p1) to the outer end (p2).
+			const p0 = [ x - sgn * 10, ey + by + bi + (brow === 1 ? -10 : brow === 3 ? -11 : -12) ], p2 = [ x + sgn * 11, ey + by + bo + (brow === 1 ? -11 : brow === 3 ? -14 : -11.5) ];
+			const p1 = brow === 3 ? [ (p0[0] + p2[0]) / 2, (p0[1] + p2[1]) / 2 ] : [ x, ey + by + (bi + bo) / 2 + (brow === 1 ? -17 : -14) ];
+			const at = t => [ (1 - t) * (1 - t) * p0[0] + 2 * t * (1 - t) * p1[0] + t * t * p2[0], (1 - t) * (1 - t) * p0[1] + 2 * t * (1 - t) * p1[1] + t * t * p2[1] ];
+			const thick = (brow === 2 ? 3.6 : 2.7) * bw;
+			// a soft bed of colour under it, thinning to the tail, so it reads at a distance on any skin
+			g.fillStyle = "rgba(24, 14, 9, 0.5)"; g.filter = `blur(${0.5 * FACE_PX3}px)`;
+			for (let k = 0; k <= 10; k++) { const t = k / 10, [ px, py ] = at(t); g.beginPath(); g.ellipse(px, py, 1.6, thick * (0.62 - 0.3 * t * t), 0, 0, Math.PI * 2); g.fill(); }
+			g.filter = "none";
+			// then the hairs: short strokes leaning out along the brow, steeper at the inner end
+			g.strokeStyle = "rgba(18, 10, 6, 0.72)"; g.lineWidth = 0.75 * bw;
+			for (let k = 0; k < 22; k++) {
+				const t = (k + 0.5) / 22, [ px, py ] = at(t), j = ((k * 37 + v * 11) % 7) / 7 - 0.5, h = thick * (0.95 - 0.45 * t) * (0.85 + 0.3 * ((k * 13) % 5) / 5);
+				const lean = sgn * (0.55 + 0.9 * t), up = -(1.1 - 0.6 * t);
+				g.beginPath(); g.moveTo(px + j * 0.8, py + h * 0.5); g.lineTo(px + j * 0.8 + lean * h * 0.55, py + h * 0.5 + up * h); g.stroke();
+			}
 			if (eff || sad) {   // the skin creasing under the eye as it screws up
 				g.strokeStyle = "rgba(50, 24, 14, 0.3)"; g.lineWidth = 1.3; g.beginPath(); g.ellipse(x, ey + 2, ew + 0.5, eh + 2.5, 0, Math.PI * 0.2, Math.PI * 0.8); g.stroke();
 			}
@@ -143,14 +153,22 @@
 			g.strokeStyle = "rgba(70, 26, 20, 0.75)"; g.lineWidth = 2.2; g.beginPath(); g.moveTo(cx - 11, ey + 34); g.quadraticCurveTo(cx, ey + 26, cx + 11, ey + 34); g.stroke();
 			g.fillStyle = "rgba(70, 30, 24, 0.18)"; g.beginPath(); g.ellipse(cx, ey + 34, 7, 2, 0, 0, Math.PI * 2); g.fill();
 		} else {
-			g.fillStyle = "rgba(105, 42, 34, 0.2)"; g.filter = `blur(${0.8 * FACE_PX3}px)`; g.beginPath(); g.ellipse(cx, ey + 27.2, 9.5, 2.2, 0, 0, Math.PI * 2); g.fill(); g.filter = "none";
-			g.fillStyle = "rgba(90, 36, 28, 0.16)"; g.beginPath(); g.ellipse(cx, ey + 26.6, 8.5, 1.8, 0, 0, Math.PI * 2); g.fill();   // the upper lip, a shade above the line
+			// the lips as shapes in a deeper, redder tone than the skin: an upper lip with a bow in the middle,
+			// a fuller lower lip with a soft sheen, and the philtrum's groove running up to the nose
+			const my = ey + (mouth === 1 ? 28.5 : mouth === 2 ? 29.4 : 29);
+			g.fillStyle = "rgba(60, 24, 18, 0.14)"; g.filter = `blur(${0.8 * FACE_PX3}px)`;
+			for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 1.6, ey + 23.5, 0.9, 2.6, 0, 0, Math.PI * 2); g.fill(); }
+			g.filter = "none";
+			g.fillStyle = "rgba(112, 40, 34, 0.34)"; g.beginPath();
+			g.moveTo(cx - 10, my); g.quadraticCurveTo(cx - 5.5, my - 3.6, cx - 1.6, my - 3.1); g.quadraticCurveTo(cx, my - 2.2, cx + 1.6, my - 3.1); g.quadraticCurveTo(cx + 5.5, my - 3.6, cx + 10, my); g.closePath(); g.fill();
+			g.fillStyle = "rgba(128, 48, 42, 0.32)"; g.beginPath(); g.moveTo(cx - 9, my); g.quadraticCurveTo(cx, my + 7.2, cx + 9, my); g.closePath(); g.fill();
+			g.fillStyle = "rgba(255, 228, 218, 0.13)"; g.beginPath(); g.ellipse(cx + 1, my + 2.6, 3.6, 1, 0, 0, Math.PI * 2); g.fill();   // the sheen on the lower lip
 			g.strokeStyle = "rgba(60, 22, 16, 0.78)"; g.lineWidth = 2.2; g.beginPath();
 			if (mouth === 1) { g.moveTo(cx - 10, ey + 28); g.quadraticCurveTo(cx, ey + 34, cx + 10, ey + 28); }
 			else if (mouth === 2) { g.moveTo(cx - 9, ey + 30); g.quadraticCurveTo(cx, ey + 27, cx + 9, ey + 30); }
 			else { g.moveTo(cx - 9, ey + 29); g.lineTo(cx + 9, ey + 29); }
 			g.stroke();
-			g.fillStyle = beard ? "rgba(150, 76, 64, 0.75)" : "rgba(70, 30, 24, 0.16)"; g.beginPath(); g.ellipse(cx, ey + 32.5, 7.5, 2.2, 0, 0, Math.PI * 2); g.fill();   // the lower lip as a shade, not a dot
+			if (beard) { g.fillStyle = "rgba(150, 76, 64, 0.75)"; g.beginPath(); g.ellipse(cx, ey + 32.5, 7.5, 2.2, 0, 0, Math.PI * 2); g.fill(); }   // the lower lip showing through a full beard
 		}
 		g.restore();
 	}

@@ -1,0 +1,10 @@
+# Robotic rail-camera dolly. Z-up, metres. The lens looks along -Y (towards the pitch).
+cart = box(0.80, 0.44, 0.22, z0=0.10) | bevel(vertical, 0.05) | mat("cart", color=(0.10,0.10,0.11), roughness=0.5)
+wheels = cyl(0.07, 0.06, segs=16, axis=y, at=[(-0.28,-0.15,0.11), (0.28,-0.15,0.11), (-0.28,0.15,0.11), (0.28,0.15,0.11)]) | mat("wheel", color=(0.30,0.30,0.32), metallic=0.5)
+stripe = box(0.82, 0.02, 0.05, at=(0,-0.225,0.24)) | mat("stripe", color=(0.95,0.75,0.10))
+mast = cyl(0.06, 0.62, segs=20, z0=0.32) | mat("mast", color=(0.55,0.56,0.58), metallic=0.6, roughness=0.35)
+yoke = box(0.36, 0.12, 0.22, at=(0,0,1.02)) | mat("yoke", color=(0.14,0.14,0.15))
+body = box(0.30, 0.48, 0.24, at=(0,0.02,1.22)) | bevel(all, 0.02) | mat("body", color=(0.08,0.08,0.09), roughness=0.45)
+lens = cyl(0.085, 0.32, segs=24, axis=y, at=(0,-0.36,1.22)) | mat("lens", color=(0.05,0.05,0.05), metallic=0.3, roughness=0.3)
+glass = cyl(0.07, 0.01, segs=24, axis=y, at=(0,-0.525,1.22)) | mat("glass", color=(0.20,0.35,0.55), roughness=0.1)
+tally = box(0.05, 0.03, 0.03, at=(0,-0.20,1.36)) | mat("tally", color=(0.95,0.10,0.10))

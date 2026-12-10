@@ -1,0 +1,4 @@
+# Touchline rail-camera track: 30 m, two rails on sleepers. Z-up, metres, runs along X.
+sleepers = box(0.14, 0.46, 0.05, at=[(i - 15, 0, 0.025) for i in range(31)]) | mat("sleeper", color=(0.16,0.16,0.17), roughness=0.8)
+rails = box(30.2, 0.05, 0.05, at=[(0, -0.15, 0.075), (0, 0.15, 0.075)]) | mat("rail", color=(0.62,0.63,0.66), metallic=0.7, roughness=0.3)
+stops = box(0.10, 0.42, 0.16, at=[(-15.15, 0, 0.08), (15.15, 0, 0.08)]) | mat("stop", color=(0.95,0.75,0.10), roughness=0.5)

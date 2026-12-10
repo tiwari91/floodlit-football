@@ -589,7 +589,7 @@
 	// (a few meshes each, colours on the vertices, no textures, sizes in metres) and merged at true size into
 	// two meshes: the near side's (by the dugouts, hidden with them) and the rest.
 	// The VAR review monitor is our own, modelled with Sculta (assets/sculta, source script beside it).
-	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor" } };
+	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
 	// A .glb file as flat triangle lists { pos, nor, col }: centred on its footprint, standing on y = 0, in metres.
 	function glb3 (buf) {
 		const dv = new DataView(buf);
@@ -668,6 +668,7 @@
 		for (const side of [ "near", "far" ]) {
 			const A = acc3();
 			for (const [ n, x, z, ry ] of at[side]) {
+				if (n === "raildolly") { continue; }   // the rail camera moves: its own mesh, below
 				const p = lib[n], c = Math.cos(ry), s = Math.sin(ry);
 				for (let i = 0; i < p.pos.length; i += 3) {
 					const px = p.pos[i] * K, pz = p.pos[i + 2] * K, nx = p.nor[i], nz = p.nor[i + 2];
@@ -682,7 +683,27 @@
 			st.add(m);
 			if (side === "near") { G3.nearRoof.push(m); m.visible = G3.showNear !== false; }
 		}
+		// The rail camera's cart, its own small mesh so it can run along its track after the play (railcam3D).
+		const rc = at.far.find(e => e[0] === "raildolly"), d = lib.raildolly;
+		if (rc && d) {
+			const A = acc3();
+			for (let i = 0; i < d.pos.length; i += 3) { A.pos.push(d.pos[i] * K, d.pos[i + 1] * K, d.pos[i + 2] * K); A.nor.push(d.nor[i], d.nor[i + 1], d.nor[i + 2]); A.col.push(d.col[i], d.col[i + 1], d.col[i + 2]); }
+			const m = meshAcc3(A, material);
+			if (m) {
+				if (first) { m.userData.ownMat = true; first = false; }
+				m.position.set(rc[1], 0, rc[2]); st.add(m);
+				G3.railcam = { mesh: m, x0: rc[1], half: rc[3] * K - 0.6 * K, x: rc[1] };
+			}
+		}
 		if (first) { material.dispose(); }
+	}
+	// Each frame: the rail camera rolls along its track to stay level with the ball, eased, at a cart's top speed.
+	function railcam3D (bx, dt) {
+		const R = G3.railcam;
+		if (!R || R.mesh.parent !== G3.stadium) { return; }
+		const K = 55 * Z3 / 2.44, want = clamp(bx, R.x0 - R.half, R.x0 + R.half), top = 3.2 * K / 60 * dt;
+		R.x += clamp((want - R.x) * 0.035 * dt, -top, top);
+		R.mesh.position.x = R.x;
 	}
 	function buildStadium3D () {
 		const t0 = performance.now();
@@ -1408,6 +1429,7 @@
 			for (const [ n, x, top, len, ry ] of [ [ "bin", -26, true, 9, 0.2 ], [ "trolley", -26, false, 25, Math.PI / 2 ], [ "stretcher", FW + 26, true, 33, Math.PI / 2 ], [ "cart", FW + 26, false, 17, -Math.PI / 2 ] ]) {
 				if (hi - lo >= len + 6) { far.push([ n, x, top ? mid : FH - mid, ry ]); }
 			}
+			far.push([ "railtrack", FW / 2, -8.5, 0 ], [ "raildolly", FW / 2, -8.5, 15 ]);   // the rail camera on the far strip, between the ball kids at 0.3 and 0.7 of the line, behind the assistant's run (15 m each way)
 			near.push([ "var", FW / 2 + 36, FH + 7, Math.PI ]);   // the referee's review monitor, pitch-side just past the tunnel, screen to the pitch
 			st.userData.propsAt = { near, far };
 			loadProps3D();
