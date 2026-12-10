@@ -1059,6 +1059,33 @@
 		} else {
 			G3.signAt = { y: P.top + 20, z: -F_SIDE3 - P.back + 2 };
 		}
+		// The corners, where the roofs stop at the end of the long sides (no ring roof): a corner building hugging the
+		// back of each corner's seats up to the roof line, so the bowl has no open gap there. Each ground its own (fixed
+		// by gs.landmark and its shape): brick offices with rows of windows, or a glass block with mullions.
+		if (!A.ring) {
+			const glass = ((gs.landmark || 0) + (gs.arch === "akron" ? 1 : 0)) % 2 === 1, night = cond.ko !== "day";
+			const H = gs.roof ? P.top + 24 : P.top + 14, D = 22;
+			const wall = glass ? [ 0.3, 0.42, 0.5 ] : [ 0.5, 0.27, 0.2 ], trim = glass ? [ 0.75, 0.77, 0.8 ] : [ 0.78, 0.74, 0.68 ], win = night ? [ 1, 0.82, 0.55 ] : [ 0.1, 0.12, 0.15 ];
+			for (let j = 0; j < N; j++) {
+				const a = ring(0)[j], b = ring(0)[nxt(j)], nz = Math.abs(a.nz + b.nz) / 2, nx = Math.abs(a.nx + b.nx) / 2;
+				if (nz > 0.92 || nx > 0.92) { continue; }   // only the corners' curve
+				const T = isNear(j) ? near : main, TL = isNear(j) ? nearLamp : lamp;
+				const isCorner = i => { const c = ring(0)[(i + N) % N], e = ring(0)[(i + 1 + N) % N]; return Math.abs(c.nz + e.nz) / 2 <= 0.92 && Math.abs(c.nx + e.nx) / 2 <= 0.92; };
+				for (const u of [ isCorner(j - 1) ? null : 0, isCorner(j + 1) ? null : 1 ]) {   // its ends, where the straight stands begin
+					if (u !== null) { accQuad3(T, at(j, P.back, u, 0), at(j, P.back + D, u, 0), at(j, P.back + D, u, H), at(j, P.back, u, H), wall); }
+				}
+				strip(T, j, P.back + D, 0, P.back + D, H, wall);                    // its outer face
+				strip(T, j, P.back, H, P.back + D, H, trim);                        // its roof
+				strip(T, j, P.back + D, H - 3, P.back + D + 1, H - 3, trim);        // a cornice
+				for (const s0 of [ 0, 1 ]) { strip(T, j, P.back + s0 * D, H - 0.1, P.back + s0 * D, H + 3, trim); }   // the parapet round its roof
+				const floors = Math.max(2, Math.floor(H / 22));
+				for (let f = 0; f < floors; f++) {
+					const y0 = 8 + f * (H - 12) / floors, y1 = y0 + (glass ? (H - 12) / floors - 2 : 8);
+					if (glass) { strip(f % 2 ? T : TL, j, P.back + D + 0.4, y0, P.back + D + 0.4, y1, night && f % 2 === 0 ? win : wall.map(v => v * 1.25)); }
+					else { for (let w = 0; w < 4; w++) { strip(TL, j, P.back + D + 0.4, y0, P.back + D + 0.4, y1, win, w / 4 + 0.06, w / 4 + 0.18); } }
+				}
+			}
+		}
 		// The TV gantry (assets/sculta/tv-gantry, placed with the kit below) on the halfway line of the near stand,
 		// where the broadcast camera is: hung from the roof a little behind its front edge, as far back as leaves
 		// the crew standing room under the trusses and the fans their heads under the deck (on a small ground it
@@ -1578,8 +1605,9 @@
 			// a modern totem with a clock, and which corner, fixed for each ground (gs.landmark). The scoreboard and the
 			// totem carry the big screen's picture too (propsInto3D).
 			{
-				const lm = gs.landmark || 0, sgn = lm < 3 ? -1 : 1, ax = FW / 2 + F_END3, az = FH / 2 + F_SIDE3, r0 = Math.min(A.rc, az - 20, ax - 20), R = r0 + P.back + 70;
-				far.push([ [ "clocktower", "scoreboard", "totem" ][lm % 3], FW / 2 + sgn * (ax - r0 + R * Math.SQRT1_2), FH / 2 - (az - r0) - R * Math.SQRT1_2, -sgn * Math.PI / 4 ]);
+				// (behind the far stand where its corner begins to turn: clear of the corner pylons and buildings)
+				const lm = gs.landmark || 0, sgn = lm < 3 ? -1 : 1, ax = FW / 2 + F_END3, az = FH / 2 + F_SIDE3, r0 = Math.min(A.rc, az - 20, ax - 20);
+				far.push([ [ "clocktower", "scoreboard", "totem" ][lm % 3], FW / 2 + sgn * (ax - r0), FH / 2 - az - P.back - 75, -sgn * 0.35 ]);
 			}
 			far.push(...trussFar3); near.push(...trussNear3);
 			if (gantry3) { near.push([ "gantry", FW / 2, gantry3.z, Math.PI, gantry3.y ]); }   // the TV gantry, cameras to the pitch (its rods are in the stand)
