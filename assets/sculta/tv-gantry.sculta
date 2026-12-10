@@ -1,0 +1,33 @@
+# TV gantry: the camera platform hung under the main stand's roof, three cameras with their operators
+# and a commentary desk at one end. Z-up, metres. The front (railing, lenses) faces -Y, towards the pitch.
+# The game hangs it from the roof with its own rods (they change length with the ground).
+W = 14.0
+D = 2.6
+deck = box(W, D, 0.16, z0=0) | mat("deck", color=(0.30,0.31,0.33), metallic=0.4, roughness=0.6)
+beams = box(W, 0.22, 0.30, at=[(0,-1.0,-0.14), (0,1.0,-0.14)]) | mat("beams", color=(0.22,0.23,0.25), metallic=0.5, roughness=0.5)
+cross = box(0.16, D, 0.24, at=[(-6.9+2.3*i,0,-0.11) for i in range(7)]) | mat("cross", color=(0.22,0.23,0.25), metallic=0.5, roughness=0.5)
+fascia = box(W+0.1, 0.06, 0.55, at=(0,-1.33,-0.05)) | mat("fascia", color=(0.08,0.12,0.24), roughness=0.5)
+stripe = box(W+0.12, 0.07, 0.08, at=(0,-1.335,0.12)) | mat("stripe", color=(0.95,0.72,0.12))
+posts = box(0.06, 0.06, 1.0, at=[(-6.95+1.39*i,-1.24,0.66) for i in range(11)]) | mat("rail", color=(0.62,0.64,0.67), metallic=0.6, roughness=0.35)
+backposts = box(0.06, 0.06, 1.0, at=[(-6.95,0.0,0.66), (6.95,0.0,0.66), (-6.95,1.24,0.66), (6.95,1.24,0.66)]) | mat("rail4", color=(0.62,0.64,0.67), metallic=0.6, roughness=0.35)
+rails = box(W-0.04, 0.06, 0.06, at=[(0,-1.24,1.15), (0,-1.24,0.62), (0,1.24,1.15)]) | mat("rail2", color=(0.62,0.64,0.67), metallic=0.6, roughness=0.35)
+siderails = box(0.06, D-0.44, 0.06, at=[(-6.95,0,1.15), (6.95,0,1.15), (-6.95,0,0.62), (6.95,0,0.62)]) | mat("rail3", color=(0.62,0.64,0.67), metallic=0.6, roughness=0.35)
+kick = box(W-0.04, 0.03, 0.16, at=(0,-1.24,0.24)) | mat("kick", color=(0.95,0.72,0.12))
+pedestals = cyl(0.07, 1.05, segs=12, at=[(-4.0,-0.55,0.68), (0.0,-0.55,0.68), (3.6,-0.55,0.68)]) | mat("pedestal", color=(0.15,0.15,0.16), metallic=0.4)
+feet = box(0.62, 0.62, 0.08, at=[(-4.0,-0.55,0.20), (0.0,-0.55,0.20), (3.6,-0.55,0.20)]) | mat("feet", color=(0.15,0.15,0.16), metallic=0.4)
+bodies = box(0.30, 0.62, 0.32, at=[(-4.0,-0.50,1.38), (0.0,-0.50,1.38), (3.6,-0.50,1.38)]) | bevel(all, 0.03) | mat("camera", color=(0.10,0.10,0.11), roughness=0.4)
+lenses = cyl(0.11, 0.62, segs=16, axis=y, at=[(-4.0,-1.05,1.40), (0.0,-1.12,1.40), (3.6,-1.05,1.40)]) | mat("lens", color=(0.86,0.87,0.88), roughness=0.4)
+hoods = cyl(0.13, 0.10, segs=16, axis=y, at=[(-4.0,-1.40,1.40), (0.0,-1.47,1.40), (3.6,-1.40,1.40)]) | mat("hood", color=(0.05,0.05,0.05))
+finders = box(0.22, 0.06, 0.16, at=[(-4.0,-0.16,1.58), (0.0,-0.16,1.58), (3.6,-0.16,1.58)]) | mat("finder", color=(0.06,0.06,0.07))
+tally = box(0.06, 0.04, 0.04, at=[(-4.0,-0.82,1.58), (0.0,-0.82,1.58), (3.6,-0.82,1.58)]) | mat("tally", color=(0.95,0.10,0.10))
+# the crew: three camera operators and a commentator
+legs = box(0.34, 0.22, 0.86, at=[(-4,0.15,0.59), (0,0.15,0.59), (3.6,0.15,0.59), (5.9,0.35,0.59)]) | mat("trousers", color=(0.10,0.11,0.14))
+torsos = box(0.44, 0.26, 0.60, at=[(-4,0.15,1.32), (0,0.15,1.32), (3.6,0.15,1.32), (5.9,0.35,1.32)]) | bevel(vertical, 0.06) | mat("jacket", color=(0.12,0.20,0.42), roughness=0.7)
+arms = box(0.10, 0.46, 0.10, at=[(-4.22,-0.11,1.42), (-3.78,-0.11,1.42), (-0.22,-0.11,1.42), (0.22,-0.11,1.42), (3.38,-0.11,1.42), (3.82,-0.11,1.42), (5.68,0.09,1.42), (6.12,0.09,1.42)]) | mat("sleeves", color=(0.12,0.20,0.42), roughness=0.7)
+heads = sphere(0.12, segs=12, at=[(-4,0.15,1.78), (0,0.15,1.78), (3.6,0.15,1.78), (5.9,0.35,1.78)]) | mat("skin", color=(0.78,0.58,0.44), roughness=0.8)
+phones = box(0.30, 0.06, 0.06, at=[(-4,0.15,1.88), (0,0.15,1.88), (3.6,0.15,1.88), (5.9,0.35,1.88)]) | mat("headset", color=(0.05,0.05,0.05))
+desk = box(1.6, 0.7, 0.08, at=(5.9,-0.65,0.95)) | mat("desk", color=(0.18,0.18,0.2))
+deskfront = box(1.6, 0.05, 0.75, at=(5.9,-1.0,0.55)) | mat("deskfront", color=(0.08,0.12,0.24))
+monitors = box(0.55, 0.05, 0.36, at=[(5.6,-0.8,1.20), (6.25,-0.8,1.20)]) | mat("monitor", color=(0.05,0.05,0.06))
+screens = box(0.49, 0.01, 0.30, at=[(5.6,-0.775,1.20), (6.25,-0.775,1.20)]) | mat("screens", color=(0.35,0.62,0.95))
+cable = box(W-0.4, 0.30, 0.12, at=(0,1.05,0.22)) | mat("tray", color=(0.20,0.20,0.21))

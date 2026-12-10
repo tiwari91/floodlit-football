@@ -13,3 +13,4 @@ To rebuild a model (Sculta kept outside the repo, version pinned):
 | `var-review-monitor.glb` | Pitch-side VAR review monitor: base, pole, screen under a black hood, "VAR" sign. About 2 m tall. |
 | `railcam-track.glb` | Rail-camera track: 30 m of twin rails on sleepers, yellow end stops. Along the far touchline. |
 | `railcam-dolly.glb` | Robotic rail-camera cart: cart, mast and camera head. Its own mesh in the game, so it rolls after the ball. |
+| `tv-gantry.glb` | TV gantry: a 14 m deck with railings, three cameras and their operators, and a commentary desk. Hung under the near stand's roof on the halfway line (the game adds the rods). |

@@ -19896,7 +19896,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// (a few meshes each, colours on the vertices, no textures, sizes in metres) and merged at true size into
 	// two meshes: the near side's (by the dugouts, hidden with them) and the rest.
 	// The VAR review monitor is our own, modelled with Sculta (assets/sculta, source script beside it).
-	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
+	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
 	// A .glb file as flat triangle lists { pos, nor, col }: centred on its footprint, standing on y = 0, in metres.
 	function glb3 (buf) {
 		const dv = new DataView(buf);
@@ -19974,12 +19974,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		let first = true;
 		for (const side of [ "near", "far" ]) {
 			const A = acc3();
-			for (const [ n, x, z, ry ] of at[side]) {
+			for (const [ n, x, z, ry, y = 0 ] of at[side]) {   // (y: off the ground, for the gantry)
 				if (n === "raildolly") { continue; }   // the rail camera moves: its own mesh, below
 				const p = lib[n], c = Math.cos(ry), s = Math.sin(ry);
 				for (let i = 0; i < p.pos.length; i += 3) {
 					const px = p.pos[i] * K, pz = p.pos[i + 2] * K, nx = p.nor[i], nz = p.nor[i + 2];
-					A.pos.push(x + px * c + pz * s, p.pos[i + 1] * K, z - px * s + pz * c);
+					A.pos.push(x + px * c + pz * s, y + p.pos[i + 1] * K, z - px * s + pz * c);
 					A.nor.push(nx * c + nz * s, p.nor[i + 1], -nx * s + nz * c);
 					A.col.push(p.col[i], p.col[i + 1], p.col[i + 2]);
 				}
@@ -20218,6 +20218,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// floodlights in a line along its front edge at grounds lit that way.
 		const roofLights = gs.roof && gs.lights === "roof";
 		const lines = [], nearLines = [];
+		let gantry3 = null;
 		if (gs.roof) {
 			const rIn = P.back * A.roofIn, rOut = P.back + 8, hIn = P.top + 36, hOut = P.top + 24;
 			const roofBase = gs.roofCol || [ 0.11, 0.12, 0.14 ], under = roofBase.map(v => v * 0.55 + 0.1);
@@ -20269,6 +20270,35 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			G3.signAt = { y: hIn - 6, z: -F_SIDE3 - rIn + 1.2 };
 		} else {
 			G3.signAt = { y: P.top + 20, z: -F_SIDE3 - P.back + 2 };
+		}
+		// The TV gantry (assets/sculta/tv-gantry, placed with the kit below) on the halfway line of the near stand,
+		// where the broadcast camera is: hung from the roof a little behind its front edge, as far back as leaves
+		// the crew standing room under the trusses and the fans their heads under the deck (on a small ground it
+		// comes forward, out past the edge); rods up to the roof, the front pair raked to the edge when it hangs
+		// out. With no roof it stands on legs over the back rows. Seen from the other side and the wide shots.
+		{
+			const K = 55 * Z3 / 2.44, hd = 1.3 * K, z0 = FH + F_SIDE3, steelG = [ 0.36, 0.37, 0.4 ];
+			const rowH = d => { let h = 0; for (const r of P.rows) { if (r.d <= d) { h = r.h; } } return h; };
+			const rod = (x, d0, y0, d1, y1) => accBeam3(near, [ x, y0, z0 + d0 ], [ x, y1, z0 + d1 ], 0.9, steelG);
+			const xs = [ FW / 2 - 6.6 * K, FW / 2 + 6.6 * K ];
+			if (gs.roof) {
+				const rIn = P.back * A.roofIn, rOut = P.back + 8, hIn = P.top + 36, hOut = P.top + 24, under = d => hIn + (hOut - hIn) * (d - rIn) / (rOut - rIn);
+				let dG = 0, y = 0;
+				for (const off of [ 22, 10, 0, -10 ]) {
+					dG = rIn + off; y = under(dG + hd) - 7 - 2.3 * K;
+					if (y - 0.45 * K >= rowH(dG + hd) + 38) { break; }
+				}
+				for (const x of xs) {
+					rod(x, dG + hd - 2, y, dG + hd - 2, under(dG + hd - 2) + 0.5);
+					const df = dG - hd + 2;
+					rod(x, df, y, Math.max(df, rIn + 1), under(Math.max(df, rIn + 1)) + 0.5);
+				}
+				gantry3 = { z: z0 + dG, y };
+			} else {
+				const dG = P.back - hd - 2, y = rowH(dG + hd) + 40;
+				for (const x of xs) { for (const s of [ -1, 1 ]) { const d = dG + s * (hd - 2); rod(x, d, rowH(d), d, y); } }
+				gantry3 = { z: z0 + dG, y };
+			}
 		}
 		// Flags along the top of the stands, the nation's and the club's in turn, on poles at the back of the
 		// roof (or the stand's parapet where there is none); at some grounds a string of pennants in the
@@ -20738,6 +20768,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			}
 			far.push([ "railtrack", FW / 2, -8.5, 0 ], [ "raildolly", FW / 2, -8.5, 15 ]);   // the rail camera on the far strip, between the ball kids at 0.3 and 0.7 of the line, behind the assistant's run (15 m each way)
 			near.push([ "var", FW / 2 + 36, FH + 7, Math.PI ]);   // the referee's review monitor, pitch-side just past the tunnel, screen to the pitch
+			if (gantry3) { near.push([ "gantry", FW / 2, gantry3.z, Math.PI, gantry3.y ]); }   // the TV gantry, cameras to the pitch (its rods are in the stand)
 			st.userData.propsAt = { near, far };
 			loadProps3D();
 		}
