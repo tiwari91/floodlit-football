@@ -511,6 +511,12 @@ const stab3 = p => (p.pokeA > 0 ? Math.pow(Math.sin(Math.PI * clamp((1 - p.pokeA
 	// The keeper with the ball in his hands (in his area, not a goal kick off the grass): how far it is
 	// gathered up to his chest, 0..1. Up over the first frames after he takes it; down to his feet again
 	// as he winds up to kick it out (the boot meets it on the grass, where the simulation has it).
+	// A throw-in taker with the ball in his hands (0 to 1): coming up to the touchline, then all the while he stands
+	// there until he lets it go. Not in a replay (the set piece is the live one).
+	function throwHoldW3 (p) {
+		if (!p || !setPiece || setPiece.kind !== "throw" || setPiece.taker !== p || !ball || ball.owner !== p || replayOn() || odr) { return 0; }
+		return smooth3(clamp(1 - (Math.min(p.y, FH - p.y) - 14) / 30, 0, 1));
+	}
 	function holdW3 (p) {
 		if (!p || p.role !== "gk" || !ball || ball.owner !== p || !inHands(p) || (setPiece && setPiece.kind === "goalkick") || p.fall > 0) { return 0; }
 		const since = p.gotAt !== undefined ? frame - p.gotAt : 99;

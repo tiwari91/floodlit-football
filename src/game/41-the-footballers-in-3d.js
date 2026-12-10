@@ -1298,9 +1298,11 @@
 		}
 		// A throw-in: ball over the head, arching back, then whipping forward.
 		if (thr >= 0) {
-			const back = thr < 0.35 ? thr / 0.35 : 1 - (thr - 0.35) / 0.65, fwd = thr > 0.35 ? 1 : 0;
-			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = 2.75 - 1.3 * (1 - back) * fwd; r.sh[i].rotation.x = OUT3(i) * 0.12; r.el[i].rotation.z = 1.45 * back + 0.1; }   // up over his head (forward through to overhead), the ball behind it, then whipped forward; past horizontal OUT3 brings the hands in, to the ball
-			r.spine.rotation.z = 0.35 * back - 0.25 * (1 - back) * fwd;
+			// (from the wind-up, arms back behind his head: a beat held there, then the whip over the top, the ball let go
+			// above his head, the hands following through out in front)
+			const back = thr < 0.15 ? 1 : 1 - (thr - 0.15) / 0.85, fwd = thr > 0.15 ? 1 : 0;
+			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = 3.05 - 1.6 * (1 - back) * fwd; r.sh[i].rotation.x = OUT3(i) * 0.14; r.el[i].rotation.z = 1.5 * back + 0.1; }   // up over his head (forward through to overhead), the ball behind it, then whipped forward; past horizontal OUT3 brings the hands in, to the ball
+			r.spine.rotation.z = 0.42 * back - 0.25 * (1 - back) * fwd;
 			r.hip[1].rotation.z = 0.3; r.kn[1].rotation.z = -0.3; r.hip[0].rotation.z = -0.3;
 		}
 		// Going up for a ball in the air (aerial3): he gathers, takes off to be at the top as it arrives,
@@ -1428,6 +1430,13 @@
 		// The wind-up (prep3): a kick's gather and backswing (the kicking thigh back, heel up, the standing knee
 		// giving, the other arm out); a keeper's throw cocked back; a throw-in taken back behind the head.
 		const pr = dive < 0 && fall < 0 && !down ? prep3(p) : null;
+		// A throw-in: he is drawn out behind the touchline, both feet off the pitch (the simulation keeps him on its
+		// edge), from when he reaches it until he has let go, then steps back on. Waiting, the ball in both hands at
+		// his chest (heldBall3D puts it there); winding up (prep3), up and back behind his head.
+		const tw = thr < 0 && fall < 0 && !down ? throwHoldW3(p) : 0;
+		if (tw > 0) { p.thrSide = p.y > FH / 2 ? 1 : -1; }
+		const tOut = thr >= 0 ? 1 - smooth3(clamp((thr - 0.55) / 0.45, 0, 1)) : tw;
+		if (tOut > 0 && p.thrSide) { oz += p.thrSide * 18 * tOut; }
 		if (pr) {
 			const e = pr.e, kf = p.build && p.build.left ? 0 : 1, pl = 1 - kf;
 			if (pr.kick) {
@@ -1438,8 +1447,9 @@
 				r.sh[1].rotation.z = lerp3(r.sh[1].rotation.z, -1.9, e); r.sh[1].rotation.x = lerp3(r.sh[1].rotation.x, OUT3(1) * 0.3, e); r.el[1].rotation.z = lerp3(r.el[1].rotation.z, 1.1, e);
 				r.sh[0].rotation.z = lerp3(r.sh[0].rotation.z, 1.0, e); r.el[0].rotation.z = lerp3(r.el[0].rotation.z, 0.4, e); r.chest.rotation.y += 0.4 * e; r.spine.rotation.z += 0.1 * e;
 			} else if (pr.K === "throw-in") {
-				for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 3.1, e); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, -OUT3(i) * 0.2, e); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 1.5, e); r.kn[i].rotation.z -= 0.25 * e; }
-				r.spine.rotation.z += 0.3 * e; r.neck.rotation.z += 0.15 * e;
+				// both hands take it up and back behind his head, elbows bent, his back arched, knees giving a little
+				for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 3.05, e); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.14, e); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 1.6, e); r.kn[i].rotation.z -= 0.25 * e; }
+				r.spine.rotation.z += 0.42 * e; r.neck.rotation.z += 0.2 * e; r.hips.position.y -= 0.6 * e;
 			}
 		}
 		// A shot blocked (block3): he flinches into it, turning a shoulder, arms tucked in to his sides, knees giving.
@@ -1555,6 +1565,11 @@
 			if (y + g.all < 0) { g = armsClear3(r, p, y, g); y = Math.max(y, -g.all); }
 		}
 		if (p.cerP) { y += cerPose3D(r, p, x, z, dir); }   // at a trophy ceremony: its own poses over this one (44a)
+		// (the throw-in taker's hold, last, over the arm swing and the rest: both hands on the ball at his chest)
+		if (tw > 0) {
+			const hold = tw * (1 - (pr && pr.K === "throw-in" ? pr.e : 0));
+			for (let i = 0; i < 2; i++) { r.sh[i].rotation.set(lerp3(r.sh[i].rotation.x, OUT3(i) * 0.32, hold), lerp3(r.sh[i].rotation.y, 0, hold), lerp3(r.sh[i].rotation.z, 1.05, hold)); r.el[i].rotation.set(lerp3(r.el[i].rotation.x, 0, hold), lerp3(r.el[i].rotation.y, 0, hold), lerp3(r.el[i].rotation.z, 1.25, hold)); }
+		}
 		r.root.position.set(x + ox, y, z + oz);
 		r.root.rotation.y = -dir;
 		// The keeper's gloves on the ball: where it is to be met in a dive, or where it is coming to him standing.
