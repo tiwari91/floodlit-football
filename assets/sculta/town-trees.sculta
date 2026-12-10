@@ -1,0 +1,6 @@
+# Town kit: a clump of three trees, low-poly cones on trunks, 7 to 11 m tall, for the streets and the park
+# corners. Z-up, metres.
+trunks = box(0.5, 0.5, 3, at=[(-3,-2,1.5), (3,-1,1.5), (0,3,1.5)]) | mat("trunks", color=(0.32,0.22,0.15), roughness=0.9)
+c1 = cone(3.2, 0.2, 7.5, segs=6, at=(-3,-2,2.2)) | mat("c1", color=(0.2,0.38,0.17), roughness=0.9)
+c2 = cone(2.8, 0.2, 6.5, segs=6, at=(3,-1,2.2)) | mat("c2", color=(0.24,0.42,0.2), roughness=0.9)
+c3 = cone(3.6, 0.2, 8.5, segs=6, at=(0,3,2.2)) | mat("c3", color=(0.17,0.33,0.15), roughness=0.9)

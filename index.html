@@ -19897,7 +19897,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// (a few meshes each, colours on the vertices, no textures, sizes in metres) and merged at true size into
 	// two meshes: the near side's (by the dugouts, hidden with them) and the rest.
 	// The VAR review monitor is our own, modelled with Sculta (assets/sculta, source script beside it).
-	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", dugseats: "sculta/dugout-seats", dugkit: "sculta/dugout-kit", clocktower: "sculta/clock-tower", scoreboard: "sculta/scoreboard-legs", totem: "sculta/totem-clock", pylon: "sculta/pylon-lattice", pylonhead: "sculta/pylon-head", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
+	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", dugseats: "sculta/dugout-seats", dugkit: "sculta/dugout-kit", clocktower: "sculta/clock-tower", scoreboard: "sculta/scoreboard-legs", totem: "sculta/totem-clock", pylon: "sculta/pylon-lattice", pylonhead: "sculta/pylon-head", terrace: "sculta/town-terrace", flats: "sculta/town-flats", shops: "sculta/town-shops", church: "sculta/town-church", trees: "sculta/town-trees", carpark: "sculta/town-carpark", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
 	// A .glb file as flat triangle lists { pos, nor, col }: centred on its footprint, standing on y = 0, in metres.
 	function glb3 (buf) {
 		const dv = new DataView(buf);
@@ -19965,6 +19965,49 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				if (G3.stadium) { propsInto3D(G3.stadium); }
 			})
 			.catch(e => { console.warn("Pitch-side props not loaded:", e && e.message); });
+	}
+	// How far out (in pitch lengths and widths from the centre spot) the town is built from the kit, not boxes.
+	const TOWN_KIT3 = 1.3;
+	// The town kit, into the streets the cameras see: one instanced mesh a building type for its tinted walls, one
+	// for the rest (roofs, chimneys, awnings, trees, cars, in their own colours) and one for the windows, lit at night
+	// in some houses and not others. The models mark the walls pure white and the windows pure black.
+	function townInto3D (st, lib) {
+		const T = st.userData.townAt;
+		if (!T || !T.list.length) { return; }
+		const byType = {};
+		for (const e of T.list) { (byType[e[0]] = byType[e[0]] || []).push(e); }
+		const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
+		let built = 0;
+		for (const n of Object.keys(byType)) {
+			const p = lib[n], list = byType[n];
+			if (!p) { continue; }
+			const g = { w: { pos: [], nor: [] }, f: { pos: [], nor: [], col: [] }, k: { pos: [], nor: [] } };
+			for (let i = 0; i < p.pos.length; i += 9) {   // a triangle at a time, by its colour
+				const c = p.col.slice(i, i + 9), w = c.every(v => v > 0.99), k = c.every(v => v < 0.01), d = g[w ? "w" : k ? "k" : "f"];
+				d.pos.push(...p.pos.slice(i, i + 9)); d.nor.push(...p.nor.slice(i, i + 9));
+				if (d.col) { d.col.push(...c); }
+			}
+			const sc = T.scale * (n === "trees" ? 2 : 1);
+			for (const part of [ "w", "f", "k" ]) {
+				const d = g[part];
+				if (!d.pos.length) { continue; }
+				const geo = new THREE.BufferGeometry();
+				geo.setAttribute("position", new THREE.Float32BufferAttribute(d.pos, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(d.nor, 3));
+				if (d.col) { geo.setAttribute("color", new THREE.Float32BufferAttribute(d.col, 3)); }
+				const lit = part === "k" && T.night;
+				const mat = lit ? new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }) : new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: !!d.col });
+				const im = new THREE.InstancedMesh(geo, mat, list.length);
+				list.forEach(([ , x, z, ry, wc, rnd ], i) => {
+					M.compose(V.set(x, 0, z), Q.setFromAxisAngle(Y, ry), S.set(sc, sc, sc)); im.setMatrixAt(i, M);
+					const col = part === "w" ? T.walls[wc] : part === "f" ? [ 1, 1, 1 ].map(v => v * T.dim * (0.88 + rnd * 0.24))
+						: lit ? (rnd < 0.55 ? [ 1.1, 0.84, 0.52 ] : [ 0.05, 0.05, 0.06 ]) : [ 0.09, 0.11, 0.14 ].map(v => v * T.dim);
+					im.setColorAt(i, C.setRGB(col[0], col[1], col[2]));
+				});
+				im.userData.ownGeo = true; im.userData.ownMat = true; im.frustumCulled = false;
+				st.add(im); built++;
+			}
+		}
+		if (built) { for (const m of T.standIn) { m.visible = false; } }
 	}
 	// The kit, into a ground built with a list of where it goes (once, and only into the ground still standing).
 	function propsInto3D (st) {
@@ -20045,6 +20088,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				G3.subBoard = { mesh: m, cv, tex, key: "" };
 			}
 		}
+		townInto3D(st, lib);
 		if (first) { material.dispose(); }
 	}
 	// Each frame: the review monitor glows while a VAR check is on, a scan line running down "VAR CHECK".
@@ -20582,8 +20626,13 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// The town round the ground, seen from the high cameras: a ring road, a car park full of cars behind one
 		// end, rows of houses with pitched roofs, blocks of flats further out (lit windows at night) and trees.
 		// All merged into one mesh (and the windows into the lamps'), so it costs a draw call, not thousands.
+		// The streets nearest the ground, the ones the cameras see, are built from the town kit (assets/sculta/town-*:
+		// terraces with chimneys, flats, a shop parade, a church, trees, small car parks; townInto3D, once the kit
+		// has loaded), with these plain boxes standing in for them until then.
 		{
-			const boxes = [], wins = [], tb = (A, ...v) => (A === lamp ? wins : boxes).push(v);
+			const boxes = [], wins = [], boxesF = [], winsF = [], townAt = [];
+			let stand = false, churches = 0, skipZ = null;
+			const tb = (A, ...v) => (A === lamp ? (stand ? winsF : wins) : (stand ? boxesF : boxes)).push(v);
 			const rb = bowlRing3(P.back, A.rc), x0 = Math.min(...rb.map(p => p.x)) - 30, x1 = Math.max(...rb.map(p => p.x)) + 30, z0 = Math.min(...rb.map(p => p.z)) - 30, z1 = Math.max(...rb.map(p => p.z)) + 30;
 			let th = 9137 + (gs.nat || "").length * 31;
 			const tr = () => (th = (th * 48271) % 2147483647) / 2147483647, lit = cond.ko === "day", dim = lit ? 1 : 0.32;
@@ -20613,6 +20662,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					const x = gx + (tr() - 0.5) * cell * 0.3, z = gz + (tr() - 0.5) * cell * 0.3, far = Math.hypot((x - FW / 2) / FW, (z - FH / 2) / FH);
 					if (clear(x, z, 0) || (x > cpx0 - 30 && x < cpx1 + 30 && z > cpz0 - 30 && z < cpz1 + 30)) { continue; }
 					if (Math.abs(z - FH / 2) < 30 || Math.abs(x - FW / 2) < 30) { flat(x - cell / 2, z - cell / 2, x + cell / 2, z + cell / 2, road, 0.3); continue; }   // the roads out of town
+					stand = far < TOWN_KIT3;
+					if (stand) {
+						if (skipZ === gz) { skipZ = null; continue; }   // the church's second lot
+						const t = tr(), turn = Math.floor(tr() * 4) * Math.PI / 2, wc = Math.floor(tr() * wallCols.length);
+						let n = t < 0.2 ? "trees" : t < 0.32 ? "flats" : t < 0.42 ? "shops" : t < 0.47 ? "carpark" : "terrace";
+						if (t > 0.96 && churches < 2 && gz + cell < Z1) { n = "church"; churches++; skipZ = gz + cell; }
+						townAt.push([ n, gx, n === "church" ? gz + cell / 2 : gz, n === "church" ? (tr() < 0.5 ? 0 : Math.PI) : turn, wc, tr() ]);
+					}
 					const r = tr();
 					if (r < 0.22) {   // trees
 						for (let k = 0; k < 3; k++) { const tx = x + (tr() - 0.5) * cell * 0.7, tz = z + (tr() - 0.5) * cell * 0.7, s = 10 + tr() * 8; tb(T, tx, s * 0.9, tz, s, s * 1.3, s, [ 0.18 * dim, (0.32 + tr() * 0.1) * dim, 0.16 * dim ], tr() * 3); }
@@ -20633,7 +20690,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			}
 			// instanced: one box shape, a matrix and a colour each (building thousands of merged boxes took half a second)
 			const inst = (list, mat) => {
-				if (!list.length) { return; }
+				if (!list.length) { return null; }
 				box3Init();
 				const im = own(new THREE.InstancedMesh(box3Geo.clone(), mat, list.length), true), C = new THREE.Color();
 				list.forEach(([ cx, cy, cz, sx, sy, sz, col, ry = 0, rx = 0, rz = 0 ], i) => {
@@ -20641,9 +20698,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					im.setMatrixAt(i, M3.m); im.setColorAt(i, C.setRGB(col[0], col[1], col[2]));
 				});
 				im.frustumCulled = false; st.add(im);
+				return im;
 			};
 			inst(boxes, ownMat(new THREE.MeshLambertMaterial({ color: 0xffffff })));
 			inst(wins, ownMat(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })));
+			const standIn = [ inst(boxesF, ownMat(new THREE.MeshLambertMaterial({ color: 0xffffff }))), inst(winsF, ownMat(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }))) ].filter(Boolean);
+			st.userData.townAt = { list: townAt, scale: cell * 0.8 / 24, walls: wallCols.map(c => c.map(v => v * dim)), dim, night: !lit, standIn };
 		}
 		// The big screen, high above the right-hand end on a steel frame: the score and the minute, and GOAL! in
 		// the scorers' colour when one goes in (painted by screen3D as the match goes on).

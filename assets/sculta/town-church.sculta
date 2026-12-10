@@ -1,0 +1,10 @@
+# Town kit: a parish church, the landmark of the streets: a nave with a steep roof and tall windows, a square
+# tower at the west end and a spire, 31 m to its tip. Pure white walls are tinted per building (stone); pure black
+# windows glow at night. Very low-poly. Z-up, metres; the front (west door) is -Y.
+nave = box(9, 20, 8, z0=0) | mat("walls", color=(1,1,1), roughness=0.9)
+roof = extrude2d([(-4.9,0),(4.9,0),(0,5)], z0=-10.2, z1=10.2) | rot(90,0,90) | rot(0,0,90) | move(0,1,8) | mat("roof", color=(0.3,0.31,0.34), roughness=0.8)
+tower = box(5.2, 5.2, 17, at=(0,-11.6,8.5)) | mat("tower", color=(1,1,1), roughness=0.9)
+spire = cone(3.6, 0.05, 13, segs=4) | rot(0,0,45) | move(0,-11.6,17) | mat("spire", color=(0.3,0.33,0.36), roughness=0.7)
+side = box(9.2, 1.1, 3.6, at=[(0,-6,3.6), (0,-1,3.6), (0,4,3.6), (0,9,3.6)]) | mat("win", color=(0,0,0), roughness=0.3)
+belfry = box(5.4, 1.2, 2.4, at=(0,-11.6,14.2)) | mat("win2", color=(0,0,0))
+door = box(1.8, 0.2, 3.0, at=(0,-14.25,1.5)) | mat("door", color=(0.3,0.18,0.1))

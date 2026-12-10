@@ -27,3 +27,9 @@ To rebuild a model (Sculta kept outside the repo, version pinned):
 | `totem-clock.glb` | Slim white totem with a lit panel (the big screen's picture) and a round clock on top. A landmark choice. |
 | `pylon-lattice.glb` | Floodlight pylon shaft, 16 m, a square lattice tapering from 1.86 m to 0.62 m, X-braced, with a caged ladder. At the corners of grounds lit from lattice pylons (Medium and High), stretched to the ground's pylon height. |
 | `pylon-head.glb` | The steel frame the lamp bank hangs on, with a walkway, railings and brackets. On top of every pylon (Medium and High); the game draws the lamps on it. |
+| `town-terrace.glb` | Town kit: a row of four terraced houses with a slate roof and chimney stacks, 20 m long. The commonest building in the streets round the ground. |
+| `town-flats.glb` | Town kit: a four-storey block of flats with window bands, a stair tower and a plant room, 24 m long. |
+| `town-shops.glb` | Town kit: a parade of four shops under coloured awnings, flats over, 24 m long. |
+| `town-church.glb` | Town kit: a parish church with a tower and spire, 31 m tall. At most two a town. |
+| `town-trees.glb` | Town kit: a clump of three low-poly trees. |
+| `town-carpark.glb` | Town kit: a small car park with bay lines and parked cars, 24 m by 16 m. |

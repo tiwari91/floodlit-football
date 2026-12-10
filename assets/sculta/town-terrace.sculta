@@ -1,0 +1,10 @@
+# Town kit: a row of four terraced houses, 20 m by 8 m, two storeys, a pitched slate roof with three chimney stacks.
+# Kept very low-poly (the town has hundreds). Colour codes the game reads: pure white walls are tinted per
+# building (brick, render, stone); pure black windows light up at night. Z-up, metres; the front is -Y.
+walls = box(20, 8, 6, z0=0) | mat("walls", color=(1,1,1), roughness=0.9)
+roof = extrude2d([(-4.35,0),(4.35,0),(0,3.1)], z0=-10.15, z1=10.15) | rot(90,0,90) | move(0,0,6) | mat("roof", color=(0.32,0.32,0.36), roughness=0.8)
+stacks = box(0.9, 1.6, 2.2, at=[(-5,0,9.0), (0,0,9.0), (5,0,9.0)]) | mat("stacks", color=(0.48,0.3,0.24), roughness=0.9)
+pots = box(0.6, 1.2, 0.4, at=[(-5,0,10.3), (0,0,10.3), (5,0,10.3)]) | mat("pots", color=(0.62,0.38,0.26))
+up = box(1.4, 0.12, 1.3, at=[(-8.6,-4.0,4.3), (-6.2,-4.0,4.3), (-3.6,-4.0,4.3), (-1.2,-4.0,4.3), (1.4,-4.0,4.3), (3.8,-4.0,4.3), (6.4,-4.0,4.3), (8.8,-4.0,4.3)]) | mat("win", color=(0,0,0), roughness=0.3)
+down = box(2.2, 0.12, 1.4, at=[(-7.6,-4.0,1.7), (-2.6,-4.0,1.7), (2.4,-4.0,1.7), (7.4,-4.0,1.7)]) | mat("win2", color=(0,0,0), roughness=0.3)
+doors = box(0.95, 0.12, 2.1, at=[(-9.2,-4.0,1.05), (-4.2,-4.0,1.05), (0.8,-4.0,1.05), (5.8,-4.0,1.05)]) | mat("doors", color=(0.16,0.22,0.3), roughness=0.6)

@@ -1,0 +1,12 @@
+# Town kit: a parade of four shops, 24 m by 10 m, flats over: lit shop windows under coloured awnings, a fascia
+# for the signs, a band of upper windows and a flat roof with a parapet. Pure white walls are tinted per building;
+# pure black windows light up at night. Very low-poly. Z-up, metres; the front is -Y.
+walls = box(24, 10, 7.6, z0=0) | mat("walls", color=(1,1,1), roughness=0.9)
+fronts = box(22.8, 0.12, 2.6, at=(0,-5.0,1.6)) | mat("win", color=(0,0,0), roughness=0.3)
+uppers = box(22, 0.12, 1.3, at=(0,-5.0,5.4)) | mat("win2", color=(0,0,0), roughness=0.3)
+fascia = box(24.2, 0.3, 0.8, at=(0,-5.1,3.4)) | mat("fascia", color=(0.12,0.16,0.22))
+awnR = box(5.4, 1.4, 0.15, at=(-8.6,-5.7,2.9)) | rot(0,0,0) | mat("awnR", color=(0.72,0.14,0.12))
+awnG = box(5.4, 1.4, 0.15, at=(-2.9,-5.7,2.9)) | mat("awnG", color=(0.15,0.45,0.25))
+awnB = box(5.4, 1.4, 0.15, at=(2.9,-5.7,2.9)) | mat("awnB", color=(0.16,0.3,0.6))
+awnY = box(5.4, 1.4, 0.15, at=(8.6,-5.7,2.9)) | mat("awnY", color=(0.85,0.65,0.15))
+parapet = box(24.2, 10.2, 0.8, at=(0,0,8.0)) | mat("parapet", color=(0.58,0.56,0.52))

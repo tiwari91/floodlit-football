@@ -1,0 +1,8 @@
+# Town kit: a low block of flats, 24 m by 11 m, four storeys: bands of windows front and back, a stair tower at
+# one end and a plant room on the flat roof. Pure white walls are tinted per building; pure black windows light up
+# at night. Very low-poly. Z-up, metres; the front is -Y.
+walls = box(24, 11, 12.4, z0=0) | mat("walls", color=(1,1,1), roughness=0.9)
+bands = box(21.6, 11.2, 1.4, at=[(-0.8,0,2.0), (-0.8,0,5.0), (-0.8,0,8.0), (-0.8,0,11.0)]) | mat("win", color=(0,0,0), roughness=0.3)
+stair = box(3.2, 3.4, 14.2, at=(10.9,-5.2,7.1)) | mat("stair", color=(0.62,0.62,0.6), roughness=0.9)
+coping = box(24.4, 11.4, 0.4, at=(0,0,12.6)) | mat("coping", color=(0.55,0.55,0.55))
+plant = box(5, 4, 2.2, at=(-5,1,13.9)) | mat("plant", color=(0.5,0.52,0.54))
