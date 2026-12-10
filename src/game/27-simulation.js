@@ -906,6 +906,9 @@
 	// A celebration keeps this far inside the lines (2 m): the scorer's run and his knee slide, and the team-mates
 	// chasing him, stop short of the boards and of what stands in front of them (the benches, the tunnel, the kit).
 	const CELEB_EDGE = 34;
+	// At his own bench the huddle forms out on the grass, a few metres in front of the dugout, so the
+	// substitutes and the staff on the bench stay in view.
+	const BENCH_HUDDLE3 = 84;
 	function celebrate () {
 		const C = celeb;
 		if (!C) { return; }
@@ -938,7 +941,7 @@
 						if (C.style === 9 && C.mate && players.includes(C.mate)) { C.target = [ C.mate.x, C.mate.y ]; }   // to the man who set it up, wherever he has got to
 						[ tx, ty ] = C.target; spd = BASE_SPD * (C.style === 7 ? 1.5 : 1); acc = 0.14;
 						if (C.style === 7 && T === 40 && typeof benchJoin === "function") { benchJoin(sc, p.x); }   // the bench sees him coming and runs to meet him
-						if (C.style === 7 && T > 40 && typeof benchFront === "function") { const f = benchFront(sc); if (f !== null && Math.abs(f - p.x) < 140) { tx = f; ty = FH - 34; } }   // he meets them at the touchline
+						if (C.style === 7 && T > 40 && typeof benchFront === "function") { const f = benchFront(sc); if (f !== null && Math.abs(f - p.x) < 140) { tx = f; ty = FH - BENCH_HUDDLE3; } }   // he meets them out on the grass
 						if (Math.hypot(tx - p.x, ty - p.y) < (C.style === 9 ? 34 : 40) || T > (C.style === 7 ? 300 : C.style === 9 ? 240 : 140)) {
 							C.posedAt = T;
 							if (sc === homeSide || C.style === 7) { roar(0.6); }
@@ -1066,7 +1069,7 @@
 			const cx = scorer === 0 ? FW - 70 : 70, cy = hero.y < FH / 2 ? 44 : FH - 44, dx = cx - hero.x, dy = cy - hero.y, L = Math.hypot(dx, dy) || 1, run = Math.min(L, plan.run || (style >= 3 ? 110 : 260));
 			// Now and then (7) he runs to his own bench instead: the subs and the manager come to meet him.
 			let toBench = null;
-			if (plan.mood !== "muted" && !own0 && !shoot && !tut && (window.__ffBenchCeleb || (!window.__ffPlainGoal && Math.random() < (plan.mood === "wild" ? 0.45 : 0.3))) && typeof benchSimX === "function") { style = 7; toBench = [ benchSimX(scorer), FH - 12 ]; }
+			if (plan.mood !== "muted" && !own0 && !shoot && !tut && (window.__ffBenchCeleb || (!window.__ffPlainGoal && Math.random() < (plan.mood === "wild" ? 0.45 : 0.3))) && typeof benchSimX === "function") { style = 7; toBench = [ benchSimX(scorer), FH - BENCH_HUDDLE3 ]; }
 			celeb = { t: 0, hero, style, mood: plan.mood, comm: plan.comm, commDone: false, sulk: plan.sulk, mgr: plan.mgr, target: toBench || [ hero.x + dx / L * run, hero.y + dy / L * run ], mate: style === 9 ? assister : null, kneelAt: -1, posedAt: -1, fetched: plan.mood === "muted", rp: goalTimer - GOAL_CELEB };
 			if (toBench) { goalTimer += 150; }   // two seconds more: the run to the bench is a long one
 			varOnGoal(scorer);   // perhaps a VAR check (21a)

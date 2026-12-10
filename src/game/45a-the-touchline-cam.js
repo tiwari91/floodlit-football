@@ -499,7 +499,7 @@
 				const hx = cx + (i - 1.5) * Math.min(26, dw / 5), hy = FH + F_SIDE3 + 5;
 				if (!sf.runOn) { q.x = hx; q.y = hy; q.vx = q.vy = 0; q.celebA = 0; q.running = false; return; }
 				if (!ro.dir) { ro.dir = bx > cx ? 1 : -1; }
-				const out = re < (ro.meet ? 6 : 3.8), tx = out ? hx + ro.dir * ((ro.meet ? 260 : 70) + 28 * i) * Math.min(1, re / (ro.meet ? 3.4 : 2.4)) : hx, ty = out ? FH - 8 - 7 * i : hy;   // meeting the scorer: further down the line
+				const out = re < (ro.meet ? 6 : 3.8), tx = out ? hx + ro.dir * ((ro.meet ? 260 : 70) + 28 * i) * Math.min(1, re / (ro.meet ? 3.4 : 2.4)) : hx, ty = out ? (ro.meet ? FH - 62 - 7 * i : FH - 8 - 7 * i) : hy;   // meeting the scorer: further down the line, and out onto the grass to him
 				const dx = tx - q.x, dy = ty - q.y, d = Math.hypot(dx, dy), v = d > 2 ? Math.min(out ? 2.7 : 1.6, d / 8) : 0;
 				q.vx += ((d ? dx / d * v : 0) - q.vx) * Math.min(1, 0.18 * dt); q.vy += ((d ? dy / d * v : 0) - q.vy) * Math.min(1, 0.18 * dt);
 				q.x += q.vx * dt; q.y += q.vy * dt;
