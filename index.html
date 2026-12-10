@@ -547,7 +547,7 @@
 
 	.banner small { display: block; font-size: 0.2em; letter-spacing: 0.14em; font-weight: 700; opacity: 0.9; }
 	/* A referee's call (corner, goal kick, offside): read at a glance, not a headline over the play. */
-	.banner.call { font-size: clamp(30px, 5vw, 58px); top: 26%; letter-spacing: 0.06em; line-height: 1.1; padding: 2px 18px 4px; background: rgba(9, 13, 16, 0.86); border-radius: 4px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }   /* on a dark plate: a dark kit's colour still reads over dark stands */
+	.banner.call { font-size: clamp(30px, 5vw, 58px); top: 26%; max-width: calc(100% - 24px); box-sizing: border-box; letter-spacing: 0.06em; line-height: 1.1; padding: 2px 18px 4px; background: rgba(9, 13, 16, 0.86); border-radius: 4px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }   /* on a dark plate: a dark kit's colour still reads over dark stands */
 	/* A foul note (who was booked, who is hurt): a compact strip near the top, not a headline over play. */
 	.banner.note { font-size: clamp(12px, 1.1vw, 14px); font-weight: 700; letter-spacing: 0.02em; text-transform: none; width: auto; max-width: min(60%, 560px); top: 58px; text-align: center; line-height: 1.3; padding: 7px 14px; background: rgba(9, 13, 16, 0.84); border-left: 4px solid currentColor; border-radius: 4px; text-shadow: none; }
 	.banner.home { color: var(--you-text); }
@@ -25174,9 +25174,19 @@ function blockTry3 (p, dir, m) {
 	function tvShot3D (out, bx, by, WX) {
 		const asp = G3.cam.aspect, tall = asp < 1;
 		const fov = tall ? 46 : asp < 1.5 ? 36 : 30, tanX = Math.tan(fov * Math.PI / 360) * asp;
+		// A throw-in on the near side: the thrower stands at the foot of the picture, behind the minimap. The camera
+		// eases in a little, looks more steeply down and slides along so he stands clear of the minimap, until just
+		// after the ball has gone; then it eases back (TVC.thr, 0 to 1).
+		const thrower = setPiece && setPiece.kind === "throw" && setPiece.taker ? setPiece.taker : ball.lastBy && ball.lastBy.throwA > 0 ? ball.lastBy : null;
+		const nowT = performance.now();
+		if (thrower && thrower.y > FH * 0.6 && state === "play" && !tall) { TVC.thrUntil = nowT + 900; TVC.thrX = thrower.x; }
+		const thrOn = nowT < (TVC.thrUntil || 0), thrDt = Math.min(frameDt, 50);
+		TVC.thr = reduceMotion ? (thrOn ? 1 : 0) : clamp((TVC.thr || 0) + (thrOn ? 1 : -1) * thrDt / 700, 0, 1);
+		const tf = smooth3(TVC.thr);
 		// Wider than 16:9 (a phone on its side) the picture is shallower: a touch more pitch across and a
 		// lower angle, so both touchlines still fit.
-		const k = Math.sqrt(Math.max(1, asp / 1.78)), cover = FW * (tall ? 0.13 : k > 1.01 ? 0.36 * k : TV_COVER3), elev = tall ? 42 * Math.PI / 180 : Math.asin(Math.sin((k > 1.01 ? 28 : TV_ELEV3) * Math.PI / 180) / k);
+		const k = Math.sqrt(Math.max(1, asp / 1.78)), cover = FW * (tall ? 0.13 : k > 1.01 ? 0.36 * k : TV_COVER3) * (1 - (k > 1.01 ? 0.5 : 0.3) * tf), elev = (tall ? 42 * Math.PI / 180 : Math.asin(Math.sin((k > 1.01 ? 28 : TV_ELEV3) * Math.PI / 180) / k)) + 0.3 * tf;
+		if (tf > 0) { bx = lerp3(bx, TVC.thrX + (TVC.thrX < FW / 2 ? 1 : -1) * cover * 0.3, tf); by = lerp3(by, FH, tf); }   // (he stands a third of the way out from the middle: clear of the minimap)
 		const dist = cover / tanX, eyeH = dist * Math.sin(elev), back = dist * Math.cos(elev);
 		const half = cover, halfNear = Math.hypot(eyeH, back - FH / 2) * tanX;
 		const wantX = half * 2 >= FW ? FW / 2 : clamp(bx, Math.min(FW / 2, halfNear - MX * 0.55), Math.max(FW / 2, FW - halfNear + MX * 0.55));
@@ -25187,11 +25197,11 @@ function blockTry3 (p, dir, m) {
 		// with the ball near the near touchline). zMax is where the camera can stand for that.
 		const down = Math.atan2(eyeH - wantT0 * TV_TILT_H, back + wantT0 * TV_TILT_Z) + fov * Math.PI / 360;
 		const zMax = FH + 13 + TV_NEAR_SPARE3 - back + (down < Math.PI / 2 - 0.01 ? eyeH / Math.tan(down) : 0);
-		const wantT = wantT0, wantZ = Math.min(wantZ0, zMax);
+		const wantT = wantT0, wantZ = Math.min(lerp3(wantZ0, FH * 1.5, tf), zMax);   // (at a near throw-in, as close to the touchline as it may)
 		const now = performance.now();
 		if (G3.shot !== "tv" || now - TVC.at > 1000 || reduceMotion) { TVC.x = wantX; TVC.z = wantZ; TVC.tilt = wantT; }   // a cut into the shot
 		else {
-			const dt = Math.min(frameDt, 50), ex = 1 - Math.exp(-dt / 420), ez = 1 - Math.exp(-dt / 1100), cap = FW * 0.65 * dt / 1000;
+			const dt = Math.min(frameDt, 50), ex = 1 - Math.exp(-dt / 420), ez = 1 - Math.exp(-dt / (1100 - 750 * tf)), cap = FW * 0.65 * dt / 1000;
 			TVC.x += clamp((wantX - TVC.x) * ex, -cap, cap);
 			TVC.z += (wantZ - TVC.z) * ez;
 			TVC.tilt += (wantT - TVC.tilt) * ez;
