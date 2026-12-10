@@ -432,6 +432,41 @@
 		if (p.wasteFor !== setPiece) { p.wasteFor = setPiece; p.wasteH = 60 + Math.floor(Math.random() * 120); }
 		return p.wasteH;
 	}
+	// How much of the goal mouth he can see: the angle between the posts from where he stands (radians).
+	function goalView (p, gx) {
+		const a = Math.atan2(GOAL_T - p.y, gx - p.x) - Math.atan2(GOAL_B - p.y, gx - p.x);
+		return Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+	}
+	// Which corner to go for: the side of the goal the keeper is not covering, judged as the shooter sees it
+	// (the angle between the keeper and each post). Too close to call: the far post. 1 is the GOAL_B side.
+	function shotSide (p, gx, k) {
+		const far = p.y < FH / 2 ? 1 : -1;
+		if (!k) { return Math.random() < 0.65 ? far : -far; }
+		const ak = Math.atan2(k.y - p.y, k.x - p.x), gap = y => { const a = Math.atan2(y - p.y, gx - p.x) - ak; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); };
+		const gT = gap(GOAL_T), gB = gap(GOAL_B);
+		return gB > gT * 1.15 ? 1 : gT > gB * 1.15 ? -1 : (Math.abs(p.y - FH / 2) > 20 ? far : (Math.random() < 0.5 ? 1 : -1));
+	}
+	// A team-mate clearly better placed to score, or null: free, onside, a ball to him that will not be cut
+	// out, and a much better sight of goal than the man on the ball (any decent sight, from a hopeless angle).
+	function squareTo (p, gx, view, dg, hopeless) {
+		const range = Math.sqrt(S), goal = { x: gx, y: FH / 2 };
+		let best = null, bs = -Infinity;
+		for (const m of outfield(p.team)) {
+			if (m === p) { continue; }
+			const d = dist(p, m), md = dist(m, goal);
+			if (d < 40 || d > 320 * range || md > 260 * range || openness(m) < 40 * range) { continue; }
+			if (offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))) { continue; }
+			const mv = goalView(m, gx), risk = laneRisk(p, m, 1 - p.team);
+			if (risk > (hopeless ? 0.7 : 0.5)) { continue; }
+			if (!hopeless && !(mv > view * 1.5 + 0.05 && md < dg * 0.8)) { continue; }
+			if (hopeless && mv < Math.max(0.2, view * 1.5)) { continue; }
+			const s = mv - risk * 0.4 - md / (900 * range);
+			if (s > bs) { bs = s; best = m; }
+		}
+		// (a selfish finisher squares it less when he has a sight of goal; a playmaker more)
+		if (best && !hopeless && Math.random() > (tr(p, "poacher") ? 0.35 : tr(p, "playmaker") ? 0.9 : 0.7)) { return null; }
+		return best;
+	}
 	function aiHandOff (p, m, t) { if (m && m !== p) { ball.intended = m; } if (p.team === 0 && m && m !== p) { handOff(m, t); } }
 	function aiOwnerAct (p) {
 		const cfg = DIFF.normal;   // (how sharp each man is comes from his ratings now, for either side)
@@ -529,17 +564,22 @@
 			const keeper = players.find(q => q.team !== p.team && q.role === "gk");
 			if (keeper && dg < 330 * range && dg > 110 * range && rel(keeper.team, keeper.x) > 55 * GH && dist(keeper, p) < dg * 0.75 && Math.random() < 0.3) { chipShot(p); return null; }
 			if (dg < 170 * range || (dg < 270 * range && Math.random() < (crowded ? 0.2 : 0.4)) || longShot) {
+				// Before he shoots he looks up: from a hopeless angle, or with a mate clearly better placed (free,
+				// nearer, a much wider view of the goal, a clean ball to him), he gives it to him instead. From a
+				// hopeless angle with no one on, he does not shoot at all; he plays on (a through ball, a lay-off, or carries it in).
+				const view = goalView(p, goal.x), hopeless = view < 0.13 && dg > 70 * range, mate = squareTo(p, goal.x, view, dg, hopeless);
+				if (mate) { passTo(p, mate); aiHandOff(p, mate, 100); tally.squares = (tally.squares || 0) + 1; return null; }
+				if (hopeless) { tally.noShot = (tally.noShot || 0) + 1; }
 				// Better finishers (against the keeper in front of them) are more accurate and hit it harder.
 				const fin = (finQ(p) + Math.max(0, 0.75 - staOf(p)) * 0.8) * (tr(p, "poacher") && inAttackBox(p) ? 0.7 : 1);
 				// He picks the corner away from the keeper; how close he gets to it is his finishing.
-				const gkO = team(1 - p.team).find(q => q.role === "gk"), side = gkO && Math.abs(gkO.y - FH / 2) > 6 ? (gkO.y < FH / 2 ? 1 : -1) : (Math.random() < 0.5 ? 1 : -1);
+				const side = shotSide(p, goal.x, team(1 - p.team).find(q => q.role === "gk"));
 				// A miss is an angle off his line, so the further out he is, the further from his corner it ends up;
 				// a man closed down snatches at it (shotStray).
 				const aim = FH / 2 + side * FMT.goal * 0.32 + (Math.random() * 2 - 1) * (14 + (60 + 45 * edge(1 - p.team)) * fin * (p.team === 1 ? lv.shot : 1)) * GH * shotStray(p, dg);
 				// With time and room close in, a finisher passes it into the corner rather than hitting it (22a).
 				const calm = dg < 230 * range && openness(p) > 48 && Math.random() < clamp(0.45 + (A(p, "sho") - 66) * 0.012, 0.15, 0.7);
-				shootAt(p, clamp(0.55 + Math.random() * 0.45 + (A(p, "sho") - 66) * 0.008, 0.4, 1), aim, { calm });
-				return null;
+				if (!hopeless) { shootAt(p, clamp(0.55 + Math.random() * 0.45 + (A(p, "sho") - 66) * 0.008, 0.4, 1), aim, { calm }); return null; }
 			}
 			// A runner bursting in behind (or a forward on the shoulder): slide the through ball into the
 			// space beyond the line. How often he sees it, and how well he weights it, is his passing.
