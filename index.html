@@ -12132,7 +12132,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			if (off > misread || (!burst && !(m.role === "fwd" || tr(m, "pace"))) || (!burst && line - rel(t, m.x) > 90)) { continue; }
 			if (rel(t, m.x) < rel(t, p.x) + 40 || dist(p, m) > 560 * Math.sqrt(S)) { continue; }
 			if (openness(m) < 45 * Math.sqrt(S)) { continue; }
-			const s = (burst ? 1.2 : 0.4) + openness(m) / 150 + Math.hypot(m.vx, m.vy) / 6;
+			const s = (burst ? 1.2 : 0.4) + openness(m) / 150 + Math.hypot(m.vx, m.vy) / 6 - 0.6 * laneRisk(p, m, 1 - t);
 			if (s > bs) { bs = s; best = m; }
 		}
 		if (!best) { return false; }
@@ -12155,6 +12155,35 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const fwd = attackX(p.team) === FW ? 1 : -1, reach = 150 * Math.sqrt(S);
 		return !players.some(q => q.team !== p.team && (q.x - p.x) * fwd > -10 && dist(q, p) < reach);
 	}
+	// How likely a ball from a to b is cut out, 0 (clear) to about 1 or more: each opponent near the line of it,
+	// graded by how close he is to it and how long the ball takes to reach the point he would meet it (the
+	// further along, the more ground he can make up). lofted: a ball in the air is over the men near the passer.
+	function laneRisk (a, b, side, lofted = false) {
+		const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1, L = Math.sqrt(L2);
+		let r = 0;
+		for (const q of team(side)) {
+			if (q.role === "gk" && !lofted) { continue; }
+			const t = clamp(((q.x - a.x) * dx + (q.y - a.y) * dy) / L2, 0, 1), along = t * L;
+			if (along < 8 || (lofted && t < 0.75)) { continue; }   // (a lofted ball can only be met near where it comes down)
+			const off = Math.hypot(a.x + dx * t - q.x, a.y + dy * t - q.y), reach = 14 + 0.16 * along;
+			r += clamp(1 - (off - 6) / reach, 0, 1);
+		}
+		return r;
+	}
+	// A switch of play: a lofted ball to a man well across on the far side with grass round him. Returns
+	// [ man, score ] (the same scale as the lay-off's) or null.
+	function switchTarget (p) {
+		let best = null, bs = -Infinity;
+		for (const m of outfield(p.team)) {
+			if (m === p || Math.abs(m.y - p.y) < FH * 0.38 || dist(p, m) > 560 * Math.sqrt(S) || openness(m) < 90) { continue; }
+			if (offsideOn() && isOffside(m, offsideLine(p.team))) { continue; }
+			const adv = (rel(p.team, m.x) - rel(p.team, p.x)) / 300;
+			if (adv < -0.4) { continue; }
+			const s = 0.6 * adv + Math.min(openness(m), 220 * Math.sqrt(S)) / 110 - laneRisk(p, m, 1 - p.team, true) * 0.9 - dist(p, m) / 900 - 0.25;   // (in the air for longer: a little less sure than a ball along the grass)
+			if (s > bs) { bs = s; best = m; }
+		}
+		return best ? [ best, bs ] : null;
+	}
 	// The teammate to lay it off to, or null. In the last third with no one on him, it goes sideways or
 	// forward, never back: a man running at the box does not turn round.
 	function layOffTarget (p, pressure) {
@@ -12167,12 +12196,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const adv = (rel(p.team, m.x) - rel(p.team, p.x)) / 300 * (style[p.team] === "possession" ? 0.5 : style[p.team] === "balanced" ? 1 : 1.6);
 			// Free is free: past a few yards of room, more room counts for nothing, so a man ten yards free behind
 			// him no longer beats one with room ahead. A man with a defender in the lane is a worse ball.
-			const s = adv + Math.min(openness(m), 160 * Math.sqrt(S)) / 120 - laneBlockers(p, m, 1 - p.team) * (adv > 0 ? 1.2 : 0.7) - d / (style[p.team] === "possession" ? 400 : 800);
+			// (the risk of it being cut out, graded: a man near the lane with time to close it counts nearly as one in it)
+			const s = adv + Math.min(openness(m), 160 * Math.sqrt(S)) / 120 - laneRisk(p, m, 1 - p.team) * (adv > 0 ? 1.2 : 0.7) - d / (style[p.team] === "possession" ? 400 : 800);
 			if (offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))) { continue; }   // (judged by his eye for the line)
 			// (A man ahead needs a little more room than one behind: a ball forward to a man with a defender
 			// on his back is the one that gets cut out.)
 			if (openness(m) > (adv > 0 ? 80 * Math.sqrt(S) : 40) && s > bs) { bs = s; best = m; }
 		}
+		layOffTarget.score = bs;
 		return best && (pressure || bs > (style[p.team] === "possession" ? 0.5 : 0.9)) ? best : null;
 	}
 	function aiHandOff (p, m, t) { if (m && m !== p) { ball.intended = m; } if (p.team === 0 && m && m !== p) { handOff(m, t); } }
@@ -12305,13 +12336,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// front of him in their half keeps going until someone comes to him.
 			const running = rel(p.team, p.x) > FW * 0.5 && roomAhead(p);
 			if (!carry && (pressure || (!running && Math.random() < (style[p.team] === "possession" ? 0.14 : 0.06) * (1 - 0.4 * dd)))) {
-				// Under pressure, look for the open player on the far side: switch the play.
-				if (pressure) {
-					const far = outfield(p.team).filter(m => m !== p && Math.abs(m.y - p.y) > FH * 0.45 && openness(m) > 90 && dist(p, m) < 520 * Math.sqrt(S) &&
-						!(offsideOn() && isOffside(m, offsideLine(p.team))))[0];
-					if (far && Math.random() < 0.5) { loftTo(p, far.x + (attackX(p.team) === FW ? 30 : -30), far.y); aiHandOff(p, far, 170); return null; }
+				// He weighs his options: the best ball along the grass (progress, the receiver's room, the risk of it
+				// being cut out) against a switch to an open man on the far side. The switch has to be clearly
+				// better (it is in the air a long time); under pressure, with no short ball on, it is the way out.
+				const best = layOffTarget(p, pressure), ls = best ? layOffTarget.score : -Infinity, sw = switchTarget(p);
+				if (sw && sw[1] > ls + (pressure ? 0.1 : 0.35) && (pressure || sw[1] > 1.0)) {
+					const far = sw[0];
+					loftTo(p, far.x + (attackX(p.team) === FW ? 30 : -30), far.y); aiHandOff(p, far, 170); tally.switches = (tally.switches || 0) + 1; return null;
 				}
-				const best = layOffTarget(p, pressure);
 				if (best) { passTo(p, best); aiHandOff(p, best, 100); return null; }
 			}
 		}
