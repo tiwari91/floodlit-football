@@ -98,6 +98,9 @@
 				x = abs(r); y = clamp(y, slotY(p) - (fb && inner < 0 ? 35 : 70) * u, slotY(p) + (fb && inner > 0 ? 35 : 70) * u);
 				plan.kind.set(p, "line");
 			} else {
+				// Goal-side, and shaded a little toward the ball: he stands in the lane a pass to his man would take,
+				// so he can step in front of it (stepIn, 27), and still sees both.
+				if (o && dist(o, q) > 90 * u) { const cx = o.x - qx, cy = o.y - qy, cd = Math.hypot(cx, cy) || 1; x += cx / cd * gap * 0.35; y += cy / cd * gap * 0.35; }
 				if (rel(t, x) < L + 22 * u) { x = abs(L + 22 * u); }   // passed on to the back line
 				plan.kind.set(p, "mark");
 			}

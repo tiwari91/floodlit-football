@@ -579,7 +579,10 @@
 					}
 					else {
 						// Outfielders don't catch a hard ball; defenders may get in the way of it.
-						if (p.team !== lastTouch && Math.random() < SHOT_BLOCK * defMul(p)) { blockShot(p); return; }
+						// (a man set and square to it, in the line of the shot, gets more of himself in the way than one
+						// running across it or turned away)
+						const facing = Math.cos(Math.atan2(-ball.vy, -ball.vx) - (p.dir || 0)), set = Math.hypot(p.vx, p.vy) < 1.4 && facing > 0.5;
+						if (p.team !== lastTouch && Math.random() < SHOT_BLOCK * defMul(p) * (set ? 1.35 : 1)) { blockShot(p); return; }
 						continue;
 					}
 				}

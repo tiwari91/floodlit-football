@@ -419,6 +419,22 @@
 		// down the line toward the touchline; anywhere else, onto his weaker foot. He stands a little off the line to
 		// goal on the other side, so the way past him is the one he chose (the carrier goes round a man on the side away
 		// from him). The 3D jockey stance opens his hips that way (41).
+		// Reading the pass: their ball along the grass, and a man (not the one already going for it) who can get to a
+		// point on its path before it does, and well before the man it is meant for, steps across into it. Returns the
+		// point, or null. (Most passes are past him before he could get there: only a ball into his lane is cut out.)
+		const stepIn = p => {
+			if (ball.owner || p.role === "gk" || lastTouch === p.team || (ball.z || 0) > 12 || p.kickCd > 0 || p.fall > 0) { return null; }
+			const sp = Math.hypot(ball.vx, ball.vy);
+			if (sp < 3 || dist(p, ball) > 420 * Math.sqrt(S)) { return null; }
+			const to = ball.intended && ball.intended.team !== p.team ? ball.intended : null, tr0 = to ? timeToBall(to) : 999;
+			const reach = BASE_SPD * 1.3 * (0.9 + 0.1 * defMul(p));
+			let bx = ball.x, by = ball.y, vx = ball.vx, vy = ball.vy;
+			for (let t = 1; t <= 50 && t < tr0 - 6; t++) {
+				bx += vx; by += vy; vx *= cond.roll; vy *= cond.roll;
+				if (Math.hypot(bx - p.x, by - p.y) <= reach * t + 10) { return [ clamp(bx, 12, FW - 12), clamp(by, 12, FH - 12) ]; }
+			}
+			return null;
+		};
 		const showY = o => (Math.abs(o.y - FH / 2) > FH * 0.2 ? (o.y > FH / 2 ? 1 : -1) : (build(o).left ? 1 : -1) * (attackX(o.team) === FW ? 1 : -1));
 		const showSpot = (p, o, t, gap) => { const g = goalSide(o, t, gap), s = showY(o); p.showY = s; return [ g[0], g[1] - s * Math.min(gap, 20) * 0.4 ]; };
 		// The second man: behind the one pressing, on the carrier's line to goal, so beating one
@@ -669,7 +685,10 @@
 				target = showSpot(p, o, p.team, helped ? 12 : tight ? 17 : 32); jock = o;
 			} else if (p === chaser1 || autoChaser(p)) {
 				// Read a ball in the air: run to where it will come down (his own side's pass: perhaps to meet it at chest height).
-				target = ball.z > 0 ? (lastTouch === p.team ? meetPoint() : [ ball.landX, ball.landY ]) : [ ball.x + ball.vx * 6, ball.y + ball.vy * 6 ];
+				// Their ball along the grass: run to where he can meet it, not at where it is (he cuts across its path).
+				target = ball.z > 0 ? (lastTouch === p.team ? meetPoint() : [ ball.landX, ball.landY ]) : lastTouch !== p.team && Math.hypot(ball.vx, ball.vy) > 2 ? interceptPoint(p) : [ ball.x + ball.vx * 6, ball.y + ball.vy * 6 ];
+			} else if ((jock = stepIn(p))) {
+				target = jock; jock = null; setRole = true;
 			} else if (p === cover1) {
 				const own = { x: FW, y: FH / 2 };
 				const k = press[1] === "high" ? 0.12 : press[1] === "low" ? 0.45 : 0.3;
