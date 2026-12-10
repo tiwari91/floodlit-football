@@ -1168,8 +1168,10 @@
 			// Jockeying: goal-side of the carrier, facing him, not flat out: crouched, side-on, arms out.
 			const J = jockey3(p, a);   // (41a: shared with the TV camera)
 			if (J > 0.02) {
-				r.spine.rotation.z -= 0.2 * J; r.hips.rotation.y += 0.32 * J; r.chest.rotation.y -= 0.18 * J;
-				go.crouch += 1.7 * J; go.back += 0.6 * J; go.wide += 1.2 * J; go.fwd[1] += 1.6 * J; go.fwd[0] -= 1.6 * J; go.toe[0] -= 0.12 * J; go.toe[1] -= 0.12 * J;   // low and side-on, feet apart, one foot ahead of the other, on the balls of his feet
+				// Side-on toward the way he is showing the man (p.showY, 27): that foot back, the hips open to it.
+				const sj = p.showY && o ? (p.showY * Math.cos(p.dir || 0) * (r.mir || 1) > 0 ? -1 : 1) : 1;
+				r.spine.rotation.z -= 0.2 * J; r.hips.rotation.y += 0.32 * J * sj; r.chest.rotation.y -= 0.18 * J * sj;
+				go.crouch += 1.7 * J; go.back += 0.6 * J; go.wide += 1.2 * J; go.fwd[1] += 1.6 * J * sj; go.fwd[0] -= 1.6 * J * sj; go.toe[0] -= 0.12 * J; go.toe[1] -= 0.12 * J;   // low and side-on, feet apart, one foot ahead of the other, on the balls of his feet
 				for (let i = 0; i < 2; i++) { r.sh[i].rotation.x += OUT3(i) * 0.32 * J; r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.25, J); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.7, J); }
 			}
 			// Shielding: on the ball, slow, a man at his shoulder or behind: low, and the arm on that side out to hold him off.

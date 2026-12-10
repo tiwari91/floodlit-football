@@ -415,6 +415,12 @@
 		const chaser1 = keeperHolds || (ball.owner && ball.owner.team === 1) ? null : chaserFor(1);
 		// Goal-side of a carrier, `gap` towards the goal team t defends, allowing for where he is going.
 		const goalSide = (q, t, gap) => { const gx = t === 0 ? 0 : FW, ax = q.x + q.vx * 6, ay = q.y + q.vy * 6, dx = gx - ax, dy = FH / 2 - ay, d = Math.hypot(dx, dy) || 1, g = Math.min(gap, d * 0.6); return [ ax + dx / d * g, ay + dy / d * g ]; };
+		// Showing the man on the ball one way (p.showY: the side of the pitch, +1 or -1 in y, he leaves open): out wide,
+		// down the line toward the touchline; anywhere else, onto his weaker foot. He stands a little off the line to
+		// goal on the other side, so the way past him is the one he chose (the carrier goes round a man on the side away
+		// from him). The 3D jockey stance opens his hips that way (41).
+		const showY = o => (Math.abs(o.y - FH / 2) > FH * 0.2 ? (o.y > FH / 2 ? 1 : -1) : (build(o).left ? 1 : -1) * (attackX(o.team) === FW ? 1 : -1));
+		const showSpot = (p, o, t, gap) => { const g = goalSide(o, t, gap), s = showY(o); p.showY = s; return [ g[0], g[1] - s * Math.min(gap, 20) * 0.4 ]; };
 		// The second man: behind the one pressing, on the carrier's line to goal, so beating one
 		// defender isn't a walk in on goal. He is picked before the man who helps the press (cover1): covering comes
 		// first, and the quickest man to the spot was often the one doubling up on the ball, which left nobody behind.
@@ -660,7 +666,7 @@
 				// Alone and well out from his goal he gives ground and delays, a few yards off; with cover behind him, on a
 				// pressing trigger, in a high press or near his own box he gets tight enough to put a foot in.
 				const tight = helped || press[p.team] === "high" || rel(p.team, o.x) < FW * 0.36 || pressTrigger(o);
-				target = goalSide(o, p.team, helped ? 12 : tight ? 17 : 32); jock = o;
+				target = showSpot(p, o, p.team, helped ? 12 : tight ? 17 : 32); jock = o;
 			} else if (p === chaser1 || autoChaser(p)) {
 				// Read a ball in the air: run to where it will come down (his own side's pass: perhaps to meet it at chest height).
 				target = ball.z > 0 ? (lastTouch === p.team ? meetPoint() : [ ball.landX, ball.landY ]) : [ ball.x + ball.vx * 6, ball.y + ball.vy * 6 ];
@@ -668,7 +674,7 @@
 				const own = { x: FW, y: FH / 2 };
 				const k = press[1] === "high" ? 0.12 : press[1] === "low" ? 0.45 : 0.3;
 				const in1 = dist(p, ball) < pressReach(1, ball.owner) * 0.55 * lv.press;
-				target = in1 ? goalSide(ball.owner || ball, 1, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
+				target = in1 && ball.owner ? showSpot(p, ball.owner, 1, 17) : in1 ? goalSide(ball, 1, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
 				if (in1 && ball.owner) { jock = ball.owner; }
 			} else if (p === second1 || p === second0) {
 				target = coverSpot(p.team ? tg1 : tg0, p.team, p);
@@ -678,7 +684,7 @@
 				// Your teammate presses like the computer does: if he's nearer the carrier than you, he goes.
 				const dp = dist(p, ball), nearer = dp < dist(human(), ball);
 				const reach = pressReach(0, ball.owner), goes = (nearer && dp < reach) || dp < reach * 0.55;
-				target = goes ? goalSide(ball.owner || ball, 0, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
+				target = goes && ball.owner ? showSpot(p, ball.owner, 0, 17) : goes ? goalSide(ball, 0, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
 				if (goes && ball.owner) { jock = ball.owner; }
 			} else if (planKind(p)) {
 				target = plans[p.team].spot.get(p).slice();

@@ -633,8 +633,11 @@
 			// ball as often as before, but a miss puts his weight on the wrong foot and the carrier is past him.
 			let tried = false;
 			if (!yours && !sliding && q.role !== "gk") {
-				const go = TACKLE_TRY * (dist(o, ball) > 27 ? 1.5 : 1) * (settling ? 0.3 : 1);
-				if (Math.random() < go) { tried = true; chance = clamp(chance / go, 0.05, 0.9); } else { chance = 0; }
+				// He times it: the leg goes in when the ball is knocked on, away from the man's foot (touchPh: 0 just after
+				// a touch, the ball at its furthest), seldom when it is back under his boot, and wins it more often then.
+				const away = Math.hypot(o.vx, o.vy) > 0.6 ? clamp(1 - (o.touchPh ?? 1) / 0.5, 0, 1) : 0.3, base = TACKLE_TRY * (dist(o, ball) > 27 ? 1.5 : 1) * (settling ? 0.3 : 1);
+				const go = base * (0.6 + 1.6 * away);   // (on average as many tries, and wins, as before: only the moment changes)
+				if (Math.random() < go) { tried = true; chance = clamp(chance / base * (0.8 + 0.5 * away), 0.05, 0.9); } else { chance = 0; }
 			}
 			const won = Math.random() < chance;
 			if (tried && !won) {
