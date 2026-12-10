@@ -20290,7 +20290,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				if (!A.ring && !longSide(j)) { continue; }
 				const T = isNear(j) ? near : main, TL = isNear(j) ? nearLamp : lamp, G = isNear(j) ? nearGlow : glow, Ln = isNear(j) ? nearLines : lines;
 				strip(T, j, rIn, hIn, rOut, hOut, under);
-				strip(T, j, rIn, hIn - 10, rIn, hIn + 1.5, roofC);
+				strip(T, j, rIn, hIn - 13, rIn, hIn + 1.5, roofC);
 				// The roof's build: standing-seam sheeting (raised ribs down the slope), a gutter and fascia
 				// along the back edge, and under it steel trusses from the front edge to the back wall, one
 				// to a bay, each a top and bottom chord with zig-zag web.
@@ -20328,6 +20328,18 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 							const u = k / nt, f0 = at(j, rIn + 3, u, 0), b0 = at(j, rOut, u, 0), dx = b0[0] - f0[0], dz = b0[2] - f0[2], Lh = Math.hypot(dx, dz) || 1;
 							const hm = hIn + (hOut - hIn) * ((rOut - rIn + 3) / 2) / (rOut - rIn);
 							(isNear(j) ? trussNear3 : trussFar3).push([ "truss", (f0[0] + b0[0]) / 2, (f0[2] + b0[2]) / 2, Math.atan2(-dz, dx), hm - 0.6 - 0.8 * K, Lh / (8 * K) / Math.cos(tilt), tilt ]);
+						}
+					}
+					// Over it, what holds it up: a cantilever girder every bay, from the front edge rising to a peak over the back
+					// of the stand, braced down to the sheeting, and a column from the peak to the ground behind the stand. So the
+					// roof has depth seen from across the ground or above it, not a sheet on nothing. (Low: the girder and column only.)
+					{
+						const ng = Math.max(1, Math.round(L / 60)), girder = [ 0.3, 0.31, 0.34 ], web = [ 0.42, 0.43, 0.46 ], peakH = hOut + 26;
+						for (let k = 0; k <= ng; k++) {
+							const u = k / ng, top = f => at(j, rIn + 2 + (rOut - rIn - 4) * f, u, hIn + 1.2 + (peakH - hIn - 1.2) * f), roofAt = f => at(j, rIn + 2 + (rOut - rIn - 4) * f, u, hIn + (hOut - hIn) * f + 0.8);
+							accBeam3(T, top(0), top(1), 1.6, girder);
+							accBeam3(T, top(1), at(j, rOut + 2, u, 0), 2.2, girder);   // the column behind the stand
+							if (Q.lattice) { for (let q = 1; q <= 5; q++) { const f = q / 6; accBeam3(T, top(f), roofAt(f), 0.7, web); accBeam3(T, top(f), roofAt(f - 1 / 6), 0.5, web); } }
 						}
 					}
 				}
