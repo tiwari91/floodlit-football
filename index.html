@@ -24732,26 +24732,22 @@ function blockTry3 (p, dir, m) {
 		if (lite) {
 			// A torso with shoulders (its top ring a collar, for a scarf) and a round head; the arms two flat strips
 			// facing the pitch (each with an elbow), enough for arms up across the stand on a goal.
-			lathe(0, 0, [ [ 0.6, 2.0 ], [ 5.6, 2.45 ], [ 7.0, 2.15, 14 ], [ 8.3, 0.75 ] ], 6, 0.62, 0);
-			lathe(0.05, 0, [ [ 8.4, 0.75 ], [ 9.1, 1.4 ], [ 10.4, 1.55 ], [ 11.2, 1.3 ], [ 11.9, 0.35 ] ], 6, 0.94, 1);
-			for (const sx of [ -1, 1 ]) {
-				const x = sx * FAN_SH3[0], y = FAN_SH3[1], w = 0.5, z = 0.45, n = [ 0, 0, 1 ];
-				quad([ [ x - w, y, z ], [ x + w, y, z ], [ x + w, y + FAN_EL3, z ], [ x - w, y + FAN_EL3, z ] ], n, 8);
-				quad([ [ x - w, y + FAN_EL3, z ], [ x + w, y + FAN_EL3, z ], [ x + w * 0.9, y + 6.9, z ], [ x - w * 0.9, y + 6.9, z ] ], n, 15);
-			}
+			lathe(0, 0, [ [ 0.6, 2.0 ], [ 5.6, 2.45 ], [ 7.0, 2.15, 14 ], [ 8.3, 0.75 ] ], 8, 0.62, 0);
+			lathe(0.05, 0, [ [ 8.4, 0.75 ], [ 9.1, 1.4 ], [ 10.4, 1.58 ], [ 11.25, 1.32 ], [ 11.9, 0.35 ] ], 8, 0.94, 1);
+			// the arms: round (three faces of a square tube, the fourth turned away), with a hand at the end
+			for (const sx of [ -1, 1 ]) { arm(sx, [ [ -0.2, 0.62, 8 ], [ 3.1, 0.56, 15 ], [ 6.0, 0.46, 5 ], [ 6.9, 0.2 ] ], 4); }
 			return finish();
 		}
-		const S = hi ? 10 : 8, SH = hi ? 9 : 7, SA = hi ? 6 : 5;
+		const S = hi ? 10 : 9, SH = hi ? 12 : 10, SA = hi ? 6 : 5;
 		if (hi) { for (const sx of [ -0.95, 0.95 ]) { lathe(sx, 0.3, [ [ -2.8, 0.72 ], [ 0.9, 0.92 ] ], 6, 1, 6); } }   // legs, seen when he stands
 		// The torso: hips, a chest, square shoulders, the base of the neck; then the neck and the head (a jaw and
 		// a crown; the shader picks his hairline).
 		lathe(0, 0, hi ? [ [ 0.4, 1.85 ], [ 3.0, 2.0 ], [ 5.4, 2.35 ], [ 6.7, 2.48 ], [ 7.45, 2.28 ], [ 7.95, 1.7 ], [ 8.35, 0.9 ] ] : [ [ 0.6, 1.9 ], [ 4.0, 2.15 ], [ 6.6, 2.45 ], [ 7.7, 1.9 ], [ 8.35, 0.85 ] ], S, 0.62, 7, 12);
 		lathe(0, 0, [ [ 8.0, 0.7 ], [ 9.3, 0.72 ] ], hi ? 6 : 5, 1, 1);
-		lathe(0.05, 0, hi ? [ [ 8.95, 0.5 ], [ 9.2, 1.1 ], [ 9.6, 1.38 ], [ 10.2, 1.55 ], [ 10.75, 1.6 ], [ 11.25, 1.48 ], [ 11.7, 1.08 ], [ 12.0, 0.35 ] ] : [ [ 8.7, 0.7 ], [ 9.3, 1.35 ], [ 10.3, 1.6 ], [ 11.2, 1.4 ], [ 11.95, 0.45 ] ], SH, 0.94, 1);
-		for (const ex of [ -0.55, 0.55 ]) { box(ex + 0.05, 10.5, 1.5, 0.42, 0.42, 0.34, 0.14, 9); }   // eyes: two dark marks, enough at this size
+		// (the eyes, brows, mouth and the shade under the nose are drawn on it per pixel: crowdFace3D)
+		lathe(0.05, 0, hi ? [ [ 8.95, 0.5 ], [ 9.2, 1.1 ], [ 9.6, 1.38 ], [ 10.2, 1.55 ], [ 10.75, 1.6 ], [ 11.25, 1.48 ], [ 11.7, 1.08 ], [ 12.0, 0.35 ] ] : [ [ 8.8, 0.6 ], [ 9.25, 1.2 ], [ 9.75, 1.45 ], [ 10.45, 1.6 ], [ 11.2, 1.45 ], [ 11.7, 1.0 ], [ 12.0, 0.35 ] ], SH, 0.94, 1);
 		if (hi) {
-			box(0.05, 9.95, 1.5, 0.3, 0.5, 0.85, 0.5, 1);         // the nose
-			box(0.05, 9.42, 1.36, 0.7, 0.7, 0.13, 0.12, 9);       // the mouth
+			box(0.05, 10.05, 1.5, 0.26, 0.44, 0.6, 0.42, 1);      // the nose
 			for (const sx of [ -1, 1 ]) { box(sx * 1.5, 10.25, 0.15, 0.25, 0.25, 0.8, 0.5, 1); }   // ears
 		}
 		// The arms: shoulder, upper arm, elbow, forearm, wrist and a hand.
@@ -24788,6 +24784,54 @@ function blockTry3 (p, dir, m) {
 		geo.setAttribute("aAcc", new THREE.InstancedBufferAttribute(acc, 4));
 	}
 	let crowdMat3 = null;
+	// A fan's head, per pixel (in his own shape's frame: x across, y up, z toward the pitch; the head's middle at
+	// (0.05, 10.4, 0)): the hairline (high at the front, down at the temples and round behind the ears; long hair
+	// down the sides), and on the front of the face eyes with their whites, brows, the shade of the eye sockets and
+	// under the nose, and a mouth. Each fades to its average shade once it is smaller than a pixel or two, so a far
+	// stand does not sparkle. No texture: a few lines of the shader, for every fan at once.
+	const CROWD_FACE_V3 = "varying vec3 vFP; varying float vPt; varying vec3 vSkinF; varying vec3 vHairF; varying float vHairY; varying float vLongH; varying vec3 vHatC; varying float vHatK;";
+	function crowdFace3D (sh) {
+		sh.fragmentShader = sh.fragmentShader
+			.replace("#include <common>", `#include <common>
+				${CROWD_FACE_V3}`)
+			.replace("#include <color_fragment>", `#include <color_fragment>
+				if (vPt > 0.5 && vPt < 1.5 && vFP.y > 8.9) {
+					vec3 p = vFP - vec3(0.05, 10.4, 0.0);
+					float px = max(length(fwidth(p.xy)), 1e-4), fr = smoothstep(0.55, 1.25, p.z);
+					// the hair: high on the forehead, lower over the temples and the back of the head
+					float side = vHairY - 10.4 - 0.15, front = max(side, 0.62), hl = mix(side, front, fr) - 0.12 * smoothstep(0.6, 1.2, abs(p.x)) * fr;
+					float hm = smoothstep(-px, px, p.y - hl);
+					hm = max(hm, vLongH * smoothstep(1.0 - px, 1.0 + px, abs(p.x)) * step(-1.1, p.y) * step(p.z, 1.1));
+					vec3 col = mix(vSkinF, vHairF, hm * step(vHairY, 50.0));
+					if (vHatK > 0.5 && vFP.y > 10.95) { col = vHatC; }
+					if (p.z > 0.6 && hm < 0.5) {
+						float det = 1.0 - smoothstep(0.06, 0.16, px);   // how much of the drawn detail shows at this size
+						float ax = abs(p.x - 0.0), ex = ax - 0.5;
+						// the shade of the sockets and under the brow, and down the side of the nose and under it
+						float sock = exp(-(ex * ex) / 0.09 - (p.y - 0.12) * (p.y - 0.12) / 0.05);
+						float nose = exp(-(p.x * p.x) / 0.03 - (p.y + 0.62) * (p.y + 0.62) / 0.012);
+						col *= 1.0 - 0.22 * sock - 0.25 * nose;
+						// the eyes: a narrow almond of white, a dark iris in it, the lid's line over it
+						float e = length(vec2(ex / 0.22, (p.y - 0.1) / 0.085)), aa = px * 4.0 + 0.05;
+						float white = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, e);
+						float iris = 1.0 - smoothstep(0.085 - px, 0.085 + px, length(vec2(ex, (p.y - 0.09) * 1.1)));
+						float lid = (1.0 - smoothstep(0.03 - px, 0.06 + px, abs(p.y - 0.17 - 0.06 * (1.0 - (ex / 0.22) * (ex / 0.22))))) * step(abs(ex), 0.26);
+						vec3 feat = mix(col, vec3(0.74, 0.7, 0.65), white * 0.75);
+						feat = mix(feat, vec3(0.1, 0.07, 0.05), max(iris * white, lid * 0.85));
+						// the brows: a short dark stroke over each eye, a little higher at the outer end
+						float by = p.y - 0.42 - 0.05 * (ex / 0.3);
+						float brow = (1.0 - smoothstep(0.045 - px, 0.06 + px, abs(by))) * (1.0 - smoothstep(0.27, 0.32 + px, abs(ex)));
+						feat = mix(feat, mix(vHairF, vec3(0.08, 0.06, 0.05), 0.5), brow * 0.85);
+						// the mouth: a line, a little darker and redder at its middle
+						float mo = (1.0 - smoothstep(0.03 - px, 0.05 + px, abs(p.y + 0.86 + 0.08 * p.x * p.x))) * (1.0 - smoothstep(0.28, 0.33 + px, ax));
+						feat = mix(feat, col * vec3(0.55, 0.38, 0.36), mo * 0.9);
+						// far off: the features as a soft darker band at the eyes and a hint of a mouth
+						vec3 far = col * (1.0 - 0.25 * exp(-(ex * ex) / 0.06 - (p.y - 0.15) * (p.y - 0.15) / 0.04) - 0.15 * exp(-(p.x * p.x) / 0.08 - (p.y + 0.86) * (p.y + 0.86) / 0.01));
+						col = mix(far, feat, det);
+					}
+					diffuseColor.rgb = col;
+				}`);
+	}
 	function crowdMaterial3D () {
 		if (crowdMat3) { return crowdMat3; }
 		const m = crowdMat3 = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -24797,8 +24841,10 @@ function blockTry3 (p, dir, m) {
 				.replace("#include <common>", `#include <common>
 					attribute float aPart; attribute vec4 aFan; attribute vec3 aSkin; attribute vec3 aOut; attribute vec4 aAcc;
 					uniform float uTime, uExcite, uHome, uAway, uOoh, uWave, uOla, uOlaA, uTense; uniform vec4 uMid; uniform vec3 uC1, uC2, uCa;
+					${CROWD_FACE_V3}
 					vec2 rot2 (vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }`)
 				.replace("#include <color_vertex>", `#include <color_vertex>
+					vFP = position; vPt = aPart;
 					{
 						int pt = int(aPart + 0.5);
 						vec3 shirt = vColor.rgb, top = aAcc.x > 0.5 ? aOut : shirt;
@@ -24815,6 +24861,7 @@ function blockTry3 (p, dir, m) {
 						if (pt == 14) { vColor.rgb = aAcc.z > 0.5 ? (aAcc.z > 1.5 ? uCa : uC1) : top; }
 						if (pt == 8) { vColor.rgb = top; }
 						if (pt == 15) { vColor.rgb = aAcc.x < 0.5 && fract(aFan.x * 5.3) > 0.55 ? aSkin : top; }   // short sleeves on some, without a jacket
+						vSkinF = aSkin; vHairF = hairCol; vHairY = hairY; vLongH = longH; vHatC = hatCol; vHatK = hatK;
 						if (pt == 1 || pt == 5) {
 							vColor.rgb = aSkin;
 							if (pt == 1 && position.y > 8.9 && (position.y > hairY || (longH > 0.5 && abs(position.x) > 1.05 && position.y > 9.3 && position.z < 1.2))) { vColor.rgb = hairCol; }
@@ -24860,6 +24907,7 @@ function blockTry3 (p, dir, m) {
 					}
 					#endif
 					int ptv = int(aPart + 0.5);
+					if (ptv == 1 && position.y > 8.9) { objectNormal = normalize(objectNormal * vec3(1.0, 0.3, 1.0) + vec3(0.0, 0.0, 0.25)); }   // the face lit as a face, not a ball lit from above (its lower half was a dark mask)
 					bool body = ptv == 1 || ptv == 7 || ptv == 9 || ptv == 10 || ptv == 11 || ptv == 12 || ptv == 13;
 					bool headP = ptv == 1 && position.y > 8.6 || ptv == 9 || ptv == 11 || ptv == 13;
 					// Folded away: the scarf without one, the hat (and a cap's peak) without one.
@@ -24914,8 +24962,9 @@ function blockTry3 (p, dir, m) {
 					// leaning forward or back in the seat (and forward on the edge of it at a chance)
 					transformed.z += ((h1 - 0.5) * 0.22 * (1.0 - stand) + uOoh * 0.12 * step(0.3, phase) + dej * 0.08 + uTense * 0.1 * step(0.3, h3)) * max(transformed.y - 1.0, 0.0);
 				`);
+			crowdFace3D(sh);
 		};
-		m.customProgramCacheKey = () => "ff-crowd2";
+		m.customProgramCacheKey = () => "ff-crowd3";
 		return m;
 	}
 	// Fill the bowl: a fan in most seats of every row, in the home colours, with the visitors in the
