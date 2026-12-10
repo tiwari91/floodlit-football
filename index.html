@@ -1669,7 +1669,6 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		<div class="cam-menu" id="camMenu" role="menu" aria-label="Camera" hidden>
 			<button type="button" role="menuitemradio" aria-checked="false" data-cam="3d"><b>3D close</b><span>Low in the main stand, players big. Follows the ball.</span></button>
 			<button type="button" role="menuitemradio" aria-checked="false" data-cam="tv"><b>TV broadcast</b><span>High in the main stand, as on television.</span></button>
-			<button type="button" role="menuitemradio" aria-checked="false" data-cam="top"><b>Overhead</b><span>The whole pitch from above. Best for tactics.</span></button>
 		</div>
 		<aside class="mc" id="matchCentre" aria-label="Match centre" hidden>
 			<div class="mc-head"><div class="mc-tabs" role="group" aria-label="Show"><button type="button" data-mc="opp" aria-pressed="true">Opponent</button><button type="button" data-mc="stats" aria-pressed="false">Live stats</button></div><button type="button" class="mc-close" id="mcClose" aria-label="Close match info" title="Close (O)">&times;</button></div>
@@ -2009,7 +2008,6 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				<select id="camSel" title="Camera (C cycles them)">
 				<option value="3d">3D close</option>
 				<option value="tv">TV broadcast</option>
-				<option value="top">Overhead</option>
 				</select>
 				</div>
 				<label class="row-label" for="gfx" title="How much the 3D view draws: crowd density and detail, floodlight shadows, sharpness and smoothing. Light also draws 30 frames a second, for a laptop that runs warm">Graphics</label>
@@ -18714,7 +18712,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	const view3D = () => (camMode === "3d" || camMode === "tv") && webglOK && !threeFailed;
 	let camMode = (() => {
 		const s = store.get(CAM_KEY) || (store.get("ff-cam") === "3d" ? "3d" : null);
-		return s === "tv" || s === "top" || s === "3d" ? s : defaultCam();
+		return s === "tv" || s === "3d" ? s : defaultCam();   // "top" (overhead) is no longer a choice: an old saved pick falls back to the default
 	})();
 	const TV = { camX: null, Cy: 0, Hc: 0, th: 0, f: 1, cy: 0, key: "" };
 	const Z_W = 0.71;   // ball and crossbar heights are in their own units; this turns them into pitch pixels
@@ -19283,15 +19281,17 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		ctx.strokeStyle = "rgba(0, 0, 0, 0.6)"; ctx.lineWidth = 1;
 		ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.stroke();
 	}
-	// One set of names: the menu says "3D close", "TV broadcast", "Overhead"; the button and the toast use the same words.
+	// One set of names: the menu says "3D close" and "TV broadcast"; the button and the toast use the same words.
+	// Overhead ("top") is not offered any more; it stays only as the picture on a narrow screen and where 3D cannot run there.
 	const CAM_LABEL = { top: "Camera: Overhead", tv: "Camera: TV broadcast", "3d": "Camera: 3D close" };
 	const CAM_NAME = { top: "Overhead camera", tv: "TV broadcast camera", "3d": "3D close camera" };
-	const nextCam = () => (camMode === "top" ? "tv" : camMode === "tv" && webglOK ? "3d" : "top");
+	const nextCam = () => (camMode === "tv" && webglOK ? "3d" : "tv");
 	// chosen: the player picked this camera (button or C), so remember it. Defaults and the
 	// fallback when 3D cannot be shown are not saved, so 3D comes back once it can.
 	function setCam (m, chosen = false) {
 		if (m === "3d" && !webglOK) { m = wideScreen ? "tv" : "top"; }
-		if (!CAM_LABEL[m]) { m = "top"; }
+		if (!CAM_LABEL[m]) { m = defaultCam(); }
+		if (chosen && m === "top") { m = "tv"; }
 		camMode = m;
 		if (chosen) { store.set(CAM_KEY, m); track(`camera-${m}`); }
 		// The two pickers: the select in the settings and the Camera button on the pitch with its menu.
@@ -27996,7 +27996,7 @@ function blockTry3 (p, dir, m) {
 			sec("Any time", [
 				row(K.tactic, "Tactic", `${howScheme === "keys" ? "1 Defensive, 2 Balanced, 3 Attacking, 4 All-out attack (T cycles)" : "Cycle Defensive, Balanced, Attacking, All-out attack"}. The tag at the top left of the pitch shows the current one.`),
 				row(K.pause, "Pause", "The clock stops. The pause card has the camera, sound and switching settings, your line and tackling instructions, substitutions, and Simulate the rest."),
-				row(K.cam, "Camera", "Overhead, TV or 3D. The one you pick is remembered. Graphics (Light, Low, Medium, High) under the pitch or on the pause card sets how much the 3D view draws; Light draws 30 frames a second and less detail, for a laptop that runs warm. After a goal in 3D there is a replay; any key or tap skips it."),
+				row(K.cam, "Camera", "TV broadcast or 3D close. The one you pick is remembered. Graphics (Light, Low, Medium, High) under the pitch or on the pause card sets how much the 3D view draws; Light draws 30 frames a second and less detail, for a laptop that runs warm. After a goal in 3D there is a replay; any key or tap skips it."),
 				row(howScheme === "touch" ? "Replay" : howScheme === "pad" ? "Back / Share" : "R", "Replay", "The last six seconds again, a little slower, with the clock stopped. Any key or tap ends it. Goals, parries and clearances off the line also go into slow motion for a moment."),
 				row(K.big, "Big pitch", "The ground fills the screen with a small score bug; Show menu brings the page back."),
 				row(K.help, "How to play", "This screen.")

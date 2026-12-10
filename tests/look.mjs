@@ -37,7 +37,7 @@ for (const [ label, opts ] of [
 	await ctx.close();
 }
 
-// The default on a wide screen is TV; the saved choice survives a reload; C still reaches overhead and the 3D close camera.
+// The default on a wide screen is TV; the saved choice survives a reload; C swaps between TV and the 3D close camera (overhead is no longer offered).
 {
 	const { ctx, page, errs } = await open("desktop", { viewport: { width: 1280, height: 720 } });
 	const first = await page.evaluate(() => window.__ff.camMode);
@@ -57,8 +57,7 @@ for (const [ label, opts ] of [
 	const a = await page.evaluate(() => [ window.__ff.camMode, window.__ff.G3.shot, localStorage.getItem("ff-cam2") ]);
 	await page.keyboard.press("c"); await sleep(300);
 	const b = await page.evaluate(() => [ window.__ff.camMode, document.getElementById("pitch3d").hidden, localStorage.getItem("ff-cam2") ]);
-	check("C goes TV, 3D close, overhead, and saves each pick; overhead hides the 3D canvas", a[0] === "3d" && a[2] === "3d" && b[0] === "top" && b[1] === true && b[2] === "top", JSON.stringify({ a, b }));
-	await page.keyboard.press("c"); await sleep(200);
+	check("C goes TV, 3D close, back to TV (never overhead), and saves each pick", a[0] === "3d" && a[2] === "3d" && b[0] === "tv" && b[1] === false && b[2] === "tv", JSON.stringify({ a, b }));
 	await page.reload(); await loaded(page);
 	const saved = await page.evaluate(() => window.__ff.camMode);
 	check("the saved TV choice survives a reload", saved === "tv", saved);

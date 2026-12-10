@@ -22,7 +22,7 @@
 	const view3D = () => (camMode === "3d" || camMode === "tv") && webglOK && !threeFailed;
 	let camMode = (() => {
 		const s = store.get(CAM_KEY) || (store.get("ff-cam") === "3d" ? "3d" : null);
-		return s === "tv" || s === "top" || s === "3d" ? s : defaultCam();
+		return s === "tv" || s === "3d" ? s : defaultCam();   // "top" (overhead) is no longer a choice: an old saved pick falls back to the default
 	})();
 	const TV = { camX: null, Cy: 0, Hc: 0, th: 0, f: 1, cy: 0, key: "" };
 	const Z_W = 0.71;   // ball and crossbar heights are in their own units; this turns them into pitch pixels
@@ -591,15 +591,17 @@
 		ctx.strokeStyle = "rgba(0, 0, 0, 0.6)"; ctx.lineWidth = 1;
 		ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.stroke();
 	}
-	// One set of names: the menu says "3D close", "TV broadcast", "Overhead"; the button and the toast use the same words.
+	// One set of names: the menu says "3D close" and "TV broadcast"; the button and the toast use the same words.
+	// Overhead ("top") is not offered any more; it stays only as the picture on a narrow screen and where 3D cannot run there.
 	const CAM_LABEL = { top: "Camera: Overhead", tv: "Camera: TV broadcast", "3d": "Camera: 3D close" };
 	const CAM_NAME = { top: "Overhead camera", tv: "TV broadcast camera", "3d": "3D close camera" };
-	const nextCam = () => (camMode === "top" ? "tv" : camMode === "tv" && webglOK ? "3d" : "top");
+	const nextCam = () => (camMode === "tv" && webglOK ? "3d" : "tv");
 	// chosen: the player picked this camera (button or C), so remember it. Defaults and the
 	// fallback when 3D cannot be shown are not saved, so 3D comes back once it can.
 	function setCam (m, chosen = false) {
 		if (m === "3d" && !webglOK) { m = wideScreen ? "tv" : "top"; }
-		if (!CAM_LABEL[m]) { m = "top"; }
+		if (!CAM_LABEL[m]) { m = defaultCam(); }
+		if (chosen && m === "top") { m = "tv"; }
 		camMode = m;
 		if (chosen) { store.set(CAM_KEY, m); track(`camera-${m}`); }
 		// The two pickers: the select in the settings and the Camera button on the pitch with its menu.
