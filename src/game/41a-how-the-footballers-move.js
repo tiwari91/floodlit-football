@@ -230,7 +230,7 @@
 		const shot = snap ? !!snap.shot : !!(ball && ball.lastBy === p && ball.shot);
 		const own = p.team >= 0 && rel(p.team, p.x) < FW * 0.3;
 		const volley = p.windN === 1 && (p.recvZ || 0) > 10 && p.gotAt !== undefined && frame - p.gotAt < 16;
-		const kind = volley ? "volley" : shot && (p.kickK === "place" || p.kickK === "roll") ? "place" : p.kickLoft ? (shot ? "chip" : own && pow > 0.5 ? "clear" : "loft") : own && pow > 0.75 && !shot ? "clear" : pow > 0.55 || shot ? "drive" : "pass";
+		const kind = volley ? "volley" : shot && (p.kickK === "place" || p.kickK === "roll") ? "place" : shot && p.kickK === "dip" ? "dip" : p.kickLoft ? (shot ? "chip" : own && pow > 0.5 ? "clear" : "loft") : own && pow > 0.75 && !shot ? "clear" : pow > 0.55 || shot ? "drive" : "pass";
 		if (live) { KICK_K3.set(p, { key, kind }); }
 		return kind;
 	}
@@ -240,6 +240,7 @@
 		pass: { bh: -0.42, bk: 1.1, ft: [ 0.88, 0.22, 0.08 ], out: 1.05, lean: -0.12, n: 0.8 },   // swung through far enough to read from the TV camera
 		place: { bh: -0.5, bk: 1.25, ft: [ 1.05, 0.2, 0.05 ], out: 0.95, lean: -0.16, n: 0.9 },   // a side-foot finish: the pass's shape, swung through further, opening the body
 		drive: { bh: -0.62, bk: 1.75, ft: [ 1.35, 0.12, -0.75 ], out: 0.12, lean: -0.3, n: 1 },
+		dip: { bh: -0.66, bk: 1.85, ft: [ 0.8, 0.3, -0.85 ], out: 0.08, lean: -0.4, n: 1 },   // a dipper from range: the laces through the middle, over the ball, the swing stabbed short (topspin, not lift)
 		chip: { bh: -0.45, bk: 1.35, ft: [ 0.95, 0.4, 0.2 ], out: 0.2, lean: 0.18, n: 0.9 },
 		loft: { bh: -0.6, bk: 1.6, ft: [ 1.4, 0.15, -0.35 ], out: 0.3, lean: 0.12, n: 1 },
 		clear: { bh: -0.7, bk: 1.8, ft: [ 1.75, 0.1, -0.5 ], out: 0.2, lean: 0.22, n: 1.1 },
@@ -316,11 +317,15 @@
 		if (k > 0) { plantX -= G.vf * k; }   // planted: as he carries on past it, it is left behind him
 		const plantW = k < 0 ? wind : 1 - smooth3(clamp((k - 5) / 6, 0, 1)) * (plantX < -6 ? 1 : 0.6);
 		r.hips.position.y -= (1.6 + 0.8 * pow) * Math.min(wind, plantW) * (k < 6 ? 1 : 0.5);   // the standing knee gives under him
+		// A hard drive carries him through it: off the standing foot in a skip just after the strike, landing on
+		// the kicking foot ahead of it (the follow-through takes the body with it).
+		const hop = (kind === "drive" || kind === "dip") && pow > 0.6 && k > 1.5 ? Math.sin(Math.PI * clamp((k - 1.5) / 8.5, 0, 1)) * clamp((pow - 0.6) / 0.4, 0, 1) : 0;
+		r.hips.position.y += hop * 2.1;
 		const pg = G.feet[pl];
-		footTo3(r, pl, lerp3(pg.x, plantX, plantW), lerp3(pg.y, ANK3, plantW), lerp3(pg.z, plantZ, plantW), lerp3(pg.toe, 0, plantW));
+		footTo3(r, pl, lerp3(pg.x, plantX, plantW) + hop * 2.4, lerp3(pg.y, ANK3, plantW) + hop * 1.9, lerp3(pg.z, plantZ, plantW), lerp3(pg.toe, 0, plantW) - hop * 0.5);
 		// The kicking leg: its contact pose from the ball (solved now), the swing around it.
 		const kg = G.feet[kf];
-		footTo3(r, kf, C.ax, C.ay, C.az, kind === "drive" || kind === "clear" || kind === "volley" ? -0.85 : (kind === "pass" || kind === "place") ? 0.1 : -0.3);
+		footTo3(r, kf, C.ax, C.ay, C.az, kind === "drive" || kind === "dip" || kind === "clear" || kind === "volley" ? -0.85 : (kind === "pass" || kind === "place") ? 0.1 : -0.3);
 		const Cp = [ r.hip[kf].rotation.z, -r.kn[kf].rotation.z, r.an[kf].rotation.z - (-r.kn[kf].rotation.z - r.hip[kf].rotation.z) ], Cx = r.hip[kf].rotation.x;
 		const L = kickLeg3(k, kind, pow, n, Cp);
 		footTo3(r, kf, kg.x, kg.y, kg.z, kg.toe);   // his running leg, for the blend
