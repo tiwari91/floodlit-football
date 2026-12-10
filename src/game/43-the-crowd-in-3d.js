@@ -833,7 +833,7 @@
 		const br = G3.ballR = clamp(G3.cam.position.distanceTo(G3.v.set(bx, h * Z3, bz)) * BALL_R_PER_DIST, BALL_R_MIN3, 5);
 		// In the keeper's hands it is drawn between his gloves (heldBall3D), coming up from the grass as he
 		// gathers it, and for a few frames after he lets it go it eases from there onto its true path.
-		const held = heldBall3D(ow, br, [ bx, h * Z3 + br, bz ]);
+		const kb = kidBall3D(br), held = kb ? { ...kb, w: 1 } : heldBall3D(ow, br, [ bx, h * Z3 + br, bz ]);   // (a ball kid's, at a throw-in)
 		if (held) { bx = held.x; bz = held.z; h = Math.max(0, held.y - br) / Z3; }
 		G3.ball.scale.setScalar(br / 5);
 		G3.ball.position.set(bx, h * Z3 + br, bz);

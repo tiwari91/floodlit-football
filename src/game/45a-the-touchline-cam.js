@@ -297,29 +297,61 @@
 			});
 		}
 	}
-	// Ball boys and girls: three along the far touchline in front of the boards and one by each corner
-	// behind the goals, in the home club's training tops. They stand turned to the ball, and when it goes
-	// out near one of them (a throw, a corner, a goal kick) that one puts a hand up with the spare.
-	const KID_AT3 = [ [ 0.3, -10 ], [ 0.17, -10 ], [ 0.7, -10 ], [ -0.02, 0.1 ], [ -0.02, 0.9 ], [ 1.02, 0.1 ], [ 1.02, 0.9 ] ];
+	// Ball boys and girls: three along the far touchline in front of the boards, two along the near one (out past
+	// the dugouts) and one by each corner behind the goals, in the home club's training tops. They stand turned to
+	// the ball, and when it goes out near one of them (a throw, a corner, a goal kick) that one puts a hand up with
+	// the spare. At a throw-in the nearest on that side runs along the boards with it and throws it to the taker,
+	// to land in his hands as he reaches the line (kidToss3; kidBall3D draws the ball).
+	const KID_AT3 = [ [ 0.3, -10 ], [ 0.17, -10 ], [ 0.7, -10 ], [ -0.02, 0.1 ], [ -0.02, 0.9 ], [ 1.02, 0.1 ], [ 1.02, 0.9 ], [ 0.14, FH + 10 ], [ 0.86, FH + 10 ] ];
 	const kids3 = KID_AT3.map((a, i) => ({ x: 0, y: 0, vx: 0, vy: 0, dir: 0, stride: 0, runAmt: 0, idlePh: i * 1.3, role: "staff", team: -1, at: a,
-		look: { skin: [ "#f1c9a5", "#9c6a44", "#e0ac86", "#6e4a30", "#c68a5e", "#f1c9a5", "#9c6a44" ][i], hair: [ "#3a2416", "#0e0b09", "#c89b5a", "#0e0b09", "#6a4a2a", "#1b1410", "#3a2416" ][i], style: [ "short", "buzz", "long", "short", "buzz", "long", "short" ][i], face: (i * 3) % 10 } }));
+		dx: 0, look: { skin: [ "#f1c9a5", "#9c6a44", "#e0ac86", "#6e4a30", "#c68a5e", "#f1c9a5", "#9c6a44", "#e0ac86", "#6e4a30" ][i], hair: [ "#3a2416", "#0e0b09", "#c89b5a", "#0e0b09", "#6a4a2a", "#1b1410", "#3a2416", "#1b1410", "#c89b5a" ][i], style: [ "short", "buzz", "long", "short", "buzz", "long", "short", "long", "buzz" ][i], face: (i * 3) % 10 } }));
+	const KID_RUN3 = 3.4, KID_REACH3 = 460;   // a kid's run along the boards (a frame), and how far one throws a ball
+	const kidToss3 = { sp: null, kid: null, at: -1, from: null, hand: null, n: 0 };
 	function ballKids3D () {
 		const F = G3.fig;
 		if (!F || !ball || bulkSim || !(state === "play" || state === "paused" || state === "goal")) { return; }
 		const kit = KITS[homeSide] || KITS[0], c = kit.second && kit.second !== kit.outfield ? kit.second : "#1f2a36";
 		const top = { shirt: c, shorts: c, socks: c, second: kit.outfield, pattern: 0, ink: kit.outfield, gloves: null, sleeves: true, boots: "#15181a", ring: null };
 		const out = setPiece && (setPiece.kind === "throw" || setPiece.kind === "corner" || setPiece.kind === "goalkick") ? ball : null, sw = endsSwapped();
+		// A throw-in: the kid on that side nearest its spot takes it to the taker.
+		const T = kidToss3, sp = setPiece && setPiece.kind === "throw" && setPiece.taker && !replayOn() && !odr ? setPiece : null;
+		const bx = sw ? FW - ball.x : ball.x;   // the stadium does not mirror; the ball's drawn spot does
+		if (sp && T.sp !== sp) {
+			const near = sp.taker.y > FH / 2, pick = kids3.filter(q => (q.at[1] > FH) === near && q.at[1] !== 0.1 && q.at[1] !== 0.9 && (q.at[1] < 0 || q.at[1] > FH));
+			const home = q => FW * q.at[0];
+			const k0 = pick.sort((a, b) => Math.abs(home(a) - bx) - Math.abs(home(b) - bx))[0] || null, k = k0 && Math.abs(home(k0) - bx) < 620 ? k0 : null;
+			Object.assign(T, { sp, kid: k, at: -1, from: null, hand: null });
+		}
+		const reach = q => q && T.sp && Math.hypot((sw ? FW - T.sp.taker.x : T.sp.taker.x) - q.x, T.sp.taker.y - q.y) < KID_REACH3;
+		if (T.sp && T.at < 0 && (T.sp !== setPiece || (throwHoldW3(T.sp.taker) > 0.5 && !reach(T.kid)))) { T.kid = null; }   // taken, or the taker at the line before the kid was in reach: the kid walks back
 		for (const q of kids3) {
-			const [ u, v ] = q.at, side = v < 0;
-			q.x = side ? FW * u : u < 0 ? -22 : FW + 22; q.y = side ? v : FH * v;
-			const bx = sw ? FW - ball.x : ball.x;   // the stadium does not mirror; the ball's drawn spot does
-			q.dir = Math.atan2(ball.y - q.y, bx - q.x); q.idlePh += 0.02 * frameDt / 16.7;
+			const [ u, v ] = q.at, side = v < 0 || v > FH;
+			const mine = T.kid === q && T.sp === setPiece && T.at < 0;
+			// running to the throw (stopping a little short of the spot, along the boards), or walking back to his place
+			// (a near-side kid stays out of the dugouts' stretch: the benches, the fourth official and the tunnel)
+			const lim = FW / 2 - 1.12 * 190 * Math.sqrt(S) - 60, goTo = v > FH ? (u < 0.5 ? Math.min(bx - 60, lim) : Math.max(bx + 60, FW - lim)) : bx + (FW * u < bx ? -60 : 60);
+			const want = mine ? clamp(goTo - FW * u, -FW, FW) : 0, step = (mine ? KID_RUN3 : 1.2) * frameDt / 16.7, d0 = want - q.dx;
+			q.dx += clamp(d0, -step, step);
+			const moving = Math.abs(d0) > 1;
+			q.runAmt = moving ? (mine ? 0.85 : 0.3) : 0; q.stride = (q.stride || 0) + (moving ? step * 0.09 : 0);
+			q.x = (side ? FW * u : u < 0 ? -22 : FW + 22) + q.dx; q.y = side ? v : FH * v;
+			const tossing = T.kid === q && T.at >= 0 && frame - T.at < 14 && T.sp && T.sp.taker;
+			q.dir = tossing ? Math.atan2(T.sp.taker.y - q.y, (sw ? FW - T.sp.taker.x : T.sp.taker.x) - q.x) : moving ? (d0 > 0 ? 0 : Math.PI) : Math.atan2(ball.y - q.y, bx - q.x); q.idlePh += 0.02 * frameDt / 16.7;
 			if (F.n >= MAXF3) { return; }
 			const r = F.rigs[F.n];
 			pose3D(r, q, q.x, q.y, q.dir, 0, 0);
 			r.root.scale.set(0.72, 0.72, 0.72);   // twelve or thirteen years old
-			if (out && Math.hypot((sw ? FW - out.x : out.x) - q.x, out.y - q.y) < 260) { r.sh[1].rotation.set(0, 0, -2.9); r.el[1].rotation.z = 0.2; }   // the spare ball held up
+			if (tossing) {   // the throw: the arm from up behind his head over and out towards the taker
+				const e = smooth3(clamp((frame - T.at) / 7, 0, 1));
+				r.sh[1].rotation.set(0, 0, lerp3(-2.9, 1.3, e)); r.el[1].rotation.z = 0.2;
+			} else if ((mine || (out && Math.hypot((sw ? FW - out.x : out.x) - q.x, out.y - q.y) < 260)) && !(T.kid === q && T.at >= 0)) { r.sh[1].rotation.set(0, 0, -2.9); r.el[1].rotation.z = 0.2; }   // the spare ball held up
 			commitFigure3D(r, q.look, top, null);
+			if (mine) { T.hand = r.ha[1].getWorldPosition(T.hand || new THREE.Vector3()); }
+			// the throw, as the taker comes up to the line (in reach), timed to land in his hands as he gets there
+			if (mine && sp && T.hand) {
+				const tk = sp.taker, tx = sw ? FW - tk.x : tk.x, dl = Math.min(tk.y, FH - tk.y);
+				if (dl < 90 && Math.hypot(tx - q.x, tk.y - q.y) < KID_REACH3) { T.at = frame; T.from = T.hand.clone(); T.n = Math.round(clamp(Math.hypot(tx - q.x, tk.y - q.y) / 11, 14, 34)); }
+			}
 		}
 	}
 	// The fourth official: on the near side by the halfway line, beside the tunnel opposite the review monitor, in
@@ -328,6 +360,21 @@
 	const fourth3 = { x: 0, y: 0, vx: 0, vy: 0, dir: -Math.PI / 2, stride: 0, runAmt: 0, idlePh: 0.7, role: "ref", team: -1, look: { skin: "#c68a5e", hair: "#2a1c12", style: "short", face: 8 } };
 	let sub3 = { off: 0, on: 0, until: 0 };
 	function subBoard3D (off, on) { sub3 = { off, on, until: performance.now() + 6500 }; }
+	// Where the ball is drawn while a ball kid has it at a throw-in: up in his hand as he runs, then on its way to the
+	// taker on a lob, into his hands (as heldBall3D draws them). Null when no kid has it.
+	function kidBall3D (br) {
+		const T = kidToss3, F = G3.fig;
+		if (!T.sp || !T.kid || T.sp !== setPiece || (ball.owner && ball.owner !== T.sp.taker) || replayOn() || odr || !F || !F.rigOf) { return null; }
+		const r = F.rigOf.get(T.sp.taker);
+		if (!r || !T.hand) { return null; }
+		const V = G3.kidV || (G3.kidV = [ new THREE.Vector3(), new THREE.Vector3() ]), a = r.ha[0].getWorldPosition(V[0]), b = r.ha[1].getWorldPosition(V[1]);
+		const hx = (a.x + b.x) / 2, hy = (a.y + b.y) / 2 + br * 0.45, hz = (a.z + b.z) / 2;
+		if (T.at < 0) { return { x: T.hand.x, y: T.hand.y + br * 0.6, z: T.hand.z }; }
+		const u = (frame - T.at) / T.n;
+		if (u >= 1) { return throwHoldW3(T.sp.taker) > 0.99 ? null : { x: hx, y: hy, z: hz }; }   // caught: in his hands till heldBall3D has him at the line
+		const e = clamp(u, 0, 1), f = T.from;
+		return { x: lerp3(f.x, hx, e), y: lerp3(f.y + br * 0.6, hy, e) + 4 * 22 * e * (1 - e), z: lerp3(f.z, hz, e) };
+	}
 	function fourth3D () {
 		const F = G3.fig, B = G3.subBoard;
 		if (B) { B.mesh.visible = false; }
