@@ -158,7 +158,6 @@
 	let chantLog = [];
 	function chant (loud, away = false, kind = null) {
 		ev3d("chant");
-		if (!audio) { return null; }
 		const end = away ? 1 : 0;
 		if (!kind) {
 			const pool = CHANT_KINDS.filter(k => k !== lastChant[end]), w = pool.map(k => (k === "song" ? 1.6 : 1));
@@ -166,15 +165,18 @@
 			kind = pool[pool.length - 1];
 			for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r < 0) { kind = pool[i]; break; } }
 		}
-		lastChant[end] = kind;
 		const shift = Math.floor(Math.random() * 5) - 2, tempo = 0.9 + Math.random() * 0.22;
+		if (typeof feelChant3D === "function") { feelChant3D(end, kind, loud, tempo); }   // that end's fans sing it with their arms (37c, 43)
+		if (!audio) { return null; }
+		lastChant[end] = kind;
 		chantLog = [ ...chantLog, { kind, away, shift, tempo } ].slice(-12);
-		const g = 0.035 * loud * (isDerby() ? 1.3 : 1) * (away ? 0.8 : 1), pan = (away ? 0.5 : -0.3) + (Math.random() - 0.5) * 0.12;
+		const g = 0.035 * loud * (isDerby() ? 1.3 : 1) * (away ? 0.8 : 1) * fansIn(end), pan = (away ? 0.5 : -0.3) + (Math.random() - 0.5) * 0.12;
 		const fans = { n: away ? 4 : 6, lp: away ? 1350 : 1150 }, t = audio.currentTime + 0.05;
 		if (kind === "clap") { clapChant(t, g, pan, tempo, fans); }
 		else if (kind === "call") { callChant(t, g, pan, tempo, shift, fans, away); }
 		else if (kind === "swell") { swellChant(t, g, pan, shift, fans); }
 		else if (kind === "party") { partyChant(t, g, pan, tempo, shift, fans); }
+		else if (kind === "name") { nameChant(t, g, pan, tempo, shift, fans, away); }
 		else { songChant(t, g, pan, tempo, shift, away); }
 		return kind;
 	}
@@ -469,7 +471,7 @@
 		crowd.ant = (crowd.ant || 0) + (antTarget - (crowd.ant || 0)) * 0.04;
 		const up = Math.max(0, crowd.ant), worry = Math.max(0, -crowd.ant);
 		const nerve = lateNerves() * (1 - heat);   // a hush between the chances late in a close game
-		const quiet = (1 - 0.4 * nerve) * (state === "half" ? 0.5 : 1) * (isDerby() ? 1.35 : 1) * (crowdHush > 0 ? 0.35 : 1);   // a derby is the loudest night of the season
+		const quiet = (1 - 0.4 * nerve) * (state === "half" ? 0.5 : 1) * (isDerby() ? 1.35 : 1) * (crowdHush > 0 ? 0.35 : 1) * (0.25 + 0.75 * (0.7 * fansIn(0) + 0.3 * fansIn(1)));   // (fans gone home: a quieter ground)   // a derby is the loudest night of the season
 		crowd.rumble.g.gain.setTargetAtTime(live ? (0.045 + 0.08 * heat + 0.03 * worry + 0.035 * nerve) * breathe * quiet : 0, t, 0.4);
 		crowd.vox.g.gain.setTargetAtTime(live ? (0.022 + 0.085 * heat + 0.03 * up) * (1 - 0.3 * worry) * breathe * quiet : 0, t, 0.35);
 		crowd.air.g.gain.setTargetAtTime(live ? (0.004 + 0.01 * heat + 0.006 * up) * quiet : 0, t, 0.5);
@@ -489,8 +491,10 @@
 		if (live && state === "play" && freeze <= 0 && crowdHush <= 0 && t > crowd.nextChant) {
 			// The home end sings, louder when the home side is on top; the away corner answers when theirs is.
 			// In a derby both ends sing all night, trading songs.
-			const awayUp = (isDerby() || edge(1 - homeSide) > 0.35) && Math.random() < 0.5;
-			chant(awayUp ? (isDerby() ? 0.8 : 0.5) : 0.7 + 0.6 * edge(homeSide), awayUp);
+			// The away end sings more, and louder, when its side is winning; an end that is emptying sings less.
+			const awayLead = score[1 - homeSide] - score[homeSide];
+			const awayUp = (isDerby() || edge(1 - homeSide) > 0.35 || awayLead > 0) && Math.random() < clamp((awayLead > 0 ? 0.6 : 0.5) * fansIn(1) + 0.3 * (1 - fansIn(0)), 0, 0.85);
+			if (awayUp || Math.random() < 0.3 + 0.7 * fansIn(0)) { chant(awayUp ? (isDerby() ? 0.8 : awayLead > 0 ? 0.6 + 0.15 * Math.min(3, awayLead) : 0.5) : 0.7 + 0.6 * edge(homeSide), awayUp); }
 			crowd.nextChant = t + (12 + Math.random() * 10 - 5 * edge(homeSide)) * (isDerby() ? 0.6 : 1);
 		}
 	}

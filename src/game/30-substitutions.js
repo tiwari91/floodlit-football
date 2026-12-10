@@ -39,7 +39,7 @@
 		subWalks.push({ p, off: offName, on: onName, at: { x: p.x, y: p.y }, edge, n: 0, perf, far, a, c, end: a + SUB_HAND + c });
 		p.name = offName;   // he walks off under his own name; the new man's comes on at the line
 		freeze = 1; freezeKind = "sub"; charging = false;
-		if (typeof applause === "function") { applause(perf, p.team); }
+		if (!feelSubOff(p, offKey) && typeof applause === "function") { applause(perf, p.team); }   // a bad game: boos and ironic cheers instead (37c)
 		return true;
 	}
 	function stepSubWalk () {
@@ -666,7 +666,7 @@
 				// A slide wins it from the grass: the boot knocks it on a few yards and he takes it once he is
 				// back up. (He used to keep it at his feet and dribble on while still sitting down.)
 				if (sliding && ball.owner === q) { knockOn(q, o.vx, o.vy); }
-				tallyBy(q, "tackle");
+				tallyBy(q, "tackle"); feelNote(q, "tack");
 				swing(q.team, 0.08);
 				if (isHuman) { burst(q.x, q.y, "Won it"); sfx("tackle"); stats.tackles++; } else if (q.team === 1) { oppStats.tackles++; } else { stats.aiTackles = (stats.aiTackles || 0) + 1; }
 				crowdReact("tackle", q.team);
@@ -1008,7 +1008,7 @@
 	function gainBall (p) {
 		// A pass the other side has won (cut out, or picked up after it ran astray): frustration (37a).
 		const meantFor = receiver || ball.intended, passer = ball.lastBy;
-		if (meantFor && passer && passer !== meantFor && passer.team === meantFor.team && p.team !== passer.team && !ball.shot) { passFrustration(passer, meantFor); }
+		if (meantFor && passer && passer !== meantFor && passer.team === meantFor.team && p.team !== passer.team && !ball.shot) { passFrustration(passer, meantFor); feelNote(passer, "mis"); feelLost(passer, passer.team); }
 		ball.intended = null;
 		const lostBy = p.team !== possTeam ? possTeam : -1;
 		// First touch by a teammate who was offside when the ball was played (or a tight one either way).
@@ -1042,6 +1042,7 @@
 		if (p.role !== "gk") { p.vx *= 0.85; p.vy *= 0.85; }   // the first touch takes a little pace off
 		p.hold = 0;
 		p.gotAt = frame; p.gotX = p.x;
+		if (lostBy >= 0 && lastCarrier && lastCarrier.team === lostBy && players.includes(lastCarrier) && !(feel && feel.lastErr[lostBy] && feel.lastErr[lostBy].at === frame)) { feelLost(lastCarrier, lostBy); }   // (lost it in his own half: 37c)
 		if (lostBy >= 0 && lastCarrier && lastCarrier.team === lostBy && lastCarrier.gotX !== undefined) { tally.carry[lostBy].push(Math.round(rel(lostBy, lastCarrier.x) - rel(lostBy, lastCarrier.gotX))); }
 		lastCarrier = p;
 		p.think = 4;
@@ -1069,6 +1070,7 @@
 		}
 		receiver = null;
 		if (p.team !== 0 || players.indexOf(p) !== ctrl) { charging = false; }
+		feelTouch(p);   // a man having a bad game hears it when he gets the ball (37c)
 		// Nerves: a tense side's first touch sometimes gets away from it.
 		if (fromMate && p.role !== "gk" && !setPiece && Math.random() < (p.team === 0 && players.indexOf(p) === ctrl ? 0.1 : 0.16) * Math.min(1, edge(1 - p.team) + 0.35 * wobble(p.team))) {
 			const a = Math.hypot(p.vx, p.vy) > 0.4 ? Math.atan2(p.vy, p.vx) : p.dir;

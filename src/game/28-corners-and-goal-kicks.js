@@ -48,7 +48,7 @@
 		raiseFlag(ball.x, "out");
 		if (frame - (ball.woodAt ?? -999) < 3) { /* off the woodwork: that moment has had its reaction */ }
 		else if (ball.shot && frame - (ball.kickedAt || -999) < 120 && Math.abs(ball.y - FH / 2) < FMT.goal / 2 + 70 * GH && (ball.z || 0) < 95) { ooh(); ev3d("near"); if (ball.lastBy) { crowdReact("near", ball.lastBy.team); benchReact("near", { team: ball.lastBy.team }); moment((ball.z || 0) > 40 ? "over" : "near", ball.lastBy); } }
-		else if (ball.shot && frame - (ball.kickedAt || -999) < 150 && ball.lastBy) { if (ball.lastBy.team === homeSide) { groan(); } crowdReact("miss", ball.lastBy.team); }   // a clear miss
+		else if (ball.shot && frame - (ball.kickedAt || -999) < 150 && ball.lastBy) { if (ball.lastBy.team === homeSide) { groan(); } crowdReact("miss", ball.lastBy.team); feelNote(ball.lastBy, Math.abs(ball.lastBy.x - attackX(ball.lastBy.team)) < FMT.box + 20 && Math.abs(ball.lastBy.y - FH / 2) < FH * 0.25 ? "big" : "miss"); }   // a clear miss (from close in, a bad one: 37c)
 		if (lastTouch === defTeam) { awardCorner(1 - defTeam, leftEnd, ball.y < FH / 2); } else { awardGoalKick(defTeam, leftEnd); }
 	}
 

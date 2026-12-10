@@ -177,7 +177,7 @@
 	}
 	function fansAtSub (outName, outKey = outName) {
 		const d = league && league.drama, pl = leagueMatch && !leagueMatch.intl ? clubPlayer(outKey) : null;
-		if (!pl || !d || !Number.isFinite(d.fans) || d.fans >= 55 || roleOf(pl, league.club) !== "key") { return; }
+		if (!pl || !d || !Number.isFinite(d.fans) || d.fans >= 55 || roleOf(pl, league.club) !== "key" || (typeof feelPoorKey === "function" && feelPoorKey(0, outKey))) { return; }   // (a bad game: the walk-off gets its own boos, 37c)
 		if (typeof crowdBoo === "function") { crowdBoo(0.8); }
 		toast(`Boos as ${outName} goes off`, "#e05a4f");
 	}
@@ -209,6 +209,7 @@
 		const top = matchGoals.length ? matchGoals.slice().sort((a, b) => matchGoals.filter(n => n === b).length - matchGoals.filter(n => n === a).length)[0] : null;
 		const n = top ? matchGoals.filter(x => x === top).length : 0, sur = s => String(s || "").split(" ").pop().toUpperCase();
 		const scorer = top ? (clubPlayer(top) || { name: top }).name : null;   // (the goals are kept by his id)
+		const fp = typeof feelPaper === "function" ? feelPaper() : null;   // the crowd on the night (37c)
 		const life = made.find(i => i.kind === "life"), conf = made.find(i => i.kind === "confront"), fight = made.find(i => i.kind === "training");
 		let head;
 		if (d.voted && d.board < 20) { head = "CHAIRMAN BACKS UNDER-FIRE BOSS"; }
@@ -219,6 +220,8 @@
 		else if (conf) { head = `${sur(conf.name)} STORMS OUT`; }
 		else if (fight) { head = "TRAINING GROUND BUST-UP"; }
 		else if (kinds.has("fans")) { head = "FANS TURN ON THE BOSS"; }
+		else if (fp && fp.left >= 0.25) { head = "FANS HEAD FOR THE EXITS"; }
+		else if (fp && fp.booed.length && gf <= ga) { head = `BOO BOYS TURN ON ${sur(fp.booed[0])}`; }
 		else if (life && life.ev === "night") { head = `${sur(life.name)} NIGHT OUT SHAME`; }
 		else if (gf - ga >= 3) { head = `${me.toUpperCase()} RUN RIOT`; }
 		else if (gf > ga && n >= 2) { head = `${n === 2 ? "DOUBLE" : "HAT-TRICK"} FOR ${sur(scorer)}`; }
@@ -227,6 +230,7 @@
 		else { head = `MORE MISERY FOR ${me.toUpperCase()}`; }
 		const first = t => String(t).split(/(?<=\.)\s/)[0];
 		const lines = [ `${home ? `${YOU.name} ${gf}-${ga} ${opp}` : `${opp} ${ga}-${gf} ${YOU.name}`}.` ];
+		if (fp) { lines.push(...fp.lines.slice(0, 2)); }
 		for (const i of made) { if (i.kind !== "contract" && i.kind !== "signing") { lines.push(first(i.text)); } }
 		lines.push(`Fans: ${fansWord(d.fans).toLowerCase()}. Board: ${boardWord(d.board).toLowerCase()}.`);
 		d.paper = { round: league.round, head, lines: lines.slice(0, 5) };

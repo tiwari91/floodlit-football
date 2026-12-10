@@ -145,7 +145,7 @@
 	// The hint bar's controls right now (the hint check).
 	if (window.__ff) { Object.assign(window.__ff, { hintItems }); }
 	if (window.__ff) { Object.assign(window.__ff, { openFirstPick, pickFirstClub, firstPickWanted, searchAnyClub }); }
-	if (window.__ff) { Object.assign(window.__ff, { clubCaptain, chosenCaptain, pickCaptain, renderLineup, endsSwapped: () => endsSwapped(), capt3D: () => (G3 && G3.fig && G3.fig.capt ? G3.fig.capt.map(p => p && p.name) : null) }); }   // the captain (07, 17, 42)
+	if (window.__ff) { Object.assign(window.__ff, { clubCaptain, chosenCaptain, pickCaptain, renderLineup, endsSwapped: () => endsSwapped(), get homeSide () { return homeSide; }, keyOf, feelOf, feelNote, feelTouch, feelRating, feelPoor, feelSubOff, feelTick, feelAfterMatch, feelMoraleHit, leaveTarget, resetFeel, feelChant3D, FEEL, crowdU: () => CROWD_U, capt3D: () => (G3 && G3.fig && G3.fig.capt ? G3.fig.capt.map(p => p && p.name) : null) }); Object.defineProperty(window.__ff, "feel", { get: () => feel, configurable: true }); }   // the captain (07, 17, 42)
 
 	const hot = window.claude && window.claude.hot;
 	if (hot && typeof hot.snapshot === "function") {

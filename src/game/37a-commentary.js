@@ -27,6 +27,11 @@
 		attack: [ "Here they come! {n} on the charge!", "{n} drives forward, this is dangerous!", "Oh, this looks promising! {n} into the final third!", "{n} running at them, the crowd on its feet!", "Space opening up for {n}! Can he make it count?", "Danger here! {n} bearing down!" ],
 		sub: [ "A change: {n} comes on for {m}", "{m} makes way, and on comes {n}", "{m} gets a hand from the crowd as {n} comes on", "Fresh legs: {n} on, {m} off" ],
 		welcome: [ "Welcome to {g}, where {h} take on {a}", "Hello and welcome to {g}: {h} against {a}", "Good to be with you at {g}. {h} versus {a}, and we're under way", "And we're live from {g}, {h} and {a} ready to go" ],
+		boo: [ "Boos for {n} from his own fans. It's not been his night", "{n} hears it from the stands there", "The crowd are on {n}'s back now", "Jeers every time {n} touches it" ],
+		booRed: [ "And the fans let {n} know what they think as he goes", "Boos ring round the ground as {n} walks" ],
+		ironic: [ "Ironic cheers as {n} goes off. A night to forget", "{n} is hooked, and the crowd cheer it", "Sarcastic applause for {n} on his way off" ],
+		namechant: [ "Listen to that! They're singing {n}'s name", "The fans are chanting for {n} now", "{n}'s name rolling round the stands" ],
+		leaving: [ "And the fans are heading for the exits", "Empty seats appearing all over the {n} end now", "Plenty have seen enough and are going home" ],
 		offside: [ "Flag's up! {n} was offside", "Offside! {n} just a fraction too early", "The flag goes up against {n}!", "{n} strayed beyond the last man, and it's offside" ]
 	};
 	// The goal itself, called the moment it goes in (spoken; the caption shows it on screen).

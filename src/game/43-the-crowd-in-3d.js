@@ -9,6 +9,7 @@
 	   ends, where a fan is a few pixels. The near stand is only drawn when the camera looks back at it. */
 	const crowdMood = { excite: 0, home: 0, away: 0, ooh: 0, wave: 0 };
 	const CROWD_U = { uTime: { value: 0 }, uExcite: { value: 0 }, uHome: { value: 0 }, uAway: { value: 0 }, uOoh: { value: 0 }, uWave: { value: 0 }, uOla: { value: 0 }, uOlaA: { value: 0 }, uTense: { value: 0 }, uMid: { value: [ 0, 0, 1, 1 ] },
+		uChant: { value: [ 0, 0, 0, 0 ] }, uBeat: { value: [ 0, 0 ] }, uLeave: { value: [ 0, 0 ] }, uSeatC: { value: [ -1, -1, -1 ] },   // the ends' chants and who has gone home (37c)
 		uC1: { value: [ 0.9, 0.6, 0.05 ] }, uC2: { value: [ 0.02, 0.03, 0.05 ] }, uCa: { value: [ 0.1, 0.2, 0.6 ] } };   // the home colours and the visitors', for scarves, hats and flags
 	// Parts: 0 the light torso, 1 skin (head, neck, nose), 3 the flag, 5 hands, 6 legs, 7 the torso, 8 the
 	// upper arm, 9 eyes and mouth, 10 the scarf, 11 the hat, 12 the front of the torso (the shirt, under an
@@ -175,12 +176,25 @@
 				.replace("#include <common>", `#include <common>
 					attribute float aPart; attribute vec4 aFan; attribute vec3 aSkin; attribute vec3 aOut; attribute vec4 aAcc;
 					uniform float uTime, uExcite, uHome, uAway, uOoh, uWave, uOla, uOlaA, uTense; uniform vec4 uMid; uniform vec3 uC1, uC2, uCa;
+					uniform vec4 uChant; uniform vec2 uBeat, uLeave; uniform vec3 uSeatC;
 					${CROWD_FACE_V3}
+					// Gone home (37c): an end empties block by block (a block of seats a few metres across has its own turn,
+					// and within it they go a few at a time); the share gone is uLeave, the away end's .y, the rest .x.
+					float ffKey (vec4 fan) {
+						float blk = 0.5;
+						#ifdef USE_INSTANCING
+						vec2 cell = floor(vec2(instanceMatrix[3].x, instanceMatrix[3].z) / 48.0);
+						blk = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+						#endif
+						return fract(blk + 0.3 * fract(fan.x * 91.7));
+					}
+					float ffShare (vec4 fan) { return fan.y < 0.25 ? uLeave.y : uLeave.x * (fan.y > 0.75 ? 1.0 : 0.7); }
 					vec2 rot2 (vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }`)
 				.replace("#include <color_vertex>", `#include <color_vertex>
 					vFP = position; vPt = aPart;
 					{
 						int pt = int(aPart + 0.5);
+						float ffGoneC = step(ffKey(aFan), ffShare(aFan));
 						vec3 shirt = vColor.rgb, top = aAcc.x > 0.5 ? aOut : shirt;
 						float hatK = mod(aAcc.y, 4.0), hatC = floor(aAcc.y / 4.0 + 0.01);
 						vec3 hatCol = hatC < 0.5 ? vec3(0.05, 0.055, 0.065) : hatC < 1.5 ? uC1 : hatC < 2.5 ? uC2 : vec3(0.42, 0.43, 0.45);
@@ -207,6 +221,7 @@
 						if (pt == 3) { float mid = step(abs(position.x), 1.0); vColor.rgb = aFan.y < 0.25 ? mix(uCa, vec3(0.9), mid) : mix(uC1, uC2, mid); }
 						if (pt == 0 || pt == 7 || pt == 12) { vColor.rgb *= 0.72 + 0.28 * clamp(position.y / 7.5, 0.0, 1.0); }   // a jacket or shirt in shade at the waist
 						if (pt == 6) { vColor.rgb = (fract(aFan.x * 3.7) > 0.5 ? vec3(0.1, 0.12, 0.18) : vec3(0.16, 0.15, 0.13)) + aOut * 0.08; }
+						if (ffGoneC > 0.5 && uSeatC.x >= 0.0) { vColor.rgb = uSeatC * (pt == 6 ? 1.15 : 1.0); }   // his empty seat
 					}`)
 				.replace("#include <begin_vertex>", "")
 				// The moving is worked out with the normal (before begin_vertex), so the arms' normals turn with them.
@@ -231,6 +246,21 @@
 					stand = max(stand, uTense * 0.9 * step(0.72, h1));
 					sway *= 1.0 - 0.75 * uTense;
 					float armsUp = clamp(up * 1.4 * step(0.15, phase) + ooh * 1.2 + (excite - 0.75) * 2.0 * step(0.6, phase), 0.0, 1.0);
+					// A chant from his end (37c): uChant .x/.y how loud the home end and the away end are singing, .z/.w what
+					// (0 clapping, 1 scarves up, 2 fists on the beat, 3 arms up swaying, 4 jumping); uBeat their beats, one per
+					// end, so a whole end moves together. Most of an end joins in; in the main stand about half the home fans.
+					float isA = step(side, 0.25), isH = step(0.75, side), isM = 1.0 - isA - isH;
+					float chL = (isA * uChant.y + isH * uChant.x + isM * uChant.x * step(0.45, h2) * 0.8) * step(0.1, h4);
+					float chK = isA > 0.5 ? uChant.w : uChant.z, bp = isA > 0.5 ? uBeat.y : uBeat.x;
+					float chClap = chL * (1.0 - step(0.5, chK)), chScarf = chL * step(0.5, chK) * (1.0 - step(1.5, chK));
+					float chPump = chL * step(1.5, chK) * (1.0 - step(2.5, chK)), chSway = chL * step(2.5, chK) * (1.0 - step(3.5, chK)), chJump = chL * step(3.5, chK);
+					float noScarf = 1.0 - step(0.5, aAcc.z); chSway += chScarf * noScarf; chScarf *= 1.0 - noScarf;   // (scarves up without a scarf: arms up, swaying)
+					stand = max(stand, smoothstep(0.2, 0.6, chL) * step(0.25, h1 + standy));
+					armsUp = max(armsUp, chPump + chSway);
+					float beatS = sin(bp), sw2 = sin(bp * 0.5);
+					// Gone home, or on his way: the share of his end that has left (uLeave), block by block.
+					float lkey = ffKey(aFan), lsh = ffShare(aFan), gone = step(lkey, lsh), going = (step(lkey, lsh + 0.03) - gone) * step(0.001, lsh);
+					stand = max(stand, going);
 					// La Ola: the Mexican wave, a band of fans standing with their arms up that runs round the bowl.
 					#ifdef USE_INSTANCING
 					if (uOla > 0.001) {
@@ -247,6 +277,7 @@
 					// Folded away: the scarf without one, the hat (and a cap's peak) without one.
 					if ((ptv == 10 && aAcc.z < 0.5) || (ptv == 11 && mod(aAcc.y, 4.0) < 0.5) || (ptv == 13 && abs(mod(aAcc.y, 4.0) - 2.0) > 0.5)) { transformed = vec3(0.0, 9.5, -0.5); }
 					if (ptv == 11 && abs(mod(aAcc.y, 4.0) - 2.0) < 0.5) { transformed.y = 10.5 + (transformed.y - 10.5) * 0.8; }   // a cap sits lower than a beanie
+					if (ptv == 10 && chScarf > 0.3) { transformed = vec3(position.x * 2.3, position.y + 5.6, 0.7 + position.z * 0.12); }   // the scarf up between his hands
 					if (ptv == 0 || ptv == 14) { transformed.y *= 1.0 + 0.45 * stand; }
 					if (body) { transformed.y += 3.3 * stand - down * 1.2; transformed.z += down * 0.8; }
 					if (headP) { transformed.x += (h2 - 0.5) * 0.7 * (1.0 - up); transformed.z += (h1 - 0.5) * 0.5; transformed.y -= down * 0.5 * step(0.5, h3); }   // a head turned to a neighbour, or forward; hung on a goal against
@@ -263,13 +294,16 @@
 						float upW = clamp(armsUp - head, 0.0, 1.0);
 						float clapW = smoothstep(0.42, 0.75, excite) * step(0.5, h2) * (1.0 - step(0.9, uOla)) + 0.9 * up * step(0.75, h1) * step(0.5, h2);
 						clapW = clamp(clapW, 0.0, 1.0) * (1.0 - upW) * (1.0 - head);
-						float clap = sin(t * (11.0 + 3.0 * h1) + phase * 6.2832);
-						float pump = abs(sin(t * 6.0 + phase * 6.2832)) * up;
+						float chC = clamp(chClap + chJump * 0.8, 0.0, 1.0);
+						clapW = max(clapW, chC * (1.0 - head));
+						float clap = mix(sin(t * (11.0 + 3.0 * h1) + phase * 6.2832), beatS, step(0.05, chC));
+						float pump = max(abs(sin(t * 6.0 + phase * 6.2832)) * up, max(beatS, 0.0) * step(0.05, chPump));
 						vec4 rest = vec4(2.98 - 0.12 * stand, mix(1.25, 0.35, stand) + 0.25 * folded, -0.35 * sit - 1.0 * folded, 0.35 * sit);
 						vec4 clp = vec4(2.45, 1.65 + 0.15 * clap, -0.95 - 0.28 * clap, 0.75);
 						vec4 upP = vec4(0.28 - 0.18 * h4, 0.2 + 0.7 * pump, 0.0, 0.18);
 						vec4 hd = vec4(0.95, 0.35, 2.2, 0.35);
-						vec4 pose = mix(mix(mix(rest, clp, clapW), upP, upW), hd, head);
+						vec4 sc = vec4(0.62, 0.15, -0.55, 0.12);   // scarf held up over his head, hands apart
+						vec4 pose = mix(mix(mix(mix(rest, clp, clapW), upP, upW), sc, clamp(chScarf, 0.0, 1.0) * (1.0 - head)), hd, head);
 						if (d.y > ${FAN_EL3.toFixed(2)}) {
 							vec2 e = vec2(d.x, d.y - ${FAN_EL3.toFixed(2)});
 							e = rot2(e, sg * pose.z); d.x = e.x; d.y = e.y + ${FAN_EL3.toFixed(2)};               // across, about the elbow
@@ -291,10 +325,18 @@
 						transformed.y += 3.3 * stand;
 						transformed.z += sin(t * 7.0 + phase * 6.2832 + transformed.x * 0.9) * 1.1 * show;
 					}
-					transformed.y += bounce;
-					transformed.x += sway * (0.4 + 0.6 * stand);
+					transformed.y += bounce + chJump * max(beatS, 0.0) * 2.6;
+					transformed.x += sway * (0.4 + 0.6 * stand) + sw2 * 1.6 * clamp(chSway + chScarf, 0.0, 1.0) + going * (fract(t * 0.12 + phase) - 0.5) * 7.0;   // swaying together; shuffling along the row to the aisle
 					// leaning forward or back in the seat (and forward on the edge of it at a chance)
 					transformed.z += ((h1 - 0.5) * 0.22 * (1.0 - stand) + uOoh * 0.12 * step(0.3, phase) + dej * 0.08 + uTense * 0.1 * step(0.3, h3)) * max(transformed.y - 1.0, 0.0);
+					if (gone > 0.5) {
+						// His empty seat, made from his own shape: the torso the seat's back, his legs its pan (the seat is
+						// the stand's colour, uSeatC). Everything else folds away; on a bare terrace he just goes.
+						bool backP = ptv == 0 || ptv == 7 || ptv == 12 || ptv == 14, panP = ptv == 6;
+						if (uSeatC.x < 0.0 || !(backP || panP)) { transformed = vec3(0.0, 0.8, -1.1); }
+						else if (backP) { transformed = vec3(clamp(position.x, -2.5, 2.5), 0.75 + clamp((position.y - 1.0) / 7.0, 0.0, 1.0) * 3.0, -1.1 + 0.05 * position.z); objectNormal = vec3(0.0, 0.2, 1.0); }
+						else { transformed = vec3(clamp(position.x, -2.5, 2.5), 0.75, clamp(position.z * 0.6, -0.95, 1.45)); objectNormal = vec3(0.0, 1.0, 0.0); }
+					}
 				`);
 			crowdFace3D(sh);
 		};
@@ -376,6 +418,7 @@
 		G3.crowd.count = Object.values(lists).reduce((n, l) => n + l.length, 0);
 		const U = (k, hex) => { C.set(hex); CROWD_U[k].value = [ C.r, C.g, C.b ]; };
 		U("uC1", homeC); U("uC2", homeC2); U("uCa", awayC);
+		{ const sc = typeof seatColOf === "function" ? seatColOf(gs, 0.5, 1) : null; if (sc) { U("uSeatC", sc); } else { CROWD_U.uSeatC.value = [ -1, -1, -1 ]; } }   // an empty seat's colour (none on a terrace)
 		dressEnds3D(st, endRows, homeC, homeC2);
 	}
 	// An empty seat, merged into the stand's mesh: a pan and a back with a gap to the next, facing the pitch.
@@ -598,6 +641,11 @@
 		CROWD_U.uTense.value = reduceMotion ? 0 : m.tense;
 		animateEnds3D(k); animateFlares3D(k); animateTifo3D(k);
 		CROWD_U.uOlaA.value = m.olaA || 0;
+		// The ends' chants and the fans gone home (37c).
+		const fs = feelStands3D(k), ch = CROWD_U.uChant.value;
+		ch[0] = reduceMotion ? 0 : fs[0]; ch[1] = reduceMotion ? 0 : fs[1]; ch[2] = fs[2]; ch[3] = fs[3];
+		CROWD_U.uBeat.value = [ feel ? feel.beat[0] : 0, feel ? feel.beat[1] : 0 ];
+		CROWD_U.uLeave.value = [ feel ? feel.leave[0] : 0, feel ? feel.leave[1] : 0 ];
 		// The LED boards roll on to the next sponsor every seven seconds, in a quick slide (held still with reduced motion).
 		if (G3.boardTex && !reduceMotion) { const t = now / 1000, f = t % 7, e = clamp((f - 6.4) / 0.6, 0, 1); G3.boardTex.offset.x = ((Math.floor(t / 7) + e * e * (3 - 2 * e)) % 8) / 8; }
 		const mid = CROWD_U.uMid.value; mid[0] = FW / 2; mid[1] = FH / 2; mid[2] = FW / 2 + 160; mid[3] = FH / 2 + 160;

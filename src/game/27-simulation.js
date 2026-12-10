@@ -365,6 +365,7 @@
 			moodZone = 0;
 		}
 		crowdLift();
+		feelTick();   // name chants, and fans leaving a heavy defeat (37c)
 		if (timeLeft <= 0 && !shoot) { if (!addedDone[1] && !tut) { startAdded(1); } else if (stall <= 0) { endMatch(); return; } }
 
 		if (frame % 120 === 0) { saveLive(); }
@@ -1034,6 +1035,7 @@
 			logEvent(scorer, "goal", own ? `${name} (own goal)` : headed ? `${name || "Goal"} (header)` : name || "Goal");
 			if (scorer === 0 && by && !own && by.name) { matchGoals.push(keyOf(by)); }
 			if (scorer === 1 && by && !own && by.name) { matchGoalsOpp.push(by.name); }
+			feelGoal(scorer, by);   // a scorer's name to sing, a mistake behind it to boo (37c)
 		}
 		// A goal against the run of play flips it; one for the side on top just adds to it.
 		if (edge(1 - scorer) > 0) { momentum = scorer === 0 ? 0.3 : -0.3; } else { swing(scorer, 0.22); }

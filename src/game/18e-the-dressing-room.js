@@ -227,6 +227,7 @@
 		// The mood of the dressing room rubs off on everyone a little.
 		for (const pl of all) { pl.morale = clamp(Math.round(pl.morale + (d.room - 60) * 0.03), 5, 100); }
 		made.push(...finalYearReview(c));
+		if (typeof feelAfterMatch === "function") { feelAfterMatch(played); }   // the crowd's part: fans who left early, a loud home end (37c)
 		made.push(...pressureAfterMatch(played, gf, ga, rnd));   // the fans, the press, the board, bust-ups (18k)
 		return made;
 	}

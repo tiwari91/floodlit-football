@@ -49,7 +49,7 @@
 		if (inBox) { logEvent(t, "pen", `Penalty won by ${vic.name || "Player"}`); }
 		// A soft one (obstruction rather than a kick) is an indirect free kick.
 		if (inBox) { awardPenalty(t, vic); } else { awardFreeKick(t, vic, { indirect: !card && !behind && Math.random() < 0.15 }); }
-		if (red) { sendOff(off); }
+		if (red) { sendOff(off); feelNote(off, "red"); } else if (card) { feelNote(off, "yel"); }
 		if (serious && players.includes(vic)) {
 			// The kick waits for the stretcher.
 			const sp = setPiece, w = freeze;

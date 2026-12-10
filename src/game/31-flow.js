@@ -38,6 +38,7 @@
 		updateSubsBtn();
 		possFrames = [ 0, 0 ];
 		tally = newTally(); cornerAt = [ -9999, -9999 ];
+		resetFeel();   // the stands start the match with no one on their back (37c)
 		momentum = leagueMatch ? (homeSide === 0 ? 0.12 : -0.12) : 0;   // the home crowd gives the home side a start
 		passStreak = [ 0, 0 ]; bestStreak = [ 0, 0 ]; heavyTouches = [ 0, 0 ];
 		mentality = [ 0, 0 ];
