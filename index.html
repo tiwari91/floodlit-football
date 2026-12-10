@@ -16253,7 +16253,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// How big a ground the club has: a small club a little one-tier ground, a big one the full bowl.
 			size: (club.str || 3) <= 1.6 ? "small" : (club.str || 3) < 3.9 ? "mid" : "big",
 			mountains: r() < 0.4,
-			...dressFor(groundNat(), r)   // the country's way of building a ground (drawn after the rest, so those stay as they were)
+			...dressFor(groundNat(), r),   // the country's way of building a ground (drawn after the rest, so those stay as they were)
+			landmark: Math.floor(r() * 6)   // the clock tower or scoreboard behind a far corner (its shape, and which corner): drawn last, so the rest stay as they were
 		};
 	}
 	// The country the ground is in: the league's (abroad), else home. countryTest (a test hook) can set it.
@@ -19896,7 +19897,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// (a few meshes each, colours on the vertices, no textures, sizes in metres) and merged at true size into
 	// two meshes: the near side's (by the dugouts, hidden with them) and the rest.
 	// The VAR review monitor is our own, modelled with Sculta (assets/sculta, source script beside it).
-	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", dugseats: "sculta/dugout-seats", dugkit: "sculta/dugout-kit", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
+	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", dugseats: "sculta/dugout-seats", dugkit: "sculta/dugout-kit", clocktower: "sculta/clock-tower", scoreboard: "sculta/scoreboard-legs", totem: "sculta/totem-clock", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
 	// A .glb file as flat triangle lists { pos, nor, col }: centred on its footprint, standing on y = 0, in metres.
 	function glb3 (buf) {
 		const dv = new DataView(buf);
@@ -20003,6 +20004,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				G3.railcam = { mesh: m, x0: rc[1], half: rc[3] * K - 0.6 * K, x: rc[1] };
 			}
 		}
+		// The landmark's screen, where it has one: the big screen's picture (screen3D paints it), unlit so it glows.
+		const lmk = at.far.find(e => e[0] === "scoreboard" || e[0] === "totem");
+		if (lmk && G3.screen) {
+			const [ h, f, w ] = lmk[0] === "scoreboard" ? [ 19, 0.29, 13.6 ] : [ 21, 0.92, 5.8 ];   // (assets/sculta: the screen's centre up, its face forward, its width, in metres)
+			const face = new THREE.Mesh(new THREE.PlaneGeometry(w * K, w * K * 160 / 512), new THREE.MeshBasicMaterial({ map: G3.screen.tex, toneMapped: false }));
+			face.position.set(lmk[1] + f * K * Math.sin(lmk[3]), h * K, lmk[2] + f * K * Math.cos(lmk[3])); face.rotation.y = lmk[3];
+			face.userData.ownGeo = true; face.userData.matOnly = true;
+			st.add(face);
+		}
 		// The fourth official's substitution board: its own mesh, carried by him (fourth3D), with the two numbers lit
 		// on both faces (a canvas, unlit, so they glow): the number off in red, the number on in green.
 		const sb = lib.subboard;
@@ -20037,7 +20047,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function buildStadium3D () {
 		const t0 = performance.now();
 		const gs = gstyle || { mow: "stripes", roof: true, lights: "roof", fill: 0.8, seat: "#3b4a58", concrete: "#1b2520", steps: "#262f21", arch: "azteca" };
-		const key = `${WW}x${WH}|${cond.label}|${cond.ko}|${cond.surfaceKey}|${gs.mow}${gs.roof}${gs.lights}${gs.fill}${gs.arch}${gs.size}${gs.mountains}|${gs.nat}${gs.seats}${gs.flags}${gs.bunting}${gs.concrete}|${KITS[0].outfield}${KITS[1].outfield}${homeSide}|${gfxLevel}`;
+		const key = `${WW}x${WH}|${cond.label}|${cond.ko}|${cond.surfaceKey}|${gs.mow}${gs.roof}${gs.lights}${gs.fill}${gs.arch}${gs.size}${gs.mountains}|${gs.nat}${gs.seats}${gs.flags}${gs.bunting}${gs.concrete}${gs.landmark}|${KITS[0].outfield}${KITS[1].outfield}${homeSide}|${gfxLevel}`;
 		if (G3.stadium && G3.stadiumKey === key && G3.standsRef === stands) { return; }
 		if (G3.stadium) {
 			G3.nearStand = null;
@@ -20811,6 +20821,13 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			far.push([ "camtower", xT, FH * 0.22, Math.PI / 2 ], [ "camtower", FW - xT, FH * 0.78, -Math.PI / 2 ], [ "micdish", 40, FH + 8, Math.PI ], [ "micdish", FW - 40, FH + 8, Math.PI ]);
 			far.push([ "railtrack", FW / 2, -8.5, 0 ], [ "raildolly", FW / 2, -8.5, 15 ]);   // the rail camera on the far strip, between the ball kids at 0.3 and 0.7 of the line, behind the assistant's run (15 m each way)
 			near.push([ "var", FW / 2 + 36, FH + 7, Math.PI ]);   // the referee's review monitor, pitch-side just past the tunnel, screen to the pitch
+			// Behind one far corner, outside the bowl, the ground's landmark: a brick clock tower, a scoreboard on legs or
+			// a modern totem with a clock, and which corner, fixed for each ground (gs.landmark). The scoreboard and the
+			// totem carry the big screen's picture too (propsInto3D).
+			{
+				const lm = gs.landmark || 0, sgn = lm < 3 ? -1 : 1, ax = FW / 2 + F_END3, az = FH / 2 + F_SIDE3, r0 = Math.min(A.rc, az - 20, ax - 20), R = r0 + P.back + 70;
+				far.push([ [ "clocktower", "scoreboard", "totem" ][lm % 3], FW / 2 + sgn * (ax - r0 + R * Math.SQRT1_2), FH / 2 - (az - r0) - R * Math.SQRT1_2, -sgn * Math.PI / 4 ]);
+			}
 			far.push(...trussFar3); near.push(...trussNear3);
 			if (gantry3) { near.push([ "gantry", FW / 2, gantry3.z, Math.PI, gantry3.y ]); }   // the TV gantry, cameras to the pitch (its rods are in the stand)
 			st.userData.propsAt = { near, far };

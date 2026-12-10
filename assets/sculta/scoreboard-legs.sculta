@@ -1,0 +1,11 @@
+# Scoreboard on two lattice legs, behind a corner of some grounds: a 14 m by 6 m board (the game lights its
+# screen with the score) under a canopy, a clock on top. Z-up, metres. The screen faces -Y.
+legs = box(0.9, 0.9, 16.0, at=[(-5.0,0.4,8.0), (5.0,0.4,8.0)]) | mat("legs", color=(0.30,0.31,0.34), metallic=0.5, roughness=0.5)
+braces = box(10.0, 0.25, 0.25, at=[(0,0.4,4.0), (0,0.4,9.0)]) | mat("braces", color=(0.30,0.31,0.34), metallic=0.5)
+diag = box(11.2, 0.2, 0.2) | rot(0,-26.6,0) | move(0,0.4,6.5) | mat("diag", color=(0.30,0.31,0.34), metallic=0.5)
+cab = box(14.6, 1.2, 6.6, at=(0,0.3,19.0)) | mat("cab", color=(0.08,0.09,0.10), roughness=0.5)
+screen = box(14.0, 0.1, 6.0, at=(0,-0.32,19.0)) | mat("screen", color=(0.02,0.02,0.03), roughness=0.3)
+canopy = box(15.4, 2.0, 0.3, at=(0,-0.1,22.45)) | mat("canopy", color=(0.85,0.86,0.88), metallic=0.3)
+clockbox = box(2.6, 1.0, 2.6, at=(0,0.3,23.9)) | mat("clockbox", color=(0.08,0.09,0.10))
+clock = cyl(1.0, 0.1, segs=24, axis=y, at=(0,-0.25,23.9)) | mat("clock", color=(0.97,0.96,0.90))
+hands = box(0.1, 0.12, 0.75, at=(0,-0.32,24.2)) | add(box(0.6, 0.12, 0.1, at=(0.25,-0.32,23.9))) | mat("hands", color=(0.06,0.06,0.07))

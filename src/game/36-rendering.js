@@ -318,7 +318,8 @@
 			// How big a ground the club has: a small club a little one-tier ground, a big one the full bowl.
 			size: (club.str || 3) <= 1.6 ? "small" : (club.str || 3) < 3.9 ? "mid" : "big",
 			mountains: r() < 0.4,
-			...dressFor(groundNat(), r)   // the country's way of building a ground (drawn after the rest, so those stay as they were)
+			...dressFor(groundNat(), r),   // the country's way of building a ground (drawn after the rest, so those stay as they were)
+			landmark: Math.floor(r() * 6)   // the clock tower or scoreboard behind a far corner (its shape, and which corner): drawn last, so the rest stay as they were
 		};
 	}
 	// The country the ground is in: the league's (abroad), else home. countryTest (a test hook) can set it.

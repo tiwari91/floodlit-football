@@ -22,3 +22,6 @@ To rebuild a model (Sculta kept outside the repo, version pinned):
 | `roof-truss.glb` | Steel roof truss, 8 m by 0.8 m, Warren web. Set under the roofs every bay (Medium and High), stretched to the roof's depth and tipped to its fall. |
 | `dugout-seats.glb` | A pair of padded dugout seats on a steel frame, 1.1 m wide. A row of them in each dugout (the bench sits on them). |
 | `dugout-kit.glb` | A water cooler on its stand and a tactics board on an easel. At the outer end of each dugout. |
+| `clock-tower.glb` | Brick clock tower, about 24 m tall, a clock face on each side. One of three landmarks behind a far corner (each ground picks one, and the corner). |
+| `scoreboard-legs.glb` | Scoreboard on two steel legs with a clock on top; the game shows the big screen's picture on it. A landmark choice. |
+| `totem-clock.glb` | Slim white totem with a lit panel (the big screen's picture) and a round clock on top. A landmark choice. |

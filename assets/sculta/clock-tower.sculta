@@ -1,0 +1,13 @@
+# Clock tower that stands outside some grounds, behind a corner: a square brick shaft with stone bands, a clock
+# face on each side under a pyramid roof and a flagpole. About 24 m tall. Z-up, metres.
+shaft = box(4.0, 4.0, 18.0, z0=0) | mat("brick", color=(0.55,0.27,0.20), roughness=0.9)
+plinth = box(4.6, 4.6, 1.2, z0=0) | mat("plinth", color=(0.72,0.70,0.66), roughness=0.8)
+bands = box(4.2, 4.2, 0.35, at=[(0,0,6.0), (0,0,12.0)]) | mat("bands", color=(0.78,0.76,0.72), roughness=0.8)
+belfry = box(4.4, 4.4, 3.4, z0=18.0) | mat("belfry", color=(0.80,0.78,0.74), roughness=0.8)
+faces = cyl(1.35, 4.5, segs=28, axis=y, at=(0,0,19.7)) | add(cyl(1.35, 4.5, segs=28, axis=x, at=(0,0,19.7))) | mat("faces", color=(0.97,0.96,0.90), roughness=0.4)
+rims = cyl(1.45, 4.46, segs=28, axis=y, at=(0,0,19.7)) | add(cyl(1.45, 4.46, segs=28, axis=x, at=(0,0,19.7))) | mat("rims", color=(0.12,0.12,0.13), metallic=0.5)
+handsy = box(0.12, 4.56, 0.95, at=(0,0,20.1)) | add(box(0.75, 4.56, 0.12, at=(0.33,0,19.7))) | mat("handsy", color=(0.06,0.06,0.07))
+handsx = box(4.56, 0.12, 0.95, at=(0,0,20.1)) | add(box(4.56, 0.75, 0.12, at=(0,0.33,19.7))) | mat("handsx", color=(0.06,0.06,0.07))
+cornice = box(4.8, 4.8, 0.4, z0=21.4) | mat("cornice", color=(0.72,0.70,0.66), roughness=0.8)
+roof = cone(3.3, 0.05, 2.6, segs=4) | rot(0,0,45) | move(0,0,23.1) | mat("roof", color=(0.20,0.32,0.30), metallic=0.3, roughness=0.6)
+pole = cyl(0.05, 3.0, segs=8, z0=24.0) | mat("pole", color=(0.85,0.85,0.86))
