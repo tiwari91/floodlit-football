@@ -19,3 +19,4 @@ To rebuild a model (Sculta kept outside the repo, version pinned):
 | `warmup-corner.glb` | Warm-up kit: a pop-up mini goal, four slalom poles, a stack of tall cones and a bag of balls. Behind the goal line by each far corner. |
 | `camera-tower.glb` | Corner camera tower: a 0.8 m scaffold 4.2 m tall with a ladder, and on its deck a camera and its operator. One behind each goal. |
 | `mic-dish.glb` | Parabolic microphone on a tripod, dish 0.6 m across. One by each near corner flag. |
+| `roof-truss.glb` | Steel roof truss, 8 m by 0.8 m, Warren web. Set under the roofs every bay (Medium and High), stretched to the roof's depth and tipped to its fall. |

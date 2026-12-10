@@ -19896,7 +19896,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// (a few meshes each, colours on the vertices, no textures, sizes in metres) and merged at true size into
 	// two meshes: the near side's (by the dugouts, hidden with them) and the rest.
 	// The VAR review monitor is our own, modelled with Sculta (assets/sculta, source script beside it).
-	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
+	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
 	// A .glb file as flat triangle lists { pos, nor, col }: centred on its footprint, standing on y = 0, in metres.
 	function glb3 (buf) {
 		const dv = new DataView(buf);
@@ -19974,13 +19974,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		let first = true;
 		for (const side of [ "near", "far" ]) {
 			const A = acc3();
-			for (const [ n, x, z, ry, y = 0 ] of at[side]) {   // (y: off the ground, for the gantry)
+			for (const [ n, x, z, ry, y = 0, sx = 1, tilt = 0 ] of at[side]) {   // (y: off the ground; sx: stretched along its length; tilt: its length tipped up or down, for the roof trusses)
 				if (n === "raildolly") { continue; }   // the rail camera moves: its own mesh, below
-				const p = lib[n], c = Math.cos(ry), s = Math.sin(ry);
+				const p = lib[n], c = Math.cos(ry), s = Math.sin(ry), tc = Math.cos(tilt), ts = Math.sin(tilt);
 				for (let i = 0; i < p.pos.length; i += 3) {
-					const px = p.pos[i] * K, pz = p.pos[i + 2] * K, nx = p.nor[i], nz = p.nor[i + 2];
-					A.pos.push(x + px * c + pz * s, y + p.pos[i + 1] * K, z - px * s + pz * c);
-					A.nor.push(nx * c + nz * s, p.nor[i + 1], -nx * s + nz * c);
+					const qx = p.pos[i] * K * sx, qy = p.pos[i + 1] * K, px = qx * tc - qy * ts, py = qx * ts + qy * tc, pz = p.pos[i + 2] * K;
+					const mx = p.nor[i] * tc - p.nor[i + 1] * ts, my = p.nor[i] * ts + p.nor[i + 1] * tc, nz = p.nor[i + 2];
+					A.pos.push(x + px * c + pz * s, y + py, z - px * s + pz * c);
+					A.nor.push(mx * c + nz * s, my, -mx * s + nz * c);
 					A.col.push(p.col[i], p.col[i + 1], p.col[i + 2]);
 				}
 			}
@@ -20242,6 +20243,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const roofLights = gs.roof && gs.lights === "roof";
 		const lines = [], nearLines = [];
 		let gantry3 = null;
+		const trussFar3 = [], trussNear3 = [];
 		if (gs.roof) {
 			const rIn = P.back * A.roofIn, rOut = P.back + 8, hIn = P.top + 36, hOut = P.top + 24;
 			const roofBase = gs.roofCol || [ 0.11, 0.12, 0.14 ], under = roofBase.map(v => v * 0.55 + 0.1);
@@ -20255,7 +20257,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				// along the back edge, and under it steel trusses from the front edge to the back wall, one
 				// to a bay, each a top and bottom chord with zig-zag web.
 				{
-					const L = segLen(j, rIn), nr = Math.max(2, Math.round(L / 9)), seam = roofC.map(v => Math.min(1, v * 1.25 + 0.17)), steel = [ 0.26, 0.27, 0.3 ];
+					const L = segLen(j, rIn), nr = Math.max(2, Math.round(L / 9)), seam = roofC.map(v => Math.min(1, v * 1.25 + 0.17));
 					for (let k = 0; k <= nr; k++) { const u = k / nr; accBeam3(T, at(j, rIn, u, hIn + 0.5), at(j, rOut, u, hOut + 0.5), 0.45, seam); }
 					// Seen from outside, the top: a translucent rooflight band (pale by day, lit from below at night),
 					// purlins across the ribs and a capping strip along the front edge, so it reads as built, not a slab.
@@ -20265,14 +20267,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					accBeam3(T, at(j, rIn + 0.6, 0, hIn + 0.8), at(j, rIn + 0.6, 1, hIn + 0.8), 1.4, [ 0.5, 0.52, 0.55 ]);   // the front capping
 					accBeam3(T, at(j, rOut + 1, 0, hOut - 0.5), at(j, rOut + 1, 1, hOut - 0.5), 2.2, [ 0.2, 0.21, 0.23 ]);   // the gutter
 					accBeam3(T, at(j, rOut + 0.3, 0, hOut - 3), at(j, rOut + 0.3, 1, hOut - 3), 1.2, [ 0.32, 0.33, 0.36 ]);   // the fascia under it
+					// Under it, a steel truss (assets/sculta/roof-truss, placed with the kit below) every bay from just behind
+					// the front edge to the back, stretched to the roof's depth and tipped to its fall.
 					if (Q.lattice) {
-						const nt = Math.max(1, Math.round(L / 60));
+						const nt = Math.max(1, Math.round(L / 60)), K = 55 * Z3 / 2.44, tilt = Math.atan2(hOut - hIn, rOut - rIn - 3);
 						for (let k = 0; k <= nt; k++) {
-							const u = k / nt, depth = 7, segs = 6;
-							const top = f => { const d = rIn + (rOut - rIn) * f; return at(j, d, u, hIn + (hOut - hIn) * f - 0.6); };
-							const bot = f => { const d = rIn + 3 + (rOut - rIn - 3) * f; const p0 = at(j, d, u, hIn + (hOut - hIn) * f - 0.6 - depth * Math.sin(Math.PI * Math.min(1, 0.15 + f))); return p0; };
-							accBeam3(T, bot(0), bot(1), 0.7, steel);
-							for (let q = 0; q < segs; q++) { accBeam3(T, top(q / segs), bot((q + 1) / segs), 0.45, steel); accBeam3(T, bot((q + 1) / segs), top((q + 1) / segs), 0.45, steel); }
+							const u = k / nt, f0 = at(j, rIn + 3, u, 0), b0 = at(j, rOut, u, 0), dx = b0[0] - f0[0], dz = b0[2] - f0[2], Lh = Math.hypot(dx, dz) || 1;
+							const hm = hIn + (hOut - hIn) * ((rOut - rIn + 3) / 2) / (rOut - rIn);
+							(isNear(j) ? trussNear3 : trussFar3).push([ "truss", (f0[0] + b0[0]) / 2, (f0[2] + b0[2]) / 2, Math.atan2(-dz, dx), hm - 0.6 - 0.8 * K, Lh / (8 * K) / Math.cos(tilt), tilt ]);
 						}
 					}
 				}
@@ -20308,7 +20310,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				const rIn = P.back * A.roofIn, rOut = P.back + 8, hIn = P.top + 36, hOut = P.top + 24, under = d => hIn + (hOut - hIn) * (d - rIn) / (rOut - rIn);
 				let dG = 0, y = 0;
 				for (const off of [ 22, 10, 0, -10 ]) {
-					dG = rIn + off; y = under(dG + hd) - 7 - 2.3 * K;
+					dG = rIn + off; y = under(dG + hd) - 0.85 * K - 2.25 * K;
 					if (y - 0.45 * K >= rowH(dG + hd) + 38) { break; }
 				}
 				for (const x of xs) {
@@ -20800,6 +20802,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			far.push([ "camtower", xT, FH * 0.22, Math.PI / 2 ], [ "camtower", FW - xT, FH * 0.78, -Math.PI / 2 ], [ "micdish", 40, FH + 8, Math.PI ], [ "micdish", FW - 40, FH + 8, Math.PI ]);
 			far.push([ "railtrack", FW / 2, -8.5, 0 ], [ "raildolly", FW / 2, -8.5, 15 ]);   // the rail camera on the far strip, between the ball kids at 0.3 and 0.7 of the line, behind the assistant's run (15 m each way)
 			near.push([ "var", FW / 2 + 36, FH + 7, Math.PI ]);   // the referee's review monitor, pitch-side just past the tunnel, screen to the pitch
+			far.push(...trussFar3); near.push(...trussNear3);
 			if (gantry3) { near.push([ "gantry", FW / 2, gantry3.z, Math.PI, gantry3.y ]); }   // the TV gantry, cameras to the pitch (its rods are in the stand)
 			st.userData.propsAt = { near, far };
 			loadProps3D();

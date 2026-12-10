@@ -1,0 +1,7 @@
+# A steel roof truss: 8 m long, 0.8 m deep, top and bottom chords with a Warren web and end posts. Z-up, metres,
+# along X. The game sets one under the roof every bay, from its front edge to the back wall, stretched to fit and
+# tilted to the roof's fall.
+chords = box(8.0, 0.12, 0.10, at=[(0,0,0.75), (0,0,0.05)]) | mat("chords", color=(0.32,0.33,0.36), metallic=0.5, roughness=0.5)
+posts = box(0.08, 0.08, 0.8, at=[(-3.96,0,0.4), (3.96,0,0.4)]) | mat("posts", color=(0.32,0.33,0.36), metallic=0.5, roughness=0.5)
+webA = box(1.221, 0.06, 0.06) | rot(0,-34.99,0) | pattern_linear(4, step=(2.0,0,0)) | move(-3.5,0,0.4) | mat("webA", color=(0.40,0.41,0.44), metallic=0.5)
+webB = box(1.221, 0.06, 0.06) | rot(0,34.99,0) | pattern_linear(4, step=(2.0,0,0)) | move(-2.5,0,0.4) | mat("webB", color=(0.40,0.41,0.44), metallic=0.5)
