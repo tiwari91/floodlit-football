@@ -705,6 +705,17 @@
 			face.userData.ownGeo = true; face.userData.matOnly = true;
 			st.add(face);
 		}
+		// The review monitor's screen, lit while the video referee checks a goal (varScreen3D): a canvas over the
+		// model's screen (assets/sculta/var-review-monitor: 0.62 m by 0.38 m, 1.52 m up), hidden with the near side.
+		const vm = at.near.find(e => e[0] === "var");
+		if (vm) {
+			const cv = document.createElement("canvas"); cv.width = 128; cv.height = 80;
+			const mat = new THREE.MeshBasicMaterial({ map: canvasTex3D(cv), toneMapped: false }), q = new THREE.Mesh(new THREE.PlaneGeometry(0.6 * K, 0.36 * K), mat);
+			q.position.set(vm[1] + 0.006 * K * Math.sin(vm[3]), 1.52 * K, vm[2] + 0.006 * K * Math.cos(vm[3])); q.rotation.y = vm[3];
+			q.userData.ownGeo = true; q.userData.ownMat = true; mat.visible = false;
+			st.add(q); G3.nearRoof.push(q);
+			G3.varScreen = { mesh: q, cv, n: 0 };
+		}
 		// The fourth official's substitution board: its own mesh, carried by him (fourth3D), with the two numbers lit
 		// on both faces (a canvas, unlit, so they glow): the number off in red, the number on in green.
 		const sb = lib.subboard;
@@ -727,6 +738,23 @@
 			}
 		}
 		if (first) { material.dispose(); }
+	}
+	// Each frame: the review monitor glows while a VAR check is on, a scan line running down "VAR CHECK".
+	function varScreen3D () {
+		const V = G3.varScreen;
+		if (!V || V.mesh.parent !== G3.stadium) { return; }
+		const on = typeof varChecking === "function" && varChecking();
+		V.mesh.material.visible = on;
+		if (!on || (V.n++ % 3)) { return; }
+		const g = V.cv.getContext && V.cv.getContext("2d");
+		if (!g) { return; }
+		const w = V.cv.width, h = V.cv.height, y = (performance.now() / 12) % (h + 20) - 10;
+		g.fillStyle = "#1c3fa8"; g.fillRect(0, 0, w, h);
+		g.fillStyle = "rgba(255, 255, 255, 0.22)"; g.fillRect(0, y, w, 6);
+		g.fillStyle = "#ffffff"; g.textAlign = "center"; g.textBaseline = "middle";
+		g.font = "800 34px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif"; g.fillText("VAR", w / 2, h * 0.38);
+		g.font = "700 16px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif"; g.fillText("CHECK", w / 2, h * 0.74);
+		V.mesh.material.map.needsUpdate = true;
 	}
 	// Each frame: the rail camera rolls along its track to stay level with the ball, eased, at a cart's top speed.
 	function railcam3D (bx, dt) {
@@ -751,7 +779,7 @@
 				if (o.material && o.userData.ownMat) { if (o.material.map) { o.material.map.dispose(); } if (o.material.emissiveMap) { o.material.emissiveMap.dispose(); } o.material.dispose(); }
 				if (o.userData.subBoard) { o.userData.subBoard.lit.map.dispose(); o.userData.subBoard.lit.dispose(); o.userData.subBoard.plane.dispose(); }
 			});
-			G3.subBoard = null;
+			G3.subBoard = null; G3.varScreen = null;
 		}
 		G3.stadiumKey = key; G3.standsRef = stands;
 		queueMicrotask(() => { G3.buildMs = Math.round(performance.now() - t0); });

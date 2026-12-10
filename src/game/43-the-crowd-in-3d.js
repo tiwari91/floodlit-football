@@ -829,6 +829,7 @@
 		}
 		animateNets3D(bx, bz, h * Z3 + br, frameDt / 16.7);
 		railcam3D(bx, frameDt / 16.7);
+		varScreen3D();
 		// A struck ball leaves a faint trail of ghosts along its last few frames: shots and long balls
 		// only (from 11 units a frame, full by 15), so the pace of a strike reads even from the gantry.
 		{
