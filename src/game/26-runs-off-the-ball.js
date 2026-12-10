@@ -337,7 +337,7 @@
 		const base = { possession: 0.13, balanced: 0.2, direct: 0.27, counter: 0.32 }[style[t]] + 0.08 * edge(t);
 		// A runner who has just gone is the cue: he looks for him at once (and is a beat late, or early, by his eye).
 		const fresh = outfield(t).some(m => m.run && m.run.burst && frame - m.run.burst < 16);
-		if (openness(p) < 40 * Math.sqrt(S) || Math.random() > clamp((fresh ? 0.3 : base * 0.5) + eye * 0.5, 0.05, 0.7)) { return false; }
+		if (openness(p) < 40 * Math.sqrt(S) || Math.random() > clamp(((fresh ? 0.3 : base * 0.5) + eye * 0.5) * (1 + 0.5 * flairOf(p)), 0.04, 0.7)) { return false; }   // (a flair player looks for it more, a careful one less)
 		let best = null, bs = 0;
 		// How far beyond the line he will still play it: his eye for the line, and the beat he takes to
 		// release it while the runner keeps going (a weaker passer is later, and misjudges by more).
@@ -413,7 +413,8 @@
 			// Free is free: past a few yards of room, more room counts for nothing, so a man ten yards free behind
 			// him no longer beats one with room ahead. A man with a defender in the lane is a worse ball.
 			// (the risk of it being cut out, graded: a man near the lane with time to close it counts nearly as one in it)
-			const s = adv + Math.min(openness(m), 160 * Math.sqrt(S)) / 120 - laneRisk(p, m, 1 - p.team) * (adv > 0 ? 1.2 : 0.7) - d / (style[p.team] === "possession" ? 400 : 800);
+			// (a flair player rates the forward ball higher and its risk lower; a careful one the other way)
+			const fl = flairOf(p), s = adv * (1 + 0.25 * fl) + Math.min(openness(m), 160 * Math.sqrt(S)) / 120 - laneRisk(p, m, 1 - p.team) * (adv > 0 ? 1.2 : 0.7) * (1 - 0.3 * fl) - d / (style[p.team] === "possession" ? 400 : 800);
 			if (offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))) { continue; }   // (judged by his eye for the line)
 			// (A man ahead needs a little more room than one behind: a ball forward to a man with a defender
 			// on his back is the one that gets cut out.)
@@ -560,16 +561,16 @@
 			}
 			// A good dribbler is happy with a man close and sometimes takes him on instead of laying it off;
 			// a poor one moves it on sooner.
-			const dd = driD(p), pressure = openness(p) < 55 - 10 * dd, carry = dd > 0 && rel(p.team, p.x) > FW * 0.3 && Math.random() < 0.2 * dd;
+			const dd = driD(p), fl = flairOf(p), pressure = openness(p) < 55 - 10 * dd, carry = dd > 0 && rel(p.team, p.x) > FW * 0.3 && Math.random() < 0.2 * dd * (1 + 0.5 * Math.max(0, fl));
 			// Possession sides move it on short and often; direct sides look forward. A man with open grass in
 			// front of him in their half keeps going until someone comes to him.
 			const running = rel(p.team, p.x) > FW * 0.5 && roomAhead(p);
-			if (!carry && (pressure || (!running && Math.random() < (style[p.team] === "possession" ? 0.14 : 0.06) * (1 - 0.4 * dd)))) {
+			if (!carry && (pressure || (!running && Math.random() < (style[p.team] === "possession" ? 0.14 : 0.06) * (1 - 0.4 * dd) * (1 - 0.35 * fl)))) {   // (a careful man moves it on sooner)
 				// He weighs his options: the best ball along the grass (progress, the receiver's room, the risk of it
 				// being cut out) against a switch to an open man on the far side. The switch has to be clearly
 				// better (it is in the air a long time); under pressure, with no short ball on, it is the way out.
 				const best = layOffTarget(p, pressure), ls = best ? layOffTarget.score : -Infinity, sw = switchTarget(p);
-				if (sw && sw[1] > ls + (pressure ? 0.1 : 0.35) && (pressure || sw[1] > 1.0)) {
+				if (sw && sw[1] > ls + (pressure ? 0.1 : 0.35 - 0.2 * flairOf(p)) && (pressure || sw[1] > 1.0 - 0.25 * flairOf(p))) {   // (a flair player sees the switch sooner)
 					const far = sw[0];
 					loftTo(p, far.x + (attackX(p.team) === FW ? 30 : -30), far.y); aiHandOff(p, far, 170); tally.switches = (tally.switches || 0) + 1; return null;
 				}

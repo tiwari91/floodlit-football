@@ -139,6 +139,10 @@
 	// as it always has): close control, beating a man and carrying it; shielding, duels, headers, stamina.
 	const DRI_C = 70, PHY_C = 76;
 	const driD = p => (p && p.attr && Number.isFinite(p.attr.dri) ? clamp((p.attr.dri - DRI_C) / 30, -1.2, 1.2) : 0);
+	// His temperament on the ball, -1 careful .. 1 flair, from what he is: a playmaker and a fine dribbler try the
+	// ambitious ball and the trick; a ball-winner, a defender and a poor dribbler keep it simple. (Not a trait of its
+	// own: it follows his traits and ratings, so it shows nowhere new and changes no save.)
+	const flairOf = p => (p ? clamp((tr(p, "playmaker") ? 0.55 : 0) + (tr(p, "pace") ? 0.15 : 0) + 0.7 * driD(p) - (tr(p, "winner") ? 0.45 : 0) - (p.role === "def" ? 0.3 : p.role === "gk" ? 0.6 : 0), -1, 1) : 0);
 	const phyD = p => (p && p.attr && Number.isFinite(p.attr.phy) ? clamp((p.attr.phy - PHY_C) / 30, -1.2, 1.2) : 0);
 	// How hard he is to dispossess: a good dribbler slips the challenge, the stronger man holds it.
 	const holdMul = (o, q) => clamp(1 - 0.4 * driD(o) - 0.3 * (phyD(o) - phyD(q)), 0.45, 1.7);
