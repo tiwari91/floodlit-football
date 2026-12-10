@@ -11066,10 +11066,13 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// Aiming: while you charge a shot at goal, up and down move a crosshair along the
 	// goal mouth. Harder shots stray further from it; poor finishers (against the keeper they face) stray more.
 	let aimY = null;
+	// At a direct free kick the arrows turn the taker to pick a side of the goal (the hint bar says so), so a shot
+	// from him goes at goal whichever way he faces; turned right up or down, it used to go off that way into the players.
 	function shotInRange (p) {
 		const toGoal = Math.atan2(FH / 2 - ball.y, FW + 20 - ball.x);
 		const off = Math.atan2(Math.sin(p.dir - toGoal), Math.cos(p.dir - toGoal));
-		return ball.x > FW - 650 * Math.sqrt(S) && Math.abs(off) < 1.0;
+		const fk = !!(setPiece && setPiece.kind === "free" && !setPiece.indirect && setPiece.taker === p);
+		return ball.x > FW - 650 * Math.sqrt(S) && (fk || Math.abs(off) < 1.0);
 	}
 	function shotSpread (p, power) {
 		return (6 + power * 18 + 22 * edge(1) + clamp(finQ(p) - 0.5, 0, 1.5) * 18 + 30 * Math.max(0, 0.75 - staOf(p))) * GH * (tr(p, "poacher") && inAttackBox(p) ? 0.75 : 1);

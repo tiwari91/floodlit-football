@@ -14,7 +14,7 @@ await page.goto(server.url, { timeout: 90000 }); await page.waitForSelector("#ov
 await page.waitForFunction(() => window.__ff && window.__ff.state === "play", null, { timeout: 90000 });
 
 const r = await page.evaluate(() => {
-	const F = window.__ff, FW = F.FW, FH = F.FH, out = {};
+	const F = window.__ff, FW = F.FW, FH = F.FH, out = { FH };
 	F.hold = true;
 	const labels = () => (F.hintItems() || []).map(([ , l ]) => l);
 	const fresh = () => { F.calm(); F.ball.lift = false; F.ball.shot = false; };
@@ -24,6 +24,22 @@ const r = await page.evaluate(() => {
 	fresh(); F.fkTest(0, FW * 0.6, FH * 0.92); F.step(1); out.fkFar = labels(); out.fkFarHasWall = !!(F.setPiece && F.setPiece.wall);
 	out.fkFarOwner = F.ball.owner === F.human();
 	F.freeze = 0; F.press("KeyW"); F.release("KeyW"); out.fkFarLift = !!F.ball.lift; out.fkFarTaken = !F.setPiece;
+	// The report: at a free kick in range, turn the taker right up (or down) to pick a side and shoot: it went off
+	// that way into the players. It must go at goal, on the side he turned to.
+	for (const [ k, dir ] of [ [ "fkUp", -Math.PI / 2 ], [ "fkDown", Math.PI / 2 ] ]) {
+		const o = out[k] = { atGoal: 0, gys: [] };
+		for (let n = 0; n < 6; n++) {
+			fresh(); F.fkTest(0, FW * 0.8, FH / 2); F.step(1); F.freeze = 0;
+			const me = F.human(); me.dir = dir;
+			F.press("KeyD"); F.step(20); F.release("KeyD");
+			for (let i = 0; i < 40 && F.ball.owner === me; i++) { F.step(1); }
+			const vx = F.ball.vx, vy = F.ball.vy, gy = vx > 0 ? F.ball.y + vy / vx * (FW - F.ball.x) : null;
+			F.step(1);
+			if (gy !== null && Math.abs(gy - FH / 2) < FH * 0.12) { o.atGoal++; }
+			o.gys.push(gy === null ? null : Math.round(gy));
+		}
+		o.mean = o.gys.reduce((t, g) => t + (g || 0), 0) / o.gys.length;
+	}
 	fresh(); F.fkTest(0, FW * 0.8, FH / 2, true); F.step(1); out.fkInd = labels();
 	F.freeze = 0; F.press("KeyW"); F.release("KeyW"); out.fkIndLift = !!F.ball.lift;
 	fresh(); F.penTest(0); out.pen = labels();
@@ -48,6 +64,11 @@ for (const [ k, allowed ] of Object.entries(SETS)) {
 }
 check("corner: all three deliveries shown", SETS.corner.every(l => r.corner.includes(l)), JSON.stringify(r.corner));
 check("free kick in range: a wall is up and W curls it over", r.fkWallHasWall && r.fkWall.includes("Curl it over the wall"), JSON.stringify(r.fkWall));
+for (const [ k, side ] of [ [ "fkUp", -1 ], [ "fkDown", 1 ] ]) {
+	const o = r[k] || {}, w = k === "fkUp" ? "up" : "down";
+	check(`free kick, taker turned ${w}: the shot goes at goal, not off into the players (6 of 6)`, o.atGoal === 6, JSON.stringify(o));
+	check(`free kick, taker turned ${w}: on average it goes to that side of the goal`, o.atGoal === 6 && Math.sign(o.mean - r.FH / 2) === side, JSON.stringify(o));
+}
 check("free kick from far out: no wall, no 'over the wall' hint", !r.fkFarHasWall && !r.fkFar.includes("Curl it over the wall"), JSON.stringify(r.fkFar));
 check("free kick from far out: W plays it, but does not lift it at goal", r.fkFarOwner && r.fkFarTaken && !r.fkFarLift);
 check("indirect free kick: W does not lift it at goal", !r.fkIndLift);
