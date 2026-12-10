@@ -1,0 +1,7 @@
+# A pair of padded dugout seats on a shared steel frame (the game sets a row of them along each dugout). Z-up,
+# metres; the seats face -Y, towards the pitch. 1.1 m wide.
+frame = box(1.08, 0.06, 0.06, at=[(0,0.05,0.34), (0,0.30,0.34)]) | mat("frame", color=(0.55,0.56,0.58), metallic=0.6, roughness=0.4)
+legs = box(0.05, 0.40, 0.34, at=[(-0.5,0.17,0.17), (0.5,0.17,0.17)]) | mat("legs", color=(0.55,0.56,0.58), metallic=0.6, roughness=0.4)
+pans = box(0.50, 0.48, 0.10, at=[(-0.27,0.0,0.42), (0.27,0.0,0.42)]) | bevel(all, 0.03) | mat("pans", color=(0.10,0.12,0.16), roughness=0.7)
+backs = box(0.50, 0.12, 0.62, at=[(-0.27,0.25,0.76), (0.27,0.25,0.76)]) | bevel(all, 0.04) | mat("backs", color=(0.10,0.12,0.16), roughness=0.7)
+heads = box(0.30, 0.10, 0.16, at=[(-0.27,0.22,1.0), (0.27,0.22,1.0)]) | bevel(all, 0.03) | mat("heads", color=(0.75,0.76,0.78), roughness=0.6)

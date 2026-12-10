@@ -1,0 +1,15 @@
+# Dugout kit, stood at one end of each dugout: a water cooler on its stand, and a tactics board on an easel
+# (a white board with a green pitch drawn on it, magnets for the players). Z-up, metres. Both face -Y (the pitch).
+stand = box(0.34, 0.34, 0.80, z0=0) | bevel(vertical, 0.03) | mat("stand", color=(0.92,0.93,0.94), roughness=0.5)
+tap = box(0.05, 0.06, 0.05, at=(0,-0.19,0.68)) | mat("tap", color=(0.85,0.12,0.12))
+bottle = cyl(0.14, 0.40, segs=18, z0=0.80) | mat("bottle", color=(0.35,0.62,0.92), roughness=0.15)
+neck = cyl(0.05, 0.06, segs=12, z0=1.20) | mat("neck", color=(0.20,0.40,0.80))
+cups = cyl(0.04, 0.22, segs=10, at=(0.20,0,0.55)) | mat("cups", color=(0.96,0.96,0.96))
+easel = tube([(0.62,0.12,0.0), (0.95,0.02,1.55), (1.28,0.12,0.0)], r=0.018) | mat("easel", color=(0.18,0.18,0.19))
+easelback = tube([(0.95,0.02,1.55), (0.95,0.42,0.0)], r=0.016) | mat("easelback", color=(0.18,0.18,0.19))
+board = box(0.86, 0.04, 0.62, at=(0.95,-0.02,1.12)) | mat("board", color=(0.96,0.96,0.97), roughness=0.4)
+pitch = box(0.74, 0.045, 0.48, at=(0.95,-0.022,1.12)) | mat("pitch", color=(0.18,0.55,0.26), roughness=0.6)
+lines = box(0.01, 0.05, 0.48, at=(0.95,-0.024,1.12)) | mat("lines", color=(0.97,0.97,0.97))
+ledge = box(0.86, 0.08, 0.025, at=(0.95,-0.05,0.80)) | mat("ledge", color=(0.25,0.25,0.27))
+reds = cyl(0.018, 0.05, segs=10, axis=y, at=[(0.70,-0.03,1.02), (0.78,-0.03,1.20), (0.86,-0.03,1.10), (0.84,-0.03,0.98), (0.88,-0.03,1.26)]) | mat("reds", color=(0.85,0.12,0.12))
+blues = cyl(0.018, 0.05, segs=10, axis=y, at=[(1.05,-0.03,1.05), (1.10,-0.03,1.22), (1.15,-0.03,0.98), (1.20,-0.03,1.15), (1.03,-0.03,1.28)]) | mat("blues", color=(0.12,0.25,0.80))

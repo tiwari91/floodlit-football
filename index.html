@@ -19896,7 +19896,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// (a few meshes each, colours on the vertices, no textures, sizes in metres) and merged at true size into
 	// two meshes: the near side's (by the dugouts, hidden with them) and the rest.
 	// The VAR review monitor is our own, modelled with Sculta (assets/sculta, source script beside it).
-	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
+	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", dugseats: "sculta/dugout-seats", dugkit: "sculta/dugout-kit", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
 	// A .glb file as flat triangle lists { pos, nor, col }: centred on its footprint, standing on y = 0, in metres.
 	function glb3 (buf) {
 		const dv = new DataView(buf);
@@ -20773,10 +20773,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			dug.scale.set(dw, 13, 10); dug.position.set(cx, 6.5, FH + F_SIDE3 + 12); st.add(dug);
 			const roof = new THREE.Mesh(G3.geo.box, new THREE.MeshBasicMaterial({ color: 0x8cb4c8, transparent: true, opacity: 0.35 }));
 			roof.scale.set(dw + 6, 1.2, 22); roof.position.set(cx, 14, FH + F_SIDE3 + 7); st.add(ownMat(roof));
-			// The bench the substitutes sit on, under the canopy.
-			const seat = new THREE.Mesh(G3.geo.box, mat3D("#2b323b", false));
-			seat.scale.set(dw - 6, 1.6, 6); seat.position.set(cx, 7, FH + F_SIDE3 + 5); st.add(seat);
-			G3.nearRoof.push(dug, roof, seat); dug.userData.dugout = cx;
+			// The bench the substitutes sit on, under the canopy: on Light a plain bench; otherwise padded seats (with the kit, below).
+			G3.nearRoof.push(dug, roof); dug.userData.dugout = cx;
+			if (gfxLevel === "light") {
+				const seat = new THREE.Mesh(G3.geo.box, mat3D("#2b323b", false));
+				seat.scale.set(dw - 6, 1.6, 6); seat.position.set(cx, 7, FH + F_SIDE3 + 5); st.add(seat); G3.nearRoof.push(seat);
+			}
 		}
 		// 4a. The match-day kit (Polyfork models, above, and the VAR review monitor), at true size: water crates in front of each dugout and
 		// kit bags under its canopy; a crate at each end of the far warm-up strip; and behind the goals, between
@@ -20786,6 +20788,13 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const near = [], far = [ [ "crate", 36, -6, 0.3 ], [ "crate", FW - 36, -6, -0.4 ] ];
 			for (const cx of [ FW / 2 - dw * 0.62 - 20, FW / 2 + dw * 0.62 + 20 ]) {
 				near.push([ "crate", cx - dw / 2 + 8, FH + 9, 0.25 ], [ "crate", cx + dw / 2 - 8, FH + 9, -0.2 ], [ "bag", cx - dw * 0.28, FH + F_SIDE3 - 4, 0.1 ], [ "bag", cx + dw * 0.3, FH + F_SIDE3 - 4, Math.PI - 0.15 ]);
+			}
+			// In each dugout a row of padded seats in pairs (the bench sits on them: two of its men at 13 and two at 39 from
+			// the middle), and at the end away from the tunnel a water cooler and the tactics board on its easel.
+			for (const cx of [ FW / 2 - dw * 0.62 - 20, FW / 2 + dw * 0.62 + 20 ]) {
+				for (let k = 0; 18 * k + 18 <= (dw - 60) / 2; k++) { for (const sg of [ -1, 1 ]) { near.push([ "dugseats", cx + sg * (9 + 18 * k), FH + F_SIDE3 + 1, Math.PI ]); } }
+				const out = cx < FW / 2 ? -1 : 1;
+				near.push([ "dugkit", cx + out * (dw / 2 - 14), FH + F_SIDE3 + 2, Math.PI ]);
 			}
 			const lo = FH * 0.1 + 14, hi = FH / 2 - 242, mid = (lo + hi) / 2;   // past the ball kid, short of the outermost photographer
 			for (const [ n, x, top, len, ry ] of [ [ "bin", -26, true, 9, 0.2 ], [ "trolley", -26, false, 25, Math.PI / 2 ], [ "stretcher", FW + 26, true, 33, Math.PI / 2 ], [ "cart", FW + 26, false, 17, -Math.PI / 2 ] ]) {

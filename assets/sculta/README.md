@@ -20,3 +20,5 @@ To rebuild a model (Sculta kept outside the repo, version pinned):
 | `camera-tower.glb` | Corner camera tower: a 0.8 m scaffold 4.2 m tall with a ladder, and on its deck a camera and its operator. One behind each goal. |
 | `mic-dish.glb` | Parabolic microphone on a tripod, dish 0.6 m across. One by each near corner flag. |
 | `roof-truss.glb` | Steel roof truss, 8 m by 0.8 m, Warren web. Set under the roofs every bay (Medium and High), stretched to the roof's depth and tipped to its fall. |
+| `dugout-seats.glb` | A pair of padded dugout seats on a steel frame, 1.1 m wide. A row of them in each dugout (the bench sits on them). |
+| `dugout-kit.glb` | A water cooler on its stand and a tactics board on an easel. At the outer end of each dugout. |
