@@ -17,3 +17,5 @@ To rebuild a model (Sculta kept outside the repo, version pinned):
 | `sub-board.glb` | The fourth official's light-up substitution board, with two grips. The game lights the numbers (off in red, on in green) and he holds it up at each change. |
 | `warmup-cones.glb` | A line of seven flat disc cones, orange and yellow, 1.8 m apart. One along each side's warm-up run on the far strip. |
 | `warmup-corner.glb` | Warm-up kit: a pop-up mini goal, four slalom poles, a stack of tall cones and a bag of balls. Behind the goal line by each far corner. |
+| `camera-tower.glb` | Corner camera tower: a 0.8 m scaffold 4.2 m tall with a ladder, and on its deck a camera and its operator. One behind each goal. |
+| `mic-dish.glb` | Parabolic microphone on a tripod, dish 0.6 m across. One by each near corner flag. |

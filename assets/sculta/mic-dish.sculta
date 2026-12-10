@@ -1,0 +1,9 @@
+# Parabolic microphone on a tripod at the pitch side: a clear-blue dish 0.6 m across with the microphone at its
+# focus and a grip behind. Z-up, metres. The dish opens to -Y, towards the pitch.
+dish = revolve([(0.0,0.0), (0.1,0.012), (0.2,0.05), (0.3,0.11), (0.3,0.125), (0.2,0.065), (0.1,0.027), (0.0,0.015)], segs=28) | rot(90,0,0) | move(0,0.02,1.42) | mat("dish", color=(0.55,0.72,0.86), roughness=0.25)
+rim = torus(0.3, 0.012, segs=28) | rot(90,0,0) | move(0,-0.095,1.42) | mat("rim", color=(0.12,0.12,0.13))
+mic = cyl(0.022, 0.16, segs=12, axis=y, at=(0,-0.06,1.42)) | mat("mic", color=(0.10,0.10,0.11))
+grip = box(0.05, 0.16, 0.05, at=(0,0.12,1.42)) | mat("grip", color=(0.10,0.10,0.11))
+head = box(0.08, 0.08, 0.10, at=(0,0.08,1.32)) | mat("head", color=(0.15,0.15,0.16))
+column = cyl(0.018, 0.5, segs=10, z0=0.8) | move(0,0.08,0) | mat("column", color=(0.55,0.56,0.58), metallic=0.6)
+legs = tube([(0.32,0.08,0.0), (0.0,0.08,0.85)], r=0.014) | add(tube([(-0.16,0.36,0.0), (0.0,0.08,0.85)], r=0.014)) | add(tube([(-0.16,-0.20,0.0), (0.0,0.08,0.85)], r=0.014)) | mat("legs", color=(0.12,0.12,0.13))

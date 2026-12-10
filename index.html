@@ -19896,7 +19896,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// (a few meshes each, colours on the vertices, no textures, sizes in metres) and merged at true size into
 	// two meshes: the near side's (by the dugouts, hidden with them) and the rest.
 	// The VAR review monitor is our own, modelled with Sculta (assets/sculta, source script beside it).
-	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
+	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
 	// A .glb file as flat triangle lists { pos, nor, col }: centred on its footprint, standing on y = 0, in metres.
 	function glb3 (buf) {
 		const dv = new DataView(buf);
@@ -20793,6 +20793,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// 230 from its corner, between the run and the boards), and by that corner, behind the goal line and short
 			// of the ball kid, a mini goal, slalom poles, tall cones and a bag of balls, facing the pitch.
 			far.push([ "warmcones", 140, -10.8, 0 ], [ "warmcones", FW - 140, -10.8, 0 ], [ "warmkit", -20, 35, Math.PI / 2 ], [ "warmkit", FW + 20, 35, -Math.PI / 2 ]);
+			// A camera tower behind each goal, in the gap between the end boards and the stand (its deck overhangs both),
+			// toward opposite corners, lens to the pitch; and a parabolic microphone by each near corner flag, on the
+			// strip in front of the near boards, dish to the play.
+			const xT = -(NET + 12 + F_END3) / 2;
+			far.push([ "camtower", xT, FH * 0.22, Math.PI / 2 ], [ "camtower", FW - xT, FH * 0.78, -Math.PI / 2 ], [ "micdish", 40, FH + 8, Math.PI ], [ "micdish", FW - 40, FH + 8, Math.PI ]);
 			far.push([ "railtrack", FW / 2, -8.5, 0 ], [ "raildolly", FW / 2, -8.5, 15 ]);   // the rail camera on the far strip, between the ball kids at 0.3 and 0.7 of the line, behind the assistant's run (15 m each way)
 			near.push([ "var", FW / 2 + 36, FH + 7, Math.PI ]);   // the referee's review monitor, pitch-side just past the tunnel, screen to the pitch
 			if (gantry3) { near.push([ "gantry", FW / 2, gantry3.z, Math.PI, gantry3.y ]); }   // the TV gantry, cameras to the pitch (its rods are in the stand)
