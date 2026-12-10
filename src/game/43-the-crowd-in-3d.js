@@ -782,7 +782,7 @@
 		for (let y = 0; y < h; y += 4) { g.fillRect(0, y, w, 1); }
 		S.tex.needsUpdate = true;
 	}
-	const BALL_R_PER_DIST = 0.003, BALL_R_MIN3 = 1.9;   // ball radius per unit of camera distance, between the clamps; close up its true size (a man is about 30 tall, so a 22 cm ball is 1.85 across the middle from its centre)
+	const BALL_R_PER_DIST = 0.0037, BALL_R_MIN3 = 1.9;   // ball radius per unit of camera distance, between the clamps; close up its true size (a man is about 30 tall, so a 22 cm ball is 1.85 across the middle from its centre)
 	// Where the ball is drawn while the keeper holds it: between his gloves (the rig as just posed), a
 	// little in front of them, blended from where the simulation has it by how far he has gathered it
 	// (holdW3). After he lets it go (a throw or a punt) it eases from the last held spot onto its path.
@@ -847,12 +847,12 @@
 		railcam3D(bx, frameDt / 16.7);
 		varScreen3D();
 		// A struck ball leaves a faint trail of ghosts along its last few frames: shots and long balls
-		// only (from 11 units a frame, full by 15), so the pace of a strike reads even from the gantry.
+		// only (from 9 units a frame, full by 14), so the pace of a strike reads even from the gantry.
 		{
 			if (G3.trail && G3.trail.scene !== G3.scene) { G3.trail = null; }
 			const T = G3.trail || (G3.trail = { scene: G3.scene, hist: [], ghosts: Array.from({ length: 8 }, () => { const m = new THREE.Mesh(G3.ball.geometry, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); m.visible = false; G3.scene.add(m); return m; }) });
 			T.hist.unshift([ bx, h * Z3 + br, bz ]); if (T.hist.length > 12) { T.hist.length = 12; }
-			const pace = reduceMotion || ball.owner ? 0 : clamp((spd - 11) / 4, 0, 1);
+			const pace = reduceMotion || ball.owner ? 0 : clamp((spd - 9) / 5, 0, 1);
 			// Spaced by distance back along its path (not by frames), so the streak looks the same at any frame rate.
 			T.ghosts.forEach((m, i) => {
 				let want = (i + 1) * br * 0.85, at = null;
@@ -863,16 +863,16 @@
 				}
 				m.visible = pace > 0 && !!at;
 				if (!m.visible) { return; }
-				m.position.set(at[0], at[1], at[2]); m.scale.setScalar(br / 5 * (0.94 - i * 0.085)); m.material.opacity = pace * 0.36 * (1 - i / 8.5);
+				m.position.set(at[0], at[1], at[2]); m.scale.setScalar(br / 5 * (0.94 - i * 0.085)); m.material.opacity = pace * 0.3 * (1 - i / 8.5);
 			});
 		}
 		const sh = 1 / (1 + h / 90), bk = br / 5;
 		const [ sux, suz ] = sunDir3D(); G3.ballShadow.position.set(bx + sux * (2.4 * bk + h * 0.07), 0.3, bz + suz * (2.4 * bk + h * 0.07));
-		G3.ballShadow.scale.set((4.5 * sh + 2) * bk, 1, (4.5 * sh + 2) * bk);
+		G3.ballShadow.scale.set((5 * sh + 3.2) * bk, 1, (5 * sh + 3.2) * bk);
 		// With real shadows the ball casts its own, which slides off along the light as it rises (where a
 		// lofted ball will come down); the painted spot stays only as a contact patch on the grass.
 		const realB = !!realShadow3D(); G3.ball.castShadow = realB;
-		G3.ballShadow.material.opacity = realB ? 0.34 * clamp(1 - h / 6, 0, 1) : 0.3 * sh + 0.08;
+		G3.ballShadow.material.opacity = realB ? Math.max(0.36 * sh, 0.5 * clamp(1 - h / 6, 0, 1)) : 0.36 * sh + 0.1;   // (a faint spot stays under a lofted ball too, so its line can be followed)
 		ballContact3D(bx, bz, h * Z3, br, spd, held);
 		if (G3.shot.startsWith("replay")) { for (const m of Object.values(G3.marks)) { m.visible = false; } return; }   // a clean picture for the replay
 		// The markers on the grass.
