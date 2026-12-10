@@ -588,7 +588,8 @@
 	// assets/polyfork/README.md). Fetched once, the first time a ground is built (never on Light), read here
 	// (a few meshes each, colours on the vertices, no textures, sizes in metres) and merged at true size into
 	// two meshes: the near side's (by the dugouts, hidden with them) and the rest.
-	const PROPS3 = { lib: null, busy: false, files: { crate: "water-bottle-crate-78c8db", bag: "kit-bag-7d617f", stretcher: "touchline-stretcher-f08e97", trolley: "goal-net-trolley-f5bd28", cart: "ball-cart-8274fd", bin: "ball-bin-3198fe" } };
+	// The VAR review monitor is our own, modelled with Sculta (assets/sculta, source script beside it).
+	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor" } };
 	// A .glb file as flat triangle lists { pos, nor, col }: centred on its footprint, standing on y = 0, in metres.
 	function glb3 (buf) {
 		const dv = new DataView(buf);
@@ -648,14 +649,14 @@
 		if (PROPS3.lib || PROPS3.busy || typeof fetch !== "function") { return; }
 		PROPS3.busy = true;   // one try a page: a file that will not load is not fetched again every match
 		const names = Object.keys(PROPS3.files);
-		Promise.all(names.map(n => fetch(`assets/polyfork/${PROPS3.files[n]}.glb`).then(r => { if (!r.ok) { throw new Error(`${n}: ${r.status}`); } return r.arrayBuffer(); }).then(glb3)))
+		Promise.all(names.map(n => fetch(`assets/${PROPS3.files[n]}.glb`).then(r => { if (!r.ok) { throw new Error(`${n}: ${r.status}`); } return r.arrayBuffer(); }).then(glb3)))
 			.then(parts => {
 				const lib = {};
 				names.forEach((n, i) => { lib[n] = parts[i]; });
 				PROPS3.lib = lib;
 				if (G3.stadium) { propsInto3D(G3.stadium); }
 			})
-			.catch(e => { console.warn("Polyfork props not loaded:", e && e.message); });
+			.catch(e => { console.warn("Pitch-side props not loaded:", e && e.message); });
 	}
 	// The kit, into a ground built with a list of where it goes (once, and only into the ground still standing).
 	function propsInto3D (st) {
@@ -1394,7 +1395,7 @@
 			seat.scale.set(dw - 6, 1.6, 6); seat.position.set(cx, 7, FH + F_SIDE3 + 5); st.add(seat);
 			G3.nearRoof.push(dug, roof, seat); dug.userData.dugout = cx;
 		}
-		// 4a. The match-day kit (Polyfork models, above), at true size: water crates in front of each dugout and
+		// 4a. The match-day kit (Polyfork models, above, and the VAR review monitor), at true size: water crates in front of each dugout and
 		// kit bags under its canopy; a crate at each end of the far warm-up strip; and behind the goals, between
 		// the ball kid by the corner and the photographers, a ball bin, the goal-net trolley, the stretcher and the
 		// ball cart, each only where it fits (on the smallest pitch the photographers fill the ends).
@@ -1407,6 +1408,7 @@
 			for (const [ n, x, top, len, ry ] of [ [ "bin", -26, true, 9, 0.2 ], [ "trolley", -26, false, 25, Math.PI / 2 ], [ "stretcher", FW + 26, true, 33, Math.PI / 2 ], [ "cart", FW + 26, false, 17, -Math.PI / 2 ] ]) {
 				if (hi - lo >= len + 6) { far.push([ n, x, top ? mid : FH - mid, ry ]); }
 			}
+			near.push([ "var", FW / 2 + 36, FH + 7, Math.PI ]);   // the referee's review monitor, pitch-side just past the tunnel, screen to the pitch
 			st.userData.propsAt = { near, far };
 			loadProps3D();
 		}

@@ -1,0 +1,13 @@
+# Sculta models
+
+Our own models, made for Floodlit with Sculta 0.4.6 (https://github.com/wrong-nebula/sculta), a headless
+3D modelling tool. Each `.glb` sits next to the `.sculta` script that builds it. They are covered by this
+repo's MIT licence. Sculta itself is GPL-3.0; only its output is kept here, never its code.
+
+To rebuild a model (Sculta kept outside the repo, version pinned):
+
+    node <path-to>/sculta-3d-0.4.6/bin/sculta.mjs eval --strict --scene --out var-review-monitor.glb --render preview.png var-review-monitor.sculta
+
+| File | What it is |
+|---|---|
+| `var-review-monitor.glb` | Pitch-side VAR review monitor: base, pole, screen under a black hood, "VAR" sign. About 2 m tall. |

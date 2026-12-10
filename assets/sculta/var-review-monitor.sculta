@@ -1,0 +1,8 @@
+# Pitch-side VAR review monitor (referee review area). Z-up, metres.
+base = box(0.70, 0.50, 0.06, z0=0) | bevel(vertical, 0.04) | mat("base", color=(0.12,0.12,0.13), roughness=0.7)
+pole = cyl(0.045, 1.22, segs=24, z0=0.06) | mat("pole", color=(0.55,0.56,0.58), metallic=0.6, roughness=0.35)
+hood = box(0.78, 0.36, 0.56, at=(0,-0.02,1.52)) | cut(box(0.70, 0.40, 0.48, at=(0,-0.10,1.52))) | mat("hood", color=(0.05,0.05,0.06), roughness=0.6)
+frame = box(0.68, 0.06, 0.44, at=(0,0.05,1.52)) | mat("frame", color=(0.08,0.08,0.09), roughness=0.4)
+screen = box(0.62, 0.01, 0.38, at=(0,0.015,1.52)) | mat("screen", color=(0.25,0.55,0.95), roughness=0.2)
+sign = box(0.50, 0.04, 0.14, at=(0,0.02,1.87)) | mat("sign", color=(0.95,0.95,0.97), roughness=0.5)
+label = text3d("VAR", height=0.10, depth=0.02) | rot(90,0,0) | align(x,center,0) | align(z,center,1.87) | align(y,max,0.001) | mat("label", color=(0.10,0.25,0.75))
