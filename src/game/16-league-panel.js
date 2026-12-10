@@ -259,7 +259,7 @@
 			else if (fitOf(pl) < TIRED) { nameTd.append(el("span", "oop", "▽ tired")); }
 			if (pl.ban > 0) { nameTd.append(el("span", "inj", `suspended · ${pl.ban} game${pl.ban === 1 ? "" : "s"}`)); }
 			else if (pl.ycount > 0) { nameTd.append(el("span", "oop", `${pl.ycount} yellow${pl.ycount === 1 ? "" : "s"}`)); }
-			if (onPitch && pl === capt) { const cb = el("span", "capt", "C"); const sa = seasonAvg(pl); cb.title = `Captain: the best season in the side${sa !== null ? ` (average rating ${sa.toFixed(1)} over ${seasonRat(pl)[1]} game${seasonRat(pl)[1] === 1 ? "" : "s"})` : " so far"}`; cb.setAttribute("aria-label", cb.title); nameTd.append(cb); }
+			if (onPitch && pl === capt) { const cb = el("span", "capt", "C"); const sa = seasonAvg(pl); cb.title = chosenCaptain(c, [ pl ]) ? "Captain: your choice" : `Captain: the best season in the side${sa !== null ? ` (average rating ${sa.toFixed(1)} over ${seasonRat(pl)[1]} game${seasonRat(pl)[1] === 1 ? "" : "s"})` : " so far"}`; cb.setAttribute("aria-label", cb.title); nameTd.append(cb); }
 			if (pl.goals > 0) { nameTd.append(el("span", "gls", `${pl.goals} goal${pl.goals === 1 ? "" : "s"}`)); }
 			ensurePlayer(pl);
 			if (pl.trait) { const tg = el("span", "trait", traitName(pl.trait)); tg.title = TRAITS[pl.trait][1]; nameTd.append(tg); }

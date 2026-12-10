@@ -202,13 +202,14 @@
 		// Each side's captain, chosen once per match; if he goes off the armband passes to the next in line.
 		// Yours is the man on the pitch with the best season (see captainScore); theirs, and yours outside a
 		// league, the best passer and defender together.
-		if (!F.capt || F.captFor !== players || F.capt.some((c, t) => c && !players.includes(c))) {
-			F.captFor = players;
+		const cK = league && league.club ? league.club.capt || "" : "";   // (you can name a new captain at half time)
+		if (!F.capt || F.captFor !== players || F.captK !== cK || F.capt.some((c, t) => c && !players.includes(c))) {
+			F.captFor = players; F.captK = cK;
 			F.capt = [ 0, 1 ].map(t => outfield(t).reduce((a, q) => (!a || A(q, "pas") + A(q, "def") > A(a, "pas") + A(a, "def") ? q : a), null));
 			const ms = league && league.club ? matchSquad() : null, sq = ms ? [ ...ms.squad, ...ms.bench ] : [];
 			const mine = new Map(outfield(0).map(q => [ findPl(sq, keyOf(q)), q ]).filter(([ pl ]) => pl));
 			const ic = intlSide && league.intl && league.intl.capt ? [ ...mine.keys() ].find(pl => keyOf(pl) === league.intl.capt) : null;   // the national side's own captain (18j), by id
-			const best = ic || pickCaptain([ ...mine.keys() ]);
+			const best = ic || (!intlSide && league && chosenCaptain(league.club, [ ...mine.keys() ])) || pickCaptain([ ...mine.keys() ]);   // or the one you named (07)
 			if (best) { F.capt[0] = mine.get(best); }
 			// Theirs, in a league match, by form: the last five ratings (see rateCpuRound), eased in the same way.
 			const rec = league && leagueMatch && league.cpuForm && league.cpuForm.season === league.season && league.cpuForm.clubs[leagueMatch.opp];

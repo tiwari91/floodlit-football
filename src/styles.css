@@ -791,6 +791,7 @@
 	.lu-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 	.lu-presets button { padding: 4px 10px; font-size: 13px; }
 	.lu-presets button[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); }
+	.lu-presets select#clubCapt { margin-left: auto; font-size: 13px; padding: 3px 6px; max-width: 220px; }
 	.lu-pitch { position: relative; width: 100%; max-width: 380px; aspect-ratio: 68 / 80; margin: 0 auto; border-radius: 8px; overflow: hidden;
 		background: repeating-linear-gradient(180deg, #2f6e3d 0 10%, #2a6537 10% 20%); border: 2px solid rgba(238, 246, 234, 0.55); }
 	.lu-pitch::before { content: ""; position: absolute; left: 22%; right: 22%; bottom: -2px; height: 16%; border: 2px solid rgba(238, 246, 234, 0.45); border-bottom: 0; }

@@ -142,7 +142,11 @@
 	const seasonAvg = p => { const [ s, n ] = seasonRat(p); return n > 0 ? s / n : null; };
 	const captainScore = p => { const [ s, n ] = seasonRat(p); return (s + 6.5 * 3) / (n + 3) + 0.01 * Math.min(p.apps || 0, 30) + 0.0004 * (ovrOf(p) + (p.age || 25)); };
 	const pickCaptain = pls => pls.filter(p => p && p.pos !== "gk").reduce((a, p) => (!a || captainScore(p) > captainScore(a) ? p : a), null);
-	const clubCaptain = c => pickCaptain(slotsFor(league.fmt).map(i => c.squad[i]).filter(p => p && !(p.inj > 0) && !(p.ban > 0)));
+	// You can name your own captain (c.capt, his id: the line-up's "Captain" select). He wears the armband when he
+	// is in the eleven and fit to play; injured, banned, sold or dropped, it falls back to the pick above.
+	const captXI = c => slotsFor(league.fmt).map(i => c.squad[i]).filter(p => p && !(p.inj > 0) && !(p.ban > 0));
+	const chosenCaptain = (c, pls) => (c && c.capt ? pls.find(p => p && p.pos !== "gk" && keyOf(p) === c.capt) || null : null);
+	const clubCaptain = c => { const xi = captXI(c); return chosenCaptain(c, xi) || pickCaptain(xi); };
 	// How good a player is in a given slot today.
 	const matchOvr = (pl, slotPos) => ovrOf({ ...effective(pl, slotPos), pos: slotPos });
 

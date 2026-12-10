@@ -239,6 +239,16 @@
 			b.addEventListener("click", () => setLineupShape(fmt, k));
 			pre.append(b);
 		}
+		// The captain: the best form in the side (07, captainScore) unless you name one. Your man keeps the armband
+		// only while he is in the eleven and fit; the note says who has it today when he isn't.
+		const cs = el("select"); cs.id = "clubCapt"; cs.setAttribute("aria-label", "Captain");
+		{
+			const ao = el("option", "", "Captain: best form"); ao.value = ""; cs.append(ao);
+			for (const pl of [ ...c.squad, ...c.bench ].filter(p => p && p.pos !== "gk")) { const o = el("option", "", `Captain: ${pl.name}`); o.value = keyOf(pl); cs.append(o); }   // (by id)
+			cs.value = c.capt && [ ...cs.options ].some(o => o.value === c.capt) ? c.capt : "";
+			cs.addEventListener("change", () => { if (cs.value) { c.capt = cs.value; } else { delete c.capt; } saveLeague(); renderLeague(); });
+			pre.append(cs);
+		}
 		const pitch = el("div", "lu-pitch"), bench = el("div", "lu-bench");
 		let oopN = 0;
 		const tok = (pl, list, i, role) => {
@@ -266,6 +276,13 @@
 		c.bench.forEach((pl, i) => bench.append(tok(pl, "bench", i, null)));
 		box.append(pre, pitch, bench);
 		if (oopN) { box.append(el("p", "lu-warn", `⚠ ${oopN} player${oopN === 1 ? "" : "s"} out of position`)); }
+		if (c.capt) {   // your captain can't lead the side today: say why and who stands in
+			const named = findPl([ ...c.squad, ...c.bench ], c.capt), now = clubCaptain(c);
+			if (named && now !== named) {
+				const why = named.inj > 0 ? "is injured" : named.ban > 0 ? "is suspended" : "is not in the eleven";
+				box.append(el("p", "lu-warn capt-note", `${named.name} ${why}: ${now ? `${now.name} wears the armband` : "the best form in the side wears the armband"}.`));
+			}
+		}
 	}
 	// Dragging, with mouse or finger: a ghost follows the pointer and whatever token it is dropped on swaps.
 	let luDrag = null;

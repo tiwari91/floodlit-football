@@ -813,6 +813,7 @@
 	.lu-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 	.lu-presets button { padding: 4px 10px; font-size: 13px; }
 	.lu-presets button[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); }
+	.lu-presets select#clubCapt { margin-left: auto; font-size: 13px; padding: 3px 6px; max-width: 220px; }
 	.lu-pitch { position: relative; width: 100%; max-width: 380px; aspect-ratio: 68 / 80; margin: 0 auto; border-radius: 8px; overflow: hidden;
 		background: repeating-linear-gradient(180deg, #2f6e3d 0 10%, #2a6537 10% 20%); border: 2px solid rgba(238, 246, 234, 0.55); }
 	.lu-pitch::before { content: ""; position: absolute; left: 22%; right: 22%; bottom: -2px; height: 16%; border: 2px solid rgba(238, 246, 234, 0.45); border-bottom: 0; }
@@ -3187,7 +3188,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	const seasonAvg = p => { const [ s, n ] = seasonRat(p); return n > 0 ? s / n : null; };
 	const captainScore = p => { const [ s, n ] = seasonRat(p); return (s + 6.5 * 3) / (n + 3) + 0.01 * Math.min(p.apps || 0, 30) + 0.0004 * (ovrOf(p) + (p.age || 25)); };
 	const pickCaptain = pls => pls.filter(p => p && p.pos !== "gk").reduce((a, p) => (!a || captainScore(p) > captainScore(a) ? p : a), null);
-	const clubCaptain = c => pickCaptain(slotsFor(league.fmt).map(i => c.squad[i]).filter(p => p && !(p.inj > 0) && !(p.ban > 0)));
+	// You can name your own captain (c.capt, his id: the line-up's "Captain" select). He wears the armband when he
+	// is in the eleven and fit to play; injured, banned, sold or dropped, it falls back to the pick above.
+	const captXI = c => slotsFor(league.fmt).map(i => c.squad[i]).filter(p => p && !(p.inj > 0) && !(p.ban > 0));
+	const chosenCaptain = (c, pls) => (c && c.capt ? pls.find(p => p && p.pos !== "gk" && keyOf(p) === c.capt) || null : null);
+	const clubCaptain = c => { const xi = captXI(c); return chosenCaptain(c, xi) || pickCaptain(xi); };
 	// How good a player is in a given slot today.
 	const matchOvr = (pl, slotPos) => ovrOf({ ...effective(pl, slotPos), pos: slotPos });
 
@@ -4121,7 +4126,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			else if (fitOf(pl) < TIRED) { nameTd.append(el("span", "oop", "▽ tired")); }
 			if (pl.ban > 0) { nameTd.append(el("span", "inj", `suspended · ${pl.ban} game${pl.ban === 1 ? "" : "s"}`)); }
 			else if (pl.ycount > 0) { nameTd.append(el("span", "oop", `${pl.ycount} yellow${pl.ycount === 1 ? "" : "s"}`)); }
-			if (onPitch && pl === capt) { const cb = el("span", "capt", "C"); const sa = seasonAvg(pl); cb.title = `Captain: the best season in the side${sa !== null ? ` (average rating ${sa.toFixed(1)} over ${seasonRat(pl)[1]} game${seasonRat(pl)[1] === 1 ? "" : "s"})` : " so far"}`; cb.setAttribute("aria-label", cb.title); nameTd.append(cb); }
+			if (onPitch && pl === capt) { const cb = el("span", "capt", "C"); const sa = seasonAvg(pl); cb.title = chosenCaptain(c, [ pl ]) ? "Captain: your choice" : `Captain: the best season in the side${sa !== null ? ` (average rating ${sa.toFixed(1)} over ${seasonRat(pl)[1]} game${seasonRat(pl)[1] === 1 ? "" : "s"})` : " so far"}`; cb.setAttribute("aria-label", cb.title); nameTd.append(cb); }
 			if (pl.goals > 0) { nameTd.append(el("span", "gls", `${pl.goals} goal${pl.goals === 1 ? "" : "s"}`)); }
 			ensurePlayer(pl);
 			if (pl.trait) { const tg = el("span", "trait", traitName(pl.trait)); tg.title = TRAITS[pl.trait][1]; nameTd.append(tg); }
@@ -4662,6 +4667,16 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			b.addEventListener("click", () => setLineupShape(fmt, k));
 			pre.append(b);
 		}
+		// The captain: the best form in the side (07, captainScore) unless you name one. Your man keeps the armband
+		// only while he is in the eleven and fit; the note says who has it today when he isn't.
+		const cs = el("select"); cs.id = "clubCapt"; cs.setAttribute("aria-label", "Captain");
+		{
+			const ao = el("option", "", "Captain: best form"); ao.value = ""; cs.append(ao);
+			for (const pl of [ ...c.squad, ...c.bench ].filter(p => p && p.pos !== "gk")) { const o = el("option", "", `Captain: ${pl.name}`); o.value = keyOf(pl); cs.append(o); }   // (by id)
+			cs.value = c.capt && [ ...cs.options ].some(o => o.value === c.capt) ? c.capt : "";
+			cs.addEventListener("change", () => { if (cs.value) { c.capt = cs.value; } else { delete c.capt; } saveLeague(); renderLeague(); });
+			pre.append(cs);
+		}
 		const pitch = el("div", "lu-pitch"), bench = el("div", "lu-bench");
 		let oopN = 0;
 		const tok = (pl, list, i, role) => {
@@ -4689,6 +4704,13 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		c.bench.forEach((pl, i) => bench.append(tok(pl, "bench", i, null)));
 		box.append(pre, pitch, bench);
 		if (oopN) { box.append(el("p", "lu-warn", `⚠ ${oopN} player${oopN === 1 ? "" : "s"} out of position`)); }
+		if (c.capt) {   // your captain can't lead the side today: say why and who stands in
+			const named = findPl([ ...c.squad, ...c.bench ], c.capt), now = clubCaptain(c);
+			if (named && now !== named) {
+				const why = named.inj > 0 ? "is injured" : named.ban > 0 ? "is suspended" : "is not in the eleven";
+				box.append(el("p", "lu-warn capt-note", `${named.name} ${why}: ${now ? `${now.name} wears the armband` : "the best form in the side wears the armband"}.`));
+			}
+		}
 	}
 	// Dragging, with mouse or finger: a ghost follows the pointer and whatever token it is dropped on swaps.
 	let luDrag = null;
@@ -24645,13 +24667,14 @@ function blockTry3 (p, dir, m) {
 		// Each side's captain, chosen once per match; if he goes off the armband passes to the next in line.
 		// Yours is the man on the pitch with the best season (see captainScore); theirs, and yours outside a
 		// league, the best passer and defender together.
-		if (!F.capt || F.captFor !== players || F.capt.some((c, t) => c && !players.includes(c))) {
-			F.captFor = players;
+		const cK = league && league.club ? league.club.capt || "" : "";   // (you can name a new captain at half time)
+		if (!F.capt || F.captFor !== players || F.captK !== cK || F.capt.some((c, t) => c && !players.includes(c))) {
+			F.captFor = players; F.captK = cK;
 			F.capt = [ 0, 1 ].map(t => outfield(t).reduce((a, q) => (!a || A(q, "pas") + A(q, "def") > A(a, "pas") + A(a, "def") ? q : a), null));
 			const ms = league && league.club ? matchSquad() : null, sq = ms ? [ ...ms.squad, ...ms.bench ] : [];
 			const mine = new Map(outfield(0).map(q => [ findPl(sq, keyOf(q)), q ]).filter(([ pl ]) => pl));
 			const ic = intlSide && league.intl && league.intl.capt ? [ ...mine.keys() ].find(pl => keyOf(pl) === league.intl.capt) : null;   // the national side's own captain (18j), by id
-			const best = ic || pickCaptain([ ...mine.keys() ]);
+			const best = ic || (!intlSide && league && chosenCaptain(league.club, [ ...mine.keys() ])) || pickCaptain([ ...mine.keys() ]);   // or the one you named (07)
 			if (best) { F.capt[0] = mine.get(best); }
 			// Theirs, in a league match, by form: the last five ratings (see rateCpuRound), eased in the same way.
 			const rec = league && leagueMatch && league.cpuForm && league.cpuForm.season === league.season && league.cpuForm.clubs[leagueMatch.opp];
@@ -28750,6 +28773,7 @@ function blockTry3 (p, dir, m) {
 	// The hint bar's controls right now (the hint check).
 	if (window.__ff) { Object.assign(window.__ff, { hintItems }); }
 	if (window.__ff) { Object.assign(window.__ff, { openFirstPick, pickFirstClub, firstPickWanted, searchAnyClub }); }
+	if (window.__ff) { Object.assign(window.__ff, { clubCaptain, chosenCaptain, pickCaptain, renderLineup, endsSwapped: () => endsSwapped(), capt3D: () => (G3 && G3.fig && G3.fig.capt ? G3.fig.capt.map(p => p && p.name) : null) }); }   // the captain (07, 17, 42)
 
 	const hot = window.claude && window.claude.hot;
 	if (hot && typeof hot.snapshot === "function") {
