@@ -422,12 +422,21 @@
 		layOffTarget.score = bs;
 		return best && (pressure || bs > (style[p.team] === "possession" ? 0.5 : 0.9)) ? best : null;
 	}
+	// Playing to the score at a restart, the last ten minutes: the computer's side, ahead, takes its time over a
+	// free kick, a throw or a goal kick (one to three seconds more, fixed per restart); behind, it hurries them.
+	// Returns how many frames to add (negative: fewer).
+	function restartPace (p, base) {
+		if (p.team !== 1 || minuteNow() < 80 || score[1] === score[0]) { return 0; }
+		if (score[1] < score[0]) { return -Math.round(base * 0.45); }
+		if (p.wasteFor !== setPiece) { p.wasteFor = setPiece; p.wasteH = 60 + Math.floor(Math.random() * 120); }
+		return p.wasteH;
+	}
 	function aiHandOff (p, m, t) { if (m && m !== p) { ball.intended = m; } if (p.team === 0 && m && m !== p) { handOff(m, t); } }
 	function aiOwnerAct (p) {
 		const cfg = DIFF.normal;   // (how sharp each man is comes from his ratings now, for either side)
 		if (setPiece && (setPiece.kind === "free" || setPiece.kind === "pen") && setPiece.taker === p) {
 			// The computer's free kick: a moment over the ball, then a shot if it's close, else find a man.
-			const H = setPiece.kind === "pen" ? 60 : 40;
+			const H = setPiece.kind === "pen" ? 60 : 40 + restartPace(p, 40);
 			if (++p.hold < H) { prepRelease(p, H - p.hold, setPiece.kind === "pen" ? "penalty" : "free-kick"); return null; }
 			prepDone(p);
 			if (setPiece.kind === "pen") { takePenalty(p); return null; }
@@ -448,7 +457,8 @@
 		}
 		if (setPiece && setPiece.kind === "throw" && setPiece.taker === p) {
 			// The computer's throw: find an open teammate within range.
-			if (++p.hold < 25) { prepRelease(p, 25 - p.hold, "throw-in"); return null; }
+			const TH = 25 + restartPace(p, 25);
+			if (++p.hold < TH) { prepRelease(p, TH - p.hold, "throw-in"); return null; }
 			prepDone(p);
 			const mates = outfield(p.team).filter(m => m !== p && dist(m, p) < 330 * Math.sqrt(S));
 			const m = mates.sort((a, b) => (openness(b) - dist(b, p) * 0.2) - (openness(a) - dist(a, p) * 0.2))[0];
@@ -473,7 +483,10 @@
 			// A second or so with the ball, so the team can spread out before he plays it. The computer's
 			// keeper wastes time when his side leads in the last ten minutes: four to ten seconds.
 			const wasting = p.team === 1 && score[1] > score[0] && minuteNow() >= 80 && !setPiece;
-			if (!p.holdFor) { p.gkPlan = gkPlan(p, wasting); p.holdFor = p.gkPlan.H; }   // a look, then short or long (30a)
+			if (!p.holdFor) {
+				p.gkPlan = gkPlan(p, wasting); p.holdFor = p.gkPlan.H;   // a look, then short or long (30a)
+				if (setPiece && setPiece.kind === "goalkick") { p.holdFor = Math.max(30, Math.min(KEEPER_LIMIT - 120, p.holdFor + restartPace(p, p.holdFor))); }   // (a goal kick taken slowly or quickly; never near the eight seconds, which are for the ball in his hands)
+			}
 			const H = p.holdFor;
 			// The Premier League's eight-second rule: the referee counts down the last five out loud
 			// (from three seconds in), and a keeper who holds it longer gives away a corner.
