@@ -107,7 +107,19 @@ const ch = await page.evaluate(async () => {
 	await new Promise(r => setTimeout(r, 1200));
 	const u = F.crowdU(); return { chant: Array.from(u.uChant.value), beat: Array.from(u.uBeat.value) };
 });
-check("a chant from the away end lifts that end in 3D, scarves up, on its own beat", ch.chant[1] > 0.4 && ch.chant[0] < 0.05 && ch.chant[3] === 1 && ch.beat[1] > 0, JSON.stringify(ch));
+check("a chant from the away end lifts that end in 3D, scarves up, on its own beat", ch.chant[1] > 0.25 && ch.chant[0] < 0.05 && ch.chant[3] === 1 && ch.beat[1] > 0, JSON.stringify(ch));
+// Open play: a song from the home end is the singing section only (a low level); the party after a goal is the whole end.
+const calm = await page.evaluate(async () => {
+	const F = window.__ff, u = F.crowdU(); F.resetFeel(); u.uHome.value = 0;
+	const st = F.state; F.state = "play"; F.feelChant3D(0, "song", 1, 1);
+	await new Promise(r => setTimeout(r, 1500));
+	const song = u.uChant.value[0], home = u.uHome.value;
+	F.feelChant3D(0, "party", 1, 1);
+	await new Promise(r => setTimeout(r, 1500));
+	const party = u.uChant.value[0]; F.state = st; F.resetFeel();
+	return { song, party, home };
+});
+if (calm.home < 0.15) { check("in open play only a singing section joins a song; the party after a goal is the whole end", calm.song > 0.1 && calm.song < 0.5 && calm.party > calm.song + 0.2, JSON.stringify(calm)); }
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close(); server.stop();
 process.exit(done() ? 1 : 0);

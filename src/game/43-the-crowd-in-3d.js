@@ -250,10 +250,16 @@
 					// (0 clapping, 1 scarves up, 2 fists on the beat, 3 arms up swaying, 4 jumping); uBeat their beats, one per
 					// end, so a whole end moves together. Most of an end joins in; in the main stand about half the home fans.
 					float isA = step(side, 0.25), isH = step(0.75, side), isM = 1.0 - isA - isH;
-					float chL = (isA * uChant.y + isH * uChant.x + isM * uChant.x * step(0.45, h2) * 0.8) * step(0.1, h4);
+					// How loud says how many: quiet (open play) it is the singing section, about a third of the end, and nobody
+					// in the main stand; loud (a goal, a big moment) nearly all of the end and half the home fans along the side.
+					float chRaw = isA * uChant.y + (isH + isM) * uChant.x;
+					float chJoin = step(1.0 - clamp(chRaw * 1.25 - 0.1, 0.0, 1.0), h4) * (1.0 - isM * (1.0 - step(0.45, h2) * smoothstep(0.5, 0.8, chRaw)));
+					float chL = chJoin * (0.45 + 0.55 * chRaw) * smoothstep(0.0, 0.1, chRaw) * (1.0 - 0.2 * isM);
 					float chK = isA > 0.5 ? uChant.w : uChant.z, bp = isA > 0.5 ? uBeat.y : uBeat.x;
 					float chClap = chL * (1.0 - step(0.5, chK)), chScarf = chL * step(0.5, chK) * (1.0 - step(1.5, chK));
 					float chPump = chL * step(1.5, chK) * (1.0 - step(2.5, chK)), chSway = chL * step(2.5, chK) * (1.0 - step(3.5, chK)), chJump = chL * step(3.5, chK);
+					float twirl = smoothstep(0.35, 0.7, up) * step(0.5, aAcc.z) * step(0.5, h3);   // a goal for them: half the scarves go up and round
+					chScarf = max(chScarf, twirl);
 					float noScarf = 1.0 - step(0.5, aAcc.z); chSway += chScarf * noScarf; chScarf *= 1.0 - noScarf;   // (scarves up without a scarf: arms up, swaying)
 					stand = max(stand, smoothstep(0.2, 0.6, chL) * step(0.25, h1 + standy));
 					armsUp = max(armsUp, chPump + chSway);
@@ -277,7 +283,7 @@
 					// Folded away: the scarf without one, the hat (and a cap's peak) without one.
 					if ((ptv == 10 && aAcc.z < 0.5) || (ptv == 11 && mod(aAcc.y, 4.0) < 0.5) || (ptv == 13 && abs(mod(aAcc.y, 4.0) - 2.0) > 0.5)) { transformed = vec3(0.0, 9.5, -0.5); }
 					if (ptv == 11 && abs(mod(aAcc.y, 4.0) - 2.0) < 0.5) { transformed.y = 10.5 + (transformed.y - 10.5) * 0.8; }   // a cap sits lower than a beanie
-					if (ptv == 10 && chScarf > 0.3) { transformed = vec3(position.x * 2.3, position.y + 5.6, 0.7 + position.z * 0.12); }   // the scarf up between his hands
+					if (ptv == 10 && chScarf > 0.3) { transformed = vec3(position.x * 2.3 + twirl * sin(t * 9.0 + phase * 6.2832) * 1.3, position.y + 5.6 + twirl * 0.6, 0.7 + position.z * 0.12 + twirl * cos(t * 9.0 + phase * 6.2832) * 1.1); }   // the scarf up between his hands
 					if (ptv == 0 || ptv == 14) { transformed.y *= 1.0 + 0.45 * stand; }
 					if (body) { transformed.y += 3.3 * stand - down * 1.2; transformed.z += down * 0.8; }
 					if (headP) { transformed.x += (h2 - 0.5) * 0.7 * (1.0 - up); transformed.z += (h1 - 0.5) * 0.5; transformed.y -= down * 0.5 * step(0.5, h3); }   // a head turned to a neighbour, or forward; hung on a goal against
@@ -607,17 +613,18 @@
 		tp.pts.material.opacity = clamp(tp.t / 1.5, 0, 0.95);
 		if (tp.t <= 0) { tp.pts.visible = false; }
 	}
-	function throwTape3D () {
+	function throwTape3D (second) {
 		const tp = G3.tape;
 		if (!tp || reduceMotion || bulkSim) { return; }
 		const a = tp.pts.geometry.attributes.position.array, vel = tp.vel, n = a.length / 3;
-		for (let i = 0; i < n; i++) {
+		// (the second volley: every other piece goes up again, the rest are still coming down)
+		for (let i = second ? 1 : 0; i < n; i += second ? 2 : 1) {
 			const e = tp.ends[i % tp.ends.length], r = Math.random;
 			a[i * 3] = e.x + (r() - 0.5) * 20; a[i * 3 + 1] = e.y + 4 + r() * 10; a[i * 3 + 2] = e.z0 + (e.z1 - e.z0) * r();
 			vel[i * 3] = e.dir * (12 + r() * 30); vel[i * 3 + 1] = 25 + r() * 45; vel[i * 3 + 2] = (r() - 0.5) * 20;
 		}
 		tp.pts.geometry.attributes.position.needsUpdate = true;
-		tp.pts.visible = true; tp.t = 7;
+		tp.pts.visible = true; tp.t = 9;
 	}
 	// The stands' moods: excitement follows the match's heat; goals, chances and fouls give jolts that fade.
 	function animateCrowd3D () {
@@ -639,6 +646,7 @@
 		CROWD_U.uOla.value = reduceMotion ? 0 : m.ola;
 		m.tense = (m.tense || 0) + (lateNerves() * (1 - Math.max(0, m.home)) - (m.tense || 0)) * Math.min(1, k * 0.8);   // eased in over a few seconds
 		CROWD_U.uTense.value = reduceMotion ? 0 : m.tense;
+		if (G3.tape2 > 0) { G3.tape2 -= k; if (G3.tape2 <= 0 && state === "goal") { throwTape3D(true); } }
 		animateEnds3D(k); animateFlares3D(k); animateTifo3D(k);
 		CROWD_U.uOlaA.value = m.olaA || 0;
 		// The ends' chants and the fans gone home (37c).
@@ -661,7 +669,11 @@
 		const m = crowdMood, homeFans = homeSide;
 		if (kind === "goal") {
 			if (data) { staffReact("goal", { team: data.scorer, wild: data.wild, muted: data.muted, mgr: data.mgr }); }
-			if (data && data.scorer === homeFans) { m.home = 1; m.away = -1; m.wave = 1; throwTape3D(); lightFlares3D(); } else { m.away = 1; m.home = -1; }
+			// A goal: the scoring side's fans jump together on one beat for a few seconds (the home end and the home fans
+			// along the side; the away end for theirs), scarves round their heads; at home the paper goes up in two volleys.
+			const sEnd = data && data.scorer === homeFans ? 0 : 1;
+			if (typeof feelChant3D === "function" && feel && !bulkSim) { feelChant3D(sEnd, "party", 0.84); feel.chant[1 - sEnd] = null; }
+			if (sEnd === 0) { m.home = 1; m.away = -1; m.wave = 1; throwTape3D(); lightFlares3D(); G3.tape2 = 1.4; } else { m.away = 1; m.home = -1; }
 			m.ooh = 0;
 		} else if (kind === "near" || kind === "ooh") { m.ooh = 1; m.excite = Math.min(1, m.excite + 0.35); }
 		else if (kind === "roar") { if (!(data > 0.8)) { m.home = Math.max(m.home, 0.5 * (data || 0.5)); } }

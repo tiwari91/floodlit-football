@@ -173,7 +173,12 @@
 		if (!feel) { return [ 0, 0, 0, 0 ]; }
 		const now = performance.now(), out = [ 0, 0, 0, 0 ];
 		for (const end of [ 0, 1 ]) {
-			const c = feel.chant[end], on = c && now < c.until && (state === "play" || state === "goal" || state === "half") ? c.lvl * fansIn(end) : 0;
+			// In open play only a singing section joins in (a low level: 43 takes the share of the end from it); the whole
+			// end goes with it for a goal, the party after one, or a moment that has them up (a save, a big tackle).
+			const c = feel.chant[end];
+			const md = typeof crowdMood === "object" && crowdMood ? Math.max(0, end === 0 ? crowdMood.home : crowdMood.away) : 0;
+			const big = c && c.kind === "party" ? 1 : clamp(md * 1.6, 0, 1);
+			const on = c && now < c.until && (state === "play" || state === "goal" || state === "half") ? c.lvl * fansIn(end) * (0.4 + 0.6 * big) : 0;
 			feel.lvl[end] += (on - feel.lvl[end]) * Math.min(1, k * (on > feel.lvl[end] ? 3 : 1.2));
 			if (c) { feel.beat[end] = (feel.beat[end] + k * Math.PI * 2 / c.beat) % (Math.PI * 64); }
 			out[end] = feel.lvl[end]; out[end + 2] = c ? CHANT_POSE[c.kind] ?? 0 : 0;
