@@ -169,9 +169,10 @@
 	// A shoulder check: how far into a quick look over the shoulder he is (0 to 1 and back over about
 	// half a second), every two to four seconds, more often when his side has the ball (he is scanning
 	// for space). From the match frame and his own seed, so the same moment always draws the same way.
-	function shoulderCheck3 (p, ours) {
+	// busy: he is near the ball, where the next pass may well be his: he looks twice as often.
+	function shoulderCheck3 (p, ours, busy) {
 		const seed = p.build && p.build.seed !== undefined ? p.build.seed : ((p.idx || 0) * 0.37) % 1;
-		const period = Math.round((ours ? 130 : 200) + 110 * seed), len = 30;
+		const period = Math.round(((ours ? 130 : 200) + 110 * seed) * (busy ? 0.5 : 1)), len = 30;
 		const t = ((frame + Math.round(seed * 997)) % period + period) % period;
 		return t < len ? Math.sin(Math.PI * t / len) ** 2 : 0;
 	}

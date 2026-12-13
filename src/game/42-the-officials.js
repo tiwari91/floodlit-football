@@ -180,8 +180,21 @@
 		// Shoulder checks: off the ball in open play, every few seconds a quick look over the shoulder away
 		// from the ball (to see who is behind him), as a midfielder does before the ball comes. Timed from the
 		// match frame and his own seed, so it is the same each time it is drawn; none in a replay.
-		const chk = p.role !== "gk" && p.team >= 0 && ball.owner && ball.owner !== p && p !== receiver && state === "play" && !replayOn() && !acting && dBall > 90 * S && dBall < 900 * S ? shoulderCheck3(p, ball.owner.team === p.team) : 0;
-		if (chk > 0) { yaw = lerp3(yaw, (relB >= 0 ? 1 : -1) * 1.15, chk); }
+		let chk = p.role !== "gk" && p.team >= 0 && ball.owner && ball.owner !== p && p !== receiver && state === "play" && !replayOn() && !acting && dBall > 90 * S && dBall < 900 * S ? shoulderCheck3(p, ball.owner.team === p.team, ball.owner.team === p.team && dBall < 320 * S) : 0;
+		let side = relB >= 0 ? 1 : -1;
+		// The man a pass is played to: one quick look over his shoulder while it is on its way (when there is time:
+		// not for a ball that is on him at once), toward the nearest opponent behind him if there is one, else away
+		// from the ball, so he knows which way to take it.
+		if (!chk && !ball.owner && (p === receiver || p === ball.intended) && p.team >= 0 && p.role !== "gk" && state === "play" && !replayOn() && !acting) {
+			const sp = Math.hypot(ball.vx || 0, ball.vy || 0), eta = sp > 1 ? dBall / sp : 99;
+			if (eta > 18 && eta < 52) {
+				chk = Math.sin(Math.PI * (52 - eta) / 34) ** 2;
+				let opp = null, od = 200 * S;
+				for (const q of players) { if (q.team === 1 - p.team && q.role !== "gk") { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < od) { od = d; opp = q; } } }
+				if (opp) { const relO = wrapA(Math.atan2(opp.y - p.y, opp.x - p.x) - face); if (Math.abs(relO) > 1.0) { side = relO >= 0 ? -1 : 1; } }
+			}
+		}
+		if (chk > 0) { yaw = lerp3(yaw, side * 1.15, chk); }
 		const mir = WX(1) < WX(0) ? -1 : 1;
 		rig.mir = mir;   // the pose needs it to tell his left from his right
 		const ride = st3 && st3.man && stretcher.p === p ? st3.man : null;   // on the stretcher: lying along it
