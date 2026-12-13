@@ -32,12 +32,15 @@ const r = await page.evaluate(() => {
 	const pk = [ un(3), un(7), un(15) ], band = pk.map(q => q[0]), sh = pk.map(q => q[1]), mainRgb = ms.split(",").map(Number);
 	const bandDiff = Math.hypot(band[0] - sh[0], band[1] - sh[1], band[2] - sh[2]), shortsOff = Math.hypot(sh[0] - mainRgb[0], sh[1] - mainRgb[1], sh[2] - mainRgb[2]);
 	const ky = rig.body.geometry.attributes.aKit.array; let kyBad = 0; for (let v = 0; v < reg.length; v++) { if ((reg[v] === 2 && ky[v * 4 + 1] > 0.5) || (reg[v] === 1 && ky[v * 4 + 1] < 0.5)) { kyBad++; } }
-	return { bandDiff: +bandDiff.toFixed(3), shortsOff: +shortsOff.toFixed(4), kyBad, sN: shorts.n, sOut, sIn, bN: boots.n, bLow, bLowOdd, bSide, sKinds: Object.keys(shorts.m).length, bKinds: Object.keys(boots.m).length };
+	const un8 = k => { const p = e[k], b = Math.floor(p / 65536), g = Math.floor((p - b * 65536) / 256); return [ p - b * 65536 - g * 256, g, b ].map(q => (q / 255) ** 2); };
+	const off = (c, keyStr) => { const m = keyStr.split(",").map(Number); return +Math.hypot(c[0] - m[0], c[1] - m[1], c[2] - m[2]).toFixed(4); };
+	const socks = tally(3), bootOff = off(un8(6), mb), sockOff = off(un8(5), main(socks));
+	return { bootOff, sockOff, bandDiff: +bandDiff.toFixed(3), shortsOff: +shortsOff.toFixed(4), kyBad, sN: shorts.n, sOut, sIn, bN: boots.n, bLow, bLowOdd, bSide, sKinds: Object.keys(shorts.m).length, bKinds: Object.keys(boots.m).length };
 });
 check("the shorts carry a band in another colour (drawn per pixel, its colour sent with the kit)", r.bandDiff > 0.08, JSON.stringify(r));
 check("the shorts' own points are all one colour (no smear of the band across them)", r.sIn === 0 && r.sOut === 0, JSON.stringify(r));
 check("the shorts' colour sent for the clean hem lines is the colour they are painted", r.shortsOff < 0.01 && r.kyBad === 0, JSON.stringify(r));
-check("the bottom of each boot is a sole in another colour", r.bLowOdd > r.bLow * 0.8, JSON.stringify(r));
-check("the side of the boot has a flash", r.bSide > 10 && r.bSide < r.bN * 0.3, JSON.stringify(r));
+check("the boot's own points are all one colour (its sole and stripes are drawn per pixel)", r.bKinds === 1 && r.bSide === 0, JSON.stringify(r));
+check("the boots' and socks' colours sent for those lines are the colours they are painted", r.bootOff < 0.02 && r.sockOff < 0.02, JSON.stringify(r));
 check("no page errors", errs.length === 0, errs.join(" | "));
 await browser.close(); process.exit(done() ? 1 : 0);

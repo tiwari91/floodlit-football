@@ -438,6 +438,10 @@
 		const out = pos.slice(), d = 4.35 - SHOULDER3, sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 		for (let v = 0; v < out.length / 3; v++) {
 			const y = pos[v * 3 + 1], z = pos[v * 3 + 2], az = Math.abs(z);
+			if (y < 7 && az < 5) {   // the calf in its sock, a tenth slimmer about its own middle (it was 15 cm deep before the shin pad)
+				const f = 1 - 0.1 * sm(1.6, 3.2, y) * (1 - sm(5.6, 7.0, y)), sg = Math.sign(z);
+				out[v * 3] = -0.72 + (pos[v * 3] + 0.72) * f; out[v * 3 + 2] = sg * (2.6 + (az - 2.6) * f);
+			}
 			if (y < 17) { continue; }
 			const neck = sm(24.3, 24.9, y) * (1 - sm(2.3, 3.3, az));
 			out[v * 3 + 2] = z - Math.sign(z) * d * sm(17, 21, y) * sm(1.5, 4.35, az) * (1 - neck);
@@ -941,7 +945,7 @@
 		// shadow from a lamp a long way off does; an even grey ellipse read as four dark legs round each man.
 		const lsc = document.createElement("canvas"); lsc.width = 64; lsc.height = 32;
 		const lsg = lsc.getContext && lsc.getContext("2d");
-		if (lsg) { const im = lsg.createImageData(64, 32); for (let y = 0; y < 32; y++) { for (let x = 0; x < 64; x++) { const u = x / 63, v = Math.abs(y / 31 - 0.5) * 2, a = Math.pow(1 - u, 1.4) * (1 - v * v) * Math.min(1, u * 8 + 0.3); im.data[(y * 64 + x) * 4 + 3] = Math.round(255 * a); } } lsg.putImageData(im, 0, 0); }
+		if (lsg) { const im = lsg.createImageData(64, 32); for (let y = 0; y < 32; y++) { for (let x = 0; x < 64; x++) { const u = x / 63, v = Math.abs(y / 31 - 0.5) * 2, f = Math.min(1, u * 7), a = Math.pow(1 - u, 1.4) * (1 - v * v) * (1 - v * v) * f * f * (3 - 2 * f) * 1.25;   /* soft at the foot end too: it began at a third of its strength, a straight dark edge behind his heels */ im.data[(y * 64 + x) * 4 + 3] = Math.round(255 * a); } } lsg.putImageData(im, 0, 0); }
 		const longs = new T.InstancedMesh(G3.geo.shadow, new T.MeshBasicMaterial({ color: 0x000000, map: lsg ? new T.CanvasTexture(lsc) : null, transparent: true, opacity: lsg ? 0.2 : 0.12, depthWrite: false }), MAXF3 * 4);
 		// The contact shadow where each boot meets the grass (Medium and High): small and dark, the grass in the
 		// shade of the foot itself, so he stands on the pitch rather than over it.
@@ -1910,7 +1914,7 @@
 	//   column 3: the shirt's hem, swinging (x forward, y up, z out to his left side 0), in rig units.
 	// aKit, per point and the same for every figure: x the shin pad's bulge, z how much the build moves it,
 	// w how loose the shirt hangs there (its hem).
-	const KIT_BONE3 = 17, SHORTS_HEM3 = [ 9.9, 10.42 ], SHIRT_HEM3 = 16.0;   // (the shorts end at this height on the body at rest; their band reaches up to this)
+	const KIT_BONE3 = 17, SHORTS_HEM3 = [ 9.9, 10.42 ], SHIRT_HEM3 = 16.0, SOCK_TOP3 = [ 5.45, 5.82 ], ANKLE3 = 1.145;   // (the shorts end at this height on the body at rest; their band reaches up to this)
 	function kitWeights3D (nv, pos, nor, reg) {
 		const out = new Float32Array(nv * 4), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 		for (let v = 0; v < nv; v++) {
@@ -1924,7 +1928,7 @@
 			else if (g !== 6 && y > 21 && az > 4.0) { b = sm(4.0, 5.2, az) * (0.6 - 0.25 * sm(9.5, 12, az)) * (1 - sm(13.2, 14.2, az)); }
 			if ((g === 1 || g === 7) && y > 16 && az < 5.2) { b = Math.max(b, 0.55 * nz * nz * (1 - sm(23.2, 24.4, y)) * (1 - sm(4.0, 5.2, az))); }
 			out[v * 4 + 2] = b;
-			out[v * 4 + 1] = g === 1 || g === 7 ? 1 : 0;   // shirt (for the clean line where it meets the shorts)
+			out[v * 4 + 1] = g === 1 || g === 7 || g === 3 ? 1 : 0;   // shirt, or sock (for the clean lines where they meet the shorts and the boot)
 			// the shirt hangs loose over the shorts: its hem stands off the body and swings
 			if (g === 1 && y < 19.2 && az < 5) { out[v * 4 + 3] = sm(19.2, 16.6, y); }
 		}
@@ -1932,14 +1936,16 @@
 	}
 	function kitLine3D (sh) {
 		sh.vertexShader = sh.vertexShader
-			.replace("#include <common>", "#include <common>\nattribute vec4 aKit; varying vec3 vTrim; varying vec3 vTape; varying vec4 vKitP; varying vec3 vBand; varying vec3 vShortsC; varying float vKy;")
+			.replace("#include <common>", "#include <common>\nattribute vec4 aKit; varying vec4 vTrimK; varying vec4 vKitP; flat varying vec3 vPkA; flat varying vec3 vPkB;")
 			.replace("#include <begin_vertex>", `#include <begin_vertex>
-				vTrim = vec3(0.0); vTape = vec3(0.0); vKitP = vec4(0.0, 0.0, 0.0, 1.0); vBand = vec3(-1.0); vShortsC = vec3(0.0); vKy = aKit.y;
+				vTrimK = vec4(0.0, 0.0, 0.0, aKit.y); vKitP = vec4(0.0, 0.0, 0.0, 1.0); vPkA = vec3(-1.0); vPkB = vec3(0.0);
 				#ifdef USE_SKINNING
 				{
 					mat4 kP = getBoneMatrix(${KIT_BONE3.toFixed(1)});
-					vTrim = kP[0].rgb; vTape = kP[1].rgb; vKitP = kP[2]; // (two colours in the spare corner of three columns: the band low, the shorts high, 12 bits each of the square root)
-					{ vec3 pk = vec3(kP[0].w, kP[1].w, kP[3].w), hi = floor(pk / 4096.0); vBand = (pk - hi * 4096.0) / 4095.0; vBand *= vBand; vShortsC = hi / 4095.0; vShortsC *= vShortsC; }
+					// The trim; the rest of the kit's colours packed, the same for every point of him (flat) and unpacked per
+					// pixel: vPkA the band of the shorts (low) and the shorts (high), 12 bits each of the square root;
+					// vPkB the sock tape, the socks and the boots, 8 bits a channel of the square root.
+					vTrimK.rgb = kP[0].rgb; vKitP = kP[2]; vPkA = vec3(kP[0].w, kP[1].w, kP[3].w); vPkB = kP[1].rgb;
 					// the shin pad, his build, and the shirt standing off the body at the hem
 					transformed += normal * (aKit.x * 0.24 + aKit.z * 0.26 * kP[2].x + aKit.w * 0.18);
 					// the hem swinging: the side it swings toward goes the whole way, the other side (pressed to him) a quarter
@@ -1948,8 +1954,15 @@
 				}
 				#endif`);
 		sh.fragmentShader = sh.fragmentShader
-			.replace("#include <common>", "#include <common>\nvarying vec3 vTrim; varying vec3 vTape; varying vec4 vKitP; varying vec3 vBand; varying vec3 vShortsC; varying float vKy;")
+			.replace("#include <common>", "#include <common>\nvarying vec4 vTrimK; varying vec4 vKitP; flat varying vec3 vPkA; flat varying vec3 vPkB;\nvec3 ffUn8 (float p) { float b = floor(p / 65536.0), g = floor((p - b * 65536.0) / 256.0); vec3 c = vec3(p - b * 65536.0 - g * 256.0, g, b) / 255.0; return c * c; }")
 			.replace("#include <color_fragment>", `#include <color_fragment>
+				vec3 vTrim = vTrimK.rgb, vBand = vec3(-1.0), vShortsC = vec3(0.0), vTape = vec3(0.0), vSockC = vec3(0.0), vBootC = vec3(0.0); float vKy = vTrimK.w;   // vKy: how much shirt (or sock) this pixel's colour holds
+				if (vPkA.r >= 0.0) { vec3 pHi = floor(vPkA / 4096.0); vBand = (vPkA - pHi * 4096.0) / 4095.0; vBand *= vBand; vShortsC = pHi / 4095.0; vShortsC *= vShortsC; vTape = ffUn8(vPkB.r); vSockC = ffUn8(vPkB.g); vBootC = ffUn8(vPkB.b); }
+				// Where the sock meets the boot: the colour ran from one to the other over a wide, uneven strip of triangles.
+				// A level line at the ankle, sock above and boot below.
+				if (vBand.r >= 0.0 && abs(vCp.z) < 5.2 && vCp.y > 0.5 && vCp.y < 1.9 && vKy > 0.002 && vKy < 0.998) {
+					diffuseColor.rgb = mix(vBootC, vSockC, smoothstep(-0.7, 0.7, (vCp.y - ${ANKLE3.toFixed(2)}) / max(fwidth(vCp.y), 0.0001)));
+				}
 				// The shorts' hem and the band round it, decided for each pixel from its height on the body at rest: painted
 				// by point, the band and the hem were a smear across the triangles (a blurred stripe, a ragged edge to the thigh).
 				// Where the shirt meets the shorts: the model's line dipped at the front and rose in steps to the back, and
@@ -1960,6 +1973,23 @@
 				if (vBand.r >= 0.0 && abs(vCp.z) < 5.5 && vCp.y > 15.0 && vCp.y < 18.3 && vKy > 0.002 && vKy < 0.998) {
 					float sw = max(fwidth(vCp.y), 0.0001);
 					diffuseColor.rgb = mix(vShortsC, clamp((diffuseColor.rgb - (1.0 - vKy) * vShortsC) / max(vKy, 0.04), 0.0, 1.0), smoothstep(-0.7, 0.7, (vCp.y - ${SHIRT_HEM3.toFixed(2)}) / sw));
+				}
+				// The boot's small details, per pixel too (painted by point, the flash on its side was a jagged blot): a
+				// sole in a second colour (light on a dark boot, dark on a light one) and two slanted stripes on its outer side.
+				if (vBand.r >= 0.0 && abs(vCp.z) < 5.2 && vCp.y < ${ANKLE3.toFixed(3)} && vKitP.w < 0.5) {
+					vec3 bDet = dot(vBootC, vec3(0.3, 0.59, 0.11)) > 0.21 ? vec3(0.02, 0.022, 0.025) : vec3(0.76, 0.78, 0.8);
+					float bU = vCp.y - 0.42 - 0.45 * (vCp.x - 0.5), bW = max(fwidth(bU), 0.0001);
+					float bSt = (1.0 - smoothstep(-0.7, 0.7, (abs(bU) - 0.075) / bW)) + (1.0 - smoothstep(-0.7, 0.7, (abs(bU - 0.27) - 0.05) / bW));
+					bSt *= smoothstep(2.72, 2.9, abs(vCp.z)) * smoothstep(-0.75, -0.6, vCp.x) * (1.0 - smoothstep(1.85, 2.0, vCp.x)) * smoothstep(0.1, 0.18, vCp.y) * (1.0 - smoothstep(0.92, 1.0, vCp.y));
+					float bSole = 1.0 - smoothstep(-0.7, 0.7, (vCp.y + 0.05) / max(fwidth(vCp.y), 0.0001));
+					diffuseColor.rgb = mix(diffuseColor.rgb, bDet, max(bSole, clamp(bSt, 0.0, 1.0)));
+				}
+				// The top of the sock, and the band of trim round it, the same way (the points of that band are painted as
+				// sock: paintBody3D): the sock's top was a ragged ring, the band a smear between two rows of points.
+				if (vBand.r >= 0.0 && abs(vCp.z) < 5.2 && vCp.y > 5.0 && vCp.y < 7.0) {
+					float qw = max(fwidth(vCp.y), 0.0001), qTop = smoothstep(-0.7, 0.7, (vCp.y - ${SOCK_TOP3[1].toFixed(2)}) / qw);
+					float qBand = smoothstep(-0.7, 0.7, (vCp.y - ${SOCK_TOP3[0].toFixed(2)}) / qw) * (1.0 - qTop) * step(vKitP.w, 0.5);
+					diffuseColor.rgb = mix(mix(diffuseColor.rgb, vTrim, qBand), vSkinC, qTop);
 				}
 				if (vBand.r >= 0.0 && abs(vCp.z) < 5.2 && vCp.y > 8.6 && vCp.y < 11.2) {
 					float hw = max(fwidth(vCp.y), 0.0001), hOn = smoothstep(-0.7, 0.7, (vCp.y - ${SHORTS_HEM3[0].toFixed(2)}) / hw);
@@ -2022,7 +2052,7 @@
 				sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aPuff;")
 					.replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed += normal * aPuff;");
 			};
-			mat.customProgramCacheKey = () => (v2 ? "ff-body2t" : "ff-bodyt");
+			mat.customProgramCacheKey = () => (v2 ? "ff-body2w" : "ff-bodyw");
 			for (const r of rigs) {
 				const g = new T.BufferGeometry();
 				g.setAttribute("position", aPos); g.setAttribute("aRest", aRest); g.setAttribute("normal", aNor); g.setAttribute("skinIndex", aJo); g.setAttribute("skinWeight", aWe); g.setIndex(aIdx);
@@ -2144,7 +2174,7 @@
 	function kitDetail3D (region, x, y, z, rgb) {
 		const az = Math.abs(z);
 		if (region === 2) { return null; }   // (the band round the hem of the shorts is drawn per pixel: kitLine3D)
-		return y < -0.05 || (az > 2.85 && y > 0.25 && y < 0.9 && x > -0.9 && x < 2.2) ? rgb[10] : null;
+		return null;   // (the boot's sole and stripes too)
 	}
 	// A keeper's gloves on the modelled hand (region 6, at rest: arms out along z, palms down): a padded back in the
 	// glove's colour, a latex palm, and a broad strap round the wrist. Returns [ colour index, how far it stands
@@ -2174,6 +2204,7 @@
 			// The shirt, and round the neck: the model's broad band there is shirt too (it read as a dark yoke); the
 			// collar is a narrow band drawn per pixel under the neckline (kitLine3D), the skin put back above it.
 			if (r === 1 || (r === 7 && y > 20) || (r === 0 && NECK_ZONE3(x, y, z))) { c = shirtAt(x, y, z); }
+			else if (r === 7 && y < 9) { c = rgb[3]; }   // the sock's top: sock, the band of trim round it drawn per pixel (kitLine3D)
 			else if (r === 2 || r === 4) {
 				c = kitDetail3D(r, x, y, z, rgb) || c;
 				if (r === 2 && gk && Math.abs(z) > 2.6 && y < 15.6) { pf = 0.12 * Math.min(1, (Math.abs(z) - 2.6) / 0.8); }   // a keeper's padded shorts, at the hips
@@ -2211,7 +2242,7 @@
 			// this frame's values for the shader (kitLine3D): trim, tape, build, sleeves, the hem
 			const e = rig.bodyPrm.matrixWorld.elements, hem = rig.hem;
 			C.set(sh ? skin : trim); e[0] = C.r; e[1] = C.g; e[2] = C.b;
-			C.set(kit.tapeCol || "#f2f2ee"); e[4] = C.r; e[5] = C.g; e[6] = C.b;
+			{ const pk8 = c => { C.set(c); return Math.round(Math.sqrt(C.r) * 255) + Math.round(Math.sqrt(C.g) * 255) * 256 + Math.round(Math.sqrt(C.b) * 255) * 65536; }; e[4] = pk8(kit.tapeCol || "#f2f2ee"); e[5] = pk8(kit.socks || kit.shirt); e[6] = pk8(boots); }
 			e[8] = kit.bulk || 0; e[9] = kit.tape || 0; e[10] = kit.sleeves ? 0 : 1; e[11] = sh ? 1 : 0;
 			e[12] = hem ? hem[0] : 0; e[13] = hem ? hem[1] : 0; e[14] = hem ? hem[2] : 0;
 			{ C.set(stripe); const b3 = [ C.r, C.g, C.b ]; C.set(kit.shorts); const pk = (lo, hi) => Math.round(Math.sqrt(lo) * 4095) + Math.round(Math.sqrt(hi) * 4095) * 4096; e[3] = pk(b3[0], C.r); e[7] = pk(b3[1], C.g); e[15] = pk(b3[2], C.b); }   // the band round the hem of the shorts (in the spare corner of each column)
