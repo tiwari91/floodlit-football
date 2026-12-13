@@ -963,7 +963,7 @@
 		}
 		const kneeling = C.kneelAt >= 0 && T - C.kneelAt < 70;
 		if (C.kneelAt >= 0 && T === C.kneelAt + 1 && sc === homeSide) { roar(0.7); }   // the slide brings the fans up again
-		const home = T > (C.style === 7 ? 450 : 300) + (C.rp || 0) + (varCheck ? VAR_LEN : 0);   // back for the restart (later when there is a replay first, or after the run to the bench)
+		const home = T > (C.style === 7 ? 450 : 360) + (C.rp || 0) + (varCheck ? VAR_LEN : 0);   // back for the restart (later when there is a replay first, or after the run to the bench)
 		for (const p of players) {
 			let tx = p.x, ty = p.y, spd = 0, acc = ACC_AI;
 			const scored = p.team === sc;
@@ -1012,7 +1012,7 @@
 					const d = dist(p, hero);
 					// Far off, they run to where he is going (he may be off to the fans or the bench), not where he is.
 					const lead = d > 120 ? Math.min(90, d / (BASE_SPD * 1.6)) * 0.85 : 0;
-					if (d > 36) { tx = clamp(hero.x + hero.vx * lead, CELEB_EDGE, FW - CELEB_EDGE); ty = clamp(hero.y + hero.vy * lead, CELEB_EDGE, FH - CELEB_EDGE); spd = BASE_SPD * (d > 120 ? (wild ? 1.65 : 1.45) : 0.85); }
+					if (d > 36) { tx = clamp(hero.x + hero.vx * lead, CELEB_EDGE, FW - CELEB_EDGE); ty = clamp(hero.y + hero.vy * lead, CELEB_EDGE, FH - CELEB_EDGE); spd = BASE_SPD * (d > 120 ? (wild ? 1.85 : 1.75) : 0.9); }   // (1.45 before: most of them were still on their way when the replay cut in)
 					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 20 : 120) && !(p.jump > 0) && Math.random() < (wild ? 0.09 : 0.04)) { p.jump = JUMP; }
 				}
 			} else if (scored) {   // their keeper wanders out of his goal

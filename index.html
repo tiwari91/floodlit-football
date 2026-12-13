@@ -2474,7 +2474,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	const NEAR_BALL = 12;               // frames: a teammate this close to the ball is on it, and control goes to him
 	const NEAR_GUARD = 30;              // frames before a near-ball switch may hand back to the man it just left
 	const STEER_RECENT = 24;            // frames since the last direction input that still count as steering (0.4 s)
-	const GOAL_CELEB = 420;             // frames of goal celebration (7 s); any key or tap skips it
+	const GOAL_CELEB = 480;             // frames of goal celebration (8 s: a second longer, so his team-mates are seen reaching him); any key or tap skips it
 	const FALL_T = 55, DIVE_T = 26, THROW_T = 20;   // frames: a fouled player down and up, a keeper's dive, a throw-in's arms
 	const ASSIST_ANGLE = 0.62;          // ~35 degrees either side of the goal
 	const LUNGE_CD = 45;
@@ -13528,7 +13528,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		const kneeling = C.kneelAt >= 0 && T - C.kneelAt < 70;
 		if (C.kneelAt >= 0 && T === C.kneelAt + 1 && sc === homeSide) { roar(0.7); }   // the slide brings the fans up again
-		const home = T > (C.style === 7 ? 450 : 300) + (C.rp || 0) + (varCheck ? VAR_LEN : 0);   // back for the restart (later when there is a replay first, or after the run to the bench)
+		const home = T > (C.style === 7 ? 450 : 360) + (C.rp || 0) + (varCheck ? VAR_LEN : 0);   // back for the restart (later when there is a replay first, or after the run to the bench)
 		for (const p of players) {
 			let tx = p.x, ty = p.y, spd = 0, acc = ACC_AI;
 			const scored = p.team === sc;
@@ -13577,7 +13577,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					const d = dist(p, hero);
 					// Far off, they run to where he is going (he may be off to the fans or the bench), not where he is.
 					const lead = d > 120 ? Math.min(90, d / (BASE_SPD * 1.6)) * 0.85 : 0;
-					if (d > 36) { tx = clamp(hero.x + hero.vx * lead, CELEB_EDGE, FW - CELEB_EDGE); ty = clamp(hero.y + hero.vy * lead, CELEB_EDGE, FH - CELEB_EDGE); spd = BASE_SPD * (d > 120 ? (wild ? 1.65 : 1.45) : 0.85); }
+					if (d > 36) { tx = clamp(hero.x + hero.vx * lead, CELEB_EDGE, FW - CELEB_EDGE); ty = clamp(hero.y + hero.vy * lead, CELEB_EDGE, FH - CELEB_EDGE); spd = BASE_SPD * (d > 120 ? (wild ? 1.85 : 1.75) : 0.9); }   // (1.45 before: most of them were still on their way when the replay cut in)
 					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 20 : 120) && !(p.jump > 0) && Math.random() < (wild ? 0.09 : 0.04)) { p.jump = JUMP; }
 				}
 			} else if (scored) {   // their keeper wanders out of his goal
@@ -26714,7 +26714,7 @@ function blockTry3 (p, dir, m) {
 	   The match clock is stopped throughout, as it is for any goal. */
 	const REC_F = [ "x", "y", "dir", "stride", "runAmt", "vx", "vy", "kickA", "kickPow", "jump", "slideAI", "fall", "dive", "diveSide", "throwA", "idlePh", "shuf", "celebA", "kneel", "sulk", "celebK", "hug", "windUp", "windN", "kickLoft", "lungeCd", "diveCd", "plant", "pokeA", "diveHit", "diveL", "diveH" ];
 	const REC_N = 360, REC_P = 24, REC_W = REC_P * REC_F.length + 5 + 15 + 2;   // frames kept, players, floats a frame (the ball, the officials, who has it and who last touched it)
-	const REPLAY_AT = 230, REPLAY_BENCH = 220, REPLAY_BEFORE = 150, REPLAY_AFTER = 28, REPLAY_SPEED = 0.64;
+	const REPLAY_AT = 280, REPLAY_BENCH = 220, REPLAY_BEFORE = 150, REPLAY_AFTER = 28, REPLAY_SPEED = 0.64;
 	const REPLAY_FR = Math.round((REPLAY_BEFORE + REPLAY_AFTER) / REPLAY_SPEED);   // frames on screen
 	const rec = { buf: null, who: new Array(REC_N), head: 0, n: 0 };
 	let replay = null;   // { end, len, left (frames still to record), angle, goalX, shotY }

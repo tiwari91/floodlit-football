@@ -13,7 +13,7 @@
 	const NEAR_BALL = 12;               // frames: a teammate this close to the ball is on it, and control goes to him
 	const NEAR_GUARD = 30;              // frames before a near-ball switch may hand back to the man it just left
 	const STEER_RECENT = 24;            // frames since the last direction input that still count as steering (0.4 s)
-	const GOAL_CELEB = 420;             // frames of goal celebration (7 s); any key or tap skips it
+	const GOAL_CELEB = 480;             // frames of goal celebration (8 s: a second longer, so his team-mates are seen reaching him); any key or tap skips it
 	const FALL_T = 55, DIVE_T = 26, THROW_T = 20;   // frames: a fouled player down and up, a keeper's dive, a throw-in's arms
 	const ASSIST_ANGLE = 0.62;          // ~35 degrees either side of the goal
 	const LUNGE_CD = 45;
