@@ -232,6 +232,23 @@
 	// Is a loose ball on its way into this keeper's goal? Where will it cross his line?
 	function shotAt (p) {
 		if (ball.owner) { return null; }
+		// A ball lifted over the wall (30, liftShot) curls, dips and slows: flown forward as stepBall flies it, to where
+		// it passes him (near) and where it crosses his line. Read on a straight line at the pace it has now, a curler
+		// looked to be going wide until the last few frames, so he stood and watched it bend in and dived after it.
+		if (ball.lift && (ball.z > 0 || ball.vz > 0)) {
+			const lineX = p.team === 0 ? 20 : FW - 20, dn = p.team === 0 ? -1 : 1, dr = ball.dipR || 0, ak = ball.airK || 1;
+			let x = ball.x, y = ball.y, z = ball.z || 0, vx = ball.vx, vy = ball.vy, vz = ball.vz || 0, ct = ball.curlT || 0, dg = ball.dipG || 0, near = null;
+			for (let k = 1; k <= 110; k++) {
+				x += vx; y += vy; z += vz; vz -= GRAV + dg; if (dr) { dg = Math.min(DIP_MAX, dg + dr); }
+				if (ct > 0) { vx += ball.cax; vy += ball.cay; ct--; }
+				if (cond.wind.s) { const h = Math.min(1, Math.max(0, z) / 30); vx += cond.wind.ax * h; vy += cond.wind.ay * h; }
+				vx *= AIR_DRAG * ak; vy *= AIR_DRAG * ak;
+				if (!near && (x - p.x) * dn >= 0) { near = { x, y, z: Math.max(0, z), tt: k }; }
+				if ((x - lineX) * dn >= 0) { return y > GOAL_T - 25 && y < GOAL_B + 25 ? { y, tt: k, near: near || { x, y, z: Math.max(0, z), tt: k } } : null; }
+				if (z <= 0 && vz < 0) { break; }   // it has landed short: from there it is read like any other ball
+			}
+			return null;
+		}
 		const toward = p.team === 0 ? ball.vx < -3 : ball.vx > 3;
 		if (!toward) { return null; }
 		const lineX = p.team === 0 ? 20 : FW - 20, tt = (lineX - ball.x) / ball.vx;
@@ -247,6 +264,16 @@
 		if (cc) { return cc; }
 		// A shot on its way: go to where it will cross the line (better keepers read it earlier).
 		const sh = shotAt(p);
+		if (sh && sh.near) {
+			// Lifted over the wall: across to where it will pass him, and up for it at the height it comes in at, timed
+			// so that he is at full stretch as it gets there.
+			const n = sh.near, cy = clamp(n.y, GOAL_T - 10, GOAL_B + 10);
+			if (!(p.dive > 0) && !(p.diveCd > 0) && n.tt < 22 && (Math.abs(cy - p.y) > 15 || n.z > 30)) {
+				const lat = (cy - p.y) * Math.cos(p.dir) - (n.x - p.x) * Math.sin(p.dir);
+				p.dive = DIVE_T; p.diveSide = lat > 0 ? -1 : 1; p.diveCd = 70; p.diveHit = 0; p.diveL = lat; p.diveH = n.z;
+			}
+			return [ p.x, cy ];
+		}
 		if (sh) {
 			// Cut across the ball's path: the nearest point on it between here and the line.
 			const vx = ball.vx, vy = ball.vy, v2 = vx * vx + vy * vy || 1;
