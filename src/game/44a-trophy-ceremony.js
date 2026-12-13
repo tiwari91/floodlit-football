@@ -525,7 +525,7 @@
 			else if (kind === "fists") { for (let i = 0; i < 2; i++) { const pm = rm ? 0.5 : 0.5 + 0.5 * Math.sin(ph * 6.5 + i * Math.PI); cerArm3(r, i, w, 2.6, 28.4 + 4.2 * pm, O(i) * 5.2, -0.4, -0.5, O(i)); } }
 			else if (kind === "clapHigh") { const open = rm ? 0.4 : Math.abs(Math.sin(ph * 6.5)); for (let i = 0; i < 2; i++) { cerArm3(r, i, w, 2.6, 33, O(i) * (0.4 + 1.7 * open), 0.2, -0.3, O(i)); } }
 			else if (kind === "ooh") { for (let i = 0; i < 2; i++) { cerArm3(r, i, w, 6.2, 18.6 + (rm ? 0 : 0.7 * Math.sin(ph * 17 + i * 2)), O(i) * 3.6, -0.3, -1, O(i) * 0.6); } }   // hands out, fingers going: here it comes
-			else if (kind === "point" && P.pt) { const t = loc(P.pt[0], P.pt[1], P.pt[2]), dx = t[0], dyy = t[1] - 24.2, dz = t[2] - 4.35, l = Math.hypot(dx, dyy, dz) || 1; cerArm3(r, 1, w, dx / l * 10.3, 24.2 + dyy / l * 10.3, 4.35 + dz / l * 10.3, 0, -1, 0.3); cerArm3(r, 0, w, 2.6, 30.5 + (rm ? 0 : 1.6 * Math.sin(ph * 6.5)), -5.2, -0.4, -0.5, -1); }
+			else if (kind === "point" && P.pt) { const t = loc(P.pt[0], P.pt[1], P.pt[2]), dx = t[0], dyy = t[1] - 24.2, dz = t[2] - SHOULDER3, l = Math.hypot(dx, dyy, dz) || 1; cerArm3(r, 1, w, dx / l * 10.3, 24.2 + dyy / l * 10.3, 4.35 + dz / l * 10.3, 0, -1, 0.3); cerArm3(r, 0, w, 2.6, 30.5 + (rm ? 0 : 1.6 * Math.sin(ph * 6.5)), -5.2, -0.4, -0.5, -1); }
 			else if (kind === "hs" && P.hs) { const t = loc(P.hs[0], P.hs[1], P.hs[2]); cerArm3(r, 1, w, t[0], t[1], t[2], -0.2, -1, 0.6); }
 			else if (kind === "hold") { cerArm3(r, 0, w, 3.4, 18.6, -4.4, -0.3, -1, -0.6); }   // the next medal, ready in his other hand
 			else if (kind === "give" && P.give) { for (let i = 0; i < 2; i++) { const t = loc(P.give[i][0], P.give[i][1], P.give[i][2]); cerArm3(r, i, w, t[0], t[1], t[2], -0.2, -0.7, O(i)); } }
