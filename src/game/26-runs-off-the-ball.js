@@ -560,6 +560,10 @@
 			if (dg < 190 * Math.sqrt(S)) { shootAt(p, 0.85, FH / 2 + (Math.random() * 2 - 1) * FMT.goal * 0.35); return null; }
 			return [ goal.x, FH / 2 + (p.y - FH / 2) * 0.7 ];
 		}
+		// A trick under way (skillMove below): it runs its course before he thinks of anything else.
+		const sk = p.skill && frame - p.skill.f <= 1 ? p.skill : null;
+		if (sk) { const t = skillStep(p, sk, goal); if (t) { return t; } }
+		else if (p.skill) { p.skill = null; }
 		if (--p.think <= 0) {
 			p.think = Math.max(2, thinkOf(p) + (p.team === 1 ? lv.think : 0) + Math.round(6 * edge(1 - p.team) - 2 * edge(p.team)));   // rattled players dither; confident ones play quicker
 			// Wide in the final third: cross it into the box (from the byline, or early, from deeper, with runners going in: 30a).
@@ -642,7 +646,38 @@
 		const opp = players.filter(q => q.team !== p.team);
 		const block = opp.find(q => dist(q, p) < 75 && (q.x - p.x) * (goal.x - p.x) > 0);
 		if (block) { ty = p.y + (p.y > block.y ? 1 : -1) * 110 * (1 + 0.3 * driD(p)); }   // a dribbler goes round him sharper
+		// Squared up to a man: a flair player, a good dribbler most of all, tries a trick on him (skillMove).
+		if (block && !(p.skillCd > 0) && Math.random() < 0.012 * clamp(0.25 + 1.2 * flairOf(p), 0, 1.2) * (0.6 + driD(p))) { const t = skillMove(p, block, goal); if (t) { return t; } }
+		if (p.skillCd > 0) { p.skillCd--; }
 		return [ goal.x, clamp(ty, 30, FH - 30) ];
+	}
+	// Tricks on the ball, for a computer dribbler with a man in front of him: a step-over (a leg round the ball one
+	// way, away the other), a body feint (the shoulder dropped one way, away the other) or a drag-back (the sole
+	// rolls it back, and he turns off at an angle). Halfway through, the man is sold or not: his dribbling against the
+	// defender's reading of it; sold, he drifts the wrong way for a moment (p.sold, 27). p.skill: { kind, t, n, side,
+	// q, f } (side: the way he goes, +1 or -1 in y; f: the frame it was last run, so a lost ball ends it), drawn in 41.
+	const SKILL_N = { stepover: 26, feint: 18, drag: 30 };
+	function skillMove (p, q, goal, force) {
+		const r = Math.random(), kind = force || (r < 0.45 ? "stepover" : r < 0.8 ? "feint" : "drag");
+		const side = Math.abs(p.y - FH / 2) > FH * 0.38 ? (p.y > FH / 2 ? -1 : 1) : (p.y > q.y ? 1 : -1);   // (by the touchline, always back infield)
+		p.skill = { kind, t: 0, n: SKILL_N[kind], side, q, f: frame, done: false };
+		p.skillCd = 200 + Math.floor(Math.random() * 160);
+		tally.skills = (tally.skills || 0) + 1;
+		return skillStep(p, p.skill, goal);
+	}
+	function skillStep (p, sk, goal) {
+		sk.f = frame; sk.t++;
+		const fwd = goal.x > p.x ? 1 : -1, u = sk.t / sk.n;
+		if (u >= 1) { p.skill = null; return null; }
+		if (!sk.done && u >= 0.5) {
+			sk.done = true;
+			const q = sk.q, on = q && !steered(q) && dist(q, p) < 80 && !(q.fall > 0) && !(q.slideAI > 0);
+			const beat = clamp(0.33 + 0.35 * driD(p) + 0.1 * flairOf(p) - 0.25 * (defMul(q) - 1) - (sk.kind === "drag" ? 0.08 : 0), 0.15, 0.75);
+			if (on && Math.random() < beat) { q.sold = 10 + Math.round(6 * Math.max(0, driD(p))); q.soldX = 0; q.soldY = -sk.side * 0.7; tally.skillsWon = (tally.skillsWon || 0) + 1; }
+		}
+		// First half: slowing, and the shape of the trick (a drag-back stops and rolls it back); second half: away.
+		if (u < 0.5) { return sk.kind === "drag" ? [ p.x - fwd * 30, p.y ] : [ p.x + fwd * 30, p.y - sk.side * 12 ]; }
+		return sk.kind === "drag" ? [ p.x + fwd * 20, p.y + sk.side * 120 ] : [ p.x + fwd * 60, p.y + sk.side * 90 ];
 	}
 
 

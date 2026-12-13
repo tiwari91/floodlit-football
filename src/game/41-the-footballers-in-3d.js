@@ -1176,6 +1176,23 @@
 				go.crouch += 1.7 * J; go.back += 0.6 * J; go.wide += 1.2 * J; go.fwd[1] += 1.6 * J * sj; go.fwd[0] -= 1.6 * J * sj; go.toe[0] -= 0.12 * J; go.toe[1] -= 0.12 * J;   // low and side-on, feet apart, one foot ahead of the other, on the balls of his feet
 				for (let i = 0; i < 2; i++) { r.sh[i].rotation.x += OUT3(i) * 0.32 * J; r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.25, J); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.7, J); }
 			}
+			// A trick on the ball (26 skillMove): a step-over (the leg on the fake side swung round over the ball, the hips
+			// turned with it), a body feint (the shoulder dropped and the weight thrown that way), or a drag-back (the sole up
+			// on the ball and rolled back, then the hips turned away). Then he pushes off the other way.
+			const skp = o === p && p.skill && frame - p.skill.f <= 1 ? p.skill : null;
+			if (skp) {
+				const u = clamp(p.skill.t / p.skill.n, 0, 1), b = Math.sin(Math.PI * clamp(u / 0.5, 0, 1)), b2 = Math.sin(Math.PI * clamp((u - 0.5) / 0.5, 0, 1));
+				const fk = -p.skill.side * Math.cos(p.dir || 0) * (r.mir || 1) > 0 ? 1 : 0, sg = fk ? 1 : -1;   // fk: the foot on the side he fakes to
+				if (p.skill.kind === "stepover") {
+					go.lift[fk] += 3.2 * b; go.fwd[fk] += 2.6 * Math.sin(Math.PI * clamp(u / 0.5, 0, 1) * 0.9); go.crouch += 0.8 * b;
+					r.hips.rotation.y += 0.4 * sg * b; r.chest.rotation.x += 0.12 * sg * b; r.root.rotation.x += 0.12 * sg * b - 0.16 * sg * b2;
+				} else if (p.skill.kind === "feint") {
+					go.crouch += 1.1 * b; r.chest.rotation.x += 0.3 * sg * b; r.root.rotation.x += 0.16 * sg * b - 0.18 * sg * b2; r.neck.rotation.x -= 0.15 * sg * b;
+				} else {
+					go.fwd[1 - fk] += 3.5 * b; go.lift[1 - fk] += 2.0 * b; r.spine.rotation.z += 0.18 * b;   // the sole on the ball, rolling it back, weight back
+					r.hips.rotation.y -= 0.6 * sg * b2; r.chest.rotation.y -= 0.3 * sg * b2;
+				}
+			}
 			// Shielding: on the ball, slow, a man at his shoulder or behind: low, and the arm on that side out to hold him off.
 			let sw = 0, side = 1;
 			if (o === p && !gk) {

@@ -512,6 +512,7 @@
 			// A standing tackle that missed (contest): his weight is on the leg that went in. He carries on that way for
 			// a moment, slowing, before he can turn and go after the man who has gone past him.
 			if (p.missT > 0) { p.missT--; movePlayer(p, p.vx * 0.8, p.vy * 0.8); continue; }
+			if (p.sold > 0) { p.sold--; movePlayer(p, p.vx * 0.85 + (p.soldX || 0), p.vy * 0.85 + (p.soldY || 0)); continue; }   // sold by a trick (26 skillMove): a moment going the wrong way
 			// Down after a slide (slideStep): getting up, going nowhere but where the slide still carries him.
 			if (p.upT > 0 && !(p.lunge > 0) && !(p.slideAI > 0)) { p.upT--; if (p.slideCd > 0) { p.slideCd--; } movePlayer(p, 0, 0, cond.grip, 9); continue; }
 			// Fouled and on the grass (p.fall): he stays down until he is up, whatever the play does (a foul normally stops
@@ -871,6 +872,8 @@
 		}
 		// A heavy first touch: the ball runs a step further away for a moment (where a defender can nick it).
 		if (o.heavyT > 0) { ahead += 15 * clamp(o.heavyT / 18, 0, 1); }
+		// A trick (26 skillMove): the ball kept right under him while he works it.
+		if (o.skill && frame - o.skill.f <= 1) { ahead = Math.min(ahead, 13); }
 		// Turning with his first touch: a computer player, back to goal and room behind, comes round with it.
 		if (o.turnT > 0) { o.turnT--; if (!(o.team === 0 && players.indexOf(o) === ctrl)) { o.dir = turnToward(o.dir, o.turnTo, 0.2); } }
 		// The ball rolls to the spot at his feet rather than jumping there.

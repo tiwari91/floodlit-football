@@ -12382,6 +12382,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			if (dg < 190 * Math.sqrt(S)) { shootAt(p, 0.85, FH / 2 + (Math.random() * 2 - 1) * FMT.goal * 0.35); return null; }
 			return [ goal.x, FH / 2 + (p.y - FH / 2) * 0.7 ];
 		}
+		// A trick under way (skillMove below): it runs its course before he thinks of anything else.
+		const sk = p.skill && frame - p.skill.f <= 1 ? p.skill : null;
+		if (sk) { const t = skillStep(p, sk, goal); if (t) { return t; } }
+		else if (p.skill) { p.skill = null; }
 		if (--p.think <= 0) {
 			p.think = Math.max(2, thinkOf(p) + (p.team === 1 ? lv.think : 0) + Math.round(6 * edge(1 - p.team) - 2 * edge(p.team)));   // rattled players dither; confident ones play quicker
 			// Wide in the final third: cross it into the box (from the byline, or early, from deeper, with runners going in: 30a).
@@ -12464,7 +12468,38 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const opp = players.filter(q => q.team !== p.team);
 		const block = opp.find(q => dist(q, p) < 75 && (q.x - p.x) * (goal.x - p.x) > 0);
 		if (block) { ty = p.y + (p.y > block.y ? 1 : -1) * 110 * (1 + 0.3 * driD(p)); }   // a dribbler goes round him sharper
+		// Squared up to a man: a flair player, a good dribbler most of all, tries a trick on him (skillMove).
+		if (block && !(p.skillCd > 0) && Math.random() < 0.012 * clamp(0.25 + 1.2 * flairOf(p), 0, 1.2) * (0.6 + driD(p))) { const t = skillMove(p, block, goal); if (t) { return t; } }
+		if (p.skillCd > 0) { p.skillCd--; }
 		return [ goal.x, clamp(ty, 30, FH - 30) ];
+	}
+	// Tricks on the ball, for a computer dribbler with a man in front of him: a step-over (a leg round the ball one
+	// way, away the other), a body feint (the shoulder dropped one way, away the other) or a drag-back (the sole
+	// rolls it back, and he turns off at an angle). Halfway through, the man is sold or not: his dribbling against the
+	// defender's reading of it; sold, he drifts the wrong way for a moment (p.sold, 27). p.skill: { kind, t, n, side,
+	// q, f } (side: the way he goes, +1 or -1 in y; f: the frame it was last run, so a lost ball ends it), drawn in 41.
+	const SKILL_N = { stepover: 26, feint: 18, drag: 30 };
+	function skillMove (p, q, goal, force) {
+		const r = Math.random(), kind = force || (r < 0.45 ? "stepover" : r < 0.8 ? "feint" : "drag");
+		const side = Math.abs(p.y - FH / 2) > FH * 0.38 ? (p.y > FH / 2 ? -1 : 1) : (p.y > q.y ? 1 : -1);   // (by the touchline, always back infield)
+		p.skill = { kind, t: 0, n: SKILL_N[kind], side, q, f: frame, done: false };
+		p.skillCd = 200 + Math.floor(Math.random() * 160);
+		tally.skills = (tally.skills || 0) + 1;
+		return skillStep(p, p.skill, goal);
+	}
+	function skillStep (p, sk, goal) {
+		sk.f = frame; sk.t++;
+		const fwd = goal.x > p.x ? 1 : -1, u = sk.t / sk.n;
+		if (u >= 1) { p.skill = null; return null; }
+		if (!sk.done && u >= 0.5) {
+			sk.done = true;
+			const q = sk.q, on = q && !steered(q) && dist(q, p) < 80 && !(q.fall > 0) && !(q.slideAI > 0);
+			const beat = clamp(0.33 + 0.35 * driD(p) + 0.1 * flairOf(p) - 0.25 * (defMul(q) - 1) - (sk.kind === "drag" ? 0.08 : 0), 0.15, 0.75);
+			if (on && Math.random() < beat) { q.sold = 10 + Math.round(6 * Math.max(0, driD(p))); q.soldX = 0; q.soldY = -sk.side * 0.7; tally.skillsWon = (tally.skillsWon || 0) + 1; }
+		}
+		// First half: slowing, and the shape of the trick (a drag-back stops and rolls it back); second half: away.
+		if (u < 0.5) { return sk.kind === "drag" ? [ p.x - fwd * 30, p.y ] : [ p.x + fwd * 30, p.y - sk.side * 12 ]; }
+		return sk.kind === "drag" ? [ p.x + fwd * 20, p.y + sk.side * 120 ] : [ p.x + fwd * 60, p.y + sk.side * 90 ];
 	}
 
 
@@ -12991,6 +13026,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// A standing tackle that missed (contest): his weight is on the leg that went in. He carries on that way for
 			// a moment, slowing, before he can turn and go after the man who has gone past him.
 			if (p.missT > 0) { p.missT--; movePlayer(p, p.vx * 0.8, p.vy * 0.8); continue; }
+			if (p.sold > 0) { p.sold--; movePlayer(p, p.vx * 0.85 + (p.soldX || 0), p.vy * 0.85 + (p.soldY || 0)); continue; }   // sold by a trick (26 skillMove): a moment going the wrong way
 			// Down after a slide (slideStep): getting up, going nowhere but where the slide still carries him.
 			if (p.upT > 0 && !(p.lunge > 0) && !(p.slideAI > 0)) { p.upT--; if (p.slideCd > 0) { p.slideCd--; } movePlayer(p, 0, 0, cond.grip, 9); continue; }
 			// Fouled and on the grass (p.fall): he stays down until he is up, whatever the play does (a foul normally stops
@@ -13350,6 +13386,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		// A heavy first touch: the ball runs a step further away for a moment (where a defender can nick it).
 		if (o.heavyT > 0) { ahead += 15 * clamp(o.heavyT / 18, 0, 1); }
+		// A trick (26 skillMove): the ball kept right under him while he works it.
+		if (o.skill && frame - o.skill.f <= 1) { ahead = Math.min(ahead, 13); }
 		// Turning with his first touch: a computer player, back to goal and room behind, comes round with it.
 		if (o.turnT > 0) { o.turnT--; if (!(o.team === 0 && players.indexOf(o) === ctrl)) { o.dir = turnToward(o.dir, o.turnTo, 0.2); } }
 		// The ball rolls to the spot at his feet rather than jumping there.
@@ -22874,6 +22912,23 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				go.crouch += 1.7 * J; go.back += 0.6 * J; go.wide += 1.2 * J; go.fwd[1] += 1.6 * J * sj; go.fwd[0] -= 1.6 * J * sj; go.toe[0] -= 0.12 * J; go.toe[1] -= 0.12 * J;   // low and side-on, feet apart, one foot ahead of the other, on the balls of his feet
 				for (let i = 0; i < 2; i++) { r.sh[i].rotation.x += OUT3(i) * 0.32 * J; r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.25, J); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.7, J); }
 			}
+			// A trick on the ball (26 skillMove): a step-over (the leg on the fake side swung round over the ball, the hips
+			// turned with it), a body feint (the shoulder dropped and the weight thrown that way), or a drag-back (the sole up
+			// on the ball and rolled back, then the hips turned away). Then he pushes off the other way.
+			const skp = o === p && p.skill && frame - p.skill.f <= 1 ? p.skill : null;
+			if (skp) {
+				const u = clamp(p.skill.t / p.skill.n, 0, 1), b = Math.sin(Math.PI * clamp(u / 0.5, 0, 1)), b2 = Math.sin(Math.PI * clamp((u - 0.5) / 0.5, 0, 1));
+				const fk = -p.skill.side * Math.cos(p.dir || 0) * (r.mir || 1) > 0 ? 1 : 0, sg = fk ? 1 : -1;   // fk: the foot on the side he fakes to
+				if (p.skill.kind === "stepover") {
+					go.lift[fk] += 3.2 * b; go.fwd[fk] += 2.6 * Math.sin(Math.PI * clamp(u / 0.5, 0, 1) * 0.9); go.crouch += 0.8 * b;
+					r.hips.rotation.y += 0.4 * sg * b; r.chest.rotation.x += 0.12 * sg * b; r.root.rotation.x += 0.12 * sg * b - 0.16 * sg * b2;
+				} else if (p.skill.kind === "feint") {
+					go.crouch += 1.1 * b; r.chest.rotation.x += 0.3 * sg * b; r.root.rotation.x += 0.16 * sg * b - 0.18 * sg * b2; r.neck.rotation.x -= 0.15 * sg * b;
+				} else {
+					go.fwd[1 - fk] += 3.5 * b; go.lift[1 - fk] += 2.0 * b; r.spine.rotation.z += 0.18 * b;   // the sole on the ball, rolling it back, weight back
+					r.hips.rotation.y -= 0.6 * sg * b2; r.chest.rotation.y -= 0.3 * sg * b2;
+				}
+			}
 			// Shielding: on the ball, slow, a man at his shoulder or behind: low, and the arm on that side out to hold him off.
 			let sw = 0, side = 1;
 			if (o === p && !gk) {
@@ -29219,7 +29274,7 @@ function blockTry3 (p, dir, m) {
 	if (window.__ff) { Object.assign(window.__ff, { loanOut, releasePlayer, renewPlayer, shapeKeys: () => Object.keys(SHAPES[fmtKey] || {}), shapeOfTeam: t => teamShape[t], reshapeTest: (t, key) => { reshape(t, key); return teamShape[t] === key; } }); }
 	if (window.__ff) { Object.assign(window.__ff, { banFor, renewWorth, renewPlan, assistContracts, unrestReasons, finalYearReview, windowEvents, renderLeague, reportText, rolloverClub, showContract, goalCall, COMM, cupNight, cupTie, cupPens, ensureCup, seasonAwards, youthIntake, promoteYouth, releaseYouth, renderExtras, CUP_NIGHTS, ensureDrama, dramaAfterMatch, resolveIssue, pressureAfterMatch, fansAtFullTime, renewRefusal, signRefusal, sellRefusal, renderDrama, temperOf, signPlayer, sellPlayer, rejectBid, weeklyClub, flareUp, flareTick, flareStats, flareChance, set flaresLive (v) { flaresLive = !!v; }, halfTimeRow, resolveHalfTime, musicState () { return { tracks: TRACKS.map(x => x.name), vol: musicVol, level: musicLevel(), sel: !!$("musicVol"), next: trackNext, playing: music ? music.track : null }; }, setMusicVol, grooveBarTest (k) { ensureAudio(); const was = music; music = { g: audio.createGain() }; try { grooveBar(audio.currentTime + 0.05, 9, TRACKS[k]); return true; } finally { music.g.disconnect(); music = was; } }, voiceState () { return { on: voiceOn, available: voiceAvailable(), button: !!$("voiceBtn"), spoke: speakLine("Test line", "goal") }; }, commitFoulTest (r) { if (state !== "play") { return null; } freeze = 0; const off = outfield(1)[0], vic = outfield(0).sort((a, b) => dist(a, off) - dist(b, off))[0]; return flareUp(off, vic, true, "", { force: true, rnd: () => r }); } }); }
 	// Offside, the two commentators and the chants.
-	if (window.__ff) { Object.assign(window.__ff, { shotTest (p, pow, kind) { ball.owner = p; ball.x = p.x + (attackX(p.team) === FW ? 8 : -8); ball.y = p.y; ball.z = 0; ball.vx = ball.vy = ball.vz = 0; if (kind === "chip") { chipShot(p); } else { shootAt(p, pow, FH / 2 + (window.__shotAimOff || 20), kind ? { kind } : {}); } }, kickTest (p, x, y, sp, restart) { if (restart) { deadBall = { kind: restart, taker: p }; } ball.owner = null; kick(p, x, y, sp); }, aerialTest (t) { lastTouch = t; return aerial(); }, chantLogTest () { return chantLog.slice(); }, CALLERS, COLOUR, GOAL_SHOUT, goalShout }); }
+	if (window.__ff) { Object.assign(window.__ff, { skillTest (p, q, kind) { return !!skillMove(p, q, { x: attackX(p.team), y: FH / 2 }, kind); }, shotTest (p, pow, kind) { ball.owner = p; ball.x = p.x + (attackX(p.team) === FW ? 8 : -8); ball.y = p.y; ball.z = 0; ball.vx = ball.vy = ball.vz = 0; if (kind === "chip") { chipShot(p); } else { shootAt(p, pow, FH / 2 + (window.__shotAimOff || 20), kind ? { kind } : {}); } }, kickTest (p, x, y, sp, restart) { if (restart) { deadBall = { kind: restart, taker: p }; } ball.owner = null; kick(p, x, y, sp); }, aerialTest (t) { lastTouch = t; return aerial(); }, chantLogTest () { return chantLog.slice(); }, CALLERS, COLOUR, GOAL_SHOUT, goalShout }); }
 	if (window.__ff) { Object.assign(window.__ff, { shotKind, shotFlight, shootAt, header, headPass, clearance, flickOn, headPower, GRAV, finQ }); }   // the strike and the header (22a)
 	if (window.__ff) { Object.assign(window.__ff, { subBoard3D }); }   // the fourth official's board, raised (45a)
 	if (window.__ff) { Object.assign(window.__ff, { loftTo, crossMen, crossLive, crossAim, gkCrossCall, claimOdds, punchClear, gkPlan, gkCarry, gkRelease, gkDistribute, spill, keeperClaim, ballFlight, cornerSpots, aiOwnerAct, gkTarget, crossPace, get lastTouch () { return lastTouch; }, set lastTouch (v) { lastTouch = v; } }); }   // crosses and the keeper (30a)
