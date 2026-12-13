@@ -27,11 +27,16 @@ const r = await page.evaluate(() => {
 		if (reg[v] === 4 && y < -0.05) { bLow++; if (key(v) !== mb) { bLowOdd++; } }
 		if (reg[v] === 4 && y > 0.2 && key(v) !== mb) { bSide++; }
 	}
-	return { sN: shorts.n, sOut, sIn, bN: boots.n, bLow, bLowOdd, bSide, sKinds: Object.keys(shorts.m).length, bKinds: Object.keys(boots.m).length };
+	// the band round the hem of the shorts is drawn per pixel: its colour (and the shorts') ride in the kit's joint
+	const e = rig.bodyPrm.matrixWorld.elements, un = k => { const hi = Math.floor(e[k] / 4096); return [ ((e[k] - hi * 4096) / 4095) ** 2, (hi / 4095) ** 2 ]; };
+	const pk = [ un(3), un(7), un(15) ], band = pk.map(q => q[0]), sh = pk.map(q => q[1]), mainRgb = ms.split(",").map(Number);
+	const bandDiff = Math.hypot(band[0] - sh[0], band[1] - sh[1], band[2] - sh[2]), shortsOff = Math.hypot(sh[0] - mainRgb[0], sh[1] - mainRgb[1], sh[2] - mainRgb[2]);
+	const ky = rig.body.geometry.attributes.aKit.array; let kyBad = 0; for (let v = 0; v < reg.length; v++) { if ((reg[v] === 2 && ky[v * 4 + 1] > 0.5) || (reg[v] === 1 && ky[v * 4 + 1] < 0.5)) { kyBad++; } }
+	return { bandDiff: +bandDiff.toFixed(3), shortsOff: +shortsOff.toFixed(4), kyBad, sN: shorts.n, sOut, sIn, bN: boots.n, bLow, bLowOdd, bSide, sKinds: Object.keys(shorts.m).length, bKinds: Object.keys(boots.m).length };
 });
-check("the shorts carry a band in another colour", r.sOut > 20, JSON.stringify(r));
-check("the band is at the hem only", r.sIn === 0, JSON.stringify(r));
-check("the band is narrow, not half the shorts", r.sOut < r.sN * 0.3, JSON.stringify(r));
+check("the shorts carry a band in another colour (drawn per pixel, its colour sent with the kit)", r.bandDiff > 0.08, JSON.stringify(r));
+check("the shorts' own points are all one colour (no smear of the band across them)", r.sIn === 0 && r.sOut === 0, JSON.stringify(r));
+check("the shorts' colour sent for the clean hem lines is the colour they are painted", r.shortsOff < 0.01 && r.kyBad === 0, JSON.stringify(r));
 check("the bottom of each boot is a sole in another colour", r.bLowOdd > r.bLow * 0.8, JSON.stringify(r));
 check("the side of the boot has a flash", r.bSide > 10 && r.bSide < r.bN * 0.3, JSON.stringify(r));
 check("no page errors", errs.length === 0, errs.join(" | "));

@@ -22263,6 +22263,23 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// and the column carries on alone. The ring is lower at the throat than at the nape, as the shoulders are.
 	const NECK_CUT3 = [ 25.7, 26.05, 26.12, 0.25, 0.6 ];   // drawn in from, fully by, cut at (heights at the throat); how much higher per unit further back, from this far forward
 	const NECK_LEAN3 = (NECK3[4][4] - NECK3[2][4]) / (NECK3[4][0] - NECK3[2][0]);   // how far forward the column goes per unit up, where the body's ring meets it
+	// The shorts as modelled were riding breeches: each leg twice the width of the thigh in it and 51 cm across the
+	// hips, so their flat sides stood out past the body and caught the light. Drawn in toward the thigh's own line
+	// (SHORTS_FIT3: its centre out to the side and forward; how much is left of the width at the hem, at the hip and
+	// at the waist, where nothing moves), the inside of the leg only below the crotch so the two legs stay joined.
+	const SHORTS_FIT3 = [ 2.47, -0.1, 0.74, 0.62 ];
+	function slimShorts3D (pos, reg) {
+		const [ zc, xc, fHem, fHip ] = SHORTS_FIT3, sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+		for (let v = 0; v < reg.length; v++) {
+			if (reg[v] !== 2 && !(reg[v] === 1 && pos[v * 3 + 1] < 16.9)) { continue; }   // (and the foot of the shirt with them)
+			if (reg[v] === 2 && pos[v * 3 + 1] > SHIRT_HEM3) { reg[v] = 1; }   // the shirt hangs to a level hem over the top of the shorts
+			const y = pos[v * 3 + 1], z = pos[v * 3 + 2], az = Math.abs(z), sg = z < 0 ? -1 : 1;
+			const f = y < 14.5 ? fHem + (fHip - fHem) * sm(10.5, 14.5, y) : fHip + (1 - fHip) * sm(15.6, 16.9, y);
+			const fin = fHem + (1 - fHem) * sm(11.2, 12.4, y);   // the inside of the leg, and front to back: only round the thigh
+			pos[v * 3 + 2] = sg * (zc + (az - zc) * (az > zc ? f : fin));
+			pos[v * 3] = xc + (pos[v * 3] - xc) * (fHem + (1 - fHem) * sm(10.8, 13.2, y));
+		}
+	}
 	function slimNeck3D (pos, nor) {
 		const R = NECK3, OUT = 1.04, N = NECK_CUT3;
 		for (let v = 0; v < pos.length; v += 3) {
@@ -22388,7 +22405,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				}
 				#endif
 				float sRim = pow(1.0 - clamp(dot(sN, sV), 0.0, 1.0), 3.0);
-				reflectedLight.directDiffuse += sKey * mix(diffuseColor.rgb, vec3(1.0), 0.4) * sRim * 0.26 * sK2 * max(sNear, 0.85 * sFar);
+				// (close up the edge light is a third of what the match camera gets, and takes the cloth's own colour: at full
+				// strength and 40% white it turned the whole flat side of a pair of dark shorts pale grey)
+				reflectedLight.directDiffuse += sKey * mix(diffuseColor.rgb, vec3(1.0), mix(0.4, 0.12, sNear)) * sRim * 0.26 * sK2 * mix(0.85 * sFar, ${skin && !nk ? "1.0" : "0.4"}, sNear);
 				${skin ? `// skin shines a little (sweat under the lights), and dark skin shows it most: without that highlight on
 				// the brow, the nose and the cheekbones, a dark face under floodlights was a flat near-black shape
 				sSheen *= mix(1.0, 1.3 + 1.3 * (1.0 - smoothstep(0.03, 0.22, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)))), ${k[1] > 0 ? "1.0" : "sNk"});` : ""}
@@ -22622,11 +22641,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					if (vShave > 0.5) { diffuseColor.rgb = mix(vSkin, mix(vSkin, vec3(dot(vSkin, vec3(0.3, 0.59, 0.11))), 0.65) * 0.36, 0.6 * smoothstep(0.02, 0.4, vCov) * (0.8 + 0.2 * hGr)); } }`);
 			sh.fragmentShader = skinLight3D(sh.fragmentShader, HAIR_LIGHT3, "vShave"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;   // a shaved scalp takes the light as skin does
 		};
-		hairMat.customProgramCacheKey = () => "ff-hair8";
+		hairMat.customProgramCacheKey = () => "ff-hair9";
 		// The neck, ears and nose take the head's light, so there is no seam where they meet it.
 		const skinMat = new T.MeshLambertMaterial({ color: 0xffffff });
 		skinMat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; };
-		skinMat.customProgramCacheKey = () => "ff-skin";
+		skinMat.customProgramCacheKey = () => "ff-skin2";
 		// The limbs bend: a vertex near the joint follows the upper bone (the instance's matrix) and the lower
 		// one (aLo, the elbow's or knee's matrix in the upper bone's frame) in proportion, so the skin
 		// stretches round the joint instead of two pieces passing through each other. The leg is skin above
@@ -23683,7 +23702,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				}`)
 			.replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
 				roughnessFactor = mix(roughnessFactor, 0.9, clamp(fShirt + fSock, 0.0, 1.0));
-				roughnessFactor = mix(roughnessFactor, 0.6, fShorts);
+				roughnessFactor = mix(roughnessFactor, 0.86, fShorts);
 				roughnessFactor = mix(roughnessFactor, 0.5, clamp(fSkin, 0.0, 1.0));
 				roughnessFactor = mix(roughnessFactor, 0.32, fBoot);`)
 			.replace("#include <aomap_fragment>", `#include <aomap_fragment>
@@ -23707,7 +23726,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 						vec3 L = directionalLights[i].direction, lc = directionalLights[i].color * RECIPROCAL_PI;
 						float nl = dot(bN, L);
 						// cloth sheen: the fibres catch the light at the edges, where the cloth turns away
-						reflectedLight.directDiffuse += lc * mix(diffuseColor.rgb, vec3(1.0), 0.35) * bEdge * smoothstep(-0.2, 0.6, nl) * (0.32 * fShirt + 0.2 * fSock + 0.55 * fShorts) * bAO;
+						reflectedLight.directDiffuse += lc * mix(diffuseColor.rgb, vec3(1.0), 0.35) * bEdge * smoothstep(-0.2, 0.6, nl) * (0.32 * fShirt + 0.2 * fSock + 0.16 * fShorts) * bAO;   // (shorts 0.55 before: their flat sides, seen edge-on all over, went white)
 						// skin: light wraps past the edge, warm, as it does through skin
 						float wr = max((nl + 0.5) / 1.5, 0.0);
 						reflectedLight.directDiffuse += lc * diffuseColor.rgb * vec3(0.85, 0.45, 0.3) * max(wr * wr - max(nl, 0.0), 0.0) * 0.55 * clamp(fSkin, 0.0, 1.0) * (1.0 - bNk);
@@ -23726,7 +23745,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	//   column 3: the shirt's hem, swinging (x forward, y up, z out to his left side 0), in rig units.
 	// aKit, per point and the same for every figure: x the shin pad's bulge, z how much the build moves it,
 	// w how loose the shirt hangs there (its hem).
-	const KIT_BONE3 = 17;
+	const KIT_BONE3 = 17, SHORTS_HEM3 = [ 9.9, 10.42 ], SHIRT_HEM3 = 16.0;   // (the shorts end at this height on the body at rest; their band reaches up to this)
 	function kitWeights3D (nv, pos, nor, reg) {
 		const out = new Float32Array(nv * 4), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 		for (let v = 0; v < nv; v++) {
@@ -23740,6 +23759,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			else if (g !== 6 && y > 21 && az > 4.0) { b = sm(4.0, 5.2, az) * (0.6 - 0.25 * sm(9.5, 12, az)) * (1 - sm(13.2, 14.2, az)); }
 			if ((g === 1 || g === 7) && y > 16 && az < 5.2) { b = Math.max(b, 0.55 * nz * nz * (1 - sm(23.2, 24.4, y)) * (1 - sm(4.0, 5.2, az))); }
 			out[v * 4 + 2] = b;
+			out[v * 4 + 1] = g === 1 || g === 7 ? 1 : 0;   // shirt (for the clean line where it meets the shorts)
 			// the shirt hangs loose over the shorts: its hem stands off the body and swings
 			if (g === 1 && y < 19.2 && az < 5) { out[v * 4 + 3] = sm(19.2, 16.6, y); }
 		}
@@ -23747,13 +23767,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	}
 	function kitLine3D (sh) {
 		sh.vertexShader = sh.vertexShader
-			.replace("#include <common>", "#include <common>\nattribute vec4 aKit; varying vec3 vTrim; varying vec3 vTape; varying vec4 vKitP;")
+			.replace("#include <common>", "#include <common>\nattribute vec4 aKit; varying vec3 vTrim; varying vec3 vTape; varying vec4 vKitP; varying vec3 vBand; varying vec3 vShortsC; varying float vKy;")
 			.replace("#include <begin_vertex>", `#include <begin_vertex>
-				vTrim = vec3(0.0); vTape = vec3(0.0); vKitP = vec4(0.0, 0.0, 0.0, 1.0);
+				vTrim = vec3(0.0); vTape = vec3(0.0); vKitP = vec4(0.0, 0.0, 0.0, 1.0); vBand = vec3(-1.0); vShortsC = vec3(0.0); vKy = aKit.y;
 				#ifdef USE_SKINNING
 				{
 					mat4 kP = getBoneMatrix(${KIT_BONE3.toFixed(1)});
-					vTrim = kP[0].rgb; vTape = kP[1].rgb; vKitP = kP[2];
+					vTrim = kP[0].rgb; vTape = kP[1].rgb; vKitP = kP[2]; // (two colours in the spare corner of three columns: the band low, the shorts high, 12 bits each of the square root)
+					{ vec3 pk = vec3(kP[0].w, kP[1].w, kP[3].w), hi = floor(pk / 4096.0); vBand = (pk - hi * 4096.0) / 4095.0; vBand *= vBand; vShortsC = hi / 4095.0; vShortsC *= vShortsC; }
 					// the shin pad, his build, and the shirt standing off the body at the hem
 					transformed += normal * (aKit.x * 0.24 + aKit.z * 0.26 * kP[2].x + aKit.w * 0.18);
 					// the hem swinging: the side it swings toward goes the whole way, the other side (pressed to him) a quarter
@@ -23762,8 +23783,23 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				}
 				#endif`);
 		sh.fragmentShader = sh.fragmentShader
-			.replace("#include <common>", "#include <common>\nvarying vec3 vTrim; varying vec3 vTape; varying vec4 vKitP;")
+			.replace("#include <common>", "#include <common>\nvarying vec3 vTrim; varying vec3 vTape; varying vec4 vKitP; varying vec3 vBand; varying vec3 vShortsC; varying float vKy;")
 			.replace("#include <color_fragment>", `#include <color_fragment>
+				// The shorts' hem and the band round it, decided for each pixel from its height on the body at rest: painted
+				// by point, the band and the hem were a smear across the triangles (a blurred stripe, a ragged edge to the thigh).
+				// Where the shirt meets the shorts: the model's line dipped at the front and rose in steps to the back, and
+				// between a point of the shirt and a point of the shorts the colour ran from one to the other across the
+				// triangle. Now a level hem (SHIRT_HEM3: every point above it is shirt, slimShorts3D), cut for each pixel
+				// from its height at rest; vKy is how much shirt the pixel's colour holds, so the shirt's own colour (its
+				// pattern too) is worked back out above the line and the shorts' put below it.
+				if (vBand.r >= 0.0 && abs(vCp.z) < 5.5 && vCp.y > 15.0 && vCp.y < 18.3 && vKy > 0.002 && vKy < 0.998) {
+					float sw = max(fwidth(vCp.y), 0.0001);
+					diffuseColor.rgb = mix(vShortsC, clamp((diffuseColor.rgb - (1.0 - vKy) * vShortsC) / max(vKy, 0.04), 0.0, 1.0), smoothstep(-0.7, 0.7, (vCp.y - ${SHIRT_HEM3.toFixed(2)}) / sw));
+				}
+				if (vBand.r >= 0.0 && abs(vCp.z) < 5.2 && vCp.y > 8.6 && vCp.y < 11.2) {
+					float hw = max(fwidth(vCp.y), 0.0001), hOn = smoothstep(-0.7, 0.7, (vCp.y - ${SHORTS_HEM3[0].toFixed(2)}) / hw);
+					diffuseColor.rgb = mix(vSkinC, mix(diffuseColor.rgb, vBand, 1.0 - smoothstep(-0.7, 0.7, (vCp.y - ${SHORTS_HEM3[1].toFixed(2)}) / hw)), hOn);
+				}
 				if (vKitP.w < 0.5) {
 					// the collar: a ribbed band of the trim just under the neckline (cy, cw: collarLine3D's, below)
 					if (vCp.y > 24.4 && length(vCp.xz + vec2(0.3, 0.0)) < 3.0) {
@@ -23802,6 +23838,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const take = (Arr, n, k) => { const a = new Arr(buf.slice(o, o + n * Arr.BYTES_PER_ELEMENT)); o += n * Arr.BYTES_PER_ELEMENT; return a; };
 			const pos = take(Float32Array, nv * 3), nor = take(Float32Array, nv * 3), jo = take(Uint8Array, nv * 4), we = take(Uint8Array, nv * 4), reg = take(Uint8Array, nv), idx = take(Uint16Array, ni);
 			slimNeck3D(pos, nor);
+			slimShorts3D(pos, reg);
 			const aPos = new T.BufferAttribute(pos, 3), aNor = new T.BufferAttribute(nor, 3), aIdx = new T.BufferAttribute(idx, 1);
 			const aJo = new T.Uint16BufferAttribute(Uint16Array.from(jo), 4), aWe = new T.Float32BufferAttribute(Float32Array.from(we, x => x / 255), 4);
 			// Render v2: how much of the sky each point of him sees (baked once, below) and what it is made of.
@@ -23819,7 +23856,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aPuff;")
 					.replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed += normal * aPuff;");
 			};
-			mat.customProgramCacheKey = () => (v2 ? "ff-body2k" : "ff-bodyk");
+			mat.customProgramCacheKey = () => (v2 ? "ff-body2s" : "ff-bodys");
 			for (const r of rigs) {
 				const g = new T.BufferGeometry();
 				g.setAttribute("position", aPos); g.setAttribute("normal", aNor); g.setAttribute("skinIndex", aJo); g.setAttribute("skinWeight", aWe); g.setIndex(aIdx);
@@ -23940,7 +23977,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// Returns the colour for a point that is part of a detail, or null.
 	function kitDetail3D (region, x, y, z, rgb) {
 		const az = Math.abs(z);
-		if (region === 2) { return y < 10.75 ? rgb[9] : null; }
+		if (region === 2) { return null; }   // (the band round the hem of the shorts is drawn per pixel: kitLine3D)
 		return y < -0.05 || (az > 2.85 && y > 0.25 && y < 0.9 && x > -0.9 && x < 2.2) ? rgb[10] : null;
 	}
 	// A keeper's gloves on the modelled hand (region 6, at rest: arms out along z, palms down): a padded back in the
@@ -24011,6 +24048,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			C.set(kit.tapeCol || "#f2f2ee"); e[4] = C.r; e[5] = C.g; e[6] = C.b;
 			e[8] = kit.bulk || 0; e[9] = kit.tape || 0; e[10] = kit.sleeves ? 0 : 1; e[11] = sh ? 1 : 0;
 			e[12] = hem ? hem[0] : 0; e[13] = hem ? hem[1] : 0; e[14] = hem ? hem[2] : 0;
+			{ C.set(stripe); const b3 = [ C.r, C.g, C.b ]; C.set(kit.shorts); const pk = (lo, hi) => Math.round(Math.sqrt(lo) * 4095) + Math.round(Math.sqrt(hi) * 4095) * 4096; e[3] = pk(b3[0], C.r); e[7] = pk(b3[1], C.g); e[15] = pk(b3[2], C.b); }   // the band round the hem of the shorts (in the spare corner of each column)
 			rig.hem = null;
 		}
 		for (const [ name, joint, side ] of PART_PLAN3) {
