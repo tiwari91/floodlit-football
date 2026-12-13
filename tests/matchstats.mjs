@@ -26,6 +26,7 @@ const SEEDED = s0 => { let s = s0 >>> 0; Math.random = () => { s = (s + 0x6D2B79
 async function one (idx) {
 	const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });
 	if (SEED !== null) { await ctx.addInitScript(SEEDED, (SEED + idx) * 7919); }
+	if (process.env.FF_FLAG) { await ctx.addInitScript(fs2 => { for (const f of fs2.split(",")) { window[f] = true; } }, process.env.FF_FLAG); }   // (window flags for an A/B run)
 	const page = await ctx.newPage();
 	await page.goto(url, { timeout: 90000 }); await page.waitForSelector("#ovButton");
 	if (SEED === null) {
@@ -119,7 +120,8 @@ if (n >= 60) {
 	// The game keeps goals near one a match on purpose (short matches), so the rest is judged as rates. The bounds are
 	// wide enough for 200 matches' chance, and some sit short of the real figure where the game still is.
 	const { check, done } = tally();
-	check("goals stay about one a match (0.85-1.10)", m.goals >= 0.85 && m.goals <= 1.1, m.goals.toFixed(2));
+	// (1.30 from 1.10: with the side going up the pitch together there are more shots, 11 or 12 a match from 8, at the same shots a goal)
+	check("goals stay a little over one a match (0.85-1.30)", m.goals >= 0.85 && m.goals <= 1.3, m.goals.toFixed(2));
 	check("it takes 7-13 shots to score a goal (real: about 10)", rates.shotsPerGoal >= 7 && rates.shotsPerGoal <= 13, rates.shotsPerGoal.toFixed(1));
 	check("about a third of shots on target (28-42%)", rates.onTargetShare >= 28 && rates.onTargetShare <= 42, rates.onTargetShare.toFixed(0) + "%");
 	check("a fifth to a third of shots blocked (real: about a quarter)", rates.blockedShare >= 18 && rates.blockedShare <= 35, rates.blockedShare.toFixed(0) + "%");

@@ -747,7 +747,7 @@
 
 	// A keeper sees a shot coming (contest): from SEEN_0 frames after the strike he is getting set, and by SEEN_T more
 	// the chance of the ball beating him once he reaches it is down by SEEN_K.
-	const SEEN_0 = 10, SEEN_T = 20, SEEN_K = 0.7, SAVE_K = 1.5;   // SAVE_K: how surely a keeper who gets to a shot keeps it out (1.2 let in two in five of the shots on target; a real keeper saves about seven in ten)
+	const SEEN_0 = 10, SEEN_T = 20, SEEN_K = 0.7, SAVE_K = 1.75;   // SAVE_K: how surely a keeper who gets to a shot keeps it out (1.2 let in two in five of the shots on target; a real keeper saves about seven in ten)
 	const TACKLE_TRY = 0.03, TACKLE_MISS = 16, MISS_FOUL = 0.1;   // the computer's standing tackle: how often the leg goes in (a frame, in reach), and the frames a miss costs him
 	// A header at goal: better finishers place it; everyone else just gets it on target, maybe.
 	function header (p) {

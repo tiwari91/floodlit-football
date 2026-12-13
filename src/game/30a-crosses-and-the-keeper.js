@@ -188,12 +188,21 @@
 			const s = o / 100 - d / 400 + (rel(t, m.x) - rel(t, p.x)) / 600;
 			if (s > bs) { bs = s; best = m; }
 		}
-		if (best && !wasting && !(setPiece && setPiece.kind === "goalkick")) {
+		const gkick = !!(setPiece && setPiece.kind === "goalkick");
+		if (best && !wasting && !gkick) {
 			return { kind: dist(best, p) < 200 * Math.sqrt(S) ? "roll" : "throw", m: best, H: 46 + Math.floor(Math.random() * 30), at: frame };
 		}
-		// Long: to the most open man up the pitch (a target man first).
-		const up = mates.filter(m => rel(t, m.x) > FW * 0.42).sort((a, b) => (openness(b) + (tr(b, "target") ? 60 : 0)) - (openness(a) + (tr(a, "target") ? 60 : 0)))[0] || mates.sort((a, b) => openness(b) - openness(a))[0] || null;
-		const drop = !!up && dist(up, p) < 640 * Math.sqrt(S) && Math.random() < 0.4;
+		// A goal kick played short: with a man free near him and nobody of theirs close, about half the time he passes it
+		// to him along the grass (a side that keeps the ball more often, a direct one seldom).
+		if (best && gkick && !wasting && openness(best) > 150 * Math.sqrt(S) && Math.random() < ({ possession: 0.75, balanced: 0.5, direct: 0.2, counter: 0.3 }[style[t]] ?? 0.5)) {
+			return { kind: "short", m: best, H: 70 + Math.floor(Math.random() * 40), at: frame };
+		}
+		// Long: to an open man up the pitch (a target man first), and one he can reach without it running out of play:
+		// a man out by the touchline counts for less (the most open man was nearly always the winger on the line, and
+		// more than half the goal kicks went straight into touch).
+		const longScore = m => openness(m) + (tr(m, "target") ? 60 : 0) - Math.max(0, Math.abs(m.y - FH / 2) - FH * 0.24) * 0.9;
+		const up = mates.filter(m => rel(t, m.x) > FW * 0.42).sort((a, b) => longScore(b) - longScore(a))[0] || mates.sort((a, b) => longScore(b) - longScore(a))[0] || null;
+		const drop = !gkick && !!up && dist(up, p) < 640 * Math.sqrt(S) && Math.random() < 0.4;   // (a drop-kick is from his hands: never at a goal kick)
 		// (long enough to walk out to the edge of his area first: gkCarry walks from half a second in to a sixth of a second
 		// before the kick; from 105 frames the shortest holds let it go a stride or two short of the edge)
 		return { kind: drop ? "drop" : "punt", m: up, H: wasting ? 240 + Math.floor(Math.random() * 360) : 120 + Math.floor(Math.random() * 45), at: frame };
@@ -213,11 +222,12 @@
 		const t = p.team;
 		let m = pl && pl.m && players.includes(pl.m) ? pl.m : null, kind = pl ? pl.kind : "punt";
 		if ((kind === "roll" || kind === "throw") && (!m || openness(m) < 45 * Math.sqrt(S))) { const re = gkPlan(p, false); kind = re.kind === "roll" || re.kind === "throw" ? re.kind : "punt"; m = re.m; }
-		if (kind === "roll" && m) { passTo(p, m); }
+		if (kind === "short" && (!m || openness(m) < 90 * Math.sqrt(S) || laneBlockers(p, m, 1 - t) > 0)) { const re = gkPlan(p, true); kind = "punt"; m = re.m; }   // closed down while he waited: long after all
+		if ((kind === "roll" || kind === "short") && m) { passTo(p, m); }
 		else if (kind === "throw" && m) { loftTo(p, m.x + m.vx * 10, m.y + m.vy * 10, 0, 0.55); }
 		else if (m) {
 			const [ lx, ly ] = leadPoint(p, m), err = 40 + 30 * edge(1 - t);
-			loftTo(p, lx + (Math.random() * 2 - 1) * err, ly + (Math.random() * 2 - 1) * err, 0, kind === "drop" ? 0.72 : 1);
+			loftTo(p, lx + (Math.random() * 2 - 1) * err, clamp(ly + (Math.random() * 2 - 1) * err, FH * 0.13, FH * 0.87), 0, kind === "drop" ? 0.72 : 1);   // (aimed inside the touchlines)
 		} else { kick(p, attackX(t), FH / 2, 13); }
 		tally.gkOut = tally.gkOut || {}; tally.gkOut[kind] = (tally.gkOut[kind] || 0) + 1;
 		if (t === 0 && m) { handOff(m, 160); } else if (m) { ball.intended = m; }

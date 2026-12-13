@@ -369,7 +369,7 @@
 	const prepDone = p => { p.prepKind = null; p.prepT = 0; };
 	// Which way the keeper will play it (see gkDistribute): short to an open man, else long.
 	const gkPrepKind = p => {
-		if (p.gkPlan) { return p.gkPlan.kind === "roll" || p.gkPlan.kind === "throw" ? "keeper-short" : "keeper-long"; }
+		if (p.gkPlan) { return p.gkPlan.kind === "roll" || p.gkPlan.kind === "throw" || p.gkPlan.kind === "short" ? "keeper-short" : "keeper-long"; }
 		const m = outfield(p.team).filter(q => dist(q, p) > 90 && !(offsideOn() && isOffside(q, offsideLine(p.team)))).sort((a, b) => openness(b) - openness(a))[0];
 		return m && openness(m) > 45 ? "keeper-short" : "keeper-long";
 	};
@@ -448,8 +448,8 @@
 	}
 	// The teammate to lay it off to, or null. In the last third with no one on him, it goes sideways or
 	// forward, never back: a man running at the box does not turn round.
-	function layOffTarget (p, pressure) {
-		const late = !pressure && rel(p.team, p.x) > FW * 0.66;
+	function layOffTarget (p, pressure, noBack) {
+		const late = noBack || (!pressure && rel(p.team, p.x) > FW * 0.66);
 		let best = null, bs = -Infinity;
 		for (const m of outfield(p.team)) {
 			if (m === p || (late && rel(p.team, m.x) - rel(p.team, p.x) < -40 * Math.sqrt(S))) { continue; }
@@ -651,15 +651,18 @@
 			}
 			// A good dribbler is happy with a man close and sometimes takes him on instead of laying it off;
 			// a poor one moves it on sooner.
-			const dd = driD(p), fl = flairOf(p), pressure = openness(p) < 55 - 10 * dd, carry = dd > 0 && rel(p.team, p.x) > FW * 0.3 && Math.random() < 0.2 * dd * (1 + 0.5 * Math.max(0, fl));
+			// (men chasing him from behind, with open grass in front, are not pressure: he runs on. Only one right on his
+			// heels, about to take it, makes him move it, and then not backwards into them: clearRun)
+			const clearRun = roomAhead(p) && rel(p.team, p.x) > FW * 0.25;
+			const dd = driD(p), fl = flairOf(p), pressure = openness(p) < (clearRun ? 20 : 55 - 10 * dd), carry = dd > 0 && rel(p.team, p.x) > FW * 0.3 && Math.random() < 0.2 * dd * (1 + 0.5 * Math.max(0, fl));
 			// Possession sides move it on short and often; direct sides look forward. A man with open grass in
 			// front of him in their half keeps going until someone comes to him.
-			const running = rel(p.team, p.x) > FW * 0.5 && roomAhead(p);
+			const running = (rel(p.team, p.x) > FW * 0.5 && roomAhead(p)) || (clearRun && openness(p) < 90);
 			if (!carry && (pressure || (!running && Math.random() < (style[p.team] === "possession" ? 0.14 : 0.06) * (1 - 0.4 * dd) * (1 - 0.35 * fl)))) {   // (a careful man moves it on sooner)
 				// He weighs his options: the best ball along the grass (progress, the receiver's room, the risk of it
 				// being cut out) against a switch to an open man on the far side. The switch has to be clearly
 				// better (it is in the air a long time); under pressure, with no short ball on, it is the way out.
-				const best = layOffTarget(p, pressure), ls = best ? layOffTarget.score : -Infinity, sw = switchTarget(p);
+				const best = layOffTarget(p, pressure, clearRun), ls = best ? layOffTarget.score : -Infinity, sw = switchTarget(p);
 				if (sw && sw[1] > ls + (pressure ? 0.1 : 0.35 - 0.2 * flairOf(p)) && (pressure || sw[1] > 1.0 - 0.25 * flairOf(p))) {   // (a flair player sees the switch sooner)
 					const far = sw[0];
 					loftTo(p, far.x + (attackX(p.team) === FW ? 30 : -30), far.y); aiHandOff(p, far, 170); tally.switches = (tally.switches || 0) + 1; return null;

@@ -11522,7 +11522,13 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			: { high: 40, mid: -30, low: -100 }[pr] - (st === "counter" ? 20 : 0)) + ment * 55 + 20 * edge(t) - 15 * edge(1 - t) + LINE_UP[line[t]] * (inPoss ? 0.5 : 1);
 		const defLo = FW * (ment < 0 || line[t] === "deep" ? 0.06 : line[t] === "high" ? 0.14 : 0.09), defHi = FW * clamp(0.5 + ment * 0.06 + (inPoss ? 0.06 : 0) + (line[t] === "high" ? 0.06 : line[t] === "deep" ? -0.08 : 0), 0.36, 0.72);
 		let defX;
-		if (inPoss) { defX = clamp(base.def + (bx - FW * 0.5) * 0.5 + up * S, defLo, defHi); } else {
+		if (inPoss) {
+			defX = clamp(base.def + (bx - FW * 0.5) * 0.5 + up * S, defLo, defHi);
+			// With the ball the back line stays in touch with it: no more than about a fifth of the pitch behind (it
+			// used to sit a quarter or more back with the ball at halfway, the side in two halves with a hole between).
+			const touch = Math.min(bx - FW * 0.19, defHi);
+			if (touch > defX) { defX += (touch - defX) * 0.45; }
+		} else {
 			// Without the ball the line is set from where the ball is. With it at halfway: the edge of the box
 			// for a deep line, a third of the way up for a normal one, near halfway for a high one; the press,
 			// the mentality and the moment shade that. As the ball comes on, every line drops smoothly, and
@@ -12206,7 +12212,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	const prepDone = p => { p.prepKind = null; p.prepT = 0; };
 	// Which way the keeper will play it (see gkDistribute): short to an open man, else long.
 	const gkPrepKind = p => {
-		if (p.gkPlan) { return p.gkPlan.kind === "roll" || p.gkPlan.kind === "throw" ? "keeper-short" : "keeper-long"; }
+		if (p.gkPlan) { return p.gkPlan.kind === "roll" || p.gkPlan.kind === "throw" || p.gkPlan.kind === "short" ? "keeper-short" : "keeper-long"; }
 		const m = outfield(p.team).filter(q => dist(q, p) > 90 && !(offsideOn() && isOffside(q, offsideLine(p.team)))).sort((a, b) => openness(b) - openness(a))[0];
 		return m && openness(m) > 45 ? "keeper-short" : "keeper-long";
 	};
@@ -12285,8 +12291,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	}
 	// The teammate to lay it off to, or null. In the last third with no one on him, it goes sideways or
 	// forward, never back: a man running at the box does not turn round.
-	function layOffTarget (p, pressure) {
-		const late = !pressure && rel(p.team, p.x) > FW * 0.66;
+	function layOffTarget (p, pressure, noBack) {
+		const late = noBack || (!pressure && rel(p.team, p.x) > FW * 0.66);
 		let best = null, bs = -Infinity;
 		for (const m of outfield(p.team)) {
 			if (m === p || (late && rel(p.team, m.x) - rel(p.team, p.x) < -40 * Math.sqrt(S))) { continue; }
@@ -12488,15 +12494,18 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			}
 			// A good dribbler is happy with a man close and sometimes takes him on instead of laying it off;
 			// a poor one moves it on sooner.
-			const dd = driD(p), fl = flairOf(p), pressure = openness(p) < 55 - 10 * dd, carry = dd > 0 && rel(p.team, p.x) > FW * 0.3 && Math.random() < 0.2 * dd * (1 + 0.5 * Math.max(0, fl));
+			// (men chasing him from behind, with open grass in front, are not pressure: he runs on. Only one right on his
+			// heels, about to take it, makes him move it, and then not backwards into them: clearRun)
+			const clearRun = roomAhead(p) && rel(p.team, p.x) > FW * 0.25;
+			const dd = driD(p), fl = flairOf(p), pressure = openness(p) < (clearRun ? 20 : 55 - 10 * dd), carry = dd > 0 && rel(p.team, p.x) > FW * 0.3 && Math.random() < 0.2 * dd * (1 + 0.5 * Math.max(0, fl));
 			// Possession sides move it on short and often; direct sides look forward. A man with open grass in
 			// front of him in their half keeps going until someone comes to him.
-			const running = rel(p.team, p.x) > FW * 0.5 && roomAhead(p);
+			const running = (rel(p.team, p.x) > FW * 0.5 && roomAhead(p)) || (clearRun && openness(p) < 90);
 			if (!carry && (pressure || (!running && Math.random() < (style[p.team] === "possession" ? 0.14 : 0.06) * (1 - 0.4 * dd) * (1 - 0.35 * fl)))) {   // (a careful man moves it on sooner)
 				// He weighs his options: the best ball along the grass (progress, the receiver's room, the risk of it
 				// being cut out) against a switch to an open man on the far side. The switch has to be clearly
 				// better (it is in the air a long time); under pressure, with no short ball on, it is the way out.
-				const best = layOffTarget(p, pressure), ls = best ? layOffTarget.score : -Infinity, sw = switchTarget(p);
+				const best = layOffTarget(p, pressure, clearRun), ls = best ? layOffTarget.score : -Infinity, sw = switchTarget(p);
 				if (sw && sw[1] > ls + (pressure ? 0.1 : 0.35 - 0.2 * flairOf(p)) && (pressure || sw[1] > 1.0 - 0.25 * flairOf(p))) {   // (a flair player sees the switch sooner)
 					const far = sw[0];
 					loftTo(p, far.x + (attackX(p.team) === FW ? 30 : -30), far.y); aiHandOff(p, far, 170); tally.switches = (tally.switches || 0) + 1; return null;
@@ -14902,7 +14911,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 
 	// A keeper sees a shot coming (contest): from SEEN_0 frames after the strike he is getting set, and by SEEN_T more
 	// the chance of the ball beating him once he reaches it is down by SEEN_K.
-	const SEEN_0 = 10, SEEN_T = 20, SEEN_K = 0.7, SAVE_K = 1.5;   // SAVE_K: how surely a keeper who gets to a shot keeps it out (1.2 let in two in five of the shots on target; a real keeper saves about seven in ten)
+	const SEEN_0 = 10, SEEN_T = 20, SEEN_K = 0.7, SAVE_K = 1.75;   // SAVE_K: how surely a keeper who gets to a shot keeps it out (1.2 let in two in five of the shots on target; a real keeper saves about seven in ten)
 	const TACKLE_TRY = 0.03, TACKLE_MISS = 16, MISS_FOUL = 0.1;   // the computer's standing tackle: how often the leg goes in (a frame, in reach), and the frames a miss costs him
 	// A header at goal: better finishers place it; everyone else just gets it on target, maybe.
 	function header (p) {
@@ -15472,12 +15481,21 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const s = o / 100 - d / 400 + (rel(t, m.x) - rel(t, p.x)) / 600;
 			if (s > bs) { bs = s; best = m; }
 		}
-		if (best && !wasting && !(setPiece && setPiece.kind === "goalkick")) {
+		const gkick = !!(setPiece && setPiece.kind === "goalkick");
+		if (best && !wasting && !gkick) {
 			return { kind: dist(best, p) < 200 * Math.sqrt(S) ? "roll" : "throw", m: best, H: 46 + Math.floor(Math.random() * 30), at: frame };
 		}
-		// Long: to the most open man up the pitch (a target man first).
-		const up = mates.filter(m => rel(t, m.x) > FW * 0.42).sort((a, b) => (openness(b) + (tr(b, "target") ? 60 : 0)) - (openness(a) + (tr(a, "target") ? 60 : 0)))[0] || mates.sort((a, b) => openness(b) - openness(a))[0] || null;
-		const drop = !!up && dist(up, p) < 640 * Math.sqrt(S) && Math.random() < 0.4;
+		// A goal kick played short: with a man free near him and nobody of theirs close, about half the time he passes it
+		// to him along the grass (a side that keeps the ball more often, a direct one seldom).
+		if (best && gkick && !wasting && openness(best) > 150 * Math.sqrt(S) && Math.random() < ({ possession: 0.75, balanced: 0.5, direct: 0.2, counter: 0.3 }[style[t]] ?? 0.5)) {
+			return { kind: "short", m: best, H: 70 + Math.floor(Math.random() * 40), at: frame };
+		}
+		// Long: to an open man up the pitch (a target man first), and one he can reach without it running out of play:
+		// a man out by the touchline counts for less (the most open man was nearly always the winger on the line, and
+		// more than half the goal kicks went straight into touch).
+		const longScore = m => openness(m) + (tr(m, "target") ? 60 : 0) - Math.max(0, Math.abs(m.y - FH / 2) - FH * 0.24) * 0.9;
+		const up = mates.filter(m => rel(t, m.x) > FW * 0.42).sort((a, b) => longScore(b) - longScore(a))[0] || mates.sort((a, b) => longScore(b) - longScore(a))[0] || null;
+		const drop = !gkick && !!up && dist(up, p) < 640 * Math.sqrt(S) && Math.random() < 0.4;   // (a drop-kick is from his hands: never at a goal kick)
 		// (long enough to walk out to the edge of his area first: gkCarry walks from half a second in to a sixth of a second
 		// before the kick; from 105 frames the shortest holds let it go a stride or two short of the edge)
 		return { kind: drop ? "drop" : "punt", m: up, H: wasting ? 240 + Math.floor(Math.random() * 360) : 120 + Math.floor(Math.random() * 45), at: frame };
@@ -15497,11 +15515,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const t = p.team;
 		let m = pl && pl.m && players.includes(pl.m) ? pl.m : null, kind = pl ? pl.kind : "punt";
 		if ((kind === "roll" || kind === "throw") && (!m || openness(m) < 45 * Math.sqrt(S))) { const re = gkPlan(p, false); kind = re.kind === "roll" || re.kind === "throw" ? re.kind : "punt"; m = re.m; }
-		if (kind === "roll" && m) { passTo(p, m); }
+		if (kind === "short" && (!m || openness(m) < 90 * Math.sqrt(S) || laneBlockers(p, m, 1 - t) > 0)) { const re = gkPlan(p, true); kind = "punt"; m = re.m; }   // closed down while he waited: long after all
+		if ((kind === "roll" || kind === "short") && m) { passTo(p, m); }
 		else if (kind === "throw" && m) { loftTo(p, m.x + m.vx * 10, m.y + m.vy * 10, 0, 0.55); }
 		else if (m) {
 			const [ lx, ly ] = leadPoint(p, m), err = 40 + 30 * edge(1 - t);
-			loftTo(p, lx + (Math.random() * 2 - 1) * err, ly + (Math.random() * 2 - 1) * err, 0, kind === "drop" ? 0.72 : 1);
+			loftTo(p, lx + (Math.random() * 2 - 1) * err, clamp(ly + (Math.random() * 2 - 1) * err, FH * 0.13, FH * 0.87), 0, kind === "drop" ? 0.72 : 1);   // (aimed inside the touchlines)
 		} else { kick(p, attackX(t), FH / 2, 13); }
 		tally.gkOut = tally.gkOut || {}; tally.gkOut[kind] = (tally.gkOut[kind] || 0) + 1;
 		if (t === 0 && m) { handOff(m, 160); } else if (m) { ball.intended = m; }

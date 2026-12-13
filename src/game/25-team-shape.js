@@ -29,7 +29,13 @@
 			: { high: 40, mid: -30, low: -100 }[pr] - (st === "counter" ? 20 : 0)) + ment * 55 + 20 * edge(t) - 15 * edge(1 - t) + LINE_UP[line[t]] * (inPoss ? 0.5 : 1);
 		const defLo = FW * (ment < 0 || line[t] === "deep" ? 0.06 : line[t] === "high" ? 0.14 : 0.09), defHi = FW * clamp(0.5 + ment * 0.06 + (inPoss ? 0.06 : 0) + (line[t] === "high" ? 0.06 : line[t] === "deep" ? -0.08 : 0), 0.36, 0.72);
 		let defX;
-		if (inPoss) { defX = clamp(base.def + (bx - FW * 0.5) * 0.5 + up * S, defLo, defHi); } else {
+		if (inPoss) {
+			defX = clamp(base.def + (bx - FW * 0.5) * 0.5 + up * S, defLo, defHi);
+			// With the ball the back line stays in touch with it: no more than about a fifth of the pitch behind (it
+			// used to sit a quarter or more back with the ball at halfway, the side in two halves with a hole between).
+			const touch = Math.min(bx - FW * 0.19, defHi);
+			if (touch > defX) { defX += (touch - defX) * 0.45; }
+		} else {
 			// Without the ball the line is set from where the ball is. With it at halfway: the edge of the box
 			// for a deep line, a third of the way up for a normal one, near halfway for a high one; the press,
 			// the mentality and the moment shade that. As the ball comes on, every line drops smoothly, and
