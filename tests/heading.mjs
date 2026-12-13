@@ -72,7 +72,8 @@ const r = await page.evaluate(() => {
 	// 7. Clearances: free, and with a man on his back.
 	const free = [], tight = [], d = F.outfield(0).find(q => q.role === "def" && q !== passer) || passer;
 	const clr = c => { for (const q of F.players) { if (q !== d) { q.x = FW - 60; q.y = 60; } } d.x = 120; d.y = FH / 2 + 30; d.vx = d.vy = 0; d.kickCd = 0; b.owner = null; b.x = d.x; b.y = d.y; b.z = 40; b.vx = -8; b.vy = 2; b.vz = -2; b.lastBy = opp[0]; F.offside.team = -1; F.offside.set = new Set(); F.clearance(d, c); return sp(); };
-	for (let i = 0; i < 60; i++) { free.push(clr(false)); tight.push(clr(true)); }
+	let away = 0; for (let i = 0; i < 60; i++) { free.push(clr(false)); if (b.vx > 5) { away++; } tight.push(clr(true)); if (b.vx > 5) { away++; } }
+	out.clearFwd = away;
 	out.free = mean(free); out.tight = mean(tight); out.clearVx = b.vx; out.clearKind = d.headK;
 	return out;
 });
@@ -87,6 +88,8 @@ check("nobody beyond him: no flick-on", r.noRunner === 0, String(r.noRunner));
 check("a ball going back toward his own goal is not flicked on", r.backward === 0, String(r.backward));
 check("an offside runner is not flicked to", r.offsideRunner === 0, String(r.offsideRunner));
 check("a clearance under a challenge goes less far than a free one", r.tight < r.free - 0.5, `${r.tight.toFixed(2)} vs ${r.free.toFixed(2)}`);
-check("a clearance goes away from his own goal", r.clearVx > 5 && r.clearKind === "clear", String(r.clearVx));
+// (by design about one in five comes off the side of his head and goes behind for a corner: the one clearance this
+// used to look at was that one three times in ten)
+check("most clearances go away from his own goal (76 or more of 120; the rest go behind for a corner)", r.clearFwd >= 76 && r.clearFwd < 120 && r.clearKind === "clear", String(r.clearFwd));
 check("no page errors", errs.length === 0, errs.join(" | "));
 await browser.close(); process.exit(done() ? 1 : 0);
