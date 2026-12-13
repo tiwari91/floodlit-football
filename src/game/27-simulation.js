@@ -967,6 +967,7 @@
 		for (const p of players) {
 			let tx = p.x, ty = p.y, spd = 0, acc = ACC_AI;
 			const scored = p.team === sc;
+			if (p.jump > 0) { p.jump--; }   // a jump still counts down here: it did not, so a man in the air as the ball went in (the scorer of a header) hung there through the whole celebration
 			if (p === hero) {
 				if (muted) {
 					// No celebration: he gets the ball out of the net himself and runs it back to the centre spot.
@@ -1013,7 +1014,7 @@
 					// Far off, they run to where he is going (he may be off to the fans or the bench), not where he is.
 					const lead = d > 120 ? Math.min(90, d / (BASE_SPD * 1.6)) * 0.85 : 0;
 					if (d > 36) { tx = clamp(hero.x + hero.vx * lead, CELEB_EDGE, FW - CELEB_EDGE); ty = clamp(hero.y + hero.vy * lead, CELEB_EDGE, FH - CELEB_EDGE); spd = BASE_SPD * (d > 120 ? (wild ? 1.85 : 1.75) : 0.9); }   // (1.45 before: most of them were still on their way when the replay cut in)
-					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 20 : 120) && !(p.jump > 0) && Math.random() < (wild ? 0.09 : 0.04)) { p.jump = JUMP; }
+					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 20 : 120) && !(p.jump > 0) && Math.random() < (wild ? 0.03 : 0.012)) { p.jump = JUMP; }
 				}
 			} else if (scored) {   // their keeper wanders out of his goal
 				tx = p.bx + (p.team === 0 ? 30 : -30); ty = p.by; spd = BASE_SPD * 0.3;
