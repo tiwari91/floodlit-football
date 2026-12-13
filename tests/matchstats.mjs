@@ -1,6 +1,9 @@
 // Full-match statistics over many autopilot matches, set against real top-flight football.
 // Run: node tests/matchstats.mjs [N=200] [page=index]   (page: an .html at the repo root or under tests/out, e.g. an older build;
 // FF_PAR=n plays n matches at once; FF_JSON=path also writes the raw per-match rows). About two seconds a match: not in run.mjs.
+// Seeded: match i draws its random numbers from seed FF_SEED+i (FF_SEED default 1), reseeded when the test takes over the
+// match, so the same build gives the same matches whatever the load, and two builds meet the same luck where their play
+// has not yet parted. FF_SEED=off: Math.random as in the game.
 // Prints the per-match averages (goals, shots, on target, corners, fouls, cards, offsides, free kicks, penalties,
 // possession, passes, crosses, saves, goal types, goal times by 15-minute band) and then checks the rates that a
 // viewer notices: they are compared as rates (per goal, per shot, shares) because the game keeps goals near one a
@@ -13,12 +16,33 @@ const server = serve(8931 + Math.floor(Math.random() * 40)); const browser = awa
 const url = server.url.replace("index.html", fs.existsSync(`${root}/${which}.html`) ? `${which}.html` : `tests/out/${which}.html`);
 const all = [];
 let next = 0;
-async function one () {
+const SEED = process.env.FF_SEED === "off" ? null : (+process.env.FF_SEED || 1);
+// mulberry32: a small seeded generator in place of Math.random (window.__ffReseed(n) starts it again from seed n).
+const SEEDED = s0 => { let s = s0 >>> 0; Math.random = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; window.__ffReseed = n => { s = n >>> 0; };
+	// The clock stands still and nothing is drawn: the test steps every frame, so no draw (or timer) takes a random
+	// number in between, and the page's clock is a counter, the same every run.
+	let fake = 0; performance.now = () => (fake += 0.01); Date.now = () => 1.7e12 + Math.floor(fake += 0.01);
+	const t = setInterval(() => { if (window.__ff) { window.__ff.hold = true; window.requestAnimationFrame = () => 0; clearInterval(t); } }, 5); };
+async function one (idx) {
 	const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+	if (SEED !== null) { await ctx.addInitScript(SEEDED, (SEED + idx) * 7919); }
 	const page = await ctx.newPage();
-	await page.goto(url, { timeout: 90000 }); await page.waitForSelector("#ovButton"); await page.click("#ovButton");
-	await page.waitForFunction(() => window.__ff && window.__ff.state === "play", null, { timeout: 90000 });
-	all.push(await page.evaluate(() => {
+	await page.goto(url, { timeout: 90000 }); await page.waitForSelector("#ovButton");
+	if (SEED === null) {
+		await page.click("#ovButton");
+		await page.waitForFunction(() => window.__ff && window.__ff.state === "play", null, { timeout: 90000 });
+	} else {
+		// Seeded: kick off with the clock held, from a known seed, and step the match up to play.
+		await page.waitForFunction(() => window.__ff && window.__ffReseed, null, { timeout: 90000 });
+		const st = await page.evaluate(seed => {
+			const F = window.__ff; F.hold = true; window.__ffReseed(seed); document.getElementById("ovButton").click();
+			for (let i = 0; i < 20000 && F.state !== "play"; i++) { F.step(1); }
+			return F.state;
+		}, (SEED + idx) * 3571 + 5);
+		if (st !== "play") { await page.waitForFunction(() => window.__ff.state === "play", null, { timeout: 90000 }); }
+	}
+	all[idx] = await page.evaluate(seed => {
+		if (seed !== null && window.__ffReseed) { window.__ffReseed(seed); }
 		const F = window.__ff; F.autoPilot = true;
 		let steps = 0, stuck = 0, shotsSeen = 0, lastShot = null, scoreSeen = 0, spk = null;
 		const restarts = { throw: 0, goalkick: 0 };
@@ -56,11 +80,11 @@ async function one () {
 			passes: F.stats.passes + F.oppStats.passes, completed: F.stats.completed + F.oppStats.completed,
 			throws: restarts.throw, goalKicks: restarts.goalkick, poss: F.possFrames[0] / Math.max(1, F.possFrames[0] + F.possFrames[1]), wood: t.woodwork || 0
 		};
-	}));
+	}, SEED === null ? null : (SEED + idx) * 104729 + 17);
 	await ctx.close();
 }
 let retries = 0;
-await Promise.all(Array.from({ length: PAR }, async () => { while (next < N) { next++; for (let k = 0; ; k++) { try { await one(); break; } catch (e) { retries++; if (k >= 2) { throw e; } } } } }));
+await Promise.all(Array.from({ length: PAR }, async () => { while (next < N) { const idx = next++; for (let k = 0; ; k++) { try { await one(idx); break; } catch (e) { retries++; if (k >= 2) { throw e; } } } } }));
 await browser.close(); server.stop();
 if (retries) { console.log(`(${retries} page loads retried)`); }
 if (process.env.FF_JSON) { fs.writeFileSync(process.env.FF_JSON, JSON.stringify(all)); }
