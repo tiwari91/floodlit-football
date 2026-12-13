@@ -22854,10 +22854,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// idle weight shift, the keeper's set, a kick (pass or shot, its backswing from the power), a
 	// throw-in, a header, a slide, the keeper's dive, a fall when fouled, and the celebrations.
 	function pose3D (r, p, x, z, dir, turn, ballNear, ballYaw = 0, lead = 0) {
-		const acc = r.acc || 0, lat = r.lat || 0, lockF = r.lockF ? 1 : 0; r.acc = 0; r.lat = 0; r.lockF = false;   // set by the player loop for this frame only: how hard he is speeding up (+) or braking, and pushing to his right (+) or left
+		let acc = r.acc || 0, lat = r.lat || 0; const lockF = r.lockF ? 1 : 0; r.acc = 0; r.lat = 0; r.lockF = false;   // set by the player loop for this frame only: how hard he is speeding up (+) or braking, and pushing to his right (+) or left
 		resetRig3D(r);
 		const rm = reduceMotion;
 		const spd = Math.hypot(p.vx || 0, p.vy || 0);
+		// (all but still, drifting a hair one way then the other: he is drawn standing, no lean and no step taken from it)
+		if (spd < 0.11 && Math.abs(acc) + Math.abs(lat) < 0.2) { acc = 0; lat = 0; }
 		const a = clamp(p.runAmt || 0, 0, 1), ph = rm ? 0 : p.stride || 0, jump = rm ? 0 : jumpAmt(p);
 		r.expr = p.team >= 0 ? expr3D(p) : 0;
 		const shuf = clamp(p.shuf || 0, 0, 1), cel = r.cel = clamp(p.celebA || 0, 0, 1), kneel = clamp(p.kneel || 0, 0, 1), sulk = clamp(p.sulk || 0, 0, 1);
@@ -23117,7 +23119,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (go.back) { r.hips.position.x -= go.back; r.hips.rotation.z -= 0.11 * go.back; }
 		// The legs: each foot set down and carried through (see gait3), the hips as high as the planted feet allow.
 		const lk = p.legK === undefined ? 1 : p.legK;   // held back by a man or on the ring: the legs show where he really went
-		const G = r.gait = gait3(rm ? Object.assign(Object.create(p), { vx: 0, vy: 0 }) : lk < 1 ? Object.assign(Object.create(p), { vx: (p.vx || 0) * lk, vy: (p.vy || 0) * lk }) : p, ph, dir, r.mir || 1, go);
+		const G = r.gait = gait3(rm || spd < 0.11 ? Object.assign(Object.create(p), { vx: 0, vy: 0 }) : lk < 1 ? Object.assign(Object.create(p), { vx: (p.vx || 0) * lk, vy: (p.vy || 0) * lk }) : p, ph, dir, r.mir || 1, go);
 		plantFeet3(r, p, G, x, z, dir, rm || p.cerP || thr >= 0 || kneel > 0 ? 0 : lockF);   // (lockF: a player in the match, not a medic, a mascot or a man on the bench)
 		legsTo3(r, G);
 		// Each touch on the run: the foot coming through reaches on and flicks the ball ahead.
@@ -24458,7 +24460,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// would be further than a leg reaches, the foot is down for less of the stride (more time in the air).
 		const Lmax = 17 * (1 - back) * (1 - side) + 10 * back + 11 * side * (1 - back);
 		const beta = clamp(Math.min(0.62 - 0.26 * jogK - 0.12 * runK + 0.06 * back, Lmax / Math.max(1e-3, vr * T)), 0.16, 0.62);
-		const L = Math.min(vr * beta * T, Lmax), land = 0.4 - 0.12 * back;   // a foot comes down a little ahead of the hip and leaves further behind
+		// (barely moving, the stride shrinks to nothing: the cadence slows with the speed, so the stride came out full
+		// length at any speed, and a man drifting at a hundredth of a walk, his direction flickering, had his feet thrown
+		// a full stride one way then the other every frame: the standing players shaking)
+		const L = Math.min(vr * beta * T, Lmax) * smooth3(clamp((spd - 0.1) / 0.14, 0, 1)), land = 0.4 - 0.12 * back;   // a foot comes down a little ahead of the hip and leaves further behind
 		const mov = clamp(spd / 0.35, 0, 1), still = 1 - mov;
 		const comp = (0.012 + 0.04 * jogK + 0.04 * runK) * mov;   // the stance knee gives under him, more the harder he runs
 		const hr0 = (0.4 + 0.6 * jogK + 0.8 * runK) * mov;   // the heel peels up before the toe leaves

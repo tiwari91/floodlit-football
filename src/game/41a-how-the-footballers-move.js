@@ -101,7 +101,10 @@
 		// would be further than a leg reaches, the foot is down for less of the stride (more time in the air).
 		const Lmax = 17 * (1 - back) * (1 - side) + 10 * back + 11 * side * (1 - back);
 		const beta = clamp(Math.min(0.62 - 0.26 * jogK - 0.12 * runK + 0.06 * back, Lmax / Math.max(1e-3, vr * T)), 0.16, 0.62);
-		const L = Math.min(vr * beta * T, Lmax), land = 0.4 - 0.12 * back;   // a foot comes down a little ahead of the hip and leaves further behind
+		// (barely moving, the stride shrinks to nothing: the cadence slows with the speed, so the stride came out full
+		// length at any speed, and a man drifting at a hundredth of a walk, his direction flickering, had his feet thrown
+		// a full stride one way then the other every frame: the standing players shaking)
+		const L = Math.min(vr * beta * T, Lmax) * smooth3(clamp((spd - 0.1) / 0.14, 0, 1)), land = 0.4 - 0.12 * back;   // a foot comes down a little ahead of the hip and leaves further behind
 		const mov = clamp(spd / 0.35, 0, 1), still = 1 - mov;
 		const comp = (0.012 + 0.04 * jogK + 0.04 * runK) * mov;   // the stance knee gives under him, more the harder he runs
 		const hr0 = (0.4 + 0.6 * jogK + 0.8 * runK) * mov;   // the heel peels up before the toe leaves
