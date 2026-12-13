@@ -1012,7 +1012,7 @@
 		let y = 0, ox = 0, oz = 0;   // ox, oz: the figure drawn off his spot for a moment (a dive stretching to the ball)
 		// The running cycle: hips swing the thighs, knees fold on the recovery, arms counter-swing.
 		// Each man runs his own way (gv): arm carriage, elbow bend, bounce, lean and twist.
-		const gv = p.build && p.build.arm !== undefined ? p.build : { arm: 1, elbow: 0, lean: 0, bounce: 1, twist: 1 };
+		const gv = runStyle3(p);   // (41a)
 		const armA = (0.25 + 0.95 * a) * (1 - 0.5 * shuf) * gv.arm * (1 + 0.3 * drive);   // a real swing from the shoulder, so the arm drives rather than the forearm hanging out in front
 		for (let i = 0; i < 2; i++) {
 			const phi = ph + (i ? Math.PI : 0), sn = Math.sin(phi);
@@ -1043,7 +1043,7 @@
 			r.hips.rotation.x += 0.05 * Math.cos(ph) * a; r.hips.position.z = 0.35 * Math.cos(ph) * a;
 			// the shoulders roll against the hips, and the trunk dips forward a touch as each foot takes his weight
 			r.chest.rotation.x -= 0.07 * Math.cos(ph) * a * (1 - 0.5 * shuf); r.neck.rotation.x += 0.05 * Math.cos(ph) * a * (1 - 0.5 * shuf);
-			r.spine.rotation.z -= 0.035 * a * Math.abs(Math.sin(ph));
+			r.spine.rotation.z -= 0.035 * a * Math.abs(Math.sin(ph)) * gv.bounce;
 		}
 		// Speeding up he leans into it; braking, he sits back (r.acc from the caller, smoothed).
 		if (leanF) { r.spine.rotation.z -= 0.45 * leanF; }
@@ -1078,6 +1078,8 @@
 			if (!(p.plant > 0)) { go.fwd[0] += 1.6 * brake; go.fwd[1] += 1.6 * brake; }
 		}
 		r.neck.rotation.z = -r.spine.rotation.z * 0.85 - r.root.rotation.z * 0.7;   // the head stays near level, eyes up the pitch, whatever the lean
+		// His own head carriage running: a nod with each footfall (some barely, some a lot), and for a few a roll from side to side.
+		if (!rm && !acting && a > 0.05) { r.neck.rotation.z += 0.05 * gv.head * gv.bounce * Math.cos(2 * ph) * a * (1 - 0.5 * shuf); r.neck.rotation.x += 0.07 * gv.roll * Math.cos(ph) * a * (1 - 0.5 * shuf); }
 		if (a < 0.2) { r.chest.rotation.y = Math.sin(idle * 0.5) * 0.05; r.sh[0].rotation.z += Math.sin(idle) * 0.03; r.sh[1].rotation.z -= Math.sin(idle) * 0.03; r.head.rotation.y = Math.sin(idle * 0.37) * 0.25; }
 		// Planting to stop or cut: knees bent, weight back, feet wide for a few frames.
 		const plant = !rm && p.plant > 0 && !down && jump <= 0 ? Math.min(1, p.plant / 10) : 0;   // a longer plant (turning back at speed) holds the full crouch, never deeper

@@ -33,6 +33,28 @@
 		return [ ht, br ];
 	}
 	const figScale3 = p => bodyType3(p)[0];
+	// How he runs (read by pose3D). build() (27) gives each man his own arm carriage, elbow bend, lean, bounce and
+	// twist at random; here, once, his pace and frame bend them (a quick man leans in and drives his arms, a big man
+	// rolls his shoulders, bends his elbows more and bounces less), and he gets his own head carriage: how much it
+	// nods with each footfall, and for a few a roll from side to side.
+	function runStyle3 (p) {
+		const g = p.build;
+		if (!g || g.arm === undefined || !(p.team >= 0) || p.role === "staff") { return RUN_PLAIN3; }
+		if (!g.styled) {
+			g.styled = 1;
+			const h = hashStr(`${p.name || p.idx}~run`), r = k => ((h >>> k) % 97) / 96;
+			const pace = clamp(((A(p, "pac") || 65) - 66) / 18, -1, 1), bw = clamp((bodyType3(p)[1] - 1) / 0.15, -1, 1);
+			g.arm = clamp(g.arm + 0.14 * pace - 0.06 * bw, 0.7, 1.35);
+			g.elbow += 0.06 * bw;
+			g.lean = clamp(g.lean + 0.04 * pace, -0.03, 0.12);
+			g.bounce = clamp(g.bounce - 0.15 * bw + 0.08 * pace, 0.6, 1.35);
+			g.twist = clamp(g.twist + 0.2 * bw, 0.6, 1.45);
+			g.head = 0.4 + r(21);
+			g.roll = r(25) < 0.3 ? 0.6 + 0.6 * r(3) : 0.15;
+		}
+		return g;
+	}
+	const RUN_PLAIN3 = { arm: 1, elbow: 0, lean: 0, bounce: 1, twist: 1, head: 0.8, roll: 0.15 };
 	// One leg to a point: the ankle at (Dx, Dy, Dz) from the hip joint, in his own frame (x forward, y up,
 	// z to his right). The thigh swings forward on hip z and out on hip x, the knee folds the shin back,
 	// and the ankle lays the foot flat (plus toe: + lifts the toes, - points them).
