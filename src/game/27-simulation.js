@@ -403,8 +403,9 @@
 		// clearly nearer than the man you have. Not with Auto switch on Manual only, and not a ball overhead.
 		if (!ball.owner && !receiver && autoSwitchMode !== "manual" && (ball.z || 0) < 30 && freeze <= 0 && !setPiece) {
 			const me = human(), near = outfield(0).reduce((a, q) => (dist(q, ball) < dist(a, ball) ? q : a), me);
-			const reach = 55 * Math.sqrt(S), dn = dist(near, ball);
-			if (near !== me && dn < reach && dn + 25 < dist(me, ball) && players.every(q => q.team === 0 || dist(q, ball) > dn - 4)) {
+			const dn = dist(near, ball), racing = steeringNow() && dist(me, ball) < dn + 100;   // steering your man in the race for it: his until the team-mate touches it
+			const reach = 55 * Math.sqrt(S);
+			if (near !== me && !racing && dn < reach && dn + 25 < dist(me, ball) && players.every(q => q.team === 0 || dist(q, ball) > dn - 4)) {
 				ctrl = players.indexOf(near); switchCd = 20; autoHold = AUTO_HOLD; manualLock = 0; lastSwitchKind = "near"; flashPlayer(near);
 			}
 		}

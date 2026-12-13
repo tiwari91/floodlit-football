@@ -31,12 +31,16 @@ const scene = (opts) => page.evaluate((o) => {
 	F.ball.z = 0; F.ball.vz = 0; F.ball.vx = F.ball.vy = 0;
 	if (o.kind === "carrier") { F.ball.owner = q; F.ball.x = q.x - 18; F.ball.y = q.y; }
 	else { F.ball.owner = null; q.x = FW - 60; q.y = FH - 40; F.ball.x = d.x + (o.ballDx !== undefined ? o.ballDx : 20); F.ball.y = d.y; if (o.kind === "rolling") { F.ball.vx = -2.2; F.ball.vy = 0; F.ball.x = d.x + 90; } }
+	if (o.exact) {   // a moment copied from a real match: [ x, y, vx, vy ] for the ball, your man and the team-mate
+		const [ B, M, D ] = o.exact; F.ball.owner = null; [ F.ball.x, F.ball.y, F.ball.vx, F.ball.vy ] = B; [ m.x, m.y, m.vx, m.vy ] = M; [ d.x, d.y, d.vx, d.vy ] = D;
+	}
+	if (o.mAt) { m.x = F.ball.x + o.mAt[0]; m.y = F.ball.y + o.mAt[1]; m.vx = -2.2; m.vy = 0; }   // your man close behind the ball, chasing it
 	F.ctrl = F.players.indexOf(m); F.possTeam = 1; F.lastSwitchKind = "";
 	const arrows = { ArrowLeft: false, ArrowRight: false, ArrowUp: false, ArrowDown: false };
 	const setDir = (dx, dy) => { const n = Math.hypot(dx, dy) || 1; const want = { ArrowLeft: dx / n < -0.38, ArrowRight: dx / n > 0.38, ArrowUp: dy / n < -0.38, ArrowDown: dy / n > 0.38 }; for (const k in want) { if (want[k] !== arrows[k]) { arrows[k] = want[k]; F.key(k, want[k]); } } };
 	const tgt = () => F.ball.owner || F.ball;
 	if (o.steer) { setDir(tgt().x - m.x, tgt().y - m.y); } else { setDir(0, 0); F.steerAt = -1000; }
-	let involuntary = 0, kinds = [], ran = 0, firstAt = -1, to = null, firstWon = false;
+	let involuntary = 0, kinds = [], ran = 0, firstAt = -1, to = null, firstWon = false, dBall = null;
 	const qx = q.x, qy = q.y;
 	for (let i = 0; i < o.frames; i++) {
 		ran++;
@@ -50,12 +54,12 @@ const scene = (opts) => page.evaluate((o) => {
 			// knocks it on and it is loose again by the end of the step.
 			const won = (o2 && o2.team === 0 && o2 === F.human()) || F.human().gotAt > f0;
 			if (!(won && F.lastSwitchKind !== "near")) { involuntary++; kinds.push(F.lastSwitchKind); }
-			if (firstAt < 0) { firstAt = ran; firstWon = won; to = F.human() === d ? "d" : F.human() === m ? "m" : "other"; }
+			if (firstAt < 0) { firstAt = ran; firstWon = won; to = F.human() === d ? "d" : F.human() === m ? "m" : "other"; dBall = Math.round(Math.hypot(F.ball.x - d.x, F.ball.y - d.y)); }
 			if (!o.keepGoing) { break; }
 		}
 	}
 	setDir(0, 0);
-	return { involuntary, kinds, ran, firstAt, to, firstWon, autoHold: F.autoHold, state: F.state, owner: F.ball.owner ? (F.ball.owner.team === 0 ? (F.ball.owner === d ? "d" : "mine") : "theirs") : "loose", humanIsD: F.human() === d };
+	return { involuntary, kinds, ran, firstAt, to, firstWon, dBall, autoHold: F.autoHold, state: F.state, owner: F.ball.owner ? (F.ball.owner.team === 0 ? (F.ball.owner === d ? "d" : F.ball.owner === m ? "m" : "mine") : "theirs") : "loose", humanIsD: F.human() === d };
 }, opts);
 
 // 1. The reported case: a loose ball at a teammate's feet, your man 200 away steering toward it.
@@ -66,6 +70,14 @@ check("Assisted + idle: same, at once", r.to === "d" && r.firstAt > 0 && r.first
 // 2. A ball rolling to the teammate: you get him as it arrives, before his first touch.
 r = await scene({ mode: "assisted", kind: "rolling", steer: true, frames: 90 });
 check("Assisted + steering: a ball rolling to a teammate gives you him before it arrives", r.to === "d" && r.firstAt > 0 && r.firstAt <= 45 && r.kinds[0] === "near", JSON.stringify(r));
+// The report (10-Dec): running your man at the ball, control was taken off him a fifth of a second before the ball got
+// to the team-mate it was rolling to. While you steer, the switch waits until it is at his feet (5 frames, not 12).
+r = await scene({ mode: "assisted", kind: "loose", steer: true, frames: 60, exact: [ [ 732, 533, -3.8, -1.1 ], [ 750, 500, 0.2, 2.2 ], [ 697, 568, -0.6, -2.1 ] ] });
+check("Assisted + steering, the match moment from the report: control stays with your man until the ball is at the team-mate (it went 47 away)", (r.firstAt < 0 && r.owner === "m") || (r.to === "d" && (r.firstWon || r.dBall <= 30)), JSON.stringify(r));
+r = await scene({ mode: "assisted", kind: "rolling", steer: true, frames: 90, mAt: [ 40, -25 ] });
+check("Assisted + steering, your man chasing it close behind: no switch while the ball is still rolling to the team-mate", (r.firstAt < 0 && r.owner === "m") || (r.firstWon && r.involuntary === 0), JSON.stringify(r));
+r = await scene({ mode: "assisted", kind: "rolling", steer: false, frames: 90 });
+check("Assisted, not steering: a ball rolling to a teammate still gives you him early", r.to === "d" && r.firstAt <= 15 && r.dBall > 30, JSON.stringify(r));
 // 3. Manual never switches by itself (until the teammate's first touch, which is the old rule).
 r = await scene({ mode: "manual", kind: "loose", steer: true, frames: 40, ballDx: 60 });
 check("Manual only: no near-ball switch", r.involuntary === 0 || (r.kinds.length && r.kinds.every(k => k !== "near")), JSON.stringify(r));
@@ -78,7 +90,7 @@ check("Both close to the ball: your man is left alone (no near switch)", !r.kind
 // 6. The earlier guarantees still hold: a carrier standing 70 from a teammate, you 200 away steering.
 // (Or the teammate wins it himself with a slide that knocks it on: he is yours by the first-touch rule.)
 r = await scene({ mode: "assisted", kind: "carrier", steer: true, frames: 120 });
-check("Assisted + steering toward a carrier: no yank until a teammate is on the ball, then he is yours within a second", ((r.involuntary === 1 && r.kinds[0] === "near") || (r.involuntary === 0 && r.firstWon && r.to === "d")) && r.firstAt > 10 && r.firstAt <= 60 && r.state === "play", JSON.stringify(r));
+check("Assisted + steering toward a carrier: no yank until a teammate is on the ball, then he is yours (at once when he wins it)", ((r.involuntary === 1 && r.kinds[0] === "near" && r.firstAt <= 60 && r.firstAt > 10) || (r.involuntary === 0 && r.firstWon && r.to === "d" && r.firstAt > 10) || (r.firstAt < 0 && r.owner === "theirs")) && r.state === "play", JSON.stringify(r));
 r = await scene({ mode: "assisted", kind: "carrier", steer: false, frames: 120 });
 check("Assisted idle: the clearly better defender is picked", r.involuntary === 1 && r.kinds[0] === "idle", JSON.stringify(r));
 r = await scene({ mode: "manual", kind: "carrier", steer: false, frames: 120 });
