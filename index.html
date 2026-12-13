@@ -22489,21 +22489,30 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					float burn = exp(-pow((d.x - 0.2) / 0.06, 2.0)) * smoothstep(0.6, 0.9, abs(d.z));
 					line = mix(line, 0.22, earZone);
 					line = mix(line, -0.12, burn) + aHairB;
+					// Not a ruled line: the hairline is ragged, the hair growing in small points and gaps along it.
+					float hA = atan(d.z, d.x);
+					line += 0.03 * sin(hA * 23.0 + d.y * 4.0) * sin(hA * 9.0 + 1.7);
 					vCov = d.y - line;
+					// Hair grows in clumps: thicker tufts and thinner partings between them, so the outline is uneven
+					// rather than a smooth shell (the smooth shell read as a helmet). vTuft shades the partings darker.
+					float tuft = 0.5 + 0.5 * sin(hA * 11.0 + d.y * 7.0 + 2.0 * d.x) * sin(hA * 7.0 - d.y * 5.0 + 1.3);
+					vTuft = tuft;
 					float body = smoothstep(0.0, 0.22, vCov);
 					float th = mix(aHairA.y, aHairA.x, smoothstep(0.05, 0.75, d.y));
 					th = mix(th, aHairA.z, smoothstep(0.25, 0.75, d.x) * smoothstep(0.25, 0.6, d.y));
 					th += aHairA.w * 0.1 * sin(d.x * 23.0) * sin(d.y * 21.0) * sin(d.z * 25.0);
+					th *= 0.72 + 0.56 * tuft;
 					transformed += objectNormal * (0.03 + max(th, 0.0) * body);
 					transformed.z *= mix(1.0, aJaw, pow(clamp((2.25 - transformed.y) / 2.4, 0.0, 1.0), 2.0));
 					vHd = d; vSkin = aSkin;`);
-			sh.vertexShader = sh.vertexShader.replace("varying vec3 vHd;", "varying vec3 vHd; varying float vCov;");
+			sh.vertexShader = sh.vertexShader.replace("varying vec3 vHd;", "varying vec3 vHd; varying float vCov; varying float vTuft;");
 			sh.fragmentShader = sh.fragmentShader
-				.replace("#include <common>", "#include <common>\nvarying vec3 vHd; varying float vCov; varying vec3 vSkin; float ffHash (vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }")
+				.replace("#include <common>", "#include <common>\nvarying vec3 vHd; varying float vCov; varying float vTuft; varying vec3 vSkin; float ffHash (vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }")
 				.replace("#include <color_fragment>", `#include <color_fragment>
 					if (vCov < 0.0) { discard; }
 					diffuseColor.rgb *= 0.84 + 0.16 * ffHash(vHd * vec3(70.0, 90.0, 70.0));
 					diffuseColor.rgb *= 0.86 + 0.14 * smoothstep(0.0, 0.12, vCov);   // thinner, darker at the line
+					diffuseColor.rgb *= 0.78 + 0.3 * vTuft;   // the partings between the clumps in shadow, the tops of them catching the light
 					// Combed strands running from the crown down to the hairline (round the head, so the lines meet
 					// in a whorl at the top), a few looser clumps, and a lighter crown where the light catches it.
 					// Whole-number frequencies keep the lines unbroken across the back; they fade out with distance
@@ -22518,7 +22527,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					{ float hDen = smoothstep(0.0, 0.1, vCov), hGr = ffHash(vHd * 260.0) * 0.6 + ffHash(vHd * 97.0) * 0.4; diffuseColor.rgb = mix(vSkin, diffuseColor.rgb, smoothstep(0.0, 1.0, hDen * 1.25 + (hGr - 0.6) * 0.6 * (1.0 - hDen))); }`);
 			sh.fragmentShader = skinLight3D(sh.fragmentShader, HAIR_LIGHT3);
 		};
-		hairMat.customProgramCacheKey = () => "ff-hair";
+		hairMat.customProgramCacheKey = () => "ff-hair2";
 		// The neck, ears and nose take the head's light, so there is no seam where they meet it.
 		const skinMat = new T.MeshLambertMaterial({ color: 0xffffff });
 		skinMat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; };
