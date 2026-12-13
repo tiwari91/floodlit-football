@@ -687,7 +687,7 @@
 	function skillMove (p, q, goal, force) {
 		const r = Math.random(), kind = force || (r < 0.45 ? "stepover" : r < 0.8 ? "feint" : "drag");
 		const side = Math.abs(p.y - FH / 2) > FH * 0.38 ? (p.y > FH / 2 ? -1 : 1) : (p.y > q.y ? 1 : -1);   // (by the touchline, always back infield)
-		p.skill = { kind, t: 0, n: SKILL_N[kind], side, q, f: frame, done: false };
+		p.skill = { kind, t: 0, n: SKILL_N[kind], side, q, f: frame, done: false, dir0: p.dir };
 		p.skillCd = 200 + Math.floor(Math.random() * 160);
 		tally.skills = (tally.skills || 0) + 1;
 		return skillStep(p, p.skill, goal);

@@ -319,9 +319,24 @@
 	const pressOn = () => pressHeld || touchPress || padPressBtn;
 	// A twice (or X): a slide tackle, always. Within reach of the carrier (a little further than a tap of A allows) he goes
 	// in at where the carrier is heading; otherwise at the loose ball if it is near, or straight ahead.
+	// A trick of your own (X with the ball; 26 skillMove): the stick picks it. Held back (away from their goal) a
+	// drag-back; held to a side a body feint that goes that way; else a step-over round the nearest man in front.
+	function humanTrick () {
+		const p = human();
+		if (state !== "play" || freeze > 0 || ball.owner !== p || setPiece || p.role === "gk" || p.skill || p.trickCd > 0 || p.windUp > 0) { return false; }
+		const goal = { x: attackX(0), y: FH / 2 }, fwd = goal.x > p.x ? 1 : -1, inp = humanInput();
+		const q = players.filter(o => o.team === 1 && o.role !== "gk" && dist(o, p) < 130 && (o.x - p.x) * fwd > -20).sort((a, c) => dist(a, p) - dist(c, p))[0] || null;
+		const kind = inp.m > 0.3 && inp.x * fwd < -0.5 ? "drag" : inp.m > 0.3 && Math.abs(inp.y) > 0.6 ? "feint" : "stepover";
+		skillMove(p, q || { y: p.y - (Math.random() < 0.5 ? 1 : -1) }, goal, kind);
+		if (!q) { p.skill.q = null; }
+		if (inp.m > 0.3 && Math.abs(inp.y) > 0.3) { p.skill.side = Math.sign(inp.y); }
+		p.skillCd = 0; p.trickCd = 50;   // (the computer waits far longer: yours is ready again as soon as he is away)
+		return true;
+	}
 	function humanSlide () {
 		if (odr) { endOdr(); return; }
 		const p = human();
+		if (ball.owner === p) { humanTrick(); return; }
 		if (state !== "play" || freeze > 0 || ball.owner === p || p === receiver || p.lunge > 0 || p.lungeCd > 0) { return; }
 		const o = ball.owner, target = o && o.team === 1 && !inHands(o) && dist(p, o) < 125 ? o : null;
 		if (target) { p.dir = Math.atan2(target.y + target.vy * 6 - p.y, target.x + target.vx * 6 - p.x); }

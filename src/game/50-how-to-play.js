@@ -19,6 +19,7 @@
 				row(K.long, "Long ball", "To the striker marked Q, lofted over anyone in the way. From out wide it becomes a bending cross into the box; central and in range of goal it chips the keeper."),
 				row(K.shoot, "Shoot", `Tap for a quick shot; ${hold} for power. While holding, ${howScheme === "keys" ? "↑ ↓ move" : howScheme === "pad" ? "the stick moves" : "the joystick moves"} the crosshair along the goal; the amber band shows how far it could stray.`),
 				row(`${K.pass} / ${K.through} / ${K.long}`, "Charged passes", `${cap(hold)} to charge a pass: an arrow points where it is going and a power bar fills under your player. A tap rolls it softly to feet; a full charge drives it, and a through ball goes further into space. It is played when you let go.`),
+				K.slide ? row("X", "Trick", "With the ball: a step-over round the man in front of you. Hold a direction as you press it: sideways for a body feint that goes that way, backwards for a drag-back. A good dribbler sends the defender the wrong way more often.") : "",
 				row(K.sprint, "Sprint", "Hold while moving. The bar under your player is what is left; run it dry and he jogs until it refills.")
 			]),
 			sec("Without the ball", [

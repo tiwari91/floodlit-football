@@ -790,7 +790,7 @@
 		} else if (ball.owner === me && charging && aimY !== null && shotInRange(me)) {
 			items = [ [ P ? "Stick" : "↑ ↓", "Aim in the goal" ], [ P ? "Release B" : "Release D", "Shoot (harder = wider)" ] ];
 		} else if (ball.owner === me) {
-			items = [ [ P ? "A" : "S", "Pass" ], [ P ? "Y" : "W", "Through ball" ], [ P ? "B" : "D", "Shoot, hold for power" ], [ P ? "RB" : "Q", longLabel(me) ], [ P ? "RT" : "E", "Sprint" ] ];
+			items = [ [ P ? "A" : "S", "Pass" ], [ P ? "Y" : "W", "Through ball" ], [ P ? "B" : "D", "Shoot, hold for power" ], [ P ? "RB" : "Q", longLabel(me) ], [ P ? "X" : "X", "Trick" ], [ P ? "RT" : "E", "Sprint" ] ];
 		} else if (ball.owner && ball.owner.team === 0) {
 			items = [ [ P ? "A" : "S", "Switch" ], [ P ? "RT" : "E", "Sprint" ] ];
 		} else {

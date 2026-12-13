@@ -541,6 +541,13 @@
 
 			if (isHuman) {
 				const inp = humanInput();
+				// A trick of your own (22 humanTrick) runs its course: he goes where the trick takes him, slower while he works it.
+				if (p.trickCd > 0) { p.trickCd--; }
+				if (p.skill) {
+					const sk = p.skill, t = ball.owner === p && frame - sk.f <= 1 ? skillStep(p, sk, { x: attackX(0), y: FH / 2 }) : null;
+					if (t) { const dx = t[0] - p.x, dy = t[1] - p.y, L = Math.hypot(dx, dy) || 1, m = sk.t / sk.n < 0.5 ? 0.45 : 1; inp.x = dx / L * m; inp.y = dy / L * m; inp.m = m; inp.sprint = sk.t / sk.n >= 0.5 && inp.sprint; }
+					else { p.skill = null; }
+				}
 				// Press assist: hold A (the Tackle button, or X on a pad; a tap is a tackle) without the ball and your man
 				// closes the carrier down by himself, goal-side, then stays tight and jockeys him; a
 				// loose ball he runs to meet. The arrows still bend the run, and he sprints by himself
@@ -876,6 +883,8 @@
 		if (o.heavyT > 0) { ahead += 15 * clamp(o.heavyT / 18, 0, 1); }
 		// A trick (26 skillMove): the ball kept right under him while he works it.
 		if (o.skill && frame - o.skill.f <= 1) { ahead = Math.min(ahead, 13); }
+		// (a drag-back: he stays facing the way he was going while the sole rolls it back; he used to spin round and run back with it)
+		if (o.skill && frame - o.skill.f <= 1 && o.skill.kind === "drag" && o.skill.t < o.skill.n * 0.5 && Number.isFinite(o.skill.dir0)) { o.dir = o.skill.dir0; }
 		// Turning with his first touch: a computer player, back to goal and room behind, comes round with it.
 		if (o.turnT > 0) { o.turnT--; if (!(o.team === 0 && players.indexOf(o) === ctrl)) { o.dir = turnToward(o.dir, o.turnTo, 0.2); } }
 		// The ball rolls to the spot at his feet rather than jumping there.
