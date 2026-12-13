@@ -36,6 +36,9 @@ const r = await page.evaluate(() => {
 	out.down = scene([ "ArrowDown" ]);
 	out.up = scene([ "ArrowUp" ]);
 	out.hint = (F.hintItems() || []).map(([ , l ]) => l);
+	// A double tap of A with the ball does nothing (the trick is on X only).
+	{ F.calm(); const p = F.human(); p.skill = null; p.trickCd = 0; F.ball.owner = p; F.ball.x = p.x + 10; F.ball.y = p.y; F.step(1);
+		F.press("KeyA"); F.release("KeyA"); F.step(2); F.press("KeyA"); F.release("KeyA"); F.step(1); out.dtap = !!p.skill; }
 	// Without the ball X slides, as before.
 	F.calm(); const p = F.human(); p.lunge = 0; p.lungeCd = 0; p.skill = null;
 	const o = F.outfield(1)[0]; o.x = p.x + 60; o.y = p.y; F.ball.owner = o; F.ball.x = o.x; F.ball.y = o.y;
@@ -47,6 +50,7 @@ check("X with the ball: a step-over, run to its end with the ball kept", r.plain
 check("the stick held back: a drag-back", r.back.kind === "drag" && r.back.kept, JSON.stringify(r.back));
 check("the stick held to a side: a body feint that goes that way", r.down.kind === "feint" && r.down.side === 1 && r.down.dy > 5 && r.up.kind === "feint" && r.up.side === -1 && r.up.dy < -5, JSON.stringify([ r.down, r.up ]));
 check("the hint bar shows Trick with the ball", r.hint.includes("Trick"), JSON.stringify(r.hint));
+check("a double tap of A with the ball is not a trick", r.dtap === false, String(r.dtap));
 check("X without the ball is still the slide tackle", r.slide.lunge && !r.slide.skill, JSON.stringify(r.slide));
 check("no page errors", !errs.length, errs.join(" | "));
 await browser.close();

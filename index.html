@@ -11168,10 +11168,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		p.skillCd = 0; p.trickCd = 50;   // (the computer waits far longer: yours is ready again as soon as he is away)
 		return true;
 	}
-	function humanSlide () {
+	function humanSlide (key) {
 		if (odr) { endOdr(); return; }
 		const p = human();
-		if (ball.owner === p) { humanTrick(); return; }
+		if (ball.owner === p) { if (key) { humanTrick(); } return; }   // (the trick is on X only, not on a double tap of A)
 		if (state !== "play" || freeze > 0 || ball.owner === p || p === receiver || p.lunge > 0 || p.lungeCd > 0) { return; }
 		const o = ball.owner, target = o && o.team === 1 && !inHands(o) && dist(p, o) < 125 ? o : null;
 		if (target) { p.dir = Math.atan2(target.y + target.vy * 6 - p.y, target.x + target.vx * 6 - p.x); }
@@ -28648,7 +28648,7 @@ function blockTry3 (p, dir, m) {
 		if (e.code === "KeyS" || e.code === "Space") { passPress("pass"); }
 		if (e.code === "KeyD") { humanShootPress(); }
 		if (e.code === "KeyA") { pressHeld = true; tackleDown(); }
-		if (e.code === "KeyX" && !e.repeat) { humanSlide(); }   // a slide tackle on its own key
+		if (e.code === "KeyX" && !e.repeat) { humanSlide(true); }   // a slide tackle on its own key
 		if (e.code === "KeyW") { passPress("through"); }
 		if (e.code === "KeyQ") { passPress("long"); }
 		if (e.code === "Tab" && ball.owner !== human()) { switchToNearest(true); }   // switch player: cycles to the next best placed

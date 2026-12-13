@@ -333,10 +333,10 @@
 		p.skillCd = 0; p.trickCd = 50;   // (the computer waits far longer: yours is ready again as soon as he is away)
 		return true;
 	}
-	function humanSlide () {
+	function humanSlide (key) {
 		if (odr) { endOdr(); return; }
 		const p = human();
-		if (ball.owner === p) { humanTrick(); return; }
+		if (ball.owner === p) { if (key) { humanTrick(); } return; }   // (the trick is on X only, not on a double tap of A)
 		if (state !== "play" || freeze > 0 || ball.owner === p || p === receiver || p.lunge > 0 || p.lungeCd > 0) { return; }
 		const o = ball.owner, target = o && o.team === 1 && !inHands(o) && dist(p, o) < 125 ? o : null;
 		if (target) { p.dir = Math.atan2(target.y + target.vy * 6 - p.y, target.x + target.vx * 6 - p.x); }

@@ -35,7 +35,7 @@
 		if (e.code === "KeyS" || e.code === "Space") { passPress("pass"); }
 		if (e.code === "KeyD") { humanShootPress(); }
 		if (e.code === "KeyA") { pressHeld = true; tackleDown(); }
-		if (e.code === "KeyX" && !e.repeat) { humanSlide(); }   // a slide tackle on its own key
+		if (e.code === "KeyX" && !e.repeat) { humanSlide(true); }   // a slide tackle on its own key
 		if (e.code === "KeyW") { passPress("through"); }
 		if (e.code === "KeyQ") { passPress("long"); }
 		if (e.code === "Tab" && ball.owner !== human()) { switchToNearest(true); }   // switch player: cycles to the next best placed
