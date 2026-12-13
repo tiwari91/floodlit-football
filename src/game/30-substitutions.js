@@ -747,7 +747,7 @@
 
 	// A keeper sees a shot coming (contest): from SEEN_0 frames after the strike he is getting set, and by SEEN_T more
 	// the chance of the ball beating him once he reaches it is down by SEEN_K.
-	const SEEN_0 = 10, SEEN_T = 20, SEEN_K = 0.7, SAVE_K = 1.3;   // SAVE_K: how surely a keeper who gets to a shot keeps it out (1.2 let in two in five of the shots on target; a real keeper saves about seven in ten)
+	const SEEN_0 = 10, SEEN_T = 20, SEEN_K = 0.7, SAVE_K = 1.5;   // SAVE_K: how surely a keeper who gets to a shot keeps it out (1.2 let in two in five of the shots on target; a real keeper saves about seven in ten)
 	const TACKLE_TRY = 0.03, TACKLE_MISS = 16, MISS_FOUL = 0.1;   // the computer's standing tackle: how often the leg goes in (a frame, in reach), and the frames a miss costs him
 	// A header at goal: better finishers place it; everyone else just gets it on target, maybe.
 	function header (p) {
@@ -988,7 +988,7 @@
 		tally.blocks[p.team]++;
 		if (Math.random() < BLOCK_ON) {
 			// Off his shin and on, wide of where it was going: as often as not behind for a corner.
-			const a = Math.atan2(ball.vy, ball.vx) + (Math.random() < 0.5 ? 1 : -1) * (0.45 + Math.random() * 0.7), sp = Math.hypot(ball.vx, ball.vy) * (0.35 + Math.random() * 0.25);
+			const a = Math.atan2(ball.vy, ball.vx) + (Math.random() < 0.5 ? 1 : -1) * (0.45 + Math.random() * 0.7), sp = Math.hypot(ball.vx, ball.vy) * (0.5 + Math.random() * 0.3);   // (0.35-0.6 before: it rarely ran as far as the goal line, and corners were under one a match)
 			ball.vx = Math.cos(a) * sp; ball.vy = Math.sin(a) * sp;
 		}
 		else {
@@ -1024,7 +1024,7 @@
 	// he cannot touch it again until he is back up.
 	// SHOT_BLOCK: a defender in the way of a shot gets something on it, a frame at a time (0.17 before defenders jockeyed,
 	// then 0.12; that blocked one shot in eight where a real league blocks one in four).
-	const SHOT_BLOCK = 0.36, BLOCK_ON = 0.5, TIP_BEHIND = 0.35, CUT_OFF_LEG = 0.4, CROSS_BLOCK = 0.6;   // a blocked shot that deflects on; a save turned behind; a cut-out off the leg; a cross into the man closing
+	const SHOT_BLOCK = 0.36, BLOCK_ON = 0.5, TIP_BEHIND = 0.5, CUT_OFF_LEG = 0.4, CROSS_BLOCK = 0.6;   // a blocked shot that deflects on; a save turned behind; a cut-out off the leg; a cross into the man closing
 	function offLeg (q, speed) {
 		const a = Math.atan2(ball.vy, ball.vx) + (Math.random() < 0.5 ? 1 : -1) * (0.4 + Math.random() * 0.9), sp = speed * (0.45 + Math.random() * 0.3);
 		ball.owner = null; ball.vx = Math.cos(a) * sp; ball.vy = Math.sin(a) * sp; ball.vz = Math.random() < 0.3 ? 2 : 0;
