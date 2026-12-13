@@ -506,6 +506,8 @@
 		for (const p of players) {
 			p.job = p === chaser1 || autoChaser(p) ? "press" : p === cover1 || p === cover0 ? "cover" : p === second1 || p === second0 ? "second" : planKind(p) || null;   // his job without the ball (for the checks)
 			if (p.kickCd > 0) { p.kickCd--; }
+			if (p.duelCd > 0) { p.duelCd--; } if (p.barge > 0) { p.barge--; } if (p.tug > 0) { p.tug--; }   // (30 raceDuel)
+			if (p.held > 0) { p.held--; p.vx *= 0.965; p.vy *= 0.965; }   // his shirt pulled: held back a little each frame
 			if (p.jump > 0) { p.jump--; }
 			if (p.lungeCd > 0) { p.lungeCd--; }
 			if (p.windUp > 0 && !windUpStep(p)) { continue; }

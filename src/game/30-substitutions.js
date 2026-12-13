@@ -518,8 +518,46 @@
 		return r.spot;
 	}
 
+	// Two men racing for the same loose ball, side by side: they lean into each other. The stronger (his strength and
+	// a bit of luck) knocks the other off his line for a moment; the one losing the race may grab his shirt instead,
+	// which holds the other back and is sometimes given as a foul (commitFoul, 29). Each pair once in a while (duelCd).
+	// p.barge / p.tug: frames left of the shoulder-in / the shirt pull, with p.duelWith the other man, drawn in 41.
+	const BARGE_FOUL = 0.04, TUG_FOUL = 0.2;
+	function raceDuel () {
+		if (ball.owner || (ball.z || 0) > 20 || setPiece || shoot || tut) { return false; }
+		for (const a of outfield(0)) {
+			if (a.duelCd > 0 || isDown(a) || a.slideAI > 0) { continue; }
+			for (const b of outfield(1)) {
+				if (b.duelCd > 0 || isDown(b) || b.slideAI > 0) { continue; }
+				const d = dist(a, b), da = dist(a, ball), db = dist(b, ball);
+				if (d > 28 || da > 170 || db > 170 || da < 20 || db < 20) { continue; }
+				const va = Math.hypot(a.vx, a.vy), vb = Math.hypot(b.vx, b.vy);
+				if (va < 1.2 || vb < 1.2 || (a.vx * b.vx + a.vy * b.vy) / (va * vb) < 0.6) { continue; }   // running the same way
+				const toA = (a.vx * (ball.x - a.x) + a.vy * (ball.y - a.y)) / (va * da), toB = (b.vx * (ball.x - b.x) + b.vy * (ball.y - b.y)) / (vb * db);
+				if (toA < 0.6 || toB < 0.6) { continue; }   // both going for it
+				a.duelCd = b.duelCd = 70;
+				const [ ahead, behind ] = da < db ? [ a, b ] : [ b, a ], gap = Math.abs(da - db);
+				// Losing the race by a stride or more: a tug of the shirt (never by the man you are steering).
+				if (gap > 10 && !steered(behind) && Math.random() < 0.2 * (1 + 0.5 * edge(1 - behind.team)) * TACKLE_FX[tackling[behind.team]].foul) {
+					behind.tug = 18; behind.duelWith = ahead; ahead.held = 18;
+					tally.tugs = (tally.tugs || 0) + 1;
+					if (Math.random() < TUG_FOUL * (inOwnBox(behind) ? 0.5 : 1)) { commitFoul(behind, ahead, false, { yellow: 0.12, hurt: 0 }); return true; }
+					continue;
+				}
+				// Level: shoulder to shoulder. The stronger man nudges the other off his line.
+				const sa = phyD(a) + (Math.random() - 0.5) * 0.9, sb = phyD(b) + (Math.random() - 0.5) * 0.9, [ w, l ] = sa >= sb ? [ a, b ] : [ b, a ];
+				w.barge = l.barge = 14; w.duelWith = l; l.duelWith = w;
+				const nx = (l.x - w.x) / (d || 1), ny = (l.y - w.y) / (d || 1), k = 0.6 + 0.4 * clamp(Math.abs(sa - sb), 0, 1);
+				l.vx = l.vx * 0.8 + nx * k; l.vy = l.vy * 0.8 + ny * k;
+				tally.barges = (tally.barges || 0) + 1;
+				if (Math.random() < BARGE_FOUL * TACKLE_FX[tackling[w.team]].foul && !steered(w)) { commitFoul(w, l, false, { yellow: 0.05, hurt: 0 }); return true; }
+			}
+		}
+		return false;
+	}
 	function contest () {
 		if (state !== "play") { return; }
+		if (raceDuel()) { return; }
 		// In the tutorial the other side never takes the ball off you (their keeper still saves).
 		if (tut && ball.owner && ball.owner.team === 0) { return; }
 		const speed = Math.hypot(ball.vx, ball.vy);

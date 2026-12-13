@@ -13020,6 +13020,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		for (const p of players) {
 			p.job = p === chaser1 || autoChaser(p) ? "press" : p === cover1 || p === cover0 ? "cover" : p === second1 || p === second0 ? "second" : planKind(p) || null;   // his job without the ball (for the checks)
 			if (p.kickCd > 0) { p.kickCd--; }
+			if (p.duelCd > 0) { p.duelCd--; } if (p.barge > 0) { p.barge--; } if (p.tug > 0) { p.tug--; }   // (30 raceDuel)
+			if (p.held > 0) { p.held--; p.vx *= 0.965; p.vy *= 0.965; }   // his shirt pulled: held back a little each frame
 			if (p.jump > 0) { p.jump--; }
 			if (p.lungeCd > 0) { p.lungeCd--; }
 			if (p.windUp > 0 && !windUpStep(p)) { continue; }
@@ -14620,8 +14622,46 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		return r.spot;
 	}
 
+	// Two men racing for the same loose ball, side by side: they lean into each other. The stronger (his strength and
+	// a bit of luck) knocks the other off his line for a moment; the one losing the race may grab his shirt instead,
+	// which holds the other back and is sometimes given as a foul (commitFoul, 29). Each pair once in a while (duelCd).
+	// p.barge / p.tug: frames left of the shoulder-in / the shirt pull, with p.duelWith the other man, drawn in 41.
+	const BARGE_FOUL = 0.04, TUG_FOUL = 0.2;
+	function raceDuel () {
+		if (ball.owner || (ball.z || 0) > 20 || setPiece || shoot || tut) { return false; }
+		for (const a of outfield(0)) {
+			if (a.duelCd > 0 || isDown(a) || a.slideAI > 0) { continue; }
+			for (const b of outfield(1)) {
+				if (b.duelCd > 0 || isDown(b) || b.slideAI > 0) { continue; }
+				const d = dist(a, b), da = dist(a, ball), db = dist(b, ball);
+				if (d > 28 || da > 170 || db > 170 || da < 20 || db < 20) { continue; }
+				const va = Math.hypot(a.vx, a.vy), vb = Math.hypot(b.vx, b.vy);
+				if (va < 1.2 || vb < 1.2 || (a.vx * b.vx + a.vy * b.vy) / (va * vb) < 0.6) { continue; }   // running the same way
+				const toA = (a.vx * (ball.x - a.x) + a.vy * (ball.y - a.y)) / (va * da), toB = (b.vx * (ball.x - b.x) + b.vy * (ball.y - b.y)) / (vb * db);
+				if (toA < 0.6 || toB < 0.6) { continue; }   // both going for it
+				a.duelCd = b.duelCd = 70;
+				const [ ahead, behind ] = da < db ? [ a, b ] : [ b, a ], gap = Math.abs(da - db);
+				// Losing the race by a stride or more: a tug of the shirt (never by the man you are steering).
+				if (gap > 10 && !steered(behind) && Math.random() < 0.2 * (1 + 0.5 * edge(1 - behind.team)) * TACKLE_FX[tackling[behind.team]].foul) {
+					behind.tug = 18; behind.duelWith = ahead; ahead.held = 18;
+					tally.tugs = (tally.tugs || 0) + 1;
+					if (Math.random() < TUG_FOUL * (inOwnBox(behind) ? 0.5 : 1)) { commitFoul(behind, ahead, false, { yellow: 0.12, hurt: 0 }); return true; }
+					continue;
+				}
+				// Level: shoulder to shoulder. The stronger man nudges the other off his line.
+				const sa = phyD(a) + (Math.random() - 0.5) * 0.9, sb = phyD(b) + (Math.random() - 0.5) * 0.9, [ w, l ] = sa >= sb ? [ a, b ] : [ b, a ];
+				w.barge = l.barge = 14; w.duelWith = l; l.duelWith = w;
+				const nx = (l.x - w.x) / (d || 1), ny = (l.y - w.y) / (d || 1), k = 0.6 + 0.4 * clamp(Math.abs(sa - sb), 0, 1);
+				l.vx = l.vx * 0.8 + nx * k; l.vy = l.vy * 0.8 + ny * k;
+				tally.barges = (tally.barges || 0) + 1;
+				if (Math.random() < BARGE_FOUL * TACKLE_FX[tackling[w.team]].foul && !steered(w)) { commitFoul(w, l, false, { yellow: 0.05, hurt: 0 }); return true; }
+			}
+		}
+		return false;
+	}
 	function contest () {
 		if (state !== "play") { return; }
+		if (raceDuel()) { return; }
 		// In the tutorial the other side never takes the ball off you (their keeper still saves).
 		if (tut && ball.owner && ball.owner.team === 0) { return; }
 		const speed = Math.hypot(ball.vx, ball.vy);
@@ -22928,6 +22968,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					go.fwd[1 - fk] += 3.5 * b; go.lift[1 - fk] += 2.0 * b; r.spine.rotation.z += 0.18 * b;   // the sole on the ball, rolling it back, weight back
 					r.hips.rotation.y -= 0.6 * sg * b2; r.chest.rotation.y -= 0.3 * sg * b2;
 				}
+			}
+			// Racing for a loose ball (30 raceDuel): shoulder to shoulder, leaning into the other man with that arm out a
+			// little; or losing the race, an arm reaching out to his shirt.
+			const dw = p.duelWith, brg = p.barge > 0 && dw ? smooth3(clamp(p.barge / 5, 0, 1)) * smooth3(clamp((14 - p.barge) / 3, 0, 1)) : 0, tg = p.tug > 0 && dw ? smooth3(clamp(p.tug / 5, 0, 1)) * smooth3(clamp((18 - p.tug) / 3, 0, 1)) : 0;
+			if (brg > 0 || tg > 0) {
+				const rel = wrap(Math.atan2(dw.y - p.y, dw.x - p.x) - (p.dir || 0)), i = rel * (r.mir || 1) > 0 ? 1 : 0, sg = i ? 1 : -1;   // i: his arm on the other man's side
+				if (brg > 0) { r.root.rotation.x += 0.16 * sg * brg; r.chest.rotation.x += 0.1 * sg * brg; r.sh[i].rotation.x += OUT3(i) * 0.35 * brg; }
+				if (tg > 0) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 1.05, tg); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.3, tg); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.35, tg); r.chest.rotation.y += 0.25 * sg * tg; }
 			}
 			// Shielding: on the ball, slow, a man at his shoulder or behind: low, and the arm on that side out to hold him off.
 			let sw = 0, side = 1;

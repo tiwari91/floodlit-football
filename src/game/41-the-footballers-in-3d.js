@@ -1193,6 +1193,14 @@
 					r.hips.rotation.y -= 0.6 * sg * b2; r.chest.rotation.y -= 0.3 * sg * b2;
 				}
 			}
+			// Racing for a loose ball (30 raceDuel): shoulder to shoulder, leaning into the other man with that arm out a
+			// little; or losing the race, an arm reaching out to his shirt.
+			const dw = p.duelWith, brg = p.barge > 0 && dw ? smooth3(clamp(p.barge / 5, 0, 1)) * smooth3(clamp((14 - p.barge) / 3, 0, 1)) : 0, tg = p.tug > 0 && dw ? smooth3(clamp(p.tug / 5, 0, 1)) * smooth3(clamp((18 - p.tug) / 3, 0, 1)) : 0;
+			if (brg > 0 || tg > 0) {
+				const rel = wrap(Math.atan2(dw.y - p.y, dw.x - p.x) - (p.dir || 0)), i = rel * (r.mir || 1) > 0 ? 1 : 0, sg = i ? 1 : -1;   // i: his arm on the other man's side
+				if (brg > 0) { r.root.rotation.x += 0.16 * sg * brg; r.chest.rotation.x += 0.1 * sg * brg; r.sh[i].rotation.x += OUT3(i) * 0.35 * brg; }
+				if (tg > 0) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 1.05, tg); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.3, tg); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.35, tg); r.chest.rotation.y += 0.25 * sg * tg; }
+			}
 			// Shielding: on the ball, slow, a man at his shoulder or behind: low, and the arm on that side out to hold him off.
 			let sw = 0, side = 1;
 			if (o === p && !gk) {
