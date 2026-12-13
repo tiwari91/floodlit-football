@@ -546,7 +546,7 @@
 				}
 				// Level: shoulder to shoulder. The stronger man nudges the other off his line.
 				const sa = phyD(a) + (Math.random() - 0.5) * 0.9, sb = phyD(b) + (Math.random() - 0.5) * 0.9, [ w, l ] = sa >= sb ? [ a, b ] : [ b, a ];
-				w.barge = l.barge = 14; w.duelWith = l; l.duelWith = w;
+				w.barge = l.barge = 24; w.duelWith = l; l.duelWith = w;
 				const nx = (l.x - w.x) / (d || 1), ny = (l.y - w.y) / (d || 1), k = 0.6 + 0.4 * clamp(Math.abs(sa - sb), 0, 1);
 				l.vx = l.vx * 0.8 + nx * k; l.vy = l.vy * 0.8 + ny * k;
 				tally.barges = (tally.barges || 0) + 1;

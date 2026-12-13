@@ -656,7 +656,7 @@
 	// rolls it back, and he turns off at an angle). Halfway through, the man is sold or not: his dribbling against the
 	// defender's reading of it; sold, he drifts the wrong way for a moment (p.sold, 27). p.skill: { kind, t, n, side,
 	// q, f } (side: the way he goes, +1 or -1 in y; f: the frame it was last run, so a lost ball ends it), drawn in 41.
-	const SKILL_N = { stepover: 26, feint: 18, drag: 30 };
+	const SKILL_N = { stepover: 34, feint: 24, drag: 36 };
 	function skillMove (p, q, goal, force) {
 		const r = Math.random(), kind = force || (r < 0.45 ? "stepover" : r < 0.8 ? "feint" : "drag");
 		const side = Math.abs(p.y - FH / 2) > FH * 0.38 ? (p.y > FH / 2 ? -1 : 1) : (p.y > q.y ? 1 : -1);   // (by the touchline, always back infield)

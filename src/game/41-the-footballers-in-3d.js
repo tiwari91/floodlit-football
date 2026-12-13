@@ -1192,23 +1192,39 @@
 			if (skp) {
 				const u = clamp(p.skill.t / p.skill.n, 0, 1), b = Math.sin(Math.PI * clamp(u / 0.5, 0, 1)), b2 = Math.sin(Math.PI * clamp((u - 0.5) / 0.5, 0, 1));
 				const fk = -p.skill.side * Math.cos(p.dir || 0) * (r.mir || 1) > 0 ? 1 : 0, sg = fk ? 1 : -1;   // fk: the foot on the side he fakes to
+				// (trick: one foot taken off the stride and put where the trick wants it, in his own frame, after the gait below)
+				const ein = smooth3(clamp(u / 0.12, 0, 1)), out = (i, k) => { r.sh[i].rotation.x += OUT3(i) * k; };
+				go.calm = ein * smooth3(clamp((1 - u) / 0.15, 0, 1));
 				if (p.skill.kind === "stepover") {
-					go.lift[fk] += 3.2 * b; go.fwd[fk] += 2.6 * Math.sin(Math.PI * clamp(u / 0.5, 0, 1) * 0.9); go.crouch += 0.8 * b;
-					r.hips.rotation.y += 0.4 * sg * b; r.chest.rotation.x += 0.12 * sg * b; r.root.rotation.x += 0.12 * sg * b - 0.16 * sg * b2;
+					// The leg starts across his body, goes out round the front of the ball and lands wide on the fake side.
+					const s = clamp(u / 0.6, 0, 1), sw = Math.sin(Math.PI * s), b3 = Math.sin(Math.PI * clamp((u - 0.6) / 0.4, 0, 1));
+					go.trick = { i: fk, x: 2 + 6 * sw, y: ANK3 + 0.4 + 3.4 * sw, z: sg * (HIP_W3 + lerp3(-3.2, 4.5, smooth3(s))), toe: -0.3 * sw, w: ein * (1 - smooth3(clamp((u - 0.6) / 0.25, 0, 1))) };
+					go.crouch += 1.6 * sw;
+					r.hips.rotation.y += 0.7 * sg * sw; r.chest.rotation.x += 0.2 * sg * sw; r.root.rotation.x += 0.32 * sg * sw - 0.3 * sg * b3;
+					out(1 - fk, 0.9 * sw); out(fk, 0.45 * sw);
 				} else if (p.skill.kind === "feint") {
-					go.crouch += 1.1 * b; r.chest.rotation.x += 0.3 * sg * b; r.root.rotation.x += 0.16 * sg * b - 0.18 * sg * b2; r.neck.rotation.x -= 0.15 * sg * b;
+					// A hard step out to the fake side, the shoulder dropped over it, the far arm flung out; then off the other way.
+					const s = clamp(u / 0.5, 0, 1);
+					go.trick = { i: fk, x: 2.5, y: ANK3 + 1.8 * Math.sin(Math.PI * s), z: sg * (HIP_W3 + 5.5 * smooth3(s)), toe: 0, w: ein * (1 - smooth3(clamp((u - 0.6) / 0.25, 0, 1))) };
+					go.crouch += 2.0 * b; r.chest.rotation.x += 0.35 * sg * b; r.root.rotation.x += 0.4 * sg * b - 0.34 * sg * b2; r.neck.rotation.x -= 0.2 * sg * b;
+					out(1 - fk, 1.0 * b); out(fk, 0.3 * b);
 				} else {
-					go.fwd[1 - fk] += 3.5 * b; go.lift[1 - fk] += 2.0 * b; r.spine.rotation.z += 0.18 * b;   // the sole on the ball, rolling it back, weight back
-					r.hips.rotation.y -= 0.6 * sg * b2; r.chest.rotation.y -= 0.3 * sg * b2;
+					// The sole reached out onto the ball and rolled back under him, arms out for balance; then the hips turned away.
+					const s = clamp(u / 0.55, 0, 1), rc = Math.sin(Math.PI * Math.pow(s, 0.6));
+					go.trick = { i: 1 - fk, x: 2 + 7 * rc, y: ANK3 + 0.6 + 2.8 * rc, z: (fk ? -1 : 1) * HIP_W3 * 0.6, toe: 0.35 * rc, w: ein * (1 - smooth3(clamp((u - 0.55) / 0.2, 0, 1))) };
+					go.crouch += 0.4 * b; r.spine.rotation.z -= 0.15 * b;   // (the stop already sits him back: the chest stays over the ball)
+					out(0, 0.7 * b); out(1, 0.7 * b);
+					r.hips.rotation.y -= 0.8 * sg * b2; r.chest.rotation.y -= 0.4 * sg * b2;
 				}
 			}
 			// Racing for a loose ball (30 raceDuel): shoulder to shoulder, leaning into the other man with that arm out a
 			// little; or losing the race, an arm reaching out to his shirt.
-			const dw = p.duelWith, brg = p.barge > 0 && dw ? smooth3(clamp(p.barge / 5, 0, 1)) * smooth3(clamp((14 - p.barge) / 3, 0, 1)) : 0, tg = p.tug > 0 && dw ? smooth3(clamp(p.tug / 5, 0, 1)) * smooth3(clamp((18 - p.tug) / 3, 0, 1)) : 0;
+			const dw = p.duelWith, brg = p.barge > 0 && dw ? smooth3(clamp(p.barge / 6, 0, 1)) * smooth3(clamp((24 - p.barge) / 4, 0, 1)) * clamp((46 - Math.hypot(dw.x - p.x, dw.y - p.y)) / 14, 0, 1) : 0,   /* (not leaning on a man who has gone) */ tg = p.tug > 0 && dw ? smooth3(clamp(p.tug / 5, 0, 1)) * smooth3(clamp((18 - p.tug) / 3, 0, 1)) : 0;
 			if (brg > 0 || tg > 0) {
 				const rel = wrap(Math.atan2(dw.y - p.y, dw.x - p.x) - (p.dir || 0)), i = rel * (r.mir || 1) > 0 ? 1 : 0, sg = i ? 1 : -1;   // i: his arm on the other man's side
-				if (brg > 0) { r.root.rotation.x += 0.16 * sg * brg; r.chest.rotation.x += 0.1 * sg * brg; r.sh[i].rotation.x += OUT3(i) * 0.35 * brg; }
-				if (tg > 0) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 1.05, tg); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.3, tg); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.35, tg); r.chest.rotation.y += 0.25 * sg * tg; }
+				if (brg > 0) { r.root.rotation.x += 0.3 * sg * brg; r.chest.rotation.x += 0.18 * sg * brg; r.sh[i].rotation.x += OUT3(i) * 0.6 * brg; r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 1.1, brg); go.crouch += 0.8 * brg; }
+				go.calm = Math.max(go.calm || 0, brg, tg);
+				if (tg > 0) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 1.3, tg); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.3, tg); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.35, tg); r.chest.rotation.y += 0.35 * sg * tg; r.root.rotation.x -= 0.1 * sg * tg; }
 			}
 			// Shielding: on the ball, slow, a man at his shoulder or behind: low, and the arm on that side out to hold him off.
 			let sw = 0, side = 1;
@@ -1263,8 +1279,10 @@
 		if (!rm && !acting && cel <= 0 && kneel <= 0 && fall < 0 && dive < 0 && !down && !gk && a > 0.06 && p.team >= 0 && p.role !== "staff" && !(p.shieldW > 0) && !(p.headHands > 0) && !(p.fistPump > 0) && !(p.moan > 0) && !(p.sorry > 0) && !(p.hug > 0) && !(p.flare > 0)) {   // not over a gesture: hands on the head, a fist pump, a hug, a flare-up
 			const ms = (r.mir || 1) > 0 ? 0 : 1;
 			const fwd = spd > 0.05 ? ((p.vx || 0) * Math.cos(p.dir || 0) + (p.vy || 0) * Math.sin(p.dir || 0)) / spd : 1;   // (in the simulation's own frame) the loops run forward: none of it backpedalling or sidestepping
-			if (animLand3[ms] !== null) { animPose3D(r, a, ph, (1 - shuf) * (1 - 0.8 * clamp(plant, 0, 1)) * (1 - sulk) * clamp((fwd - 0.55) / 0.35, 0, 1) * clamp((a - 0.08) / 0.2, 0, 1), idle, G); }   // faded in as he gets going, so the coded stance and its arms hold while he barely moves
+			if (animLand3[ms] !== null) { animPose3D(r, a, ph, (1 - (go.calm || 0)) * (1 - shuf) * (1 - 0.8 * clamp(plant, 0, 1)) * (1 - sulk) * clamp((fwd - 0.55) / 0.35, 0, 1) * clamp((a - 0.08) / 0.2, 0, 1), idle, G); }   // faded in as he gets going, so the coded stance and its arms hold while he barely moves
 		}
+		// A trick's own foot (above): off the stride and onto the trick's path, eased in and out.
+		if (go.trick) { const t = go.trick, f = G.feet[t.i]; footTo3(r, t.i, lerp3(f.x, t.x, t.w), Math.max(ANK3, lerp3(f.y, t.y, t.w)), lerp3(f.z, t.z, t.w), lerp3(f.toe || 0, t.toe, t.w)); }
 		if (!rm && !acting && cel <= 0 && !down && p.team >= 0 && p.role !== "staff" && state === "play") {
 			const o = ball && ball.owner;
 			// Receiving: the first few frames after a pass reaches him (p.recvK, chosen in gainBall). On the
