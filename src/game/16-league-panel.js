@@ -288,8 +288,14 @@
 			bar.append(fill);
 			bar.title = `Fitness ${fv}`;
 			fitTd.append(bar);
+			const ovrTd = el("td", "ovr", String(o));
+			if (pl.devDelta > 0) {
+				const dev = el("span", "formarrow up", "▲");
+				dev.title = `Improved in training (+${pl.devDelta} attribute${pl.devDelta === 1 ? "" : "s"} this season)`;
+				ovrTd.append(" ", dev);
+			}
 			tr.append(el("td", "", list === "squad" ? String(FORMATS["11"].nums[i]) : "–"), nameTd, pc, fitTd,
-				el("td", "wide", String(e.pac)), el("td", "wide", String(e.sho)), el("td", "wide", String(e.pas)), el("td", "wide", String(e.dri)), el("td", "wide", String(e.def)), el("td", "wide", String(e.phy)), el("td", "ovr", String(o)));
+				el("td", "wide", String(e.pac)), el("td", "wide", String(e.sho)), el("td", "wide", String(e.pas)), el("td", "wide", String(e.dri)), el("td", "wide", String(e.def)), el("td", "wide", String(e.phy)), ovrTd);
 			sq.append(tr);
 			if (openPl === pl.id) {
 				const dr = el("tr", "detail"), td = el("td");
@@ -366,7 +372,21 @@
 			const sc = el("button", "", "Scout the shortlist"); sc.type = "button"; sc.title = "Spend this window's reports on the shortlist, best first";
 			sc.disabled = !(c.scoutLeft > 0) || !assistShortlist(c).some(x => x.est); sc.addEventListener("click", () => scoutShortlist());
 			acts.append(buy, sc);
+			const recentSigned = lastSignedId ? c.bench.find(p => p && p.id === lastSignedId) : null;
+			if (recentSigned) {
+				const xiBtn = el("button", "", `Put ${recentSigned.name} in Starting XI`); xiBtn.type = "button";
+				xiBtn.title = "Swap your new signing straight into the weakest starting slot at his position";
+				xiBtn.addEventListener("click", () => promoteSignedToXI(recentSigned.id));
+				acts.append(xiBtn);
+			}
 		}
+		const starterDeltaLine = pl => {
+			const slots = slotsFor(league.fmt).filter(sl => POS_OF_SLOT[sl] === pl.pos && c.squad[sl]);
+			if (!slots.length) { return ""; }
+			const st = c.squad[slots.reduce((a, b) => (ovrNow(c.squad[b]) < ovrNow(c.squad[a]) ? b : a))];
+			const fmtD = (lbl, v) => `${lbl} ${v >= 0 ? "+" : ""}${v}`;
+			return `vs ${st.name} (${ovrOf(st)}): ${fmtD("PAC", pl.pac - st.pac)} · ${fmtD("SHO", pl.sho - st.sho)} · ${fmtD("PAS", pl.pas - st.pas)} · ${fmtD("DEF", pl.def - st.def)}`;
+		};
 		const sqFull = c.bench.length >= BENCH_MAX, sqFullMsg = `Squad full (${POS_OF_SLOT.length + BENCH_MAX}/${POS_OF_SLOT.length + BENCH_MAX}): sell or release a player first`;
 		if (open && mkTab === "search") {
 			acts.append(...searchForm());
@@ -385,6 +405,7 @@
 				if (r.abroad) { li.append(el("span", "swap", `Abroad: ${NATIONS[r.abroad.nat] ? NATIONS[r.abroad.nat][0] : r.abroad.nat}${NATIONS[r.abroad.nat] && MARKETS[NATIONS[r.abroad.nat][1]] && MARKETS[NATIONS[r.abroad.nat][1]].permit ? ` · work permit needed (${PERMIT_OVR}+)` : ""}`)); }
 				else if (!league.members.includes(r.id)) { li.append(el("span", "swap", "Plays in the division below")); }
 				li.append(el("span", "swap", sqFull ? sqFullMsg : "Joins your bench"));
+				const dLine = starterDeltaLine(pl); if (dLine) { li.append(el("span", "swap", dLine)); }
 				mk.append(li);
 			});
 			const li = el("li"); li.append(el("span", "swap", res.length ? `${res.length} player${res.length === 1 ? "" : "s"} found${res.length > SEARCH_SHOW ? `: showing the best ${SEARCH_SHOW}, narrow the search to see the rest` : ""}.` : "Nobody matches: loosen the filters.")); mk.append(li);
@@ -410,6 +431,7 @@
 			const m = MARKETS[pl.region];
 			li.append(el("span", "swap", `${pl.from ? `${pl.from}, ` : ""}${m ? m.label : "Home"}${m && m.permit ? (ok ? " · work permit: yes" : ` · work permit: refused (needs ${PERMIT_OVR}+)`) : ""}${styleOf(pl.nat) ? ` · ${styleLine(pl.nat).toLowerCase()}` : ""}${m && m.adapt ? ` · settles in about ${Math.max(0, Math.ceil(m.adapt - staffLvl(c, "scout") * 0.5))} games` : ""}${!talks ? " · talks broken off" : ""}`));
 			li.append(el("span", "swap", sqFull ? sqFullMsg : "Joins your bench"));
+			if (!rr) { const dLine = starterDeltaLine(pl); if (dLine) { li.append(el("span", "swap", dLine)); } }
 			if (pick) { li.append(el("span", "swap gain", `+${pick.gain} on ${pick.weak.name} (${pick.weakOvr})${pick.est ? " by the estimate: scout him to be sure" : ""}`)); }
 			mk.append(li);
 		});
@@ -429,6 +451,35 @@
 			b.disabled = !open || lv >= 3 || c.budget + 1e-9 < u.costs[lv];
 			b.addEventListener("click", () => buyUpgrade(u.key));
 			li.append(b, el("span", "eff", `${u.effect}, per level`));
+			ups.append(li);
+		}
+		// Custom club kit designer: live Home & Away shirt colours and Home pattern.
+		{
+			const li = el("li", "kit-designer");
+			li.append(el("span", "who", "Club kits (Home & Away)"));
+			const box = el("span", "bids");
+			const mkCol = (lbl, val, fn) => {
+				const w = el("label", "kit-pick", `${lbl} `);
+				const inp = document.createElement("input"); inp.type = "color"; inp.value = val; inp.setAttribute("aria-label", `${lbl} kit colour`);
+				inp.addEventListener("change", () => fn(inp.value));
+				w.append(inp); return w;
+			};
+			const applyKit = (c1, c2, pat) => {
+				YOU.color = c1; YOU.color2 = c2; YOU.pattern = pat;
+				if (typeof rememberIdentity === "function") { rememberIdentity(league); }
+				if (opp) { setOpponent(opp, homeSide === 0); }
+				lastDeal = "Club kits updated for Home & Away matches.";
+				afterClubChange();
+			};
+			const cur1 = YOU.color || "#f2b52e", cur2 = YOU.color2 || "#1f2a36", curPat = YOU.pattern || "plain";
+			const pSel = el("select"); pSel.setAttribute("aria-label", "Home kit pattern");
+			for (const [ v, t ] of [ [ "plain", "Plain" ], [ "stripes", "Stripes" ], [ "hoops", "Hoops" ], [ "sash", "Sash" ], [ "halves", "Halves" ] ]) {
+				const o = el("option", "", t); o.value = v; pSel.append(o);
+			}
+			pSel.value = curPat;
+			pSel.addEventListener("change", () => applyKit(cur1, cur2, pSel.value));
+			box.append(mkCol("Home", cur1, v => applyKit(v, cur2, curPat)), mkCol("Away", cur2, v => applyKit(cur1, v, curPat)), pSel);
+			li.append(box, el("span", "eff", "Applies immediately on the pitch, table, and scoreboard"));
 			ups.append(li);
 		}
 	}

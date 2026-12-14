@@ -40,7 +40,7 @@
 	function cueReplay (scorer) {
 		replay = null;
 		if (!view3D() || !G3.renderer || threeFailed || rec.n < 60 || mode === "tutorial") { return 0; }
-		replay = { left: REPLAY_AFTER, end: -1, len: 0, angle: (score[0] + score[1]) % 2, goalX: scorer === 0 ? FW : 0, shotY: ball.y };
+		replay = { left: REPLAY_AFTER, end: -1, len: 0, angle: (score[0] + score[1]) % 3, goalX: scorer === 0 ? FW : 0, shotY: ball.y };
 		return REPLAY_FR;
 	}
 	// After a run to the bench (style 7) the replay waits until the celebration on the touchline has been seen.
@@ -122,10 +122,15 @@
 		if (replay.angle === 0) {
 			out.eye.set(gx + side * (F_END3 + 70), 120, clamp(FH / 2 - (replay.shotY - FH / 2) * 0.35, FH * 0.25, FH * 0.75));
 			if (reduceMotion) { out.look.set(gx - side * 140, 8, FH / 2); } else { frame(0.6, 6, 120); }
-		} else {
+		} else if (replay.angle === 1) {
 			// from the touchline, level with the edge of the area, up on a gantry
 			out.eye.set(gx - side * 170, 74, FH + 10);
 			if (reduceMotion) { out.look.set(gx - side * 140, 8, FH / 2); } else { frame(0.7, 8, 110); }
+		} else {
+			// behind-the-striker cinematic angle: low behind the attack looking straight into the goal
+			const offY = (replay.shotY < FH / 2 ? -1 : 1) * 55;
+			out.eye.set(clamp(bx - side * 195, 30, FW - 30), 56, clamp(by + offY, 60, FH - 60));
+			if (reduceMotion) { out.look.set(gx, 14, FH / 2); out.fov = 34; } else { frame(0.32, 12, 85); }
 		}
 		return out;
 	}

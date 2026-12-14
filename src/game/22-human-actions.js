@@ -154,8 +154,10 @@
 	const fkOverWall = () => !!(setPiece && setPiece.kind === "free" && !setPiece.indirect && setPiece.wall && setPiece.wall.length);
 	// What Q does for a man on the ball in open play (humanLong below): the label for the hints.
 	const longLabel = p => (shotInRange(p) && !isWide(p.y, 0.2) && Math.hypot(FW - p.x, FH / 2 - p.y) < 480 * Math.sqrt(S) ? "Chip the keeper" : rel(0, p.x) > FW * 0.68 && isWide(p.y) ? "Cross" : "Long ball");
+	let queuedPass = null;
 	function humanThrough () {
 		const p = human();
+		if (!ball.owner && state === "play" && (receiver === p || dist(p, ball) < 90)) { queuedPass = { kind: "through", at: frame }; return; }
 		if (ball.owner !== p) { return; }
 		if (tut) { tut.flags.through = true; }
 		if (setPiece && setPiece.taker === p) {
@@ -220,6 +222,7 @@
 	function humanPass () {
 		const p = human();
 		if (!ball.owner && ball.z > 4 && state === "play") { headIntent = { kind: "pass", at: frame }; }
+		if (!ball.owner && receiver === p && state === "play") { queuedPass = { kind: "pass", at: frame }; return; }
 		if (ball.owner !== p) { switchToNearest(true); return; }
 		if (setPiece && setPiece.taker === p) { takeSetPiece(p, false); return; }
 		const best = passTarget(p);

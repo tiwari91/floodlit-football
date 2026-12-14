@@ -89,7 +89,7 @@
 			for (const k of keys) {
 				const g = 0.013 * young * load * (1 + staffLvl(c, coachFor(pl, k)) * 0.22) * (FOCUS[k] || 1) * room * youth * match;
 				pl.xp[k] = (pl.xp[k] || 0) + g;
-				if (pl.xp[k] >= 1) { pl.xp[k] -= 1; if (pl[k] < 99) { pl[k]++; gains.push(`${pl.name} +1 ${k.toUpperCase()}`); } }
+				if (pl.xp[k] >= 1) { pl.xp[k] -= 1; if (pl[k] < 99) { pl[k]++; pl.devDelta = (pl.devDelta || 0) + 1; gains.push(`${pl.name} +1 ${k.toUpperCase()}`); } }
 			}
 			// Hard weeks tire legs and now and then cause a knock; a good fitness coach makes both rarer.
 			const fl = staffLvl(c, "fitness");
@@ -356,7 +356,23 @@
 	}
 	const tiredText = list => `${list.length === 1 ? "1 starter is" : `${list.length} starters are`} tired: ${list.slice(0, 4).map(pl => `${pl.name} ${fitOf(pl)}%`).join(", ")}${list.length > 4 ? ` and ${list.length - 4} more` : ""}.`;
 
-	let lastDeal = "", mkTab = "foryou";
+	let lastDeal = "", mkTab = "foryou", lastSignedId = null;
+	function promoteSignedToXI (pid) {
+		const c = league && league.club;
+		if (!c || !pid) { return; }
+		const bi = c.bench.findIndex(p => p && p.id === pid);
+		if (bi < 0) { lastSignedId = null; return; }
+		const pl = c.bench[bi];
+		const slots = slotsFor(league.fmt).filter(sl => POS_OF_SLOT[sl] === pl.pos && c.squad[sl]);
+		const pool = slots.length ? slots : slotsFor(league.fmt).filter(sl => c.squad[sl]);
+		if (!pool.length) { return; }
+		const si = pool.reduce((a, b) => (ovrNow(c.squad[b]) < ovrNow(c.squad[a]) ? b : a));
+		const out = c.squad[si];
+		c.squad[si] = pl; c.bench[bi] = out;
+		lastSignedId = null;
+		lastDeal = `${pl.name} moved straight into your Starting XI in place of ${out.name}.`;
+		afterClubChange();
+	}
 	function afterClubChange () {
 		if (assistBatch) { return; }   // the assistant saves and redraws once, when it is done
 		saveLeague();
@@ -452,6 +468,7 @@
 		if (cpuFrom) { backfillCpu(cpuFrom.id, cpuFrom.slot); }
 		c.budget = round1(c.budget - price);
 		c.bench.push(pl);
+		lastSignedId = pl.id;
 		c.market.splice(i, 1);
 		picked = null;
 		lastDeal = `Signed ${pl.name} for ${money(price)}, straight onto the bench.` + (pl.adapt > 0 ? " He'll need a few games to settle." : "");

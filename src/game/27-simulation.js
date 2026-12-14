@@ -253,7 +253,7 @@
 	}
 
 	// Frames your man has been left alone (no arrows, no A) while the other side has the ball.
-	let handsOff = 0;
+	let handsOff = 0, statsPop = new Set();
 	const HANDS_OFF = 20;
 	function update () {
 		windUpBegin();   // a kick from a key press since the last frame
@@ -274,13 +274,28 @@
 			const buildUp = state === "play" && att >= 0 && rel(att, ball.x) > FW * 0.67 ? (0.3 + 0.06 * Math.min(passStreak[att], 8)) * (att === homeSide ? 1 : 0.4) : 0;
 			// Conceding at home: a stunned few seconds, through the celebration and after the restart.
 			if (state === "goal" && lastScorer !== homeSide) { crowdHush = 240; } else if (crowdHush > 0) { crowdHush--; }
-			const heatTarget = crowdHush > 0 ? 0.05 : state === "goal" ? (lastScorer === homeSide ? 1 : 0.25) : state === "play" ? Math.max(nearAway * nearAway * 0.95, nearHome * nearHome * 0.45, buildUp) : 0.1;
+			const tightLate = state === "play" && minuteNow() >= 80 && Math.abs(score[0] - score[1]) <= 1 ? 0.22 : 0;
+			const heatTarget = crowdHush > 0 ? 0.05 : state === "goal" ? (lastScorer === homeSide ? 1 : 0.25) : state === "play" ? Math.min(1, Math.max(nearAway * nearAway * 0.95, nearHome * nearHome * 0.45, buildUp) + tightLate) : 0.1;
 			crowdHeat += (heatTarget - crowdHeat) * 0.03;
 			// Late on, the side in front keeping the ball gets whistled.
 			const lead = score[0] === score[1] ? -1 : score[0] > score[1] ? 0 : 1;
 			if (state === "play" && lead >= 0 && minuteNow() >= 80 && att === lead) { if (++lateHold > 240) { crowdReact("late", lead); } } else if (att >= 0 && att !== lead) { lateHold = 0; }
-			crowdTense += ((state === "play" ? nearHome * nearHome : 0) - crowdTense) * 0.03;
+			crowdTense += ((state === "play" ? Math.min(1, nearHome * nearHome + tightLate) : 0) - crowdTense) * 0.03;
 			stepCrowdMood(1 / 60);
+			// Broadcast match-stats lower-third popups at 30', 60', and 80'.
+			if (frame <= 5) { statsPop.clear(); }
+			if (state === "play" && !tut && !shoot && !bulkSim && freeze <= 0) {
+				const mn = minuteNow();
+				if ((mn === 30 || mn === 60 || mn === 80) && !statsPop.has(mn)) {
+					statsPop.add(mn);
+					const lt = $("lowerThird");
+					if (!lt || lt.hidden) {
+						const tot = Math.max(1, possFrames[0] + possFrames[1]), p0 = Math.round(possFrames[0] / tot * 100);
+						const acc = stats.passes ? `${Math.round(stats.completed / stats.passes * 100)}%` : "–";
+						caption(`Match stats · ${mn}'`, "stat", `${p0}% – ${100 - p0}% possession`, `Shots ${tally.shots[0]}–${tally.shots[1]} · Pass acc ${acc}`, 0);
+					}
+				}
+			}
 		}
 		if (fx.length) {
 			for (const f of fx) { f.t++; }

@@ -1,5 +1,5 @@
 	/* ---------- input ---------- */
-	const GAME_KEYS = new Set([ "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space", "KeyA", "KeyS", "KeyD", "KeyW", "KeyQ", "KeyE", "KeyT", "KeyX", "Digit1", "Digit2", "Digit3", "Digit4", "Tab" ]);
+	const GAME_KEYS = new Set([ "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space", "KeyA", "KeyS", "KeyD", "KeyW", "KeyQ", "KeyE", "KeyG", "KeyT", "KeyX", "Digit1", "Digit2", "Digit3", "Digit4", "Tab" ]);
 
 	window.addEventListener("keydown", e => {
 		if (e.target instanceof HTMLSelectElement) {
@@ -27,8 +27,20 @@
 		if (e.code === "KeyF") { setBig(!(document.body && document.body.classList.contains("big"))); return; }
 		padOn = false;
 		keys.add(e.code);
-		// Tactics change any time the match is on, even at a set piece.
-		if ((state === "play" || state === "goal") && /^Digit[1-4]$/.test(e.code)) { setMentality(0, Number(e.code.slice(5)) - 2); }
+		// Quick tactical presets (1: Park the Bus, 2: Counter, 3: High Press, 4: All-Out Attack).
+		if ((state === "play" || state === "goal") && /^Digit[1-4]$/.test(e.code)) {
+			const idx = Number(e.code.slice(5)) - 1;
+			const presets = [
+				{ name: "Park the Bus", m: -1, pr: "low", ln: "deep", st: "counter" },
+				{ name: "Balanced Counter", m: 0, pr: "mid", ln: "normal", st: "counter" },
+				{ name: "High Press", m: 1, pr: "high", ln: "high", st: "possession" },
+				{ name: "All-Out Attack", m: 2, pr: "high", ln: "high", st: "direct" }
+			];
+			const q = presets[idx];
+			press[0] = q.pr; line[0] = q.ln; style[0] = q.st;
+			setMentality(0, q.m, false);
+			toast(`Tactic: ${q.name}`, "#f2b52e");
+		}
 		if ((state === "play" || state === "goal") && e.code === "KeyT") { setMentality(0, mentality[0] >= 2 ? -1 : mentality[0] + 1); }
 		if (state === "goal" && GAME_KEYS.has(e.code)) { skipCelebration(); }
 		if (state !== "play" || freeze > 0) { return; }

@@ -996,9 +996,11 @@
 		for (const m of Object.values(mk)) { m.visible = false; }
 		if (isHuman) {
 			const x = WX(me.x), z = me.y;
+			const chg = charging && ball.owner === me ? clamp((frame - chargeStart) / 50, 0, 1) : 0;
 			mk.me.visible = mk.meFill.visible = mk.arrow.visible = mk.cone.visible = true;
-			mk.me.position.set(x, 0.45, z); mk.me.scale.set(22, 1, 22);
-			mk.meFill.position.set(x, 0.4, z); mk.meFill.scale.set(22, 1, 22);
+			mk.me.position.set(x, 0.45, z); mk.me.scale.set(22 + chg * 10, 1, 22 + chg * 10);
+			if (mk.me.material && mk.me.material.color) { mk.me.material.color.setHex(chg > 0.75 ? 0xff453a : chg > 0.35 ? 0xff8c2e : 0xf2b52e); }
+			mk.meFill.position.set(x, 0.4, z); mk.meFill.scale.set(22 + chg * 6, 1, 22 + chg * 6);
 			mk.arrow.position.set(x, 0.5, z); mk.arrow.rotation.y = -WD(me.dir);
 			mk.cone.position.set(x, MARK_UP3 - MARK_DROP3 * markLow3(me) + (reduceMotion ? 0 : Math.sin(frame * 0.15) * 1.5), z);
 		}

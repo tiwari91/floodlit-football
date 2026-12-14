@@ -297,6 +297,10 @@
 		// A ball dropping into his area: come and claim it if he can get there first, else stay on his line (30a).
 		const cl = gkCrossCall(p);
 		if (cl) { return cl; }
+		// Manual sweeper-keeper rush: hold G while defending to charge out and narrow the angle in 1v1s.
+		if (p.team === 0 && keys.has("KeyG") && state === "play" && !setPiece && (!ball.owner || ball.owner.team === 1) && rel(0, ball.x) < FW * 0.42) {
+			return [ clamp(ball.x, 14, FW * 0.44), clamp(ball.y, 40, FH - 40) ];
+		}
 		const loose = !ball.owner;
 		const r = rel(p.team, ball.x);
 		const sweeperK = tr(p, "sweeper");
