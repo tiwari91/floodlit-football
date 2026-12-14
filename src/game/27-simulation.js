@@ -728,7 +728,7 @@
 			// A keeper facing a shot moves at full stretch; how quickly depends on his handling.
 			const diving = p.role === "gk" && shotAt(p) ? 1.3 * (0.85 + 0.15 * defMul(p)) : 0;
 			// Real pace: a chaser at full tilt tops out near 10 m/s, and a man with the ball is a touch slower.
-			let sprint = diving || (p === chaser1 || autoChaser(p) || p === cover0 || (p === cover1 && press[1] === "high") || ((p === second1 || p === second0) && dist(p, { x: target[0], y: target[1] }) > 60) ? 1.05 : ball.owner === p ? 0.96 : 1);
+			let sprint = diving || (p === chaser1 || autoChaser(p) || p === cover0 || (p === cover1 && press[1] === "high") ? 1.05 : (p === second1 || p === second0) && dist(p, { x: target[0], y: target[1] }) > 36 ? 1.08 : ball.owner === p ? 0.96 : 1);
 			if (!diving && p.team === 1 && sprint > 1 && lvNow() !== LEVELS.normal) { sprint *= lvNow().chase; }   // difficulty: how hard they press
 			// Off the ball, nobody runs flat out all game: they jog back into shape, stride out
 			// when they're well out of position or near the ball, and markers match their runner.
@@ -770,7 +770,7 @@
 			// Everyone reads the play at his own speed, so a side never slides across in lockstep.
 			const ours = ball.owner ? ball.owner.team === p.team : possTeam === p.team;
 			// The shape glides after the ball rather than chasing it; getting back is quicker than pushing on.
-			const k = ball.owner === p || p === chaser1 ? 1 : p.run && p.run.kind === "behind" && ours ? (p.run.burst ? 0.3 : 0.15) : p === cover1 || p === cover0 || p === second1 || p === second0 ? 0.3 : planKind(p) === "line" ? 0.14 : planKind(p) === "coverline" ? 0.22 : planKind(p) === "cut" ? 0.25 : planKind(p) === "screen" || planKind(p) === "mark" ? 0.12 : planKind(p) === "tight" ? 0.2 : (0.03 + ((p.idx * 7 + p.team * 3) % 5) * 0.012) * (ours ? 1 : 1.8);
+			const k = ball.owner === p || p === chaser1 ? 1 : p.run && p.run.kind === "behind" && ours ? (p.run.burst ? 0.3 : 0.15) : p === second1 || p === second0 ? 0.45 : p === cover1 || p === cover0 ? 0.3 : planKind(p) === "line" ? 0.14 : planKind(p) === "coverline" ? 0.22 : planKind(p) === "cut" ? 0.25 : planKind(p) === "screen" || planKind(p) === "mark" ? 0.12 : planKind(p) === "tight" ? 0.2 : (0.03 + ((p.idx * 7 + p.team * 3) % 5) * 0.012) * (ours ? 1 : 1.8);
 			p.tx += (target[0] - p.tx) * k;
 			p.ty += (target[1] - p.ty) * k;
 			let [ dvx, dvy ] = steer(p, diving ? target[0] : p.tx, diving ? target[1] : p.ty, BASE_SPD * spdMul * sprint, Math.hypot(target[0] - p.x, target[1] - p.y));

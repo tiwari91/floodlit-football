@@ -11949,11 +11949,20 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function rawFormationTarget (p) {
 		const dirX = p.team === 0 ? 1 : -1;
 		const inPoss = ball.owner && ball.owner.team === p.team;
-		// Short support: the teammate nearest the carrier comes close, at an angle, to offer a pass.
+		// Short support: the teammate nearest the carrier actively finds an open passing triangle
+		// (checking both sides and picking the spot with a clear passing lane and real space, not behind a defender).
 		if (inPoss && ball.owner !== p && p.role !== "gk" && supporter[p.team] === p) {
-			const c = ball.owner, side = p.y < c.y ? -1 : 1, back = style[p.team] === "possession" ? 0.1 : 0.35;
-			const sx = c.x - dirX * 55 * S * back + dirX * 40 * S, sy = c.y + side * 85 * Math.sqrt(S);
-			return [ clamp(sx, 20, FW - 20), clamp(sy, 30, FH - 30), "support" ];
+			const c = ball.owner, k = Math.sqrt(S), back = style[p.team] === "possession" ? 0.1 : 0.35;
+			const baseX = c.x - dirX * 55 * S * back + dirX * 40 * S;
+			let best = null, bs = -Infinity;
+			for (const sgn of [ -1, 1 ]) {
+				for (const dx of [ 0, dirX * 42 * S ]) {
+					const q = { x: clamp(baseX + dx, 24, FW - 24), y: clamp(c.y + sgn * 88 * k, 32, FH - 32), team: p.team };
+					const sc = Math.min(140 * k, openness(q)) - laneBlockers(c, q, 1 - p.team) * 75 * k - Math.hypot(q.x - p.x, q.y - p.y) * 0.12;
+					if (sc > bs) { bs = sc; best = q; }
+				}
+			}
+			return [ best.x, best.y, "support" ];
 		}
 		// A one-two: having just passed, go for the return in the space ahead.
 		if (inPoss && ball.owner !== p && p.oneTwo > frame) {
@@ -12304,7 +12313,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// him no longer beats one with room ahead. A man with a defender in the lane is a worse ball.
 			// (the risk of it being cut out, graded: a man near the lane with time to close it counts nearly as one in it)
 			// (a flair player rates the forward ball higher and its risk lower; a careful one the other way)
-			const fl = flairOf(p), s = adv * (1 + 0.25 * fl) + Math.min(openness(m), 160 * Math.sqrt(S)) / 120 - laneRisk(p, m, 1 - p.team) * (adv > 0 ? 1.2 : 0.7) * (1 - 0.3 * fl) - d / (style[p.team] === "possession" ? 400 : 800);
+			const fl = flairOf(p), runBonus = (m.oneTwo > frame ? 0.45 : m.run ? 0.32 : 0);
+			const s = adv * (1 + 0.25 * fl) + runBonus + Math.min(openness(m), 160 * Math.sqrt(S)) / 120 - laneRisk(p, m, 1 - p.team) * (adv > 0 ? 1.2 : 0.7) * (1 - 0.3 * fl) - d / (style[p.team] === "possession" ? 400 : 800);
 			if (offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))) { continue; }   // (judged by his eye for the line)
 			// (A man ahead needs a little more room than one behind: a ball forward to a man with a defender
 			// on his back is the one that gets cut out.)
@@ -12437,9 +12447,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		else if (p.skill) { p.skill = null; }
 		if (--p.think <= 0) {
 			p.think = Math.max(2, thinkOf(p) + (p.team === 1 ? lvNow().think : 0) + Math.round(6 * edge(1 - p.team) - 2 * edge(p.team)));   // rattled players dither; confident ones play quicker
-			// Wide in the final third: cross it into the box (from the byline, or early, from deeper, with runners going in: 30a).
-			if (crossFrom(p) && Math.random() < 0.45) {
-				const goalX = attackX(p.team);
+			// Wide in the final third: look for an open low cut-back first, otherwise cross into the box (30a).
+			if (crossFrom(p) && Math.random() < 0.48) {
+				const goalX = attackX(p.team), range0 = Math.sqrt(S);
+				const cutback = outfield(p.team).filter(m => m !== p && dist(p, m) < 260 * range0 && rel(p.team, m.x) > FW - FMT.box * 1.15 && Math.abs(m.y - FH / 2) < FMT.goal * 0.75 && openness(m) > 55 * range0 && laneRisk(p, m, 1 - p.team) < 0.35 && !(offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))))
+					.sort((a, b) => (openness(b) - dist(b, goal) * 0.4) - (openness(a) - dist(a, goal) * 0.4))[0];
+				if (cutback && Math.random() < 0.55) { passTo(p, cutback); aiHandOff(p, cutback, 100); return null; }
 				const box = outfield(p.team).filter(m => m !== p && inAttackBox(m) && !(offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))));   // (not a man he can see is offside)
 				const aim = crossAim(p);   // at the spot a runner is attacking (30a)
 				if (aim) { loftTo(p, aim[0] + (Math.random() * 2 - 1) * (14 + 40 * edge(1 - p.team)), aim[1] + (Math.random() * 2 - 1) * (18 + 40 * edge(1 - p.team)), (Math.random() < 0.5 ? 1 : -1) * (8 + Math.random() * 16) * GH); aiHandOff(p, aim[2], 170); return null; }
@@ -12511,15 +12524,32 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					const far = sw[0];
 					loftTo(p, far.x + (attackX(p.team) === FW ? 30 : -30), far.y); aiHandOff(p, far, 170); tally.switches = (tally.switches || 0) + 1; return null;
 				}
-				if (best) { passTo(p, best); aiHandOff(p, best, 100); return null; }
+				if (best) {
+					passTo(p, best); aiHandOff(p, best, 100);
+					// Intelligent give-and-go: after a short pass in the attacking half, step forward into space for the return.
+					if (p.role !== "def" && rel(p.team, p.x) > FW * 0.45 && dist(p, best) < 240 * Math.sqrt(S) && Math.random() < (style[p.team] === "possession" ? 0.45 : 0.28)) {
+						const fwd = p.team === 0 ? 1 : -1;
+						p.oneTwo = frame + 85;
+						p.oneTwoX = clamp(p.x + fwd * 120 * S, 30, FW - 30);
+						p.oneTwoY = clamp(p.y + (p.y > FH / 2 ? -55 : 55) * Math.sqrt(S), 40, FH - 40);
+					}
+					return null;
+				}
 			}
 		}
-		// Dribble toward goal, stepping around a defender in the way.
+		// Dribble toward goal, picking the cleaner side around the nearest defender (never running blindly into the touchline or a second man).
 		// A wide man carries it down the line toward the byline; everyone else drifts inside toward goal.
 		let ty = isWide(p.y, 0.22) && rel(p.team, p.x) < FW * 0.86 ? p.y : FH / 2 + (p.y - FH / 2) * 0.5;
 		const opp = players.filter(q => q.team !== p.team);
-		const block = opp.find(q => dist(q, p) < 75 && (q.x - p.x) * (goal.x - p.x) > 0);
-		if (block) { ty = p.y + (p.y > block.y ? 1 : -1) * 110 * (1 + 0.3 * driD(p)); }   // a dribbler goes round him sharper
+		const block = opp.filter(q => dist(q, p) < 78 && (q.x - p.x) * (goal.x - p.x) > 0).sort((a, b) => dist(a, p) - dist(b, p))[0];
+		if (block) {
+			const step = 110 * (1 + 0.3 * driD(p)), fwd = goal.x > p.x ? 1 : -1;
+			const scoreSide = sgn => {
+				const ny = clamp(p.y + sgn * step, 36, FH - 36), edgePen = Math.abs(p.y + sgn * step - ny) * 1.4;
+				return openness({ x: clamp(p.x + fwd * 65, 24, FW - 24), y: ny, team: p.team }) - edgePen + (Math.sign(p.y - block.y) === sgn ? 18 : 0);
+			};
+			ty = p.y + (scoreSide(1) >= scoreSide(-1) ? 1 : -1) * step;
+		}
 		// Squared up to a man: a flair player, a good dribbler most of all, tries a trick on him (skillMove).
 		if (block && !(p.skillCd > 0) && Math.random() < 0.012 * clamp(0.25 + 1.2 * flairOf(p), 0, 1.2) * (0.6 + driD(p))) { const t = skillMove(p, block, goal); if (t) { return t; } }
 		if (p.skillCd > 0) { p.skillCd--; }
@@ -13294,7 +13324,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// A keeper facing a shot moves at full stretch; how quickly depends on his handling.
 			const diving = p.role === "gk" && shotAt(p) ? 1.3 * (0.85 + 0.15 * defMul(p)) : 0;
 			// Real pace: a chaser at full tilt tops out near 10 m/s, and a man with the ball is a touch slower.
-			let sprint = diving || (p === chaser1 || autoChaser(p) || p === cover0 || (p === cover1 && press[1] === "high") || ((p === second1 || p === second0) && dist(p, { x: target[0], y: target[1] }) > 60) ? 1.05 : ball.owner === p ? 0.96 : 1);
+			let sprint = diving || (p === chaser1 || autoChaser(p) || p === cover0 || (p === cover1 && press[1] === "high") ? 1.05 : (p === second1 || p === second0) && dist(p, { x: target[0], y: target[1] }) > 36 ? 1.08 : ball.owner === p ? 0.96 : 1);
 			if (!diving && p.team === 1 && sprint > 1 && lvNow() !== LEVELS.normal) { sprint *= lvNow().chase; }   // difficulty: how hard they press
 			// Off the ball, nobody runs flat out all game: they jog back into shape, stride out
 			// when they're well out of position or near the ball, and markers match their runner.
@@ -13336,7 +13366,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// Everyone reads the play at his own speed, so a side never slides across in lockstep.
 			const ours = ball.owner ? ball.owner.team === p.team : possTeam === p.team;
 			// The shape glides after the ball rather than chasing it; getting back is quicker than pushing on.
-			const k = ball.owner === p || p === chaser1 ? 1 : p.run && p.run.kind === "behind" && ours ? (p.run.burst ? 0.3 : 0.15) : p === cover1 || p === cover0 || p === second1 || p === second0 ? 0.3 : planKind(p) === "line" ? 0.14 : planKind(p) === "coverline" ? 0.22 : planKind(p) === "cut" ? 0.25 : planKind(p) === "screen" || planKind(p) === "mark" ? 0.12 : planKind(p) === "tight" ? 0.2 : (0.03 + ((p.idx * 7 + p.team * 3) % 5) * 0.012) * (ours ? 1 : 1.8);
+			const k = ball.owner === p || p === chaser1 ? 1 : p.run && p.run.kind === "behind" && ours ? (p.run.burst ? 0.3 : 0.15) : p === second1 || p === second0 ? 0.45 : p === cover1 || p === cover0 ? 0.3 : planKind(p) === "line" ? 0.14 : planKind(p) === "coverline" ? 0.22 : planKind(p) === "cut" ? 0.25 : planKind(p) === "screen" || planKind(p) === "mark" ? 0.12 : planKind(p) === "tight" ? 0.2 : (0.03 + ((p.idx * 7 + p.team * 3) % 5) * 0.012) * (ours ? 1 : 1.8);
 			p.tx += (target[0] - p.tx) * k;
 			p.ty += (target[1] - p.ty) * k;
 			let [ dvx, dvy ] = steer(p, diving ? target[0] : p.tx, diving ? target[1] : p.ty, BASE_SPD * spdMul * sprint, Math.hypot(target[0] - p.x, target[1] - p.y));
