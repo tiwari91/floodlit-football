@@ -26442,7 +26442,7 @@ function blockTry3 (p, dir, m) {
 	const TVC = { x: 0, z: 0, tilt: 0, at: -1e9, shot: false, punchAt: -1e9 };
 	// The desktop broadcast camera: how much of the pitch's width it shows either side of the ball (as a share
 	// of the pitch), and how steeply it looks down. Closer and lower makes the players bigger and more side-on.
-	const TV_COVER3 = 0.165, TV_ELEV3 = 23, TV_FOLLOW3 = 0.78;   // a main-stand camera close in (players about half as big again) and lower; it follows the ball across more
+	const TV_COVER3 = 0.26, TV_ELEV3 = 29, TV_FOLLOW3 = 0.55;   // classic TV broadcast gantry: wide enough to read passing lanes and team shape comfortably
 	function tvShot3D (out, bx, by, WX) {
 		const asp = G3.cam.aspect, tall = asp < 1;
 		const fov = tall ? 46 : asp < 1.5 ? 36 : 30, tanX = Math.tan(fov * Math.PI / 360) * asp;
