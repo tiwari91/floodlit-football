@@ -704,19 +704,20 @@
 				target = jock; jock = null; setRole = true;
 			} else if (p === cover1) {
 				const own = { x: FW, y: FH / 2 };
-				const k = press[1] === "high" ? 0.12 : press[1] === "low" ? 0.45 : 0.3;
-				const in1 = dist(p, ball) < pressReach(1, ball.owner) * 0.55 * lvNow().press;
-				target = in1 && ball.owner ? showSpot(p, ball.owner, 1, 17) : in1 ? goalSide(ball, 1, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
+				const k = press[1] === "high" ? 0.16 : press[1] === "low" ? 0.45 : 0.32;
+				// Only double-up tight on a high press or near the box; otherwise hold a clean support angle so defenders don't swarm the ball.
+				const in1 = (press[1] === "high" || rel(1, ball.x) < FW * 0.32) && dist(p, ball) < pressReach(1, ball.owner) * 0.42 * lvNow().press;
+				target = in1 && ball.owner ? showSpot(p, ball.owner, 1, 44) : in1 ? goalSide(ball, 1, 44) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
 				if (in1 && ball.owner) { jock = ball.owner; }
 			} else if (p === second1 || p === second0) {
 				target = coverSpot(p.team ? tg1 : tg0, p.team, p);
 			} else if (p === cover0) {
 				const own = { x: 0, y: FH / 2 };
-				const k = press[0] === "high" ? 0.12 : press[0] === "low" ? 0.45 : 0.3;
-				// Your teammate presses like the computer does: if he's nearer the carrier than you, he goes.
+				const k = press[0] === "high" ? 0.16 : press[0] === "low" ? 0.45 : 0.32;
+				// Your teammate presses if he's nearer the carrier than you; otherwise holds a clean support angle instead of crowding you.
 				const dp = dist(p, ball), nearer = dp < dist(human(), ball);
-				const reach = pressReach(0, ball.owner), goes = (nearer && dp < reach) || dp < reach * 0.55;
-				target = goes && ball.owner ? showSpot(p, ball.owner, 0, 17) : goes ? goalSide(ball, 0, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
+				const reach = pressReach(0, ball.owner), goes = (nearer && dp < reach) || ((press[0] === "high" || rel(0, ball.x) < FW * 0.32) && dp < reach * 0.4);
+				target = goes && ball.owner ? showSpot(p, ball.owner, 0, nearer ? 18 : 44) : goes ? goalSide(ball, 0, nearer ? 18 : 44) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
 				if (goes && ball.owner) { jock = ball.owner; }
 			} else if (planKind(p)) {
 				target = plans[p.team].spot.get(p).slice();

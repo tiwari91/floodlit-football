@@ -11483,11 +11483,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 
 	// Keep teammates from bunching: nudge a target away from any teammate standing near it.
 	function spreadTarget (p, t) {
-		const gap = 46 * Math.sqrt(S);   // enough to stop a crowd, close enough for a short pass
+		const inPoss = ball.owner ? ball.owner.team === p.team : possTeam === p.team;
+		const gap = (inPoss ? 115 : 72) * Math.sqrt(S);   // keep teammates spaced (~9 m with the ball, ~6 m without) so they stretch the pitch instead of bunching
 		for (const q of players) {
 			if (q.team !== p.team || q === p || q.role === "gk") { continue; }
 			const dx = t[0] - q.x, dy = t[1] - q.y, d = Math.hypot(dx, dy);
-			if (d > 0 && d < gap) { t[0] += dx / d * (gap - d) * 0.45; t[1] += dy / d * (gap - d) * 0.45; }
+			if (d > 0 && d < gap) { t[0] += dx / d * (gap - d) * 0.65; t[1] += dy / d * (gap - d) * 0.65; }
 		}
 		return [ clamp(t[0], 20, FW - 20), clamp(t[1], 20, FH - 20) ];
 	}
@@ -11557,9 +11558,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		if (inPoss && offsideOn()) { fwdX = Math.min(fwdX, offsideLine(t) - 25 * S); }   // the front line plays on the shoulder
 		fwdX = clamp(fwdX, FW * 0.3, FW - 80 * S);
-		// Across the pitch the side slides towards the ball as one, and narrows without it.
-		const shiftY = (ball.y - FH / 2) * (inPoss ? 0.22 : 0.36);
-		const width = inPoss ? (st === "possession" ? 0.95 : 1) : { high: 0.8, mid: 0.7, low: 0.62 }[pr];
+		// With the ball the side stretches wide to open passing lanes; without it, it shifts across and narrows.
+		const shiftY = (ball.y - FH / 2) * (inPoss ? 0.14 : 0.36);
+		const width = inPoss ? (st === "possession" ? 1.06 : 1.08) : { high: 0.8, mid: 0.7, low: 0.62 }[pr];
 		Object.assign(c, { frame, FW, n: players.length, inPoss, defX, midX, fwdX, base, shiftY, width });
 		return c;
 	}
@@ -11953,12 +11954,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// (checking both sides and picking the spot with a clear passing lane and real space, not behind a defender).
 		if (inPoss && ball.owner !== p && p.role !== "gk" && supporter[p.team] === p) {
 			const c = ball.owner, k = Math.sqrt(S), back = style[p.team] === "possession" ? 0.1 : 0.35;
-			const baseX = c.x - dirX * 55 * S * back + dirX * 40 * S;
+			const baseX = c.x - dirX * 55 * S * back + dirX * 55 * S;
 			let best = null, bs = -Infinity;
 			for (const sgn of [ -1, 1 ]) {
-				for (const dx of [ 0, dirX * 42 * S ]) {
-					const q = { x: clamp(baseX + dx, 24, FW - 24), y: clamp(c.y + sgn * 88 * k, 32, FH - 32), team: p.team };
-					const sc = Math.min(140 * k, openness(q)) - laneBlockers(c, q, 1 - p.team) * 75 * k - Math.hypot(q.x - p.x, q.y - p.y) * 0.12;
+				for (const dx of [ 0, dirX * 50 * S ]) {
+					const q = { x: clamp(baseX + dx, 24, FW - 24), y: clamp(c.y + sgn * 112 * k, 32, FH - 32), team: p.team };
+					const sc = Math.min(150 * k, openness(q)) - laneBlockers(c, q, 1 - p.team) * 75 * k - Math.hypot(q.x - p.x, q.y - p.y) * 0.12;
 					if (sc > bs) { bs = sc; best = q; }
 				}
 			}
@@ -13300,19 +13301,20 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				target = jock; jock = null; setRole = true;
 			} else if (p === cover1) {
 				const own = { x: FW, y: FH / 2 };
-				const k = press[1] === "high" ? 0.12 : press[1] === "low" ? 0.45 : 0.3;
-				const in1 = dist(p, ball) < pressReach(1, ball.owner) * 0.55 * lvNow().press;
-				target = in1 && ball.owner ? showSpot(p, ball.owner, 1, 17) : in1 ? goalSide(ball, 1, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
+				const k = press[1] === "high" ? 0.16 : press[1] === "low" ? 0.45 : 0.32;
+				// Only double-up tight on a high press or near the box; otherwise hold a clean support angle so defenders don't swarm the ball.
+				const in1 = (press[1] === "high" || rel(1, ball.x) < FW * 0.32) && dist(p, ball) < pressReach(1, ball.owner) * 0.42 * lvNow().press;
+				target = in1 && ball.owner ? showSpot(p, ball.owner, 1, 44) : in1 ? goalSide(ball, 1, 44) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
 				if (in1 && ball.owner) { jock = ball.owner; }
 			} else if (p === second1 || p === second0) {
 				target = coverSpot(p.team ? tg1 : tg0, p.team, p);
 			} else if (p === cover0) {
 				const own = { x: 0, y: FH / 2 };
-				const k = press[0] === "high" ? 0.12 : press[0] === "low" ? 0.45 : 0.3;
-				// Your teammate presses like the computer does: if he's nearer the carrier than you, he goes.
+				const k = press[0] === "high" ? 0.16 : press[0] === "low" ? 0.45 : 0.32;
+				// Your teammate presses if he's nearer the carrier than you; otherwise holds a clean support angle instead of crowding you.
 				const dp = dist(p, ball), nearer = dp < dist(human(), ball);
-				const reach = pressReach(0, ball.owner), goes = (nearer && dp < reach) || dp < reach * 0.55;
-				target = goes && ball.owner ? showSpot(p, ball.owner, 0, 17) : goes ? goalSide(ball, 0, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
+				const reach = pressReach(0, ball.owner), goes = (nearer && dp < reach) || ((press[0] === "high" || rel(0, ball.x) < FW * 0.32) && dp < reach * 0.4);
+				target = goes && ball.owner ? showSpot(p, ball.owner, 0, nearer ? 18 : 44) : goes ? goalSide(ball, 0, nearer ? 18 : 44) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
 				if (goes && ball.owner) { jock = ball.owner; }
 			} else if (planKind(p)) {
 				target = plans[p.team].spot.get(p).slice();

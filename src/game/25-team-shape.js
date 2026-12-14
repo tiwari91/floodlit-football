@@ -63,9 +63,9 @@
 		}
 		if (inPoss && offsideOn()) { fwdX = Math.min(fwdX, offsideLine(t) - 25 * S); }   // the front line plays on the shoulder
 		fwdX = clamp(fwdX, FW * 0.3, FW - 80 * S);
-		// Across the pitch the side slides towards the ball as one, and narrows without it.
-		const shiftY = (ball.y - FH / 2) * (inPoss ? 0.22 : 0.36);
-		const width = inPoss ? (st === "possession" ? 0.95 : 1) : { high: 0.8, mid: 0.7, low: 0.62 }[pr];
+		// With the ball the side stretches wide to open passing lanes; without it, it shifts across and narrows.
+		const shiftY = (ball.y - FH / 2) * (inPoss ? 0.14 : 0.36);
+		const width = inPoss ? (st === "possession" ? 1.06 : 1.08) : { high: 0.8, mid: 0.7, low: 0.62 }[pr];
 		Object.assign(c, { frame, FW, n: players.length, inPoss, defX, midX, fwdX, base, shiftY, width });
 		return c;
 	}

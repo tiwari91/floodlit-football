@@ -109,12 +109,12 @@
 		// (checking both sides and picking the spot with a clear passing lane and real space, not behind a defender).
 		if (inPoss && ball.owner !== p && p.role !== "gk" && supporter[p.team] === p) {
 			const c = ball.owner, k = Math.sqrt(S), back = style[p.team] === "possession" ? 0.1 : 0.35;
-			const baseX = c.x - dirX * 55 * S * back + dirX * 40 * S;
+			const baseX = c.x - dirX * 55 * S * back + dirX * 55 * S;
 			let best = null, bs = -Infinity;
 			for (const sgn of [ -1, 1 ]) {
-				for (const dx of [ 0, dirX * 42 * S ]) {
-					const q = { x: clamp(baseX + dx, 24, FW - 24), y: clamp(c.y + sgn * 88 * k, 32, FH - 32), team: p.team };
-					const sc = Math.min(140 * k, openness(q)) - laneBlockers(c, q, 1 - p.team) * 75 * k - Math.hypot(q.x - p.x, q.y - p.y) * 0.12;
+				for (const dx of [ 0, dirX * 50 * S ]) {
+					const q = { x: clamp(baseX + dx, 24, FW - 24), y: clamp(c.y + sgn * 112 * k, 32, FH - 32), team: p.team };
+					const sc = Math.min(150 * k, openness(q)) - laneBlockers(c, q, 1 - p.team) * 75 * k - Math.hypot(q.x - p.x, q.y - p.y) * 0.12;
 					if (sc > bs) { bs = sc; best = q; }
 				}
 			}
