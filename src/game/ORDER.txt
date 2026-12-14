@@ -31,6 +31,7 @@
 18p-awards-and-festive.js
 18q-search-abroad.js
 18r-feedback.js
+18s-manager-plus.js
 18l-watch.js
 18f-continental-cup.js
 18g-edit-mode.js

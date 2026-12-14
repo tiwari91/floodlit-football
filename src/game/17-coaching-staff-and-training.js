@@ -15,10 +15,14 @@
 	const staffFee = lvl => Math.round((0.04 + lvl * lvl * 0.014) * 1000) / 1000;
 	function genStaffPool () {
 		const pool = [];
+		const styles = [ "youth", "tactician", "man", "dealer" ];
 		for (const job of Object.keys(STAFF)) {
-			for (let k = 0; k < 2; k++) {
+			const count = job === "assistant" ? 4 : 2;
+			for (let k = 0; k < count; k++) {
 				const lvl = clamp(1 + Math.floor(Math.random() * 5), 1, 5), nat = Object.keys(NATIONS)[Math.floor(Math.random() * Object.keys(NATIONS).length)];
-				pool.push({ job, lvl, nat, name: `${FIRST[Math.floor(Math.random() * FIRST.length)]} ${SURNAMES[Math.floor(Math.random() * SURNAMES.length)]}`, wage: Math.round((0.02 + lvl * 0.025) * 1000) / 1000 });
+				const cand = { job, lvl, nat, name: `${FIRST[Math.floor(Math.random() * FIRST.length)]} ${SURNAMES[Math.floor(Math.random() * SURNAMES.length)]}`, wage: Math.round((0.02 + lvl * 0.025) * 1000) / 1000 };
+				if (job === "assistant") { cand.style = styles[k % styles.length]; }
+				pool.push(cand);
 			}
 		}
 		return pool;
@@ -55,7 +59,7 @@
 		if (c.budget + 1e-9 < fee) { lastDeal = `${cand.name} wants a ${money(fee)} fee to join.`; afterClubChange(); return; }
 		c.budget = round1(c.budget - fee);
 		const old = c.staff[cand.job];
-		c.staff[cand.job] = { name: cand.name, lvl: cand.lvl, nat: cand.nat, wage: cand.wage };
+		c.staff[cand.job] = { name: cand.name, lvl: cand.lvl, nat: cand.nat, wage: cand.wage, ...(cand.style ? { style: cand.style } : {}) };
 		league.staffPool.splice(i, 1);
 		staffArmed = null;
 		staffNote(c, `hired ${cand.name} (${"★".repeat(cand.lvl)}) as ${STAFF[cand.job][0].toLowerCase()} for ${money(fee)}${old ? `, replacing ${old.name}` : ""}`);
@@ -84,7 +88,9 @@
 			if (pl.inj > 0) { continue; }
 			if (!pl.xp || typeof pl.xp !== "object") { pl.xp = {}; }
 			const age = pl.age, young = age <= 21 ? 1.6 : age <= 24 ? 1.2 : age <= 28 ? 0.8 : age <= 31 ? 0.4 : 0.15;
-			const room = clamp((pl.pot - ovrOf(pl)) / 6, 0.1, 1), youth = tr.focus === "youth" ? (age <= 21 ? 1.8 : 0.5) : 1, match = playedIn(played, pl) ? 1.3 : 1;
+			const aStyle = typeof clubAssistStyle === "function" ? clubAssistStyle(c) : null;
+			const youthExtra = (age <= 21 && c.youthOnly && playedIn(played, pl) ? 1.6 : 1) * (age <= 21 && aStyle === "youth" ? 1.25 : 1);
+			const room = clamp((pl.pot - ovrOf(pl)) / 6, 0.1, 1), youth = (tr.focus === "youth" ? (age <= 21 ? 1.8 : 0.5) : 1) * youthExtra, match = playedIn(played, pl) ? 1.3 : 1;
 			const keys = pl.pos === "gk" ? [ "def", "pas" ] : [ "pac", "sho", "pas", "def" ];
 			for (const k of keys) {
 				const g = 0.013 * young * load * (1 + staffLvl(c, coachFor(pl, k)) * 0.22) * (FOCUS[k] || 1) * room * youth * match;
@@ -101,7 +107,8 @@
 			if (al) { pl.morale = clamp(pl.morale + (65 - pl.morale) * 0.02 * al, 5, 100); pl.morale = Math.round(pl.morale); }
 		}
 		// Tactical drills: the side learns its shape, which tightens passing and defending a little.
-		c.drill = clamp(c.drill + (tr.focus === "tactics" ? 5 : 1.2) * (1 + staffLvl(c, "assistant") * 0.2) * load - 0.6, 0, 100);
+		const tacBoost = typeof clubAssistStyle === "function" && clubAssistStyle(c) === "tactician" ? 1.2 : 1;
+		c.drill = clamp(c.drill + (tr.focus === "tactics" ? 5 : 1.2) * (1 + staffLvl(c, "assistant") * 0.2) * tacBoost * load - 0.6, 0, 100);
 		c.report = { round: lm.round + 1, gains: gains.slice(0, 12), more: Math.max(0, gains.length - 12), knocks };
 		if (gains.length || knocks.length) { c.log = [ ...(c.log || []), `MD${lm.round + 1}: ${gains.length} improvement${gains.length === 1 ? "" : "s"}${knocks.length ? `, knocks for ${knocks.join(", ")}` : ""}` ].slice(-10); }
 	}
@@ -138,7 +145,8 @@
 			const who = el("span", "who", st ? `${st.name} (${st.nat}) ` : "");
 			who.prepend(el("b", st ? "hired" : "vacant", st ? "Hired" : "Vacant"));
 			if (!st) { who.append(" no one in this job"); }
-			who.append(el("small", "", st ? `${title}: ${staffEffect(job, st.lvl)} · ${wageWeek(st.wage)}` : `${title}: ${what}. Nobody is doing this job now.`));
+			const aStyleInfo = job === "assistant" && st && typeof assistStyleOf === "function" && typeof ASSIST_STYLES !== "undefined" ? ASSIST_STYLES[assistStyleOf(st)] : null;
+			who.append(el("small", "", st ? `${title}${aStyleInfo ? ` (${aStyleInfo.label}: ${aStyleInfo.desc})` : ""}: ${staffEffect(job, st.lvl)} · ${wageWeek(st.wage)}` : `${title}: ${what}. Nobody is doing this job now.`));
 			li.append(who);
 			if (st) {
 				// Removing a coach takes two presses too: the first asks, and the fee paid is not given back.
@@ -149,21 +157,28 @@
 			}
 			else { li.append(el("span", "")); }
 			const cands = el("div", "cands");
-			cands.append(el("span", "lbl", st ? "Better candidates:" : "Candidates:"));
+			cands.append(el("span", "lbl", job === "assistant" && st ? "Switch assistant:" : st ? "Better candidates:" : "Candidates:"));
 			league.staffPool.forEach(cd => {
-				if (cd.job !== job || (st && cd.lvl <= st.lvl)) { return; }
+				if (cd.job !== job || (job !== "assistant" && st && cd.lvl <= st.lvl)) { return; }
 				const fee = staffFee(cd.lvl), short = round1(fee - c.budget), armed = staffArmed === cd;
+				const cdStyle = job === "assistant" && typeof assistStyleOf === "function" && typeof ASSIST_STYLES !== "undefined" ? ASSIST_STYLES[assistStyleOf(cd)] : null;
+				const styleTag = cdStyle ? ` [${cdStyle.label}]` : "";
 				const b = el("button", armed ? "armed" : "", armed
-					? `Confirm: hire ${cd.name} for ${money(fee)} + ${wageWeek(cd.wage)}${st ? `, replacing ${st.name}` : ""}`
-					: `Hire ${cd.name} ${"★".repeat(cd.lvl)} · ${money(fee)} · ${wageWeek(cd.wage)}${short > 0 ? ` · need ${money(short)} more` : ""}`);
+					? `Confirm: hire ${cd.name}${styleTag} for ${money(fee)} + ${wageWeek(cd.wage)}${st ? `, replacing ${st.name}` : ""}`
+					: `Hire ${cd.name} ${"★".repeat(cd.lvl)}${styleTag} · ${money(fee)} · ${wageWeek(cd.wage)}${short > 0 ? ` · need ${money(short)} more` : ""}`);
 				b.type = "button"; b.disabled = short > 0;
-				b.title = `With ${cd.lvl} star${cd.lvl === 1 ? "" : "s"}: ${staffEffect(job, cd.lvl)}`;
+				b.title = `With ${cd.lvl} star${cd.lvl === 1 ? "" : "s"}: ${staffEffect(job, cd.lvl)}${cdStyle ? ` · ${cdStyle.desc}` : ""}`;
 				b.addEventListener("click", () => {
 					if (staffArmed !== cd) { staffArmed = cd; redrawStaff(); return; }   // first press asks, second press hires
 					hireStaff(cd);
 				});
 				cands.append(b);
 			});
+			if (job === "assistant" && typeof refreshAssistPool === "function") {
+				const ref = el("button", "", "Refresh assistant shortlist"); ref.type = "button";
+				ref.addEventListener("click", () => refreshAssistPool());
+				cands.append(ref);
+			}
 			if (cands.children.length > 1) { li.append(cands); }
 			ul.append(li);
 		}
@@ -389,7 +404,8 @@
 		const ask = askOf(pl), offer = low ? round1(ask * 0.8) : ask;
 		if (c.budget + 1e-9 < offer || c.budget < 0) { return; }
 		if (low) {
-			const yes = Math.random() < 0.3 + (pl.age >= 29 ? 0.15 : 0) + staffLvl(c, "scout") * 0.05;
+			const dealerBonus = typeof clubAssistStyle === "function" && clubAssistStyle(c) === "dealer" ? 0.1 : 0;
+			const yes = Math.random() < 0.3 + (pl.age >= 29 ? 0.15 : 0) + staffLvl(c, "scout") * 0.05 + dealerBonus;
 			if (!yes) {
 				pl.bids = (pl.bids || 0) + 1;
 				if (pl.bids >= 2) { pl.bids = -1; lastDeal = `${pl.from} have broken off talks over ${pl.name}.`; }
@@ -605,6 +621,7 @@
 			showOverlay(stoppedJan ? "January window" : "Simulated", `${line} You're ${ordinal(pos)} on ${pts} points.${scorers}${disc}${stoppedJan ? " The January transfer window is open: sign players below the pitch, then carry on." : ""}`, "Kick off");
 			$("ovSim").textContent = "Simulate match";
 			$("ovSim").hidden = false;
+			if ($("ovAssist")) { $("ovAssist").hidden = !(league && league.club && league.club.staff && league.club.staff.assistant); }
 			offerSeasonSim();
 		}
 		pauseBtn.textContent = "Pause";
@@ -785,6 +802,7 @@
 			$("ovLearn").hidden = !first;
 			$("ovSim").textContent = "Simulate match";
 			$("ovSim").hidden = false;
+			if ($("ovAssist")) { $("ovAssist").hidden = !(league && league.club && league.club.staff && league.club.staff.assistant); }
 			offerSeasonSim();
 			$("ovFix").textContent = "Rest tired players";
 			if (tired.length) { $("ovFix").hidden = false; }
@@ -807,6 +825,7 @@
 		$("ovLearn").hidden = !newHere;   // the tutorial, one click from here (the Tutorial tab is hidden behind Show menu on the big pitch)
 			$("ovSim").textContent = "Simulate match";
 			$("ovSim").hidden = false;
+			if ($("ovAssist")) { $("ovAssist").hidden = !(league && league.club && league.club.staff && league.club.staff.assistant); }
 		}
 		if (!leagueMatch) { ovText.textContent = (seasonDone() ? `${lv.name} difficulty. ` : `Difficulty: ${lv.name}. `) + ovText.textContent; }   // the matchday card has it in its first line
 	}

@@ -1625,3 +1625,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 
 /* Playing on the keyboard or a pad: the mouse pointer hides until the mouse moves again. */
 body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
+
+/* Manager Plus: B-Team / U21 & International Duty cards */
+.lg-bteam, .lg-intlduty { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+.lg-bteam .b-finds { margin-bottom: 10px; }
+.intl-duty-list .acts button[aria-pressed="true"] { font-weight: 700; }

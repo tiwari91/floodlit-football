@@ -404,4 +404,5 @@
 		}
 		ac.append(ul);
 		(acHome || box).append(ac);
+		if (typeof renderManagerPlus === "function") { renderManagerPlus(); }
 	}

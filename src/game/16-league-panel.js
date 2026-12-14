@@ -512,6 +512,7 @@
 		c.week = { wages: r3(wages), gate: r3(gate), tv: r3(tv) };
 		c.tvSeason = r3((c.tvSeason || 0) + tv);
 		if (typeof weeklyCoaching === "function") { weeklyCoaching(lm, played); }
+		if (typeof afterMatchManagerPlus === "function") { afterMatchManagerPlus(lm, played); }
 		if (typeof dramaAfterMatch === "function") { dramaAfterMatch(played, gf, ga); }
 	}
 	// A youngster from the academy, for when a position would otherwise be empty.

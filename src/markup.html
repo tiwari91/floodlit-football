@@ -72,6 +72,7 @@
 					<button class="primary" id="ovButton" type="button">Kick off</button>
 					<button id="ovLearn" type="button" hidden>Learn the controls</button>
 					<button id="ovSim" type="button" hidden>Simulate match</button>
+					<button id="ovAssist" type="button" hidden title="Let your hired assistant manager take charge of this match">Let assistant manage</button>
 					<button id="ovFix" type="button" hidden>Rest tired players</button>
 					<button id="ovSubs" type="button" hidden>Substitutions</button>
 					<button id="ovSeason" type="button" hidden>Simulate the season</button>
@@ -143,7 +144,7 @@
 			<div class="hub-panel" role="tabpanel" id="panel-squad" aria-labelledby="tab-squad" tabindex="0" hidden>
 				<p class="win-note no-club" id="sqNoClub" hidden></p>
 				<div class="sq" id="sqBox">
-				<div class="sq-head"><h4>Your squad</h4><span class="lg-meta" id="sqMeta"></span><button type="button" id="autoPick">Auto-pick best XI</button><button type="button" id="autoRot" aria-pressed="false">Auto-rotate off</button></div>
+				<div class="sq-head"><h4>Your squad</h4><span class="lg-meta" id="sqMeta"></span><button type="button" id="autoPick">Auto-pick best XI</button><button type="button" id="youthPick" title="Fill the XI with your youngest U21 players (pulling in B-team call-ups if needed)">Pick Youth XI</button><button type="button" id="youthPhil" aria-pressed="false" title="Play the Kids: +60% U21 XP from senior minutes">Play the kids: off</button><button type="button" id="autoRot" aria-pressed="false">Auto-rotate off</button></div>
 				<p class="win-note">Drag a player onto another position or to and from the bench, or tap one and then another to swap them. Starters lose fitness each match and rested players recover, so rotate before legs go.</p>
 				<div class="lineup" id="lineup" aria-label="Line-up"></div>
 				<div class="lg-tablewrap">

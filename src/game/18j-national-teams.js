@@ -32,7 +32,10 @@
 		// two men. One man seen twice (a computer club's player and the same man listed for sale) is in it once.
 		const out = [], seen = new Set(), add = (pl, club, own) => { const k = keyOf(pl); if (pl && NATIONS[pl.nat] && !seen.has(k)) { seen.add(k); out.push({ pl, club, own }); } };
 		const mine = !(lg.intl && lg.intl.only);   // country only: your old club's players are anyone else's (the club has a CPU manager)
-		for (const p of [ ...(lg.club.squad || []), ...(lg.club.bench || []) ]) { add(p, YOU.name, mine); }
+		for (const p of [ ...(lg.club.squad || []), ...(lg.club.bench || []) ]) {
+			if (mine && typeof isIntlRefused === "function" && isIntlRefused(p, lg)) { continue; }
+			add(p, YOU.name, mine);
+		}
 		const guest = lg.contGuest ? lg.contGuest.slot : -1;
 		for (let i = 1; i < TEAMS.length; i++) {
 			if (i === guest) { continue; }   // a cup guest's eleven is made up on the night; not one of the save's players
@@ -315,6 +318,7 @@
 			if (intlMine(lg, C) >= 0) { break; }   // wait for yours
 			C.night++;
 			intlAdvance(lg, C, k);
+			if (typeof applyClubIntlDuty === "function") { applyClubIntlDuty(lg); }
 			if (how === "day") { break; }
 		}
 	}

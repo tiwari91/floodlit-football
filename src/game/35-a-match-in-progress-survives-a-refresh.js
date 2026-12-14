@@ -237,6 +237,7 @@
 		ovTitle.closest(".card").classList.toggle("roomy", text.length > 220);   // a long report (full time: injuries, ratings, the review) gets a wider card, so none of it is cut off below
 		ovButton.textContent = btn;
 		$("ovSim").hidden = true;
+		if ($("ovAssist")) { $("ovAssist").hidden = true; }
 		$("ovFix").hidden = true;
 		$("ovSubs").hidden = true;
 		$("ovSeason").hidden = true;

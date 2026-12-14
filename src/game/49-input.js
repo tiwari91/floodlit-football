@@ -108,6 +108,8 @@
 
 	ovButton.addEventListener("click", startPlay);
 	$("autoPick").addEventListener("click", e => { e.currentTarget.blur(); if (league && league.club) { autoPick(); } });
+	if ($("youthPick")) { $("youthPick").addEventListener("click", e => { e.currentTarget.blur(); if (typeof pickYouthXI === "function") { pickYouthXI(21); } }); }
+	if ($("youthPhil")) { $("youthPhil").addEventListener("click", e => { e.currentTarget.blur(); if (league && league.club && typeof setYouthPhilosophy === "function") { setYouthPhilosophy(!league.club.youthOnly); } }); }
 	$("clubsDiv").addEventListener("click", e => { e.currentTarget.blur(); clubsView = "div"; openClub = null; renderClubs(); });
 	$("clubsBelow").addEventListener("click", e => { e.currentTarget.blur(); clubsView = "below"; openClub = null; renderClubs(); });
 	$("autoRot").addEventListener("click", e => {
@@ -120,6 +122,7 @@
 		afterClubChange();
 	});
 	$("ovSim").addEventListener("click", e => { e.currentTarget.blur(); simulateMine(); });
+	if ($("ovAssist")) { $("ovAssist").addEventListener("click", e => { e.currentTarget.blur(); if (typeof letAssistantManage === "function") { letAssistantManage(); } }); }
 	$("ovSubs").addEventListener("click", () => openSubs());
 	$("ovSeason").addEventListener("click", e => { e.currentTarget.blur(); simulateSeason(); });
 	$("ovSeasonAll").addEventListener("click", e => { e.currentTarget.blur(); simulateSeason(true); });
