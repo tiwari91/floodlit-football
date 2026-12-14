@@ -801,7 +801,8 @@
 		return items;
 	}
 	function drawHints (proj) {
-		if (!hintsOn || coarse || state !== "play" || freeze > 0) { hintsBox = null; return; }
+		const cm = $("coachMark");
+		if (!hintsOn || coarse || state !== "play" || freeze > 0 || (cm && !cm.hidden)) { hintsBox = null; return; }
 		const items = hintItems();
 		if (!items) { return; }
 		ctx.font = "600 12px Barlow, Arial, sans-serif";
@@ -821,10 +822,19 @@
 			ctx.font = "600 12px Barlow, Arial, sans-serif";
 			const lw = ctx.measureText(label).width;
 			if (x + kw + lw + 10 > maxX) { break; }
-			ctx.fillStyle = "rgba(7, 12, 10, 0.66)";
-			ctx.fillRect(x - 3, y - 11, kw + lw + 12, 22);
-			ctx.fillStyle = "#eef6ea";
-			ctx.fillRect(x, y - 8, kw, 16);
+			const pillW = kw + lw + 12;
+			ctx.fillStyle = "rgba(7, 12, 10, 0.72)";
+			ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+			ctx.lineWidth = 1;
+			if (ctx.roundRect) {
+				ctx.beginPath(); ctx.roundRect(x - 3, y - 11, pillW, 22, 4); ctx.fill(); ctx.stroke();
+				ctx.fillStyle = "#eef6ea";
+				ctx.beginPath(); ctx.roundRect(x, y - 8, kw, 16, 3); ctx.fill();
+			} else {
+				ctx.fillRect(x - 3, y - 11, pillW, 22);
+				ctx.fillStyle = "#eef6ea";
+				ctx.fillRect(x, y - 8, kw, 16);
+			}
 			ctx.fillStyle = "#13211a";
 			ctx.font = "800 11px Barlow, Arial, sans-serif";
 			ctx.fillText(key, x + 5, y + 0.5);

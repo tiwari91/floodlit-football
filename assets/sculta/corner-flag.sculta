@@ -1,0 +1,12 @@
+# Corner flag: ground socket, spring base, tapered white pole, finial cap, and rippled 3D yellow/amber flag.
+# Z-up, metres. Pole stands at X=0, Y=0; flag flies along +X (inward along the goal line).
+socket = cyl(0.055, 0.03, segs=10, z0=0) | mat("socket", color=(0.25, 0.27, 0.26), roughness=0.7)
+spring = cyl(0.032, 0.09, segs=10, z0=0.03) | mat("spring", color=(0.16, 0.17, 0.18), metallic=0.4, roughness=0.6)
+pole = cone(0.022, 0.016, 1.44, segs=10, z0=0.10) | mat("pole", color=(0.96, 0.97, 0.96), roughness=0.3)
+finial = sphere(0.026, segs=10) | move(0, 0, 1.55) | mat("finial", color=(0.95, 0.72, 0.14), roughness=0.35)
+sleeve = cyl(0.024, 0.34, segs=10, z0=1.18) | mat("sleeve", color=(0.95, 0.72, 0.14), roughness=0.6)
+# Three gently rippled flag panels so the pennant has 3D cloth wave
+p1 = box(0.16, 0.022, 0.32) | rot(0, 0, 8) | move(0.10, 0.012, 1.35) | mat("p1", color=(0.96, 0.74, 0.16), roughness=0.65)
+p2 = box(0.16, 0.022, 0.32) | rot(0, 0, -10) | move(0.25, 0.008, 1.35) | mat("p2", color=(0.92, 0.64, 0.12), roughness=0.65)
+p3 = box(0.15, 0.020, 0.31) | rot(0, 0, 7) | move(0.39, -0.002, 1.35) | mat("p3", color=(0.96, 0.74, 0.16), roughness=0.65)
+trim = box(0.45, 0.028, 0.045, at=(0.24, 0.005, 1.21)) | mat("trim", color=(0.86, 0.24, 0.14), roughness=0.65)

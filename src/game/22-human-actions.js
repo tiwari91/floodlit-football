@@ -26,7 +26,7 @@
 			const off = offsideOn() && isOffside(m, offsideLine(0)) ? 0.8 : 0;
 			// Facing still matters most, but a teammate with a man on him, or a defender
 			// in the lane, is a worse pass than a free one a little further round.
-			const s = Math.cos(a - p.dir) * 1.2 - dist(p, m) / 900 - laneBlockers(p, m) * 0.9 - off + clamp(openness(m) / 160, 0, 0.6);
+			const s = Math.cos(a - p.dir) * 1.2 - dist(p, m) / 900 - laneBlockers(p, m) * 0.9 - off + clamp(openness(m) / 160, 0, 0.6) + (m.run ? 0.22 : 0);
 			if (m === prev) { keepScore = s; }
 			if (s > bestScore) { bestScore = s; best = m; }
 		}

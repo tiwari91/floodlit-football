@@ -1,0 +1,13 @@
+# Ball-kid folding stool with a spare football on a low tee beside it.
+# Z-up, metres. Faces -Y (toward the pitch).
+leg_fl = box(0.03, 0.03, 0.52) | rot(26, 0, 0) | move(-0.18, 0, 0.23) | mat("leg_fl", color=(0.22, 0.24, 0.27), metallic=0.5)
+leg_fr = box(0.03, 0.03, 0.52) | rot(26, 0, 0) | move(0.18, 0, 0.23) | mat("leg_fr", color=(0.22, 0.24, 0.27), metallic=0.5)
+leg_bl = box(0.03, 0.03, 0.52) | rot(-26, 0, 0) | move(-0.18, 0, 0.23) | mat("leg_bl", color=(0.22, 0.24, 0.27), metallic=0.5)
+leg_br = box(0.03, 0.03, 0.52) | rot(-26, 0, 0) | move(0.18, 0, 0.23) | mat("leg_br", color=(0.22, 0.24, 0.27), metallic=0.5)
+bar_f = box(0.38, 0.025, 0.025, at=(0, -0.10, 0.12)) | mat("bar_f", color=(0.24, 0.26, 0.29), metallic=0.5)
+bar_b = box(0.38, 0.025, 0.025, at=(0, 0.10, 0.12)) | mat("bar_b", color=(0.24, 0.26, 0.29), metallic=0.5)
+seat = box(0.42, 0.34, 0.05, at=(0, 0, 0.45)) | bevel(top_rim, 0.015) | mat("seat", color=(0.14, 0.18, 0.26), roughness=0.75)
+# Spare football on a low plastic cone tee beside the stool
+tee = cone(0.10, 0.06, 0.07, segs=12, z0=0) | move(0.36, -0.02, 0) | mat("tee", color=(0.90, 0.36, 0.10), roughness=0.55)
+ball = sphere(0.11, segs=12) | move(0.36, -0.02, 0.17) | mat("ball", color=(0.96, 0.97, 0.95), roughness=0.35)
+band = cyl(0.112, 0.04, segs=12, at=(0.36, -0.02, 0.17)) | mat("band", color=(0.16, 0.18, 0.22), roughness=0.45)

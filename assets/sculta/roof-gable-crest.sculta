@@ -1,0 +1,12 @@
+# Classic pitched stadium roof gable pediment with steel truss infill and central clock/crest medallion.
+# Z-up, metres. Width 9.6 m along X, height 2.8 m along Z. Faces -Y (toward the pitch).
+basebeam = box(9.6, 0.34, 0.24, at=(0, 0, 0.12)) | mat("basebeam", color=(0.86, 0.87, 0.89), metallic=0.3, roughness=0.45)
+backing = extrude2d([(-4.5, 0.2), (4.5, 0.2), (0, 2.55)], z0=-0.10, z1=0.10) | rot(90, 0, 0) | mat("backing", color=(0.18, 0.21, 0.25), roughness=0.7)
+rafter_l = box(5.45, 0.40, 0.24) | rot(0, -27.5, 0) | move(-2.40, 0, 1.44) | mat("rafter_l", color=(0.88, 0.89, 0.91), metallic=0.3, roughness=0.4)
+rafter_r = box(5.45, 0.40, 0.24) | rot(0, 27.5, 0) | move(2.40, 0, 1.44) | mat("rafter_r", color=(0.88, 0.89, 0.91), metallic=0.3, roughness=0.4)
+finial = cyl(0.10, 0.55, segs=10, at=(0, 0, 2.88)) | mat("finial", color=(0.84, 0.85, 0.87), metallic=0.45)
+struts = box(0.10, 0.26, 1.15, at=[(-2.4, -0.05, 0.72), (-1.2, -0.05, 1.02), (1.2, -0.05, 1.02), (2.4, -0.05, 0.72)]) | mat("struts", color=(0.68, 0.70, 0.73), metallic=0.4)
+rim = cyl(0.68, 0.18, segs=18, axis=y, at=(0, -0.14, 1.18)) | mat("rim", color=(0.78, 0.64, 0.24), metallic=0.55, roughness=0.35)
+face = cyl(0.56, 0.20, segs=18, axis=y, at=(0, -0.16, 1.18)) | mat("face", color=(0.94, 0.95, 0.93), roughness=0.35)
+hand_h = box(0.06, 0.04, 0.34, at=(0, -0.27, 1.30)) | mat("hand_h", color=(0.10, 0.11, 0.13))
+hand_m = box(0.28, 0.04, 0.05, at=(0.12, -0.27, 1.18)) | mat("hand_m", color=(0.10, 0.11, 0.13))

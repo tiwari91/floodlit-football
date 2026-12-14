@@ -1,0 +1,11 @@
+# Cantilevered glass-fronted stadium press / broadcast media box.
+# Z-up, metres. Width 11.0 m along X, depth 2.8 m along Y, height 2.9 m along Z. Faces -Y (toward the pitch).
+base = box(11.0, 2.8, 0.36, at=(0, 0, 0.18)) | mat("base", color=(0.24, 0.26, 0.29), metallic=0.45, roughness=0.55)
+core = box(10.6, 2.4, 2.10, at=(0, 0.16, 1.41)) | mat("core", color=(0.28, 0.31, 0.34), roughness=0.65)
+glass = box(10.3, 0.16, 1.56, at=(0, -1.04, 1.48)) | mat("glass", color=(0.14, 0.24, 0.34), metallic=0.25, roughness=0.2)
+mullions = box(0.09, 0.22, 1.62, at=[(-4.4, -1.06, 1.48), (-2.2, -1.06, 1.48), (0, -1.06, 1.48), (2.2, -1.06, 1.48), (4.4, -1.06, 1.48)]) | mat("mullions", color=(0.18, 0.20, 0.23), metallic=0.5)
+roof = box(11.6, 3.4, 0.32, at=(0, -0.18, 2.62)) | bevel(outer_rim, 0.04) | mat("roof", color=(0.82, 0.84, 0.87), metallic=0.35, roughness=0.4)
+trim = box(11.4, 0.12, 0.14, at=(0, -1.86, 2.58)) | mat("trim", color=(0.16, 0.18, 0.22), metallic=0.4)
+brackets = box(0.24, 1.6, 0.24, at=[(-4.2, -0.4, 0.08), (0, -0.4, 0.08), (4.2, -0.4, 0.08)]) | mat("brackets", color=(0.22, 0.24, 0.27), metallic=0.55)
+mast = cyl(0.06, 1.10, segs=8, at=(3.6, 0.4, 3.32)) | mat("mast", color=(0.62, 0.64, 0.68), metallic=0.6)
+dish = cone(0.42, 0.08, 0.18, segs=12, axis=y) | move(3.6, 0.22, 3.65) | mat("dish", color=(0.90, 0.91, 0.93), roughness=0.4)

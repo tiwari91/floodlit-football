@@ -3,6 +3,7 @@
 // install next to the repo) and FF_CHROME at a Chrome binary (default: the Mac app path).
 import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,7 +52,33 @@ export async function loaded (page) {
 export async function kickedOff (page, { need3D = false } = {}) {
 	await page.waitForFunction(w3 => { const F = window.__ff; return F && F.state === "play" && F.freeze <= 0 && (!w3 || (F.G3 && F.G3.renderer && F.G3.shot)); }, need3D, { timeout: 90000 });
 }
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".mjs": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".bin": "application/octet-stream", ".glb": "model/gltf-binary", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8" };
+// Fast in-process static server shared across all suites under tests/run.mjs (avoids spawning ~200 python3 processes).
+export function startSharedServer () {
+	const srv = http.createServer((req, res) => {
+		const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+		const rel = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
+		const full = path.resolve(root, rel);
+		if (!full.startsWith(root + path.sep) && full !== root) { res.writeHead(403); res.end(); return; }
+		fs.readFile(full, (err, data) => {
+			if (err) { res.writeHead(404); res.end("Not found"); return; }
+			const ext = path.extname(full).toLowerCase();
+			res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": "no-cache" });
+			res.end(data);
+		});
+	});
+	return new Promise((resolve, reject) => {
+		srv.once("error", reject);
+		srv.listen(0, "127.0.0.1", () => {
+			const { port } = srv.address();
+			const stop = () => { try { srv.close(); } catch (e) { /* already closed */ } };
+			process.once("exit", stop);
+			resolve({ url: `http://127.0.0.1:${port}/index.html?test`, stop, close: stop });
+		});
+	});
+}
 export function serve (port) {
+	if (process.env.FF_SERVER_URL) { return { url: process.env.FF_SERVER_URL, stop () {}, close () {} }; }
 	port += Number(process.env.FF_PORT_SHIFT || 0);   // a second checkout running its checks at the same time picks another port
 	// A port still held (a server left over from a crashed run, or another checkout's) would serve someone
 	// else's build to this test: step on to the first free one instead.

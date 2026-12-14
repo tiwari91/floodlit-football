@@ -1051,7 +1051,9 @@
 	}
 
 	/* Settings: the match actions on one row, then the settings in four labelled groups. */
-	.bar { display: grid; gap: 10px; }
+	.bar { display: grid; gap: 10px; transition: opacity 0.2s ease; }
+	.wrap:has(.pitchwrap .overlay:not([hidden])) .bar { opacity: 0.48; }
+	.wrap:has(.pitchwrap .overlay:not([hidden])) .bar:hover { opacity: 0.95; }
 	/* On a phone the settings, league and help wait behind More; the match controls stay in reach. */
 	#moreBtn { display: none; }
 	@media (pointer: coarse) {
@@ -10866,7 +10868,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const off = offsideOn() && isOffside(m, offsideLine(0)) ? 0.8 : 0;
 			// Facing still matters most, but a teammate with a man on him, or a defender
 			// in the lane, is a worse pass than a free one a little further round.
-			const s = Math.cos(a - p.dir) * 1.2 - dist(p, m) / 900 - laneBlockers(p, m) * 0.9 - off + clamp(openness(m) / 160, 0, 0.6);
+			const s = Math.cos(a - p.dir) * 1.2 - dist(p, m) / 900 - laneBlockers(p, m) * 0.9 - off + clamp(openness(m) / 160, 0, 0.6) + (m.run ? 0.22 : 0);
 			if (m === prev) { keepScore = s; }
 			if (s > bestScore) { bestScore = s; best = m; }
 		}
@@ -11872,7 +11874,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		const rp = runPlan[t];
 		if (running >= (N >= 11 ? 2 : 1) || frame < rp.next) { return; }
-		rp.next = frame + 30 + Math.floor(Math.random() * 40);   // a new idea about every second
+		rp.next = frame + 24 + Math.floor(Math.random() * 32);   // a new idea about every ~0.8s
 		if (frame - (c.gotAt || 0) < 12) { return; }   // he has only just got it: let him look up first
 		const cr = rel(t, c.x), line = offsideOn() ? offsideLine(t) : FW - 60 * S, root = Math.sqrt(S);
 		const space = q => { let d = Infinity; for (const o of players) { if (o.team !== t) { d = Math.min(d, Math.hypot(o.x - q.x, o.y - q.y)); } } return Math.min(d, 220 * root); };
@@ -12759,7 +12761,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (accMax < ACC_YOU && v0 > 1.6 && want0 < 0.3 && !(p.plant > 0)) { p.plant = 8; }
 		const burst = accMax >= ACC_YOU && accMax < 1 && faster && v0 < 1.6;   // from a standstill he drives off over a few steps, not at full pace at once
 		// Quick men get going quicker too; on the ball a good dribbler is sharper off the mark.
-		const cap = accMax * (faster ? 1 : 1.7) * (cond.grip / 0.22) * (accMax < 1 ? build(p).agil * (1 + (A(p, "pac") - 68) * 0.005) * (ball && ball.owner === p ? 1 + 0.12 * driD(p) : 1) : 1) * (reverse ? 0.6 : halt ? 0.55 : burst ? 0.5 : 1), a = Math.hypot(ax, ay);
+		const cap = accMax * (faster ? 1 : 1.7) * (cond.grip / 0.22) * (accMax < 1 ? build(p).agil * (1 + (A(p, "pac") - 68) * 0.005) * (ball && ball.owner === p ? 1 + 0.14 * driD(p) : 1) : 1) * (reverse ? 0.6 : halt ? 0.55 : burst ? 0.5 : 1), a = Math.hypot(ax, ay);
 		if (a > cap) { ax *= cap / a; ay *= cap / a; }
 		// At speed he can't swing round on the spot: the sideways push is limited, so a turn is a
 		// curve that tightens as he slows, and a hard change of direction means plant and cut.
@@ -13175,7 +13177,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					p.dir = turnToward(p.dir, Math.atan2(aimY - ball.y, FW + 20 - ball.x), 0.12);
 				} else if (faceX !== null && Math.hypot(faceX - p.x, faceY - p.y) < 80) {
 					p.dir = turnToward(p.dir, Math.atan2(faceY - p.y, faceX - p.x), 0.35);   // jockeying: eyes on the carrier
-				} else if (inp.m > 0.1) { p.dir = turnToward(p.dir, Math.atan2(inp.y, inp.x), ball.owner === p ? 0.3 : 0.5); }
+				} else if (inp.m > 0.1) { p.dir = turnToward(p.dir, Math.atan2(inp.y, inp.x), ball.owner === p ? 0.34 : 0.5); }
 				// Sprint builds up and eases off rather than switching, and runs on a tank that empties
 				// in about four and a half seconds; run it dry and you jog until it has partly refilled.
 				const sprinting = sprintUpdate(p, inp.sprint, inp.m);
@@ -13204,7 +13206,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					// from a run that is a plant, weight back, before he is still.
 					if (inp.m < 0.1 && Math.hypot(p.vx, p.vy) > 1.6 && !(p.plant > 0)) { p.plant = 8; }
 					const grip = Math.max(cond.grip, 0.18) * (inp.m > 0.1 ? 1.3 : 1.7);
-					movePlayer(p, inp.x * spd, inp.y * spd, Math.min(0.45, grip), ACC_YOU, ball.owner === p ? 0.6 : 0.85);
+					movePlayer(p, inp.x * spd, inp.y * spd, Math.min(0.45, grip), ACC_YOU, ball.owner === p ? 0.64 : 0.85);
 				}
 				continue;
 			}
@@ -17437,7 +17439,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const x0 = Math.round(x - w / 2);
 		ctx.fillStyle = "#f2b52e";
 		if (pointer) { ctx.beginPath(); ctx.moveTo(x - 5, yb); ctx.lineTo(x + 5, yb); ctx.lineTo(x, yb + 6); ctx.closePath(); ctx.fill(); }
-		ctx.fillStyle = "rgba(10, 14, 20, 0.86)"; ctx.fillRect(x0, y0, w, h + sh);
+		ctx.fillStyle = "rgba(10, 14, 20, 0.88)";
+		ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+		ctx.lineWidth = 1;
+		if (ctx.roundRect) {
+			ctx.beginPath(); ctx.roundRect(x0, y0, w, h + sh, 3); ctx.fill(); ctx.stroke();
+		} else {
+			ctx.fillRect(x0, y0, w, h + sh);
+		}
 		ctx.fillStyle = (KITS[p.team] || KITS[0]).outfield; ctx.fillRect(x0, y0, 3, h + sh);
 		ctx.fillStyle = "#f4f6f2"; ctx.fillText(label, x0 + 1.5 + w / 2, y0 + h / 2 + 0.5);
 		// Stamina: 5px on a grey track inside the plate's dark foot, green to amber to red as he tires.
@@ -18428,7 +18437,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		return items;
 	}
 	function drawHints (proj) {
-		if (!hintsOn || coarse || state !== "play" || freeze > 0) { hintsBox = null; return; }
+		const cm = $("coachMark");
+		if (!hintsOn || coarse || state !== "play" || freeze > 0 || (cm && !cm.hidden)) { hintsBox = null; return; }
 		const items = hintItems();
 		if (!items) { return; }
 		ctx.font = "600 12px Barlow, Arial, sans-serif";
@@ -18448,10 +18458,19 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			ctx.font = "600 12px Barlow, Arial, sans-serif";
 			const lw = ctx.measureText(label).width;
 			if (x + kw + lw + 10 > maxX) { break; }
-			ctx.fillStyle = "rgba(7, 12, 10, 0.66)";
-			ctx.fillRect(x - 3, y - 11, kw + lw + 12, 22);
-			ctx.fillStyle = "#eef6ea";
-			ctx.fillRect(x, y - 8, kw, 16);
+			const pillW = kw + lw + 12;
+			ctx.fillStyle = "rgba(7, 12, 10, 0.72)";
+			ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+			ctx.lineWidth = 1;
+			if (ctx.roundRect) {
+				ctx.beginPath(); ctx.roundRect(x - 3, y - 11, pillW, 22, 4); ctx.fill(); ctx.stroke();
+				ctx.fillStyle = "#eef6ea";
+				ctx.beginPath(); ctx.roundRect(x, y - 8, kw, 16, 3); ctx.fill();
+			} else {
+				ctx.fillRect(x - 3, y - 11, pillW, 22);
+				ctx.fillStyle = "#eef6ea";
+				ctx.fillRect(x, y - 8, kw, 16);
+			}
 			ctx.fillStyle = "#13211a";
 			ctx.font = "800 11px Barlow, Arial, sans-serif";
 			ctx.fillText(key, x + 5, y + 0.5);
@@ -20522,7 +20541,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// (a few meshes each, colours on the vertices, no textures, sizes in metres) and merged at true size into
 	// two meshes: the near side's (by the dugouts, hidden with them) and the rest.
 	// The VAR review monitor is our own, modelled with Sculta (assets/sculta, source script beside it).
-	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", dugseats: "sculta/dugout-seats", dugkit: "sculta/dugout-kit", clocktower: "sculta/clock-tower", scoreboard: "sculta/scoreboard-legs", totem: "sculta/totem-clock", pylon: "sculta/pylon-lattice", pylonhead: "sculta/pylon-head", terrace: "sculta/town-terrace", flats: "sculta/town-flats", shops: "sculta/town-shops", church: "sculta/town-church", trees: "sculta/town-trees", carpark: "sculta/town-carpark", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
+	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", dugseats: "sculta/dugout-seats", dugkit: "sculta/dugout-kit", clocktower: "sculta/clock-tower", scoreboard: "sculta/scoreboard-legs", totem: "sculta/totem-clock", pylon: "sculta/pylon-lattice", pylonhead: "sculta/pylon-head", terrace: "sculta/town-terrace", flats: "sculta/town-flats", shops: "sculta/town-shops", church: "sculta/town-church", trees: "sculta/town-trees", carpark: "sculta/town-carpark", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly", goalstanchion: "sculta/goal-stanchion", tunnel: "sculta/players-tunnel", adframe: "sculta/ad-board-frame", ballstool: "sculta/ballkid-stool", cornerflag: "sculta/corner-flag", roofgable: "sculta/roof-gable-crest", roofarch: "sculta/roof-arch-rib", pressbox: "sculta/stand-pressbox" } };
 	// A .glb file as flat triangle lists { pos, nor, col }: centred on its footprint, standing on y = 0, in metres.
 	function glb3 (buf) {
 		const dv = new DataView(buf);
@@ -20956,7 +20975,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const roofLights = gs.roof && gs.lights === "roof";
 		const lines = [], nearLines = [];
 		let gantry3 = null;
-		const trussFar3 = [], trussNear3 = [], pylonFar3 = [], pylonNear3 = [];
+		const trussFar3 = [], trussNear3 = [], pylonFar3 = [], pylonNear3 = [], accentFar3 = [], accentNear3 = [];
+		const accentKind = !gs.roof ? "pressbox" : gs.arch === "monterrey" ? "gable" : gs.arch === "akron" ? "arch" : (gs.landmark || 0) % 3 === 0 ? "gable" : (gs.landmark || 0) % 3 === 1 ? "arch" : "pressbox";
 		if (gs.roof) {
 			const rIn = P.back * A.roofIn, rOut = P.back + 8, hIn = P.top + 36, hOut = P.top + 24;
 			const roofBase = gs.roofCol || [ 0.11, 0.12, 0.14 ], under = roofBase.map(v => v * 0.55 + 0.1);
@@ -21002,7 +21022,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 						for (let k = 0; k <= nt; k++) {
 							const u = k / nt, f0 = at(j, rIn + 3, u, 0), b0 = at(j, rOut, u, 0), dx = b0[0] - f0[0], dz = b0[2] - f0[2], Lh = Math.hypot(dx, dz) || 1;
 							const hm = hIn + (hOut - hIn) * ((rOut - rIn + 3) / 2) / (rOut - rIn);
-							(isNear(j) ? trussNear3 : trussFar3).push([ "truss", (f0[0] + b0[0]) / 2, (f0[2] + b0[2]) / 2, Math.atan2(-dz, dx), hm - 0.6 - 0.8 * K, Lh / (8 * K) / Math.cos(tilt), tilt ]);
+							const ryT = Math.atan2(-dz, dx), sxT = Lh / (8 * K) / Math.cos(tilt);
+							(isNear(j) ? trussNear3 : trussFar3).push([ "truss", (f0[0] + b0[0]) / 2, (f0[2] + b0[2]) / 2, ryT, hm - 0.6 - 0.8 * K, sxT, tilt ]);
+							if (accentKind === "arch" && longSide(j) && k % 2 === 0) {
+								(isNear(j) ? accentNear3 : accentFar3).push([ "roofarch", (f0[0] + b0[0]) / 2, (f0[2] + b0[2]) / 2, ryT, hm + 1.0, sxT, tilt ]);
+							}
 						}
 					}
 					// Over it, what holds it up: a cantilever girder every bay, from the front edge rising to a peak over the back
@@ -21033,8 +21057,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// The ground's name hung on the far roof's front edge, just in front of it (pitch side) so the
 			// edge never cuts through the lettering.
 			G3.signAt = { y: hIn - 6, z: -F_SIDE3 - rIn + 1.2 };
+			if (accentKind === "gable") {
+				accentFar3.push([ "roofgable", FW / 2, -F_SIDE3 - rIn, 0, hIn + 1.0 ]);
+				accentNear3.push([ "roofgable", FW / 2, FH + F_SIDE3 + rIn, Math.PI, hIn + 1.0 ]);
+			} else if (accentKind === "pressbox") {
+				accentFar3.push([ "pressbox", FW / 2, -F_SIDE3 - rOut + 1.2 * (55 * Z3 / 2.44), 0, hOut + 0.5 ]);
+			}
 		} else {
 			G3.signAt = { y: P.top + 20, z: -F_SIDE3 - P.back + 2 };
+			accentFar3.push([ "pressbox", FW / 2, -F_SIDE3 - P.back + 0.4 * (55 * Z3 / 2.44), 0, P.top + 12 ]);
 		}
 		// The corners, where the roofs stop at the end of the long sides (no ring roof): a corner building hugging the
 		// back of each corner's seats up to the roof line, so the bowl has no open gap there. Each ground its own (fixed
@@ -21190,20 +21221,26 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		// The tunnel, in the middle of the near stand between the dugouts: a mouth in the front wall
 		// with a concrete surround and a light over it, and the club's extendable canopy out to the boards.
+		// On Medium and High the structure comes from assets/sculta/players-tunnel.glb; keep the glowing lamp strip here.
 		{
-			const tz = FH + F_SIDE3, r = 16, z1 = FH + 5, n = 12, white = [ 0.92, 0.93, 0.94 ], dark = [ 0.03, 0.035, 0.04 ];
-			accBox3(near, FW / 2, 13, tz + 3, 48, 26, 6, conc);
-			accQuad3(near, [ FW / 2 - 15, 0, tz - 0.2 ], [ FW / 2 + 15, 0, tz - 0.2 ], [ FW / 2 + 15, 19, tz - 0.2 ], [ FW / 2 - 15, 19, tz - 0.2 ], dark, [ 0, 0, 1 ]);
-			accBox3(nearLamp, FW / 2, 21.5, tz - 0.4, 26, 1.4, 0.6, lampC);
-			for (let k = 0; k < n; k++) {
-				const a0 = Math.PI * k / n, a1 = Math.PI * (k + 1) / n, am = (a0 + a1) / 2;
-				const P0 = z => [ FW / 2 + Math.cos(a0) * r, Math.sin(a0) * r, z ], P1 = z => [ FW / 2 + Math.cos(a1) * r, Math.sin(a1) * r, z ];
-				accQuad3(near, P0(tz - 0.5), P1(tz - 0.5), P1(z1), P0(z1), club, [ Math.cos(am), Math.sin(am), 0 ]);
-				// white hoops round the canopy, and its open end
-				for (const zr of [ z1 + 0.6, (z1 + tz) / 2, tz - 1.5 ]) {
-					const R0 = z => [ FW / 2 + Math.cos(a0) * (r + 0.35), Math.sin(a0) * (r + 0.35), z ], R1 = z => [ FW / 2 + Math.cos(a1) * (r + 0.35), Math.sin(a1) * (r + 0.35), z ];
-					accQuad3(near, R0(zr - 0.6), R1(zr - 0.6), R1(zr + 0.6), R0(zr + 0.6), white, [ Math.cos(am), Math.sin(am), 0 ]);
+			const tz = FH + F_SIDE3, Km = 55 * Z3 / 2.44;
+			if (gfxLevel === "light") {
+				const r = 16, z1 = FH + 5, n = 12, white = [ 0.92, 0.93, 0.94 ], dark = [ 0.03, 0.035, 0.04 ];
+				accBox3(near, FW / 2, 13, tz + 3, 48, 26, 6, conc);
+				accQuad3(near, [ FW / 2 - 15, 0, tz - 0.2 ], [ FW / 2 + 15, 0, tz - 0.2 ], [ FW / 2 + 15, 19, tz - 0.2 ], [ FW / 2 - 15, 19, tz - 0.2 ], dark, [ 0, 0, 1 ]);
+				accBox3(nearLamp, FW / 2, 21.5, tz - 0.4, 26, 1.4, 0.6, lampC);
+				for (let k = 0; k < n; k++) {
+					const a0 = Math.PI * k / n, a1 = Math.PI * (k + 1) / n, am = (a0 + a1) / 2;
+					const P0 = z => [ FW / 2 + Math.cos(a0) * r, Math.sin(a0) * r, z ], P1 = z => [ FW / 2 + Math.cos(a1) * r, Math.sin(a1) * r, z ];
+					accQuad3(near, P0(tz - 0.5), P1(tz - 0.5), P1(z1), P0(z1), club, [ Math.cos(am), Math.sin(am), 0 ]);
+					// white hoops round the canopy, and its open end
+					for (const zr of [ z1 + 0.6, (z1 + tz) / 2, tz - 1.5 ]) {
+						const R0 = z => [ FW / 2 + Math.cos(a0) * (r + 0.35), Math.sin(a0) * (r + 0.35), z ], R1 = z => [ FW / 2 + Math.cos(a1) * (r + 0.35), Math.sin(a1) * (r + 0.35), z ];
+						accQuad3(near, R0(zr - 0.6), R1(zr - 0.6), R1(zr + 0.6), R0(zr + 0.6), white, [ Math.cos(am), Math.sin(am), 0 ]);
+					}
 				}
+			} else {
+				accBox3(nearLamp, FW / 2, 2.28 * Km, tz + 0.1 * Km, 20, 1.4, 0.8, lampC);
 			}
 		}
 		// The big screen above the end behind the left-hand goal, showing the score (hung under the
@@ -21509,26 +21546,30 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				tube(post, [ x0, 0, y ], [ x0, cb, y ], PW, white, PD);                                     // the post
 				ball3([ x0, cb, y ], PD, PW, PW, white);                                                    // the rounded corner
 				ball3([ x0, 0, y ], PD + 0.3, 0.2, PW + 0.3, sock);   // its socket in the turf
-				const r0 = 0.62, g0 = [ x0 + out * (PD + 0.4), r0, y ], g1 = [ xb, r0, y ], u1 = [ xb, bb - 2.2, y ], t0 = [ x0 + out * (PD + 0.6), cb - 0.9, y ];
-				tube(thin, g0, g1, r0, steel); ball3(g1, r0, r0, r0, steel);                               // along the grass
-				tube(thin, g1, u1, 0.72, steel); ball3(u1, 0.72, 0.72, 0.72, steel);                        // the rear upright
-				tube(thin, u1, t0, 0.62, steel);                                                            // the stay to the bar
-				tube(thin, [ x0 + out * PD * 0.6, cb - 0.6, y ], t0, 0.5, steel);                          // its bracket
+				if (gfxLevel === "light") {
+					const r0 = 0.62, g0 = [ x0 + out * (PD + 0.4), r0, y ], g1 = [ xb, r0, y ], u1 = [ xb, bb - 2.2, y ], t0 = [ x0 + out * (PD + 0.6), cb - 0.9, y ];
+					tube(thin, g0, g1, r0, steel); ball3(g1, r0, r0, r0, steel);                               // along the grass
+					tube(thin, g1, u1, 0.72, steel); ball3(u1, 0.72, 0.72, 0.72, steel);                        // the rear upright
+					tube(thin, u1, t0, 0.62, steel);                                                            // the stay to the bar
+					tube(thin, [ x0 + out * PD * 0.6, cb - 0.6, y ], t0, 0.5, steel);                          // its bracket
+				}
 			}
 			tube(post, [ x0, cb, GOAL_T ], [ x0, cb, GOAL_B ], PW, white, PD);                             // the crossbar
 			tube(thin, [ xb, bb - 2.2, GOAL_T ], [ xb, bb - 2.2, GOAL_B ], 0.72, steel);                   // the rear bar
 			tube(thin, [ xb, 0.62, GOAL_T ], [ xb, 0.62, GOAL_B ], 0.62, steel);                           // the ground bar at the back
 		}
 		// The corner flags, as the TV camera draws them: a thin white pole (1.5 m) and a yellow flag
-		// pointing in along the goal line. Part of the frame mesh, so no extra draw call.
-		const flagGeo = new THREE.BoxGeometry(11 * Z3, 7 * Z3, 0.5), flagH = 34 * Z3;
-		for (const [ fx, d ] of [ [ 0, 1 ], [ FW, -1 ] ]) {
-			for (const fz of [ 0, FH ]) {
-				put(thin, fx, flagH / 2, fz, flagH, 0);
-				M.compose(V.set(fx + d * 5.5 * Z3, flagH - 3.5 * Z3, fz), Qn.identity(), Sc.set(1, 1, 1)); accGeo3(frame, flagGeo, "#f2b52e", M);
+		// pointing in along the goal line. On Medium/High replaced by assets/sculta/corner-flag.glb.
+		if (gfxLevel === "light") {
+			const flagGeo = new THREE.BoxGeometry(11 * Z3, 7 * Z3, 0.5), flagH = 34 * Z3;
+			for (const [ fx, d ] of [ [ 0, 1 ], [ FW, -1 ] ]) {
+				for (const fz of [ 0, FH ]) {
+					put(thin, fx, flagH / 2, fz, flagH, 0);
+					M.compose(V.set(fx + d * 5.5 * Z3, flagH - 3.5 * Z3, fz), Qn.identity(), Sc.set(1, 1, 1)); accGeo3(frame, flagGeo, "#f2b52e", M);
+				}
 			}
+			flagGeo.dispose();
 		}
-		flagGeo.dispose();
 		post.dispose(); thin.dispose(); knob.dispose();
 		// Lit, with a little light of its own so it stays white at night, and a gloss that catches the floodlights.
 		st.add(meshAcc3(frame, ownMat(new THREE.MeshPhongMaterial({ vertexColors: true, emissive: 0x3a3c3a, specular: 0x666666, shininess: 70 }))));
@@ -21564,8 +21605,27 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// kit bags under its canopy; a crate at each end of the far warm-up strip; and behind the goals, between
 		// the ball kid by the corner and the photographers, a ball bin, the goal-net trolley, the stretcher and the
 		// ball cart, each only where it fits (on the smallest pitch the photographers fill the ends).
+		const adFrames3 = [];
 		if (gfxLevel !== "light") {
+			const Km = 55 * Z3 / 2.44;
 			const near = [], far = [ [ "crate", 36, -6, 0.3 ], [ "crate", FW - 36, -6, -0.4 ] ];
+			// Curved goal stanchions and net supports at all four posts (exact match to NET and cb/bb).
+			for (const [ x0, out, ry ] of [ [ 0, -1, Math.PI ], [ FW, 1, 0 ] ]) {
+				for (const y of [ GOAL_T, GOAL_B ]) { far.push([ "goalstanchion", x0 + out * 0.955 * Km, y, ry ]); }
+			}
+			// Corner flags (pole at exact pitch corners, flag flying inward along the goal line).
+			for (const [ fx, d, ry ] of [ [ 0, 1, 0 ], [ FW, -1, Math.PI ] ]) {
+				for (const fz of [ 0, FH ]) { far.push([ "cornerflag", fx + d * 0.205 * Km, fz, ry ]); }
+			}
+			// Ball-kid stools with spare footballs on tees beside each ball-kid station.
+			for (const u of [ 0.17, 0.3, 0.7 ]) { far.push([ "ballstool", FW * u + 10, -10.5, 0 ]); }
+			for (const u of [ 0.14, 0.86 ]) { far.push([ "ballstool", FW * u + 10, FH + 10.5, Math.PI ]); }
+			for (const v of [ 0.1, 0.9 ]) {
+				const off = v < 0.5 ? -10 : 10;
+				far.push([ "ballstool", -28, FH * v + off, Math.PI / 2 ], [ "ballstool", FW + 28, FH * v + off, -Math.PI / 2 ]);
+			}
+			// Proper players' tunnel in the middle of the near stand between the dugouts.
+			near.push([ "tunnel", FW / 2, FH + F_SIDE3 - 0.35 * Km, Math.PI ]);
 			for (const cx of [ FW / 2 - dw * 0.62 - 20, FW / 2 + dw * 0.62 + 20 ]) {
 				near.push([ "crate", cx - dw / 2 + 8, FH + 9, 0.25 ], [ "crate", cx + dw / 2 - 8, FH + 9, -0.2 ], [ "bag", cx - dw * 0.28, FH + F_SIDE3 - 4, 0.1 ], [ "bag", cx + dw * 0.3, FH + F_SIDE3 - 4, Math.PI - 0.15 ]);
 			}
@@ -21599,10 +21659,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				const lm = gs.landmark || 0, sgn = lm < 3 ? -1 : 1, ax = FW / 2 + F_END3, az = FH / 2 + F_SIDE3, r0 = Math.min(A.rc, az - 20, ax - 20);
 				far.push([ [ "clocktower", "scoreboard", "totem" ][lm % 3], FW / 2 + sgn * (ax - r0), FH / 2 - az - P.back - 75, -sgn * 0.35 ]);
 			}
-			far.push(...trussFar3, ...pylonFar3); near.push(...trussNear3, ...pylonNear3);
+			far.push(...trussFar3, ...pylonFar3, ...accentFar3); near.push(...trussNear3, ...pylonNear3, ...accentNear3);
 			if (gantry3) { near.push([ "gantry", FW / 2, gantry3.z, Math.PI, gantry3.y ]); }   // the TV gantry, cameras to the pitch (its rods are in the stand)
 			st.userData.propsAt = { near, far };
-			loadProps3D();
 		}
 		// 4b. LED advertising boards all round the pitch, with gaps for the dugouts: invented sponsors (no real
 		// brand) on dark panels, lit from behind (not tone mapped, so they glow), a fine grid of LEDs over
@@ -21636,7 +21695,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const boardMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: new THREE.Color(cond.ko === "day" ? 0.92 : 1.12, cond.ko === "day" ? 0.92 : 1.12, cond.ko === "day" ? 0.92 : 1.12) });
 			const spill = Q.bloom && cond.ko !== "day" ? acc3() : null;
 			let first = true;
-			const backs = [];   // the boards' backs: a dark panel behind each run (seen from the near side, the boards showed nothing)
+			const backs = acc3();   // 3D LED cabinet housing behind each board run (real depth, top rubber bumper, end caps)
+			const cabCol = cond.ko === "day" ? (cond.wet ? [ 0.24, 0.27, 0.26 ] : [ 0.30, 0.32, 0.31 ]) : (cond.wet ? [ 0.10, 0.12, 0.13 ] : [ 0.12, 0.14, 0.16 ]);
+			const capCol = cabCol.map(v => v * 0.72);
+			const KmB = 55 * Z3 / 2.44;
 			const board = (a0, a1, fixed, ry, alongX) => {
 				const w = a1 - a0;
 				if (w < 24) { return; }
@@ -21650,9 +21712,20 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				m.userData.ownGeo = true; m.userData.ownMat = first; first = false;
 				st.add(m);
 				{
-					const o = 0.7 * (alongX ? (fixed < FH / 2 ? -1 : 1) : (fixed < FW / 2 ? -1 : 1));   // a hand's width behind the screen
-					const q = (a, y) => (alongX ? [ a, y, fixed + o ] : [ fixed + o, y, a ]);
-					backs.push(...q(a0, 0), ...q(a1, 0), ...q(a1, 16.4), ...q(a0, 0), ...q(a1, 16.4), ...q(a0, 16.4));
+					const sgn = alongX ? (fixed < FH / 2 ? -1 : 1) : (fixed < FW / 2 ? -1 : 1), d = 4.2 * sgn, h = 16.4;
+					const q = (a, y, o) => (alongX ? [ a, y, fixed + o ] : [ fixed + o, y, a ]);
+					const outN = alongX ? [ 0, 0, sgn ] : [ sgn, 0, 0 ];
+					accQuad3(backs, q(a0, 0, d), q(a1, 0, d), q(a1, h, d), q(a0, h, d), cabCol, outN);                      // rear casing
+					accQuad3(backs, q(a0, h, 0), q(a1, h, 0), q(a1, h, d), q(a0, h, d), capCol, [ 0, 1, 0 ]);              // top bumper cap
+					accQuad3(backs, q(a0, 0, 0), q(a0, 0, d), q(a0, h, d), q(a0, h, 0), cabCol, alongX ? [ -1, 0, 0 ] : [ 0, 0, -1 ]);   // start end cap
+					accQuad3(backs, q(a1, 0, 0), q(a1, 0, d), q(a1, h, d), q(a1, h, 0), cabCol, alongX ? [ 1, 0, 0 ] : [ 0, 0, 1 ]);     // finish end cap
+					if (gfxLevel !== "light") {
+						const nf = Math.max(1, Math.round(w / 120));
+						for (let k = 0; k < nf; k++) {
+							const a = a0 + (k + 0.5) * w / nf, fz = fixed + sgn * 0.27 * KmB;
+							adFrames3.push([ "adframe", alongX ? a : fz, alongX ? fz : a, ry ]);
+						}
+					}
 				}
 				if (spill) {
 					// a strip of light on the grass, from the foot of the board out toward the pitch
@@ -21665,11 +21738,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const gaps = [ FW / 2 - dw * 0.62 - 20, FW / 2 + dw * 0.62 + 20 ].map(cx => [ cx - dw / 2 - 6, cx + dw / 2 + 6 ]);
 			board(-F_END3 + 16, gaps[0][0], FH + 12, Math.PI, true); board(gaps[0][1], FW / 2 - 20, FH + 12, Math.PI, true); board(FW / 2 + 20, gaps[1][0], FH + 12, Math.PI, true); board(gaps[1][1], FW + F_END3 - 16, FH + 12, Math.PI, true);   // a gap for the tunnel
 			board(-6, FH + 6, -NET - 12, Math.PI / 2, false); board(-6, FH + 6, FW + NET + 12, -Math.PI / 2, false);
-			if (backs.length) {
-				// One mesh for all of them: a plain grey frame, a shade lighter than the surround.
-				const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(backs, 3));
-				st.add(own(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: cond.ko === "day" ? (cond.wet ? 0x4a504d : 0x5a605a) : (cond.wet ? 0x1b2022 : 0x20262a), side: THREE.DoubleSide   /* close to the surround behind them: darker, the near boards were a black strip along the foot of the picture */ })), true));
+			if (backs.pos.length) {
+				const bm = meshAcc3(backs, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+				if (bm) { bm.userData.ownMat = true; st.add(bm); }
 			}
+			if (st.userData.propsAt) { st.userData.propsAt.far.push(...adFrames3); }
 			// Behind the near boards a concrete surround runs to the stand (the camera saw bare land there,
 			// a flat band along the bottom of the picture where the near stand is left out).
 			{
@@ -21692,6 +21765,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				st.add(own(new THREE.Mesh(g, sm), true));
 			}
 		}
+		if (st.userData.propsAt) { loadProps3D(); }
 		// 5. The night: a sky that darkens overhead, a few stars, and the floodlights lighting the players.
 		const sc = document.createElement("canvas"); sc.width = 2; sc.height = 128;
 		const sg = sc.getContext && sc.getContext("2d");
@@ -21907,33 +21981,42 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		g.save();
 		g.clearRect(x0, y0, 256, 128);
 		g.lineCap = "round";
-		// Soft shadow in the eye sockets and under the cheekbones (the head's shape does the rest), blurred so
-		// nothing has a painted edge.
+		// Soft shadow in the eye sockets, along the sides of the nose bridge, and under the cheekbones
+		// (the head's shape does the rest), blurred so nothing has a painted edge.
 		g.filter = `blur(${3 * FACE_PX3}px)`;
-		g.fillStyle = "rgba(40, 20, 10, 0.26)";
+		g.fillStyle = "rgba(40, 20, 10, 0.28)";
 		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 16, ey - 2, 13, 8.5, 0, 0, Math.PI * 2); g.fill(); }
-		g.fillStyle = "rgba(40, 20, 10, 0.05)";   // faint: the modelled hollow and the light do most of it
+		// nose bridge side planes & glabella contour so the nose reads cleanly at broadcast and replay distances
+		g.fillStyle = "rgba(44, 22, 12, 0.14)";
+		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 5.8, ey + 7.5, 3.2, 10.5, sgn * -0.08, 0, Math.PI * 2); g.fill(); }
+		g.fillStyle = "rgba(40, 20, 10, 0.06)";   // faint: the modelled hollow and the light do most of it
 		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 34, ey + 22, 9, 14, sgn * 0.3, 0, Math.PI * 2); g.fill(); }
-		// warm cheeks
-		g.fillStyle = "rgba(150, 60, 45, 0.035)";   // the faintest warmth on the cheeks, never a painted spot
-		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 24, ey + 15, 9, 6, 0, 0, Math.PI * 2); g.fill(); }
+		// warm cheeks & subtle bridge highlight
+		g.fillStyle = "rgba(155, 62, 46, 0.048)";   // subtle warmth on the cheeks, never a painted spot
+		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 24, ey + 15, 9.5, 6.2, 0, 0, Math.PI * 2); g.fill(); }
+		g.fillStyle = "rgba(255, 240, 225, 0.11)";
+		g.beginPath(); g.ellipse(cx, ey + 8, 2.2, 9.5, 0, 0, Math.PI * 2); g.fill();
 		g.filter = "none";
 		for (const sgn of [ -1, 1 ]) {
 			const x = cx + sgn * 16;
 			// The eye, life-size rather than a cartoon's: a narrow almond of off-white mostly covered by the
-			// upper lid, a small iris and pupil half under it, a soft lid shadow, a faint lower lid, no big glint.
+			// upper lid, a small iris and pupil half under it, a soft lid shadow, a faint lower lid, and a crisp catchlight.
 			const eh = (open ? 4.5 : eff ? 2.5 : sad ? 2.8 : 3.7) * (narrow ? 0.82 : 1), ew = 7.3;
 			g.save(); g.beginPath(); g.ellipse(x, ey, ew, eh, 0, 0, Math.PI * 2); g.clip();
-			g.fillStyle = "#cbbfb1"; g.fillRect(x - ew, ey - eh, ew * 2, eh * 2);
-			g.fillStyle = v % 3 === 1 ? "#3d5a74" : v % 3 === 2 ? "#4f6340" : "#3b2414"; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.4, 3.5, 0, Math.PI * 2); g.fill();
-			g.strokeStyle = "rgba(12, 7, 5, 0.55)"; g.lineWidth = 0.7; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.4, 3.3, 0, Math.PI * 2); g.stroke();   // the dark rim round the iris
-			g.fillStyle = "#0c0604"; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.4, 1.5, 0, Math.PI * 2); g.fill();
-			g.fillStyle = "rgba(30, 14, 6, 0.45)"; g.fillRect(x - ew, ey - eh, ew * 2, eh * 0.75);   // the lid's shadow over the top of the eye
+			g.fillStyle = "#cec4b7"; g.fillRect(x - ew, ey - eh, ew * 2, eh * 2);
+			g.fillStyle = "rgba(120, 68, 56, 0.22)"; g.beginPath(); g.arc(x - sgn * (ew - 1.1), ey + 0.3, 2.0, 0, Math.PI * 2); g.fill();   // inner corner warmth
+			const irisCol = v % 4 === 1 ? "#3a5c7a" : v % 4 === 2 ? "#4a6340" : v % 4 === 3 ? "#5a3d24" : "#382112";
+			const irisInner = v % 4 === 1 ? "#5a82a4" : v % 4 === 2 ? "#688558" : v % 4 === 3 ? "#7b5636" : "#54341e";
+			g.fillStyle = irisCol; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.35, 3.5, 0, Math.PI * 2); g.fill();
+			g.fillStyle = irisInner; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.55, 2.2, 0, Math.PI * 2); g.fill();
+			g.strokeStyle = "rgba(12, 7, 5, 0.65)"; g.lineWidth = 0.85; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.35, 3.35, 0, Math.PI * 2); g.stroke();   // dark limbal ring
+			g.fillStyle = "#0b0503"; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.35, 1.45, 0, Math.PI * 2); g.fill();
+			g.fillStyle = "rgba(28, 12, 5, 0.44)"; g.fillRect(x - ew, ey - eh, ew * 2, eh * 0.72);   // upper lid shadow
 			g.restore();
-			g.fillStyle = "rgba(255, 255, 255, 0.7)"; g.beginPath(); g.arc(x - 1.1 + sgn * 0.4, ey - 0.5, 0.75, 0, Math.PI * 2); g.fill();
-			g.strokeStyle = "rgba(26, 15, 10, 0.92)"; g.lineWidth = 2.1; g.beginPath(); g.ellipse(x, ey, ew, eh, 0, Math.PI * 1.04, Math.PI * 1.96); g.stroke();
-			g.strokeStyle = "rgba(60, 30, 18, 0.22)"; g.lineWidth = 1.4; g.beginPath(); g.ellipse(x, ey - 1.5, ew + 1, eh + 2.5, 0, Math.PI * 1.15, Math.PI * 1.85); g.stroke();   // the lid crease
-			g.strokeStyle = "rgba(40, 20, 10, 0.22)"; g.lineWidth = 1; g.beginPath(); g.ellipse(x, ey, ew, eh, 0, Math.PI * 0.2, Math.PI * 0.8); g.stroke();
+			g.fillStyle = "rgba(255, 252, 246, 0.82)"; g.beginPath(); g.arc(x - 1.1 + sgn * 0.4, ey - 0.55, 0.8, 0, Math.PI * 2); g.fill();
+			g.strokeStyle = "rgba(24, 13, 8, 0.94)"; g.lineWidth = 2.2; g.beginPath(); g.ellipse(x, ey, ew, eh, 0, Math.PI * 1.04, Math.PI * 1.96); g.stroke();
+			g.strokeStyle = "rgba(56, 28, 16, 0.28)"; g.lineWidth = 1.45; g.beginPath(); g.ellipse(x, ey - 1.5, ew + 1.1, eh + 2.6, 0, Math.PI * 1.12, Math.PI * 1.88); g.stroke();   // upper lid crease
+			g.strokeStyle = "rgba(44, 22, 12, 0.26)"; g.lineWidth = 1.05; g.beginPath(); g.ellipse(x, ey + 0.4, ew, eh + 0.4, 0, Math.PI * 0.18, Math.PI * 0.82); g.stroke();   // lower lid contour
 			// the brow: flat, arched, heavy or angled; raised when celebrating
 			const by = open ? -4 : eff ? 1.5 : 0, bi = eff ? 3.4 : sad ? -5.5 : 0, bo = sad ? 1.5 : 0;   // the whole brow, its inner end, its outer end
 			// Its line from the inner end (p0) through a control point (p1) to the outer end (p2).
@@ -22002,7 +22085,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					}
 					if (fh === "goatee") { const r = Math.hypot(ax / 11, (dy - 39) / 8); a = Math.max(a, 0.66 * (1 - sm(0.7, 1.05, r)) * sm(31.5, 33.5, dy)); }   // and a rounded tuft on the chin
 					a *= n;
-					const o = (qy * bc.width + qx) * 4; im.data[o] = 26; im.data[o + 1] = 16; im.data[o + 2] = 10; im.data[o + 3] = Math.round(255 * a);
+					const fhTone = v % 3 === 1 ? [ 46, 28, 16 ] : v % 3 === 2 ? [ 20, 15, 12 ] : [ 28, 17, 11 ];
+					const o = (qy * bc.width + qx) * 4; im.data[o] = fhTone[0]; im.data[o + 1] = fhTone[1]; im.data[o + 2] = fhTone[2]; im.data[o + 3] = Math.round(255 * a);
 				}
 			}
 			bg.putImageData(im, 0, 0); g.drawImage(bc, x0, y0, 256, 128);
@@ -22031,10 +22115,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			g.fillStyle = "rgba(60, 24, 18, 0.14)"; g.filter = `blur(${0.8 * FACE_PX3}px)`;
 			for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 1.6, ey + 23.5, 0.9, 2.6, 0, 0, Math.PI * 2); g.fill(); }
 			g.filter = "none";
-			g.fillStyle = "rgba(150, 62, 56, 0.4)"; g.beginPath();
-			g.moveTo(cx - 12.5, my); g.quadraticCurveTo(cx - 6.5, my - 3.8, cx - 1.8, my - 3.2); g.quadraticCurveTo(cx, my - 2.2, cx + 1.8, my - 3.2); g.quadraticCurveTo(cx + 6.5, my - 3.8, cx + 12.5, my); g.closePath(); g.fill();
-			g.fillStyle = "rgba(168, 76, 68, 0.38)"; g.beginPath(); g.moveTo(cx - 11.5, my); g.quadraticCurveTo(cx, my + 8, cx + 11.5, my); g.closePath(); g.fill();
-			g.fillStyle = "rgba(255, 228, 218, 0.16)"; g.beginPath(); g.ellipse(cx + 1, my + 2.8, 4.4, 1.1, 0, 0, Math.PI * 2); g.fill();   // the sheen on the lower lip
+			// Muted natural lip tone (avoids looking like bright red lipstick on darker skin tones)
+			g.fillStyle = "rgba(92, 46, 40, 0.34)"; g.beginPath();
+			g.moveTo(cx - 12.5, my); g.quadraticCurveTo(cx - 6.5, my - 3.6, cx - 1.8, my - 3.0); g.quadraticCurveTo(cx, my - 2.1, cx + 1.8, my - 3.0); g.quadraticCurveTo(cx + 6.5, my - 3.6, cx + 12.5, my); g.closePath(); g.fill();
+			g.fillStyle = "rgba(106, 56, 48, 0.3)"; g.beginPath(); g.moveTo(cx - 11.5, my); g.quadraticCurveTo(cx, my + 7.2, cx + 11.5, my); g.closePath(); g.fill();
+			g.fillStyle = "rgba(255, 228, 218, 0.12)"; g.beginPath(); g.ellipse(cx + 1, my + 2.6, 4.2, 1.0, 0, 0, Math.PI * 2); g.fill();   // subtle sheen on lower lip
 			// the line between the lips: thin in the middle, a touch darker at the corners
 			g.strokeStyle = "rgba(70, 26, 20, 0.62)"; g.lineWidth = 1.5; g.beginPath();
 			if (mouth === 1) { g.moveTo(cx - 12.5, ey + 27.6); g.quadraticCurveTo(cx, ey + 33, cx + 12.5, ey + 27.6); }
@@ -22418,7 +22503,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
 					vec3 L = directionalLights[i].direction; float nl = dot(sN, L);
 					sKey += directionalLights[i].color * smoothstep(-0.3, 0.45, nl);
-					sSheen += pow(max(dot(sN, normalize(L + sV)), 0.0), 16.0) * max(nl, 0.0) * dot(directionalLights[i].color, vec3(0.3, 0.59, 0.11));
+					sSheen += pow(max(dot(sN, normalize(L + sV)), 0.0), 22.0) * max(nl, 0.0) * dot(directionalLights[i].color, vec3(0.3, 0.59, 0.11));
 					${skin ? `// Skin: the light wraps past the edge, warm (as through skin), so a face is round at the match camera too,
 					// and a faint red where the light turns away. By day as it was. At night the floodlights come from several
 					// sides (the lamps behind him too), and the edge of each one's light crosses the cheek and the jaw: there
@@ -22439,7 +22524,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				${skin ? `// skin shines a little (sweat under the lights), and dark skin shows it most: without that highlight on
 				// the brow, the nose and the cheekbones, a dark face under floodlights was a flat near-black shape
 				sSheen *= mix(1.0, 1.3 + 1.3 * (1.0 - smoothstep(0.03, 0.22, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)))), ${k[1] > 0 ? "1.0" : "sNk"});` : ""}
-				reflectedLight.directDiffuse += vec3(1.0, 0.95, 0.88) * sSheen * 0.045 * sK3 * max(sNear, 0.6 * sFar);
+				reflectedLight.directDiffuse += vec3(1.0, 0.95, 0.88) * sSheen * 0.038 * sK3 * max(sNear, 0.6 * sFar);
 			}`);
 	}
 	// The smooth limbs' sections (as loft3D), in the hip's or shoulder's frame. LEG_BEND3/ARM_BEND3: the
@@ -22493,7 +22578,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			head: () => sculpt3D(new T.SphereGeometry(1, 48, 36)),
 		ear: () => earGeo3(),
 		nose: () => noseGeo3(),
-		tail: () => new T.SphereGeometry(1, 9, 7),
+		tail: () => new T.SphereGeometry(1, 14, 10),
 			hair: () => sculpt3D(new T.SphereGeometry(1, 48, 36)),   // the skull's own surface; the hair shader lifts it by style
 			// Short sleeves over the shoulder (a rounded cap, the deltoid under it) ending in a cuff.
 			sleeve: () => loft3D([ [ 0.5, 0.336, 0.336, 0.336 ], [ 0.42, 0.806, 0.829, 0.829 ], [ 0.24, 1.21, 1.232, 1.232 ], [ 0, 1.422, 1.445, 1.445 ], [ -0.5, 1.523, 1.546, 1.523 ], [ -1.9, 1.478, 1.523, 1.456 ], [ -2.35, 1.434, 1.478, 1.411 ], [ -2.4, 1.008, 1.008, 1.008 ] ], 20, 2.0),   // a fitted sleeve: the cap rounded and no higher than the shoulder line, so no pads or square corners
@@ -22601,17 +22686,23 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const headMat = new T.MeshLambertMaterial({ color: 0xffffff, map: faceTex });
 		headMat.onBeforeCompile = sh => {
 			sh.vertexShader = sh.vertexShader
-				.replace("#include <common>", "#include <common>\nattribute float aFace; attribute float aJaw; varying float vFaceD; varying float vFaceI;")
+				.replace("#include <common>", "#include <common>\nattribute float aFace; attribute float aJaw; attribute vec3 aDir; varying float vFaceD; varying float vFaceI; varying vec3 vFaceDir;")
 				.replace("#include <uv_vertex>", `#include <uv_vertex>\nvMapUv = (uv + vec2(mod(max(aFace, 0.0), ${FACE_COLS3}.0), ${FACE_COLS3 - 1}.0 - floor(max(aFace, 0.0) / ${FACE_COLS3}.0))) / ${FACE_COLS3}.0; vFaceI = aFace;`)
-				.replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.z *= mix(1.0, aJaw, pow(clamp((2.25 - transformed.y) / 2.4, 0.0, 1.0), 2.0));")
+				.replace("#include <begin_vertex>", "#include <begin_vertex>\nvFaceDir = aDir;\ntransformed.z *= mix(1.0, aJaw, pow(clamp((2.25 - transformed.y) / 2.4, 0.0, 1.0), 2.0));")
 				.replace("#include <project_vertex>", "#include <project_vertex>\nvFaceD = -mvPosition.z;");
 			sh.fragmentShader = sh.fragmentShader
-				.replace("#include <common>", "#include <common>\nvarying float vFaceD; varying float vFaceI;")
+				.replace("#include <common>", "#include <common>\nvarying float vFaceD; varying float vFaceI; varying vec3 vFaceDir;\nfloat ffSkinGrain (vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }")
 				.replace("#include <map_fragment>", "")
-				.replace("#include <color_fragment>", `#include <color_fragment>\nvec4 fx = vFaceI < -0.5 ? vec4(0.0) : texture2D(map, vMapUv); float fxL = dot(fx.rgb - diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); float fxP = smoothstep(0.0, 0.08, fxL); diffuseColor.rgb = mix(diffuseColor.rgb, fx.rgb, min(0.92, fx.a * (1.0 + ${FACE_BOLD3.toFixed(2)} * (1.0 - fxP) * smoothstep(${FACE_FADE3[0].toFixed(1)}, ${FACE_FADE3[1].toFixed(1)}, vFaceD))) * (1.0 - smoothstep(mix(${FACE_FADE3[2].toFixed(1)}, ${FACE_PALE3[0].toFixed(1)}, fxP), mix(${FACE_FADE3[3].toFixed(1)}, ${FACE_PALE3[1].toFixed(1)}, fxP), vFaceD)));`);   // anything lighter than the skin (the whites of the eyes, teeth) goes first, before it reads as a pale dot; the dark marks grow bolder with distance
+				.replace("#include <color_fragment>", `#include <color_fragment>
+				// subtle close-up skin micro-grain (fades out before broadcast distance so no shimmer) + soft hairline AO
+				float fGrainFade = 1.0 - smoothstep(45.0, 140.0, vFaceD);
+				diffuseColor.rgb *= 1.0 + (ffSkinGrain(vFaceDir * 140.0) - 0.5) * 0.032 * fGrainFade;
+				float fHairAO = smoothstep(0.42, 0.68, vFaceDir.y) * smoothstep(-0.2, 0.4, vFaceDir.x);
+				diffuseColor.rgb *= 1.0 - 0.08 * fHairAO;
+				vec4 fx = vFaceI < -0.5 ? vec4(0.0) : texture2D(map, vMapUv); float fxL = dot(fx.rgb - diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); float fxP = smoothstep(0.0, 0.08, fxL); diffuseColor.rgb = mix(diffuseColor.rgb, fx.rgb, min(0.94, fx.a * (1.0 + ${FACE_BOLD3.toFixed(2)} * (1.0 - fxP) * smoothstep(${FACE_FADE3[0].toFixed(1)}, ${FACE_FADE3[1].toFixed(1)}, vFaceD))) * (1.0 - smoothstep(mix(${FACE_FADE3[2].toFixed(1)}, ${FACE_PALE3[0].toFixed(1)}, fxP), mix(${FACE_FADE3[3].toFixed(1)}, ${FACE_PALE3[1].toFixed(1)}, fxP), vFaceD)));`);   // anything lighter than the skin (the whites of the eyes, teeth) goes first, before it reads as a pale dot; the dark marks grow bolder with distance
 			sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;
 		};
-		headMat.customProgramCacheKey = () => "ff-face";
+		headMat.customProgramCacheKey = () => "ff-face2";
 		// The hair: the skull's surface lifted along its normal by the style's thickness (aHairA: over the top,
 		// at the sides, over the brow, curl; aHairB: how far the hairline is raised), tapering to nothing at the
 		// hairline and dipping under the skin beyond it. A little strand-to-strand variation in the shade.
@@ -22644,10 +22735,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					th *= 0.72 + 0.56 * tuft;
 					transformed += objectNormal * (0.03 + (0.05 * step(aHairA.x, -0.5) + max(th, 0.0)) * body);   // (a shaved scalp: just clear of the skull)
 					transformed.z *= mix(1.0, aJaw, pow(clamp((2.25 - transformed.y) / 2.4, 0.0, 1.0), 2.0));
-					vHd = d; vSkin = aSkin; vShave = step(aHairA.x, -0.5);`);
-			sh.vertexShader = sh.vertexShader.replace("varying vec3 vHd;", "varying vec3 vHd; varying float vCov; varying float vTuft; varying float vShave;");
+					vHd = d; vSkin = aSkin; vShave = step(aHairA.x, -0.5); vFadeSide = smoothstep(0.16, 0.05, aHairA.y) * step(-0.5, aHairA.x);`);
+			sh.vertexShader = sh.vertexShader.replace("varying vec3 vHd;", "varying vec3 vHd; varying float vCov; varying float vTuft; varying float vShave; varying float vFadeSide;");
 			sh.fragmentShader = sh.fragmentShader
-				.replace("#include <common>", "#include <common>\nvarying vec3 vHd; varying float vCov; varying float vTuft; varying float vShave; varying vec3 vSkin; float ffHash (vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }")
+				.replace("#include <common>", "#include <common>\nvarying vec3 vHd; varying float vCov; varying float vTuft; varying float vShave; varying float vFadeSide; varying vec3 vSkin; float ffHash (vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }")
 				.replace("#include <color_fragment>", `#include <color_fragment>
 					if (vCov < 0.0) { discard; }
 					diffuseColor.rgb *= 0.84 + 0.16 * ffHash(vHd * vec3(70.0, 90.0, 70.0));
@@ -22660,16 +22751,22 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					float hAng = atan(vHd.z, vHd.x);
 					float fine = 0.6 * sin(hAng * 90.0 + 5.0 * sin(vHd.y * 9.0)) + 0.4 * sin(hAng * 53.0 + 7.0 * sin(vHd.y * 13.0 + hAng * 3.0)), clump = sin(hAng * 14.0 + 3.0 * vHd.y);   // two strand sets that drift in and out of step: even single lines read as a knitted hat
 					float near = clamp(1.0 - fwidth(hAng * 90.0) * 0.5, 0.0, 1.0);
-					diffuseColor.rgb += (diffuseColor.rgb * 0.6 + 0.05) * (0.09 * fine * near + 0.06 * clump) * smoothstep(0.0, 0.25, vCov);   // added light, so black hair shows its strands too (less on fair hair, which it bleached toward white)
-					diffuseColor.rgb += (diffuseColor.rgb * 0.06 + 0.03) * smoothstep(0.55, 0.95, vHd.y);
+					diffuseColor.rgb += (diffuseColor.rgb * 0.6 + 0.05) * (0.095 * fine * near + 0.065 * clump) * smoothstep(0.0, 0.25, vCov);   // added light, so black hair shows its strands too (less on fair hair, which it bleached toward white)
+					// subtle floodlight crown sheen band (shifted along the crown contour like real hair)
+					float hCrownBand = exp(-pow((vHd.y - 0.62) / 0.22, 2.0)) * (0.7 + 0.3 * vTuft);
+					diffuseColor.rgb += (diffuseColor.rgb * 0.14 + 0.045) * hCrownBand * (1.0 - vShave);
 					// The hairline is not a cut edge: the hair thins out over its last few millimetres, the skin showing
 					// through it more and more (a fine grain, hair by hair), until at the line itself it is all skin.
-					{ float hDen = smoothstep(0.0, 0.1, vCov), hGr = ffHash(vHd * 260.0) * 0.6 + ffHash(vHd * 97.0) * 0.4; vec3 hCol = diffuseColor.rgb; diffuseColor.rgb = mix(vSkin, hCol, smoothstep(0.0, 1.0, hDen * 1.25 + (hGr - 0.6) * 0.6 * (1.0 - hDen)));
+					// Short/crop styles also get a natural tapered fade above the ears and nape.
+					{ float hDen = smoothstep(0.0, 0.1, vCov), hGr = ffHash(vHd * 260.0) * 0.6 + ffHash(vHd * 97.0) * 0.4; vec3 hCol = diffuseColor.rgb;
+					float hSideFade = vFadeSide * (1.0 - smoothstep(0.08, 0.42, vHd.y)) * smoothstep(0.35, 0.85, abs(vHd.z) + max(-vHd.x, 0.0) * 0.5);
+					float hMix = smoothstep(0.0, 1.0, hDen * 1.25 + (hGr - 0.6) * 0.6 * (1.0 - hDen)) * (1.0 - 0.42 * hSideFade);
+					diffuseColor.rgb = mix(vSkin, hCol, hMix);
 					// a shaved head: skin, with the grey shadow of the hair under it, fading out over a wide band at the line
 					if (vShave > 0.5) { diffuseColor.rgb = mix(vSkin, mix(vSkin, vec3(dot(vSkin, vec3(0.3, 0.59, 0.11))), 0.65) * 0.36, 0.6 * smoothstep(0.02, 0.4, vCov) * (0.8 + 0.2 * hGr)); } }`);
 			sh.fragmentShader = skinLight3D(sh.fragmentShader, HAIR_LIGHT3, "vShave"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;   // a shaved scalp takes the light as skin does
 		};
-		hairMat.customProgramCacheKey = () => "ff-hair9";
+		hairMat.customProgramCacheKey = () => "ff-hair10";
 		// The neck, ears and nose take the head's light, so there is no seam where they meet it.
 		const skinMat = new T.MeshLambertMaterial({ color: 0xffffff });
 		skinMat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; };
@@ -26361,10 +26458,10 @@ function blockTry3 (p, dir, m) {
 		} else {
 			g.fillStyle = lk.outfield; g.fillRect(18, 34, 16, 126);
 			g.fillStyle = rk.outfield; g.fillRect(w - 34, 34, 16, 126);
-			g.fillStyle = "#ffffff"; g.font = "700 46px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
-			g.fillText(hn.toUpperCase().slice(0, 10), 150, h / 2 + 2); g.fillText(an.toUpperCase().slice(0, 10), w - 150, h / 2 + 2);
-			g.fillStyle = "#f2b52e"; g.font = "800 112px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
-			g.fillText(`${l}-${r}`, w / 2, h / 2 + 6);
+			g.fillStyle = "#ffffff"; g.font = "700 40px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
+			g.fillText(hn.toUpperCase().slice(0, 12), 114, h / 2 + 2, 134); g.fillText(an.toUpperCase().slice(0, 12), w - 114, h / 2 + 2, 134);
+			g.fillStyle = "#f2b52e"; g.font = "800 92px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
+			g.fillText(`${l} - ${r}`, w / 2, h / 2 + 5, 136);
 		}
 		// the LED grain
 		g.fillStyle = "rgba(0, 0, 0, 0.28)";
@@ -26486,7 +26583,10 @@ function blockTry3 (p, dir, m) {
 		}
 		if (playing && me && ball.owner === me) {
 			const t = passTarget(me);
-			if (t) { mk.pass.visible = true; mk.pass.position.set(WX(t.x), 0.5, t.y); mk.pass.scale.set(19, 1, 19); mk.pass.rotation.y = reduceMotion ? 0 : frame * 0.02; }
+			if (t) {
+				const pulse = reduceMotion ? 19.5 : 19 + Math.sin(frame * 0.14) * 1.4;
+				mk.pass.visible = true; mk.pass.position.set(WX(t.x), 0.52, t.y); mk.pass.scale.set(pulse, 1, pulse); mk.pass.rotation.y = reduceMotion ? 0 : frame * 0.025;
+			}
 			if (offsideOn()) {
 				const line = offsideLine(0);
 				if (line > FW / 2 + 1) { mk.offside.visible = true; mk.offside.position.set(WX(line), 0.4, FH / 2); mk.offside.scale.set(2.2, 0.5, FH); }

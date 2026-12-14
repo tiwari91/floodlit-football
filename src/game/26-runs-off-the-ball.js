@@ -24,7 +24,7 @@
 		}
 		const rp = runPlan[t];
 		if (running >= (N >= 11 ? 2 : 1) || frame < rp.next) { return; }
-		rp.next = frame + 30 + Math.floor(Math.random() * 40);   // a new idea about every second
+		rp.next = frame + 24 + Math.floor(Math.random() * 32);   // a new idea about every ~0.8s
 		if (frame - (c.gotAt || 0) < 12) { return; }   // he has only just got it: let him look up first
 		const cr = rel(t, c.x), line = offsideOn() ? offsideLine(t) : FW - 60 * S, root = Math.sqrt(S);
 		const space = q => { let d = Infinity; for (const o of players) { if (o.team !== t) { d = Math.min(d, Math.hypot(o.x - q.x, o.y - q.y)); } } return Math.min(d, 220 * root); };

@@ -189,7 +189,7 @@
 		if (accMax < ACC_YOU && v0 > 1.6 && want0 < 0.3 && !(p.plant > 0)) { p.plant = 8; }
 		const burst = accMax >= ACC_YOU && accMax < 1 && faster && v0 < 1.6;   // from a standstill he drives off over a few steps, not at full pace at once
 		// Quick men get going quicker too; on the ball a good dribbler is sharper off the mark.
-		const cap = accMax * (faster ? 1 : 1.7) * (cond.grip / 0.22) * (accMax < 1 ? build(p).agil * (1 + (A(p, "pac") - 68) * 0.005) * (ball && ball.owner === p ? 1 + 0.12 * driD(p) : 1) : 1) * (reverse ? 0.6 : halt ? 0.55 : burst ? 0.5 : 1), a = Math.hypot(ax, ay);
+		const cap = accMax * (faster ? 1 : 1.7) * (cond.grip / 0.22) * (accMax < 1 ? build(p).agil * (1 + (A(p, "pac") - 68) * 0.005) * (ball && ball.owner === p ? 1 + 0.14 * driD(p) : 1) : 1) * (reverse ? 0.6 : halt ? 0.55 : burst ? 0.5 : 1), a = Math.hypot(ax, ay);
 		if (a > cap) { ax *= cap / a; ay *= cap / a; }
 		// At speed he can't swing round on the spot: the sideways push is limited, so a turn is a
 		// curve that tightens as he slows, and a hard change of direction means plant and cut.
@@ -605,7 +605,7 @@
 					p.dir = turnToward(p.dir, Math.atan2(aimY - ball.y, FW + 20 - ball.x), 0.12);
 				} else if (faceX !== null && Math.hypot(faceX - p.x, faceY - p.y) < 80) {
 					p.dir = turnToward(p.dir, Math.atan2(faceY - p.y, faceX - p.x), 0.35);   // jockeying: eyes on the carrier
-				} else if (inp.m > 0.1) { p.dir = turnToward(p.dir, Math.atan2(inp.y, inp.x), ball.owner === p ? 0.3 : 0.5); }
+				} else if (inp.m > 0.1) { p.dir = turnToward(p.dir, Math.atan2(inp.y, inp.x), ball.owner === p ? 0.34 : 0.5); }
 				// Sprint builds up and eases off rather than switching, and runs on a tank that empties
 				// in about four and a half seconds; run it dry and you jog until it has partly refilled.
 				const sprinting = sprintUpdate(p, inp.sprint, inp.m);
@@ -634,7 +634,7 @@
 					// from a run that is a plant, weight back, before he is still.
 					if (inp.m < 0.1 && Math.hypot(p.vx, p.vy) > 1.6 && !(p.plant > 0)) { p.plant = 8; }
 					const grip = Math.max(cond.grip, 0.18) * (inp.m > 0.1 ? 1.3 : 1.7);
-					movePlayer(p, inp.x * spd, inp.y * spd, Math.min(0.45, grip), ACC_YOU, ball.owner === p ? 0.6 : 0.85);
+					movePlayer(p, inp.x * spd, inp.y * spd, Math.min(0.45, grip), ACC_YOU, ball.owner === p ? 0.64 : 0.85);
 				}
 				continue;
 			}

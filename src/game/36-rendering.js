@@ -1140,7 +1140,14 @@
 		const x0 = Math.round(x - w / 2);
 		ctx.fillStyle = "#f2b52e";
 		if (pointer) { ctx.beginPath(); ctx.moveTo(x - 5, yb); ctx.lineTo(x + 5, yb); ctx.lineTo(x, yb + 6); ctx.closePath(); ctx.fill(); }
-		ctx.fillStyle = "rgba(10, 14, 20, 0.86)"; ctx.fillRect(x0, y0, w, h + sh);
+		ctx.fillStyle = "rgba(10, 14, 20, 0.88)";
+		ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+		ctx.lineWidth = 1;
+		if (ctx.roundRect) {
+			ctx.beginPath(); ctx.roundRect(x0, y0, w, h + sh, 3); ctx.fill(); ctx.stroke();
+		} else {
+			ctx.fillRect(x0, y0, w, h + sh);
+		}
 		ctx.fillStyle = (KITS[p.team] || KITS[0]).outfield; ctx.fillRect(x0, y0, 3, h + sh);
 		ctx.fillStyle = "#f4f6f2"; ctx.fillText(label, x0 + 1.5 + w / 2, y0 + h / 2 + 0.5);
 		// Stamina: 5px on a grey track inside the plate's dark foot, green to amber to red as he tires.

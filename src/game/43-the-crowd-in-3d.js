@@ -887,10 +887,10 @@
 		} else {
 			g.fillStyle = lk.outfield; g.fillRect(18, 34, 16, 126);
 			g.fillStyle = rk.outfield; g.fillRect(w - 34, 34, 16, 126);
-			g.fillStyle = "#ffffff"; g.font = "700 46px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
-			g.fillText(hn.toUpperCase().slice(0, 10), 150, h / 2 + 2); g.fillText(an.toUpperCase().slice(0, 10), w - 150, h / 2 + 2);
-			g.fillStyle = "#f2b52e"; g.font = "800 112px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
-			g.fillText(`${l}-${r}`, w / 2, h / 2 + 6);
+			g.fillStyle = "#ffffff"; g.font = "700 40px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
+			g.fillText(hn.toUpperCase().slice(0, 12), 114, h / 2 + 2, 134); g.fillText(an.toUpperCase().slice(0, 12), w - 114, h / 2 + 2, 134);
+			g.fillStyle = "#f2b52e"; g.font = "800 92px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
+			g.fillText(`${l} - ${r}`, w / 2, h / 2 + 5, 136);
 		}
 		// the LED grain
 		g.fillStyle = "rgba(0, 0, 0, 0.28)";
@@ -1012,7 +1012,10 @@
 		}
 		if (playing && me && ball.owner === me) {
 			const t = passTarget(me);
-			if (t) { mk.pass.visible = true; mk.pass.position.set(WX(t.x), 0.5, t.y); mk.pass.scale.set(19, 1, 19); mk.pass.rotation.y = reduceMotion ? 0 : frame * 0.02; }
+			if (t) {
+				const pulse = reduceMotion ? 19.5 : 19 + Math.sin(frame * 0.14) * 1.4;
+				mk.pass.visible = true; mk.pass.position.set(WX(t.x), 0.52, t.y); mk.pass.scale.set(pulse, 1, pulse); mk.pass.rotation.y = reduceMotion ? 0 : frame * 0.025;
+			}
 			if (offsideOn()) {
 				const line = offsideLine(0);
 				if (line > FW / 2 + 1) { mk.offside.visible = true; mk.offside.position.set(WX(line), 0.4, FH / 2); mk.offside.scale.set(2.2, 0.5, FH); }

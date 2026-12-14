@@ -589,7 +589,7 @@
 	// (a few meshes each, colours on the vertices, no textures, sizes in metres) and merged at true size into
 	// two meshes: the near side's (by the dugouts, hidden with them) and the rest.
 	// The VAR review monitor is our own, modelled with Sculta (assets/sculta, source script beside it).
-	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", dugseats: "sculta/dugout-seats", dugkit: "sculta/dugout-kit", clocktower: "sculta/clock-tower", scoreboard: "sculta/scoreboard-legs", totem: "sculta/totem-clock", pylon: "sculta/pylon-lattice", pylonhead: "sculta/pylon-head", terrace: "sculta/town-terrace", flats: "sculta/town-flats", shops: "sculta/town-shops", church: "sculta/town-church", trees: "sculta/town-trees", carpark: "sculta/town-carpark", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly" } };
+	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", dugseats: "sculta/dugout-seats", dugkit: "sculta/dugout-kit", clocktower: "sculta/clock-tower", scoreboard: "sculta/scoreboard-legs", totem: "sculta/totem-clock", pylon: "sculta/pylon-lattice", pylonhead: "sculta/pylon-head", terrace: "sculta/town-terrace", flats: "sculta/town-flats", shops: "sculta/town-shops", church: "sculta/town-church", trees: "sculta/town-trees", carpark: "sculta/town-carpark", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly", goalstanchion: "sculta/goal-stanchion", tunnel: "sculta/players-tunnel", adframe: "sculta/ad-board-frame", ballstool: "sculta/ballkid-stool", cornerflag: "sculta/corner-flag", roofgable: "sculta/roof-gable-crest", roofarch: "sculta/roof-arch-rib", pressbox: "sculta/stand-pressbox" } };
 	// A .glb file as flat triangle lists { pos, nor, col }: centred on its footprint, standing on y = 0, in metres.
 	function glb3 (buf) {
 		const dv = new DataView(buf);
@@ -1023,7 +1023,8 @@
 		const roofLights = gs.roof && gs.lights === "roof";
 		const lines = [], nearLines = [];
 		let gantry3 = null;
-		const trussFar3 = [], trussNear3 = [], pylonFar3 = [], pylonNear3 = [];
+		const trussFar3 = [], trussNear3 = [], pylonFar3 = [], pylonNear3 = [], accentFar3 = [], accentNear3 = [];
+		const accentKind = !gs.roof ? "pressbox" : gs.arch === "monterrey" ? "gable" : gs.arch === "akron" ? "arch" : (gs.landmark || 0) % 3 === 0 ? "gable" : (gs.landmark || 0) % 3 === 1 ? "arch" : "pressbox";
 		if (gs.roof) {
 			const rIn = P.back * A.roofIn, rOut = P.back + 8, hIn = P.top + 36, hOut = P.top + 24;
 			const roofBase = gs.roofCol || [ 0.11, 0.12, 0.14 ], under = roofBase.map(v => v * 0.55 + 0.1);
@@ -1069,7 +1070,11 @@
 						for (let k = 0; k <= nt; k++) {
 							const u = k / nt, f0 = at(j, rIn + 3, u, 0), b0 = at(j, rOut, u, 0), dx = b0[0] - f0[0], dz = b0[2] - f0[2], Lh = Math.hypot(dx, dz) || 1;
 							const hm = hIn + (hOut - hIn) * ((rOut - rIn + 3) / 2) / (rOut - rIn);
-							(isNear(j) ? trussNear3 : trussFar3).push([ "truss", (f0[0] + b0[0]) / 2, (f0[2] + b0[2]) / 2, Math.atan2(-dz, dx), hm - 0.6 - 0.8 * K, Lh / (8 * K) / Math.cos(tilt), tilt ]);
+							const ryT = Math.atan2(-dz, dx), sxT = Lh / (8 * K) / Math.cos(tilt);
+							(isNear(j) ? trussNear3 : trussFar3).push([ "truss", (f0[0] + b0[0]) / 2, (f0[2] + b0[2]) / 2, ryT, hm - 0.6 - 0.8 * K, sxT, tilt ]);
+							if (accentKind === "arch" && longSide(j) && k % 2 === 0) {
+								(isNear(j) ? accentNear3 : accentFar3).push([ "roofarch", (f0[0] + b0[0]) / 2, (f0[2] + b0[2]) / 2, ryT, hm + 1.0, sxT, tilt ]);
+							}
 						}
 					}
 					// Over it, what holds it up: a cantilever girder every bay, from the front edge rising to a peak over the back
@@ -1100,8 +1105,15 @@
 			// The ground's name hung on the far roof's front edge, just in front of it (pitch side) so the
 			// edge never cuts through the lettering.
 			G3.signAt = { y: hIn - 6, z: -F_SIDE3 - rIn + 1.2 };
+			if (accentKind === "gable") {
+				accentFar3.push([ "roofgable", FW / 2, -F_SIDE3 - rIn, 0, hIn + 1.0 ]);
+				accentNear3.push([ "roofgable", FW / 2, FH + F_SIDE3 + rIn, Math.PI, hIn + 1.0 ]);
+			} else if (accentKind === "pressbox") {
+				accentFar3.push([ "pressbox", FW / 2, -F_SIDE3 - rOut + 1.2 * (55 * Z3 / 2.44), 0, hOut + 0.5 ]);
+			}
 		} else {
 			G3.signAt = { y: P.top + 20, z: -F_SIDE3 - P.back + 2 };
+			accentFar3.push([ "pressbox", FW / 2, -F_SIDE3 - P.back + 0.4 * (55 * Z3 / 2.44), 0, P.top + 12 ]);
 		}
 		// The corners, where the roofs stop at the end of the long sides (no ring roof): a corner building hugging the
 		// back of each corner's seats up to the roof line, so the bowl has no open gap there. Each ground its own (fixed
@@ -1257,20 +1269,26 @@
 		}
 		// The tunnel, in the middle of the near stand between the dugouts: a mouth in the front wall
 		// with a concrete surround and a light over it, and the club's extendable canopy out to the boards.
+		// On Medium and High the structure comes from assets/sculta/players-tunnel.glb; keep the glowing lamp strip here.
 		{
-			const tz = FH + F_SIDE3, r = 16, z1 = FH + 5, n = 12, white = [ 0.92, 0.93, 0.94 ], dark = [ 0.03, 0.035, 0.04 ];
-			accBox3(near, FW / 2, 13, tz + 3, 48, 26, 6, conc);
-			accQuad3(near, [ FW / 2 - 15, 0, tz - 0.2 ], [ FW / 2 + 15, 0, tz - 0.2 ], [ FW / 2 + 15, 19, tz - 0.2 ], [ FW / 2 - 15, 19, tz - 0.2 ], dark, [ 0, 0, 1 ]);
-			accBox3(nearLamp, FW / 2, 21.5, tz - 0.4, 26, 1.4, 0.6, lampC);
-			for (let k = 0; k < n; k++) {
-				const a0 = Math.PI * k / n, a1 = Math.PI * (k + 1) / n, am = (a0 + a1) / 2;
-				const P0 = z => [ FW / 2 + Math.cos(a0) * r, Math.sin(a0) * r, z ], P1 = z => [ FW / 2 + Math.cos(a1) * r, Math.sin(a1) * r, z ];
-				accQuad3(near, P0(tz - 0.5), P1(tz - 0.5), P1(z1), P0(z1), club, [ Math.cos(am), Math.sin(am), 0 ]);
-				// white hoops round the canopy, and its open end
-				for (const zr of [ z1 + 0.6, (z1 + tz) / 2, tz - 1.5 ]) {
-					const R0 = z => [ FW / 2 + Math.cos(a0) * (r + 0.35), Math.sin(a0) * (r + 0.35), z ], R1 = z => [ FW / 2 + Math.cos(a1) * (r + 0.35), Math.sin(a1) * (r + 0.35), z ];
-					accQuad3(near, R0(zr - 0.6), R1(zr - 0.6), R1(zr + 0.6), R0(zr + 0.6), white, [ Math.cos(am), Math.sin(am), 0 ]);
+			const tz = FH + F_SIDE3, Km = 55 * Z3 / 2.44;
+			if (gfxLevel === "light") {
+				const r = 16, z1 = FH + 5, n = 12, white = [ 0.92, 0.93, 0.94 ], dark = [ 0.03, 0.035, 0.04 ];
+				accBox3(near, FW / 2, 13, tz + 3, 48, 26, 6, conc);
+				accQuad3(near, [ FW / 2 - 15, 0, tz - 0.2 ], [ FW / 2 + 15, 0, tz - 0.2 ], [ FW / 2 + 15, 19, tz - 0.2 ], [ FW / 2 - 15, 19, tz - 0.2 ], dark, [ 0, 0, 1 ]);
+				accBox3(nearLamp, FW / 2, 21.5, tz - 0.4, 26, 1.4, 0.6, lampC);
+				for (let k = 0; k < n; k++) {
+					const a0 = Math.PI * k / n, a1 = Math.PI * (k + 1) / n, am = (a0 + a1) / 2;
+					const P0 = z => [ FW / 2 + Math.cos(a0) * r, Math.sin(a0) * r, z ], P1 = z => [ FW / 2 + Math.cos(a1) * r, Math.sin(a1) * r, z ];
+					accQuad3(near, P0(tz - 0.5), P1(tz - 0.5), P1(z1), P0(z1), club, [ Math.cos(am), Math.sin(am), 0 ]);
+					// white hoops round the canopy, and its open end
+					for (const zr of [ z1 + 0.6, (z1 + tz) / 2, tz - 1.5 ]) {
+						const R0 = z => [ FW / 2 + Math.cos(a0) * (r + 0.35), Math.sin(a0) * (r + 0.35), z ], R1 = z => [ FW / 2 + Math.cos(a1) * (r + 0.35), Math.sin(a1) * (r + 0.35), z ];
+						accQuad3(near, R0(zr - 0.6), R1(zr - 0.6), R1(zr + 0.6), R0(zr + 0.6), white, [ Math.cos(am), Math.sin(am), 0 ]);
+					}
 				}
+			} else {
+				accBox3(nearLamp, FW / 2, 2.28 * Km, tz + 0.1 * Km, 20, 1.4, 0.8, lampC);
 			}
 		}
 		// The big screen above the end behind the left-hand goal, showing the score (hung under the
@@ -1576,26 +1594,30 @@
 				tube(post, [ x0, 0, y ], [ x0, cb, y ], PW, white, PD);                                     // the post
 				ball3([ x0, cb, y ], PD, PW, PW, white);                                                    // the rounded corner
 				ball3([ x0, 0, y ], PD + 0.3, 0.2, PW + 0.3, sock);   // its socket in the turf
-				const r0 = 0.62, g0 = [ x0 + out * (PD + 0.4), r0, y ], g1 = [ xb, r0, y ], u1 = [ xb, bb - 2.2, y ], t0 = [ x0 + out * (PD + 0.6), cb - 0.9, y ];
-				tube(thin, g0, g1, r0, steel); ball3(g1, r0, r0, r0, steel);                               // along the grass
-				tube(thin, g1, u1, 0.72, steel); ball3(u1, 0.72, 0.72, 0.72, steel);                        // the rear upright
-				tube(thin, u1, t0, 0.62, steel);                                                            // the stay to the bar
-				tube(thin, [ x0 + out * PD * 0.6, cb - 0.6, y ], t0, 0.5, steel);                          // its bracket
+				if (gfxLevel === "light") {
+					const r0 = 0.62, g0 = [ x0 + out * (PD + 0.4), r0, y ], g1 = [ xb, r0, y ], u1 = [ xb, bb - 2.2, y ], t0 = [ x0 + out * (PD + 0.6), cb - 0.9, y ];
+					tube(thin, g0, g1, r0, steel); ball3(g1, r0, r0, r0, steel);                               // along the grass
+					tube(thin, g1, u1, 0.72, steel); ball3(u1, 0.72, 0.72, 0.72, steel);                        // the rear upright
+					tube(thin, u1, t0, 0.62, steel);                                                            // the stay to the bar
+					tube(thin, [ x0 + out * PD * 0.6, cb - 0.6, y ], t0, 0.5, steel);                          // its bracket
+				}
 			}
 			tube(post, [ x0, cb, GOAL_T ], [ x0, cb, GOAL_B ], PW, white, PD);                             // the crossbar
 			tube(thin, [ xb, bb - 2.2, GOAL_T ], [ xb, bb - 2.2, GOAL_B ], 0.72, steel);                   // the rear bar
 			tube(thin, [ xb, 0.62, GOAL_T ], [ xb, 0.62, GOAL_B ], 0.62, steel);                           // the ground bar at the back
 		}
 		// The corner flags, as the TV camera draws them: a thin white pole (1.5 m) and a yellow flag
-		// pointing in along the goal line. Part of the frame mesh, so no extra draw call.
-		const flagGeo = new THREE.BoxGeometry(11 * Z3, 7 * Z3, 0.5), flagH = 34 * Z3;
-		for (const [ fx, d ] of [ [ 0, 1 ], [ FW, -1 ] ]) {
-			for (const fz of [ 0, FH ]) {
-				put(thin, fx, flagH / 2, fz, flagH, 0);
-				M.compose(V.set(fx + d * 5.5 * Z3, flagH - 3.5 * Z3, fz), Qn.identity(), Sc.set(1, 1, 1)); accGeo3(frame, flagGeo, "#f2b52e", M);
+		// pointing in along the goal line. On Medium/High replaced by assets/sculta/corner-flag.glb.
+		if (gfxLevel === "light") {
+			const flagGeo = new THREE.BoxGeometry(11 * Z3, 7 * Z3, 0.5), flagH = 34 * Z3;
+			for (const [ fx, d ] of [ [ 0, 1 ], [ FW, -1 ] ]) {
+				for (const fz of [ 0, FH ]) {
+					put(thin, fx, flagH / 2, fz, flagH, 0);
+					M.compose(V.set(fx + d * 5.5 * Z3, flagH - 3.5 * Z3, fz), Qn.identity(), Sc.set(1, 1, 1)); accGeo3(frame, flagGeo, "#f2b52e", M);
+				}
 			}
+			flagGeo.dispose();
 		}
-		flagGeo.dispose();
 		post.dispose(); thin.dispose(); knob.dispose();
 		// Lit, with a little light of its own so it stays white at night, and a gloss that catches the floodlights.
 		st.add(meshAcc3(frame, ownMat(new THREE.MeshPhongMaterial({ vertexColors: true, emissive: 0x3a3c3a, specular: 0x666666, shininess: 70 }))));
@@ -1631,8 +1653,27 @@
 		// kit bags under its canopy; a crate at each end of the far warm-up strip; and behind the goals, between
 		// the ball kid by the corner and the photographers, a ball bin, the goal-net trolley, the stretcher and the
 		// ball cart, each only where it fits (on the smallest pitch the photographers fill the ends).
+		const adFrames3 = [];
 		if (gfxLevel !== "light") {
+			const Km = 55 * Z3 / 2.44;
 			const near = [], far = [ [ "crate", 36, -6, 0.3 ], [ "crate", FW - 36, -6, -0.4 ] ];
+			// Curved goal stanchions and net supports at all four posts (exact match to NET and cb/bb).
+			for (const [ x0, out, ry ] of [ [ 0, -1, Math.PI ], [ FW, 1, 0 ] ]) {
+				for (const y of [ GOAL_T, GOAL_B ]) { far.push([ "goalstanchion", x0 + out * 0.955 * Km, y, ry ]); }
+			}
+			// Corner flags (pole at exact pitch corners, flag flying inward along the goal line).
+			for (const [ fx, d, ry ] of [ [ 0, 1, 0 ], [ FW, -1, Math.PI ] ]) {
+				for (const fz of [ 0, FH ]) { far.push([ "cornerflag", fx + d * 0.205 * Km, fz, ry ]); }
+			}
+			// Ball-kid stools with spare footballs on tees beside each ball-kid station.
+			for (const u of [ 0.17, 0.3, 0.7 ]) { far.push([ "ballstool", FW * u + 10, -10.5, 0 ]); }
+			for (const u of [ 0.14, 0.86 ]) { far.push([ "ballstool", FW * u + 10, FH + 10.5, Math.PI ]); }
+			for (const v of [ 0.1, 0.9 ]) {
+				const off = v < 0.5 ? -10 : 10;
+				far.push([ "ballstool", -28, FH * v + off, Math.PI / 2 ], [ "ballstool", FW + 28, FH * v + off, -Math.PI / 2 ]);
+			}
+			// Proper players' tunnel in the middle of the near stand between the dugouts.
+			near.push([ "tunnel", FW / 2, FH + F_SIDE3 - 0.35 * Km, Math.PI ]);
 			for (const cx of [ FW / 2 - dw * 0.62 - 20, FW / 2 + dw * 0.62 + 20 ]) {
 				near.push([ "crate", cx - dw / 2 + 8, FH + 9, 0.25 ], [ "crate", cx + dw / 2 - 8, FH + 9, -0.2 ], [ "bag", cx - dw * 0.28, FH + F_SIDE3 - 4, 0.1 ], [ "bag", cx + dw * 0.3, FH + F_SIDE3 - 4, Math.PI - 0.15 ]);
 			}
@@ -1666,10 +1707,9 @@
 				const lm = gs.landmark || 0, sgn = lm < 3 ? -1 : 1, ax = FW / 2 + F_END3, az = FH / 2 + F_SIDE3, r0 = Math.min(A.rc, az - 20, ax - 20);
 				far.push([ [ "clocktower", "scoreboard", "totem" ][lm % 3], FW / 2 + sgn * (ax - r0), FH / 2 - az - P.back - 75, -sgn * 0.35 ]);
 			}
-			far.push(...trussFar3, ...pylonFar3); near.push(...trussNear3, ...pylonNear3);
+			far.push(...trussFar3, ...pylonFar3, ...accentFar3); near.push(...trussNear3, ...pylonNear3, ...accentNear3);
 			if (gantry3) { near.push([ "gantry", FW / 2, gantry3.z, Math.PI, gantry3.y ]); }   // the TV gantry, cameras to the pitch (its rods are in the stand)
 			st.userData.propsAt = { near, far };
-			loadProps3D();
 		}
 		// 4b. LED advertising boards all round the pitch, with gaps for the dugouts: invented sponsors (no real
 		// brand) on dark panels, lit from behind (not tone mapped, so they glow), a fine grid of LEDs over
@@ -1703,7 +1743,10 @@
 			const boardMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: new THREE.Color(cond.ko === "day" ? 0.92 : 1.12, cond.ko === "day" ? 0.92 : 1.12, cond.ko === "day" ? 0.92 : 1.12) });
 			const spill = Q.bloom && cond.ko !== "day" ? acc3() : null;
 			let first = true;
-			const backs = [];   // the boards' backs: a dark panel behind each run (seen from the near side, the boards showed nothing)
+			const backs = acc3();   // 3D LED cabinet housing behind each board run (real depth, top rubber bumper, end caps)
+			const cabCol = cond.ko === "day" ? (cond.wet ? [ 0.24, 0.27, 0.26 ] : [ 0.30, 0.32, 0.31 ]) : (cond.wet ? [ 0.10, 0.12, 0.13 ] : [ 0.12, 0.14, 0.16 ]);
+			const capCol = cabCol.map(v => v * 0.72);
+			const KmB = 55 * Z3 / 2.44;
 			const board = (a0, a1, fixed, ry, alongX) => {
 				const w = a1 - a0;
 				if (w < 24) { return; }
@@ -1717,9 +1760,20 @@
 				m.userData.ownGeo = true; m.userData.ownMat = first; first = false;
 				st.add(m);
 				{
-					const o = 0.7 * (alongX ? (fixed < FH / 2 ? -1 : 1) : (fixed < FW / 2 ? -1 : 1));   // a hand's width behind the screen
-					const q = (a, y) => (alongX ? [ a, y, fixed + o ] : [ fixed + o, y, a ]);
-					backs.push(...q(a0, 0), ...q(a1, 0), ...q(a1, 16.4), ...q(a0, 0), ...q(a1, 16.4), ...q(a0, 16.4));
+					const sgn = alongX ? (fixed < FH / 2 ? -1 : 1) : (fixed < FW / 2 ? -1 : 1), d = 4.2 * sgn, h = 16.4;
+					const q = (a, y, o) => (alongX ? [ a, y, fixed + o ] : [ fixed + o, y, a ]);
+					const outN = alongX ? [ 0, 0, sgn ] : [ sgn, 0, 0 ];
+					accQuad3(backs, q(a0, 0, d), q(a1, 0, d), q(a1, h, d), q(a0, h, d), cabCol, outN);                      // rear casing
+					accQuad3(backs, q(a0, h, 0), q(a1, h, 0), q(a1, h, d), q(a0, h, d), capCol, [ 0, 1, 0 ]);              // top bumper cap
+					accQuad3(backs, q(a0, 0, 0), q(a0, 0, d), q(a0, h, d), q(a0, h, 0), cabCol, alongX ? [ -1, 0, 0 ] : [ 0, 0, -1 ]);   // start end cap
+					accQuad3(backs, q(a1, 0, 0), q(a1, 0, d), q(a1, h, d), q(a1, h, 0), cabCol, alongX ? [ 1, 0, 0 ] : [ 0, 0, 1 ]);     // finish end cap
+					if (gfxLevel !== "light") {
+						const nf = Math.max(1, Math.round(w / 120));
+						for (let k = 0; k < nf; k++) {
+							const a = a0 + (k + 0.5) * w / nf, fz = fixed + sgn * 0.27 * KmB;
+							adFrames3.push([ "adframe", alongX ? a : fz, alongX ? fz : a, ry ]);
+						}
+					}
 				}
 				if (spill) {
 					// a strip of light on the grass, from the foot of the board out toward the pitch
@@ -1732,11 +1786,11 @@
 			const gaps = [ FW / 2 - dw * 0.62 - 20, FW / 2 + dw * 0.62 + 20 ].map(cx => [ cx - dw / 2 - 6, cx + dw / 2 + 6 ]);
 			board(-F_END3 + 16, gaps[0][0], FH + 12, Math.PI, true); board(gaps[0][1], FW / 2 - 20, FH + 12, Math.PI, true); board(FW / 2 + 20, gaps[1][0], FH + 12, Math.PI, true); board(gaps[1][1], FW + F_END3 - 16, FH + 12, Math.PI, true);   // a gap for the tunnel
 			board(-6, FH + 6, -NET - 12, Math.PI / 2, false); board(-6, FH + 6, FW + NET + 12, -Math.PI / 2, false);
-			if (backs.length) {
-				// One mesh for all of them: a plain grey frame, a shade lighter than the surround.
-				const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(backs, 3));
-				st.add(own(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: cond.ko === "day" ? (cond.wet ? 0x4a504d : 0x5a605a) : (cond.wet ? 0x1b2022 : 0x20262a), side: THREE.DoubleSide   /* close to the surround behind them: darker, the near boards were a black strip along the foot of the picture */ })), true));
+			if (backs.pos.length) {
+				const bm = meshAcc3(backs, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+				if (bm) { bm.userData.ownMat = true; st.add(bm); }
 			}
+			if (st.userData.propsAt) { st.userData.propsAt.far.push(...adFrames3); }
 			// Behind the near boards a concrete surround runs to the stand (the camera saw bare land there,
 			// a flat band along the bottom of the picture where the near stand is left out).
 			{
@@ -1759,6 +1813,7 @@
 				st.add(own(new THREE.Mesh(g, sm), true));
 			}
 		}
+		if (st.userData.propsAt) { loadProps3D(); }
 		// 5. The night: a sky that darkens overhead, a few stars, and the floodlights lighting the players.
 		const sc = document.createElement("canvas"); sc.width = 2; sc.height = 128;
 		const sg = sc.getContext && sc.getContext("2d");

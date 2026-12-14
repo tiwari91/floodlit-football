@@ -1,0 +1,8 @@
+# LED advertising board rear support trestle and ballast unit.
+# Z-up, metres. Faces -Y (LED screen sits at Y=0; frame extends +Y behind it). Height 0.98 m.
+upright = box(0.07, 0.08, 0.96, at=(0, 0.06, 0.48)) | mat("upright", color=(0.22, 0.24, 0.26), metallic=0.5, roughness=0.5)
+foot = box(0.10, 0.56, 0.05, at=(0, 0.28, 0.025)) | mat("foot", color=(0.20, 0.22, 0.24), metallic=0.5, roughness=0.55)
+strut = box(0.06, 0.06, 0.96) | rot(29, 0, 0) | move(0, 0.28, 0.46) | mat("strut", color=(0.25, 0.27, 0.29), metallic=0.5, roughness=0.5)
+ballast = box(0.28, 0.22, 0.14, at=(0, 0.42, 0.11)) | mat("ballast", color=(0.34, 0.35, 0.36), roughness=0.85)
+jbox = box(0.24, 0.12, 0.22, at=(0, 0.16, 0.56)) | mat("jbox", color=(0.15, 0.17, 0.19), metallic=0.35, roughness=0.5)
+cap = box(0.14, 0.22, 0.05, at=(0, 0.09, 0.98)) | mat("cap", color=(0.14, 0.15, 0.16), roughness=0.75)

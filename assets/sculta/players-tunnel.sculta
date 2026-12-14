@@ -1,0 +1,27 @@
+# Players' tunnel: concrete portal surround with recessed dark mouth, overhead lamp housing,
+# and a retractable ribbed concertina canopy with steel hoops, side scissor frames and caster rails.
+# Z-up, metres. Faces -Y (toward the pitch). Canopy width 2.14 m (fits cleanly inside 2.5 m board gap).
+matfloor = box(2.10, 1.80, 0.03, at=(0, -0.05, 0.015)) | mat("matfloor", color=(0.14, 0.15, 0.17), roughness=0.85)
+portal_l = box(0.36, 0.42, 2.48, at=(-1.24, 0.72, 1.24)) | mat("portal_l", color=(0.34, 0.36, 0.37), roughness=0.8)
+portal_r = box(0.36, 0.42, 2.48, at=(1.24, 0.72, 1.24)) | mat("portal_r", color=(0.34, 0.36, 0.37), roughness=0.8)
+lintel = box(2.86, 0.46, 0.38, at=(0, 0.72, 2.46)) | bevel(outer_rim, 0.04) | mat("lintel", color=(0.38, 0.40, 0.41), roughness=0.75)
+mouth = box(2.12, 0.16, 2.28, at=(0, 0.84, 1.14)) | mat("mouth", color=(0.03, 0.035, 0.045), roughness=0.95)
+lamphood = box(1.40, 0.16, 0.12, at=(0, 0.46, 2.34)) | mat("lamphood", color=(0.18, 0.19, 0.21), metallic=0.4, roughness=0.5)
+# Retractable concertina canopy: dark ribbed fabric shell + crisp white tubular steel arch hoops
+hoops = arc_tube(center=(0, -0.82, 1.18), rx=1.04, rz=0.98, start=0, end=180, r=0.045) | pattern_linear(4, step=(0, 0.42, 0)) | mat("hoops", color=(0.92, 0.94, 0.95), metallic=0.35, roughness=0.35)
+# Side vertical canopy legs under the hoops
+legs_l = box(0.07, 0.07, 1.18, at=[(-1.04, -0.82, 0.59), (-1.04, -0.40, 0.59), (-1.04, 0.02, 0.59), (-1.04, 0.44, 0.59)]) | mat("legs_l", color=(0.88, 0.90, 0.92), metallic=0.35)
+legs_r = box(0.07, 0.07, 1.18, at=[(1.04, -0.82, 0.59), (1.04, -0.40, 0.59), (1.04, 0.02, 0.59), (1.04, 0.44, 0.59)]) | mat("legs_r", color=(0.88, 0.90, 0.92), metallic=0.35)
+# Canopy fabric side walls and arched roof bays
+wall_l = box(0.04, 1.28, 1.12, at=(-1.02, -0.18, 0.62)) | mat("wall_l", color=(0.14, 0.19, 0.27), roughness=0.75)
+wall_r = box(0.04, 1.28, 1.12, at=(1.02, -0.18, 0.62)) | mat("wall_r", color=(0.14, 0.19, 0.27), roughness=0.75)
+roof_m = box(1.16, 1.28, 0.06, at=(0, -0.18, 2.13)) | mat("roof_m", color=(0.14, 0.19, 0.27), roughness=0.75)
+roof_sl = box(0.72, 1.28, 0.06) | rot(0, -34, 0) | move(-0.74, -0.18, 1.88) | mat("roof_sl", color=(0.16, 0.22, 0.31), roughness=0.75)
+roof_sr = box(0.72, 1.28, 0.06) | rot(0, 34, 0) | move(0.74, -0.18, 1.88) | mat("roof_sr", color=(0.16, 0.22, 0.31), roughness=0.75)
+roof_ll = box(0.56, 1.28, 0.06) | rot(0, -70, 0) | move(-0.98, -0.18, 1.44) | mat("roof_ll", color=(0.13, 0.18, 0.25), roughness=0.75)
+roof_lr = box(0.56, 1.28, 0.06) | rot(0, 70, 0) | move(0.98, -0.18, 1.44) | mat("roof_lr", color=(0.13, 0.18, 0.25), roughness=0.75)
+# Side sponsor trim rails and caster base tracks
+rail_l = box(0.10, 1.38, 0.08, at=(-1.04, -0.18, 0.08)) | mat("rail_l", color=(0.24, 0.26, 0.28), metallic=0.5)
+rail_r = box(0.10, 1.38, 0.08, at=(1.04, -0.18, 0.08)) | mat("rail_r", color=(0.24, 0.26, 0.28), metallic=0.5)
+trim_l = box(0.06, 1.30, 0.16, at=(-1.05, -0.18, 1.15)) | mat("trim_l", color=(0.90, 0.92, 0.94), roughness=0.5)
+trim_r = box(0.06, 1.30, 0.16, at=(1.05, -0.18, 1.15)) | mat("trim_r", color=(0.90, 0.92, 0.94), roughness=0.5)

@@ -1029,7 +1029,9 @@
 	}
 
 	/* Settings: the match actions on one row, then the settings in four labelled groups. */
-	.bar { display: grid; gap: 10px; }
+	.bar { display: grid; gap: 10px; transition: opacity 0.2s ease; }
+	.wrap:has(.pitchwrap .overlay:not([hidden])) .bar { opacity: 0.48; }
+	.wrap:has(.pitchwrap .overlay:not([hidden])) .bar:hover { opacity: 0.95; }
 	/* On a phone the settings, league and help wait behind More; the match controls stay in reach. */
 	#moreBtn { display: none; }
 	@media (pointer: coarse) {

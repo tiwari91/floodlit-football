@@ -1,0 +1,11 @@
+# Modern sweeping tubular steel stadium roof arch rib (mounted atop the roof along its depth).
+# Z-up, metres. Spans 8.0 m along X, rises 2.5 m along Z. Stretched to fit roof depth in game.
+arch = arc_tube(center=(0, 0, 0.15), rx=3.95, rz=2.30, start=0, end=180, r=0.14) | mat("arch", color=(0.84, 0.86, 0.89), metallic=0.45, roughness=0.35)
+tie = box(8.0, 0.24, 0.20, at=(0, 0, 0.10)) | mat("tie", color=(0.30, 0.32, 0.36), metallic=0.55, roughness=0.45)
+shoe_l = box(0.45, 0.42, 0.28, at=(-3.92, 0, 0.14)) | mat("shoe_l", color=(0.24, 0.26, 0.29), metallic=0.55)
+shoe_r = box(0.45, 0.42, 0.28, at=(3.92, 0, 0.14)) | mat("shoe_r", color=(0.24, 0.26, 0.29), metallic=0.55)
+h1 = cyl(0.045, 1.48, segs=8, at=(-2.7, 0, 0.84)) | mat("h1", color=(0.56, 0.59, 0.63), metallic=0.5)
+h2 = cyl(0.045, 2.12, segs=8, at=(-1.35, 0, 1.16)) | mat("h2", color=(0.56, 0.59, 0.63), metallic=0.5)
+h3 = cyl(0.045, 2.30, segs=8, at=(0, 0, 1.25)) | mat("h3", color=(0.56, 0.59, 0.63), metallic=0.5)
+h4 = cyl(0.045, 2.12, segs=8, at=(1.35, 0, 1.16)) | mat("h4", color=(0.56, 0.59, 0.63), metallic=0.5)
+h5 = cyl(0.045, 1.48, segs=8, at=(2.7, 0, 0.84)) | mat("h5", color=(0.56, 0.59, 0.63), metallic=0.5)
