@@ -80,6 +80,15 @@
 		const ballBehind = ball.owner && Math.sin(ball.owner.dir) < 0;
 		if (ballBehind) { drawBall(); }
 		for (const p of order) { drawPlayer(p); }
+		if (typeof redWalkers !== "undefined" && redWalkers.length) {
+			for (const w of redWalkers) {
+				if (!w.p) { continue; }
+				drawPlayer(w.p);
+				const X = MX + w.p.x, Y = MY + w.p.y;
+				ctx.fillStyle = "#e53935"; ctx.strokeStyle = "rgba(0, 0, 0, 0.7)"; ctx.lineWidth = 1;
+				ctx.fillRect(X + 13, Y - 24, 8, 11); ctx.strokeRect(X + 13, Y - 24, 8, 11);
+			}
+		}
 		for (const p of players) {
 			const X = MX + p.x, Y = MY + p.y;
 			if (p.yellow) {   // booked: a yellow card by his shoulder

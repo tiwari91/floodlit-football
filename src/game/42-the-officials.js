@@ -43,11 +43,20 @@
 		const live = state === "play" || state === "goal";
 		{
 			const o = officials3[0];
+			const cs = typeof cardShow !== "undefined" && cardShow && cardShow.p ? cardShow : null;
 			let tx = ball.x - (ball.x > FW / 2 ? 140 : -140) * (live ? 1 : 0.4), ty = ball.y + 150 * S;
-			if (freeze > 0 && freezeKind === "kickoff") { tx = FW / 2 - 60; ty = FH / 2 + 90; }
+			if (cs) {
+				// Jog right up to the booked/sent-off player and face him to show the card.
+				const dx = o.x - cs.p.x, dy = o.y - cs.p.y, d = Math.hypot(dx, dy) || 1;
+				tx = cs.p.x + dx / d * 24; ty = cs.p.y + dy / d * 24;
+			} else if (freeze > 0 && freezeKind === "kickoff") { tx = FW / 2 - 60; ty = FH / 2 + 90; }
 			tx = clamp(tx, 40, FW - 40); ty = clamp(ty, 30, FH - 30);
-			for (const p of players) { const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy); if (d < 26 && d > 0.01) { tx += dx / d * 30; ty += dy / d * 30; } }
-			stepOfficial3(o, tx, ty, live ? 2.1 : 0.9, dt);
+			if (!cs) { for (const p of players) { const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy); if (d < 26 && d > 0.01) { tx += dx / d * 30; ty += dy / d * 30; } } }
+			stepOfficial3(o, tx, ty, cs ? 3.2 : live ? 2.1 : 0.9, dt);
+			if (cs && Math.hypot(cs.p.x - o.x, cs.p.y - o.y) < 42) {
+				const a = Math.atan2(cs.p.y - o.y, cs.p.x - o.x);
+				o.dir += Math.atan2(Math.sin(a - o.dir), Math.cos(a - o.dir)) * Math.min(1, 0.25 * dt);
+			}
 		}
 		// The assistant on the left half watches team 0's defence, the other team 1's.
 		for (let k = 1; k <= 2; k++) {
@@ -245,19 +254,40 @@
 		for (const rg of F.rigs) { rg.mir = mirAll; }   // everyone's left and right (and ground speed) follow the mirrored pitch
 		for (const p of players) {
 			if (F.n >= MAXF3) { break; }
-			if (inBossLine3D(WX(p.x), p.y)) { continue; }
+			if (p.tunnelGone || inBossLine3D(WX(p.x), p.y)) { continue; }
 			poseFigure3D(F, F.rigs[F.n], p, WX, WD, dt, st3);
 			commitFigure3D(F.rigs[F.n], look(p), kit3D(p), p.num);
+		}
+		if (typeof redWalkers !== "undefined" && redWalkers.length) {
+			for (const w of redWalkers) {
+				if (F.n >= MAXF3) { break; }
+				const p = w.p;
+				if (!p || inBossLine3D(WX(p.x), p.y)) { continue; }
+				poseFigure3D(F, F.rigs[F.n], p, WX, WD, dt, null);
+				commitFigure3D(F.rigs[F.n], look(p), kit3D(p), p.num);
+			}
 		}
 		if (state === "play" || state === "goal" || state === "half" || state === "paused") { updateOfficials3(state === "play" || state === "goal" ? dt : 0); }
 		const rk = refKit();
 		F.flags.count = 0;
+		if (F.refCard) { F.refCard.visible = false; }
+		const cs = typeof cardShow !== "undefined" && cardShow && cardShow.p ? cardShow : null;
 		officials3.forEach((o, k) => {
 			if (F.n >= MAXF3 || inBossLine3D(WX(o.x), o.y)) { return; }
 			const rig = F.rigs[F.n];
 			pose3D(rig, o, WX(o.x), o.y, WD(o.dir), 0, 0);
 			if (o.stageY) { rig.root.position.y += o.stageY; }
 			F.rigOf.set(o, rig);
+			if (k === 0 && cs && !o.cerP) {
+				// Referee holds the yellow or red card high in his right hand; on a red card, left arm points to the tunnel!
+				const showNow = cs.t > 8;
+				if (showNow) {
+					rig.sh[1].rotation.set(-0.22, 0, 2.75); rig.el[1].rotation.z = 0.22; rig.ha[1].rotation.set(0, 0, 0);
+					if (cs.red && (cs.kind !== "r2" || cs.t > 36)) {
+						rig.sh[0].rotation.set(OUT3(0) * 0.95, 0, 1.25); rig.el[0].rotation.z = 0.15;
+					}
+				}
+			}
 			if (k > 0 && !o.cerP) {   // (at a trophy ceremony the second official has no flag: his hands are the ceremony's)
 				// The flag hand: down by his side and a little forward, or up for a call (and waved).
 				const up = flagCall && flagCall.k === k ? flagCall : null, wave = reduceMotion || !up ? 0 : Math.sin(frame * 0.5) * 0.25;
@@ -266,6 +296,14 @@
 				else { rig.sh[1].rotation.z = -0.35; rig.sh[1].rotation.x = 0.3; rig.el[1].rotation.z = 0.3; rig.ha[1].rotation.z = -0.55; }
 			}
 			commitFigure3D(rig, o.look, rk, null);
+			if (k === 0 && cs && cs.t > 8 && !o.cerP && F.refCard) {
+				const isRedNow = cs.kind === "red" || (cs.kind === "r2" && cs.t > 36);
+				F.refCard.material.color.setHex(isRedNow ? 0xe53935 : 0xf7d02c);
+				F.V.set(0, 1.5, 0).applyMatrix4(rig.ha[1].matrixWorld);
+				F.refCard.position.copy(F.V);
+				F.refCard.rotation.set(0, rig.root.rotation.y + Math.PI / 2, 0);
+				F.refCard.visible = true;
+			}
 			if (k > 0 && !o.cerP && F.flags.count < 2) { F.flags.setMatrixAt(F.flags.count++, rig.ha[1].matrixWorld); }
 		});
 		F.flags.instanceMatrix.needsUpdate = true;

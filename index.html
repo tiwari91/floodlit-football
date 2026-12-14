@@ -931,11 +931,17 @@
 	.lg-extras ul { list-style: none; margin: 4px 0; padding: 0; font-size: 13px; }
 	.lg-extras li { padding: 3px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 	.lg-extras li.mine { font-weight: 600; }
-	.lg-extras .academy li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-	.lg-extras .academy .who { flex: 1 1 12em; }
-	.lg-extras .academy .acts { display: inline-flex; gap: 6px; margin-left: auto; }
-	.lg-extras .academy .ask { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--amber); padding: 4px 0 2px; }
-	.lg-extras .academy button { padding: 2px 8px; font-size: 12px; }
+	.lg-extras .academy li, .lg-academy .academy li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+	.lg-extras .academy .who, .lg-academy .academy .who { flex: 1 1 14em; }
+	.lg-academy .acad-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+	.lg-academy .acad-hdr h4 { margin: 0; }
+	.lg-academy .acad-bulk { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+	.lg-academy .acad-bulk button { padding: 3px 10px; font-size: 12px; }
+	.lg-academy .acad-meta { font-size: 12px; color: var(--muted); }
+	.lg-academy .acad-focus { padding: 2px 6px; font-size: 12px; background: rgba(255, 255, 255, 0.06); color: inherit; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 4px; }
+	.lg-extras .academy .acts, .lg-academy .academy .acts { display: inline-flex; gap: 6px; margin-left: auto; flex-wrap: wrap; align-items: center; }
+	.lg-extras .academy .ask, .lg-academy .academy .ask { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--amber); padding: 4px 0 2px; }
+	.lg-extras .academy button, .lg-academy .academy button { padding: 2px 8px; font-size: 12px; }
 	.lg-extras .nat-list summary { cursor: pointer; overflow-wrap: anywhere; }
 	.lg-extras .nat-list summary .detail { font-size: 12px; color: var(--muted); }
 	.lg-extras .nat-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; margin-right: 6px; vertical-align: -1px; }
@@ -6551,20 +6557,25 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		pl.morale = 75;
 		return ensurePlayer(pl);
 	}
-	const ACADEMY_MAX = 6;
+	const ACADEMY_MAX = 8;
+	const YOUTH_FOCUSES = [ "balanced", "pac", "sho", "pas", "def" ];
+	const YOUTH_FOCUS_LABEL = { balanced: "Balanced", pac: "Pace", sho: "Shooting", pas: "Passing", def: "Defence" };
 	function ensureAcademy (c) {
 		if (!Array.isArray(c.academy)) { c.academy = []; }
 		c.academy = c.academy.filter(pl => pl && typeof pl === "object" && pl.name).map(ensurePlayer).slice(0, ACADEMY_MAX);
 		return c.academy;
 	}
-	// Each summer: the youngsters already there grow toward their potential, two or three new ones come
-	// through, and anyone past 19 still in the academy moves on.
+	// Each summer: the youngsters already there grow toward their potential (weighted by any training focus),
+	// two or three new ones come through, and anyone past 19 still in the academy moves on.
 	function youthIntake (c) {
 		const acad = ensureAcademy(c), left = [];
 		for (const pl of acad) {
 			pl.age++;
 			const g = Math.max(0, Math.round(((pl.pot || 60) - ovrOf(pl)) * (0.18 + Math.random() * 0.12)));
-			for (const k of [ "pac", "sho", "pas", "def" ]) { pl[k] = clamp(pl[k] + g + Math.floor(Math.random() * 2), 1, 99); }
+			for (const k of [ "pac", "sho", "pas", "def" ]) {
+				const bonus = pl.yFocus && pl.yFocus === k ? 2 : 0;
+				pl[k] = clamp(pl[k] + g + bonus + Math.floor(Math.random() * 2), 1, 99);
+			}
 		}
 		c.academy = acad.filter(pl => { if (pl.age > 19) { left.push(pl.name); return false; } return true; });
 		const n = 2 + (Math.random() < 0.4 ? 1 : 0), fresh = [];
@@ -6613,6 +6624,108 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		afterClubChange();
 		return true;
 	}
+	// Promote ALL academy youngsters to the first-team squad in one action (up to BENCH_MAX; with swap = true,
+	// replaces the weakest non-academy bench veterans if needed so every youngster gets promoted).
+	function promoteAllYouth (swap = false) {
+		const c = league.club, acad = ensureAcademy(c);
+		if (!acad.length) { return 0; }
+		const cap = typeof BENCH_MAX === "number" ? BENCH_MAX : BENCH;
+		const promoted = [], swapped = [];
+		const list = acad.slice();
+		for (const pl of list) {
+			pl.academy = true;
+			if (c.bench.length >= cap) {
+				if (!swap) { continue; }
+				const out = promoteSwapFor(pl);
+				if (!out) { continue; }
+				const pay = releaseCost(out);
+				c.bench.splice(c.bench.indexOf(out), 1);
+				c.budget = Math.round((c.budget - pay) * 1000) / 1000;
+				swapped.push(out.name);
+			}
+			const idx = acad.indexOf(pl);
+			if (idx >= 0) { acad.splice(idx, 1); }
+			c.bench.push(pl);
+			promoted.push(pl.name);
+		}
+		promoteAsk = null;
+		if (!promoted.length) {
+			lastDeal = `Squad bench is at capacity (${c.bench.length}/${cap}): sell or release someone first.`;
+			afterClubChange();
+			return 0;
+		}
+		lastDeal = `Promoted ${promoted.length} academy player${promoted.length === 1 ? "" : "s"} (${promoted.join(", ")})${swapped.length ? `, releasing ${swapped.join(", ")}` : ""}.`;
+		c.log = [ ...(c.log || []), lastDeal ].slice(-10);
+		afterClubChange();
+		return promoted.length;
+	}
+	// Promote a youngster directly into the Starting XI in his natural position (the displaced starter moves to the bench).
+	function promoteYouthToXI (who) {
+		const c = league.club, acad = ensureAcademy(c), i = acad.indexOf(findPl(acad, who));
+		if (i < 0) { return false; }
+		const cap = typeof BENCH_MAX === "number" ? BENCH_MAX : BENCH;
+		const pl = acad[i];
+		const slots = c.squad.map((q, si) => ({ q, si })).filter(({ q }) => q && q.pos === pl.pos);
+		const target = slots.length ? slots.reduce((a, b) => (ovrOf(b.q) < ovrOf(a.q) ? b : a)) : null;
+		if (!target) { return promoteYouth(who, false); }
+		if (c.bench.length >= cap) {
+			lastDeal = `Squad bench is full (${c.bench.length}/${cap}): sell or release someone before promoting ${pl.name} to the XI.`;
+			afterClubChange();
+			return false;
+		}
+		pl.academy = true;
+		acad.splice(i, 1);
+		const prev = c.squad[target.si];
+		c.squad[target.si] = pl;
+		c.bench.push(prev);
+		promoteAsk = null;
+		lastDeal = `${pl.name} promoted straight to the Starting XI (${POS_LABEL[pl.pos]}), ${prev.name} moves to the bench.`;
+		c.log = [ ...(c.log || []), lastDeal ].slice(-10);
+		afterClubChange();
+		return true;
+	}
+	// Actively scout a new 16–17yo youngster into the academy whenever there is room.
+	function scoutYouth () {
+		const c = league.club, acad = ensureAcademy(c);
+		if (acad.length >= ACADEMY_MAX) {
+			lastDeal = `The academy is full (${acad.length}/${ACADEMY_MAX}). Promote or release a youngster first.`;
+			afterClubChange();
+			return null;
+		}
+		const pl = academyProspect();
+		acad.push(pl);
+		lastDeal = `Scouted ${pl.name} (${POS_LABEL[pl.pos]}, ${pl.age}, OVR ${ovrOf(pl)}, pot ${Math.round(pl.pot)}) into the academy.`;
+		c.log = [ ...(c.log || []), lastDeal ].slice(-10);
+		afterClubChange();
+		return pl;
+	}
+	function setYouthFocus (who, focus) {
+		const c = league.club, acad = ensureAcademy(c), pl = findPl(acad, who);
+		if (!pl || !YOUTH_FOCUSES.includes(focus)) { return false; }
+		pl.yFocus = focus;
+		afterClubChange();
+		return true;
+	}
+	// Mentor / extra training session for an academy youngster (once per matchday round).
+	function trainYouth (who) {
+		const c = league.club, acad = ensureAcademy(c), pl = findPl(acad, who);
+		if (!pl) { return false; }
+		const rd = league ? `${league.season}:${league.round}` : "0:0";
+		if (pl.yTrained === rd) {
+			lastDeal = `${pl.name} has already completed an extra session this round.`;
+			afterClubChange();
+			return false;
+		}
+		pl.yTrained = rd;
+		const focus = pl.yFocus && pl.yFocus !== "balanced" ? pl.yFocus : [ "pac", "sho", "pas", "def" ][Math.floor(Math.random() * 4)];
+		const room = Math.max(1, Math.round(((pl.pot || 68) - ovrOf(pl)) / 10));
+		const gain = Math.min(2, room);
+		pl[focus] = clamp((pl[focus] || 50) + gain, 1, 99);
+		pl.morale = clamp((pl.morale || 75) + 4, 0, 100);
+		lastDeal = `Mentored ${pl.name}: ${YOUTH_FOCUS_LABEL[focus] || focus.toUpperCase()} +${gain} (OVR ${ovrOf(pl)}).`;
+		afterClubChange();
+		return true;
+	}
 
 	/* The panel: a card for the cup, the awards when the season is over, and the academy. */
 	function renderExtras () {
@@ -6656,18 +6769,57 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		const acad = ensureAcademy(league.club);
 		const ac = el("div", "lg-academy");
-		ac.append(el("h4", "", "Academy"));
-		if (!acad.length) { ac.append(el("p", "detail", "No youngsters in the academy right now. New ones come through every summer.")); }
+		const cap = typeof BENCH_MAX === "number" ? BENCH_MAX : BENCH;
+		const hdr = el("div", "acad-hdr");
+		hdr.append(el("h4", "", `Academy (${acad.length}/${ACADEMY_MAX})`));
+		const bulk = el("span", "acad-bulk");
+		const scBtn = el("button", "", "Scout youth"); scBtn.type = "button"; scBtn.disabled = acad.length >= ACADEMY_MAX;
+		scBtn.title = acad.length >= ACADEMY_MAX ? "Academy is full" : "Bring in a new 16–17yo prospect";
+		scBtn.addEventListener("click", () => scoutYouth());
+		bulk.append(scBtn);
+		if (acad.length) {
+			const canFit = cap - league.club.bench.length;
+			const paBtn = el("button", "primary", `Promote all (${acad.length})`); paBtn.type = "button";
+			paBtn.title = canFit >= acad.length
+				? `Promote all ${acad.length} youngsters to the first-team squad`
+				: `Promote all ${acad.length} youngsters (releasing weakest bench players if needed to fit ${cap} bench slots)`;
+			paBtn.addEventListener("click", () => promoteAllYouth(canFit < acad.length));
+			bulk.append(paBtn);
+		}
+		hdr.append(bulk);
+		ac.append(hdr);
+		if (!acad.length) { ac.append(el("p", "detail", "No youngsters in the academy right now. Scout new prospects above or wait for the summer intake.")); }
 		const ul = el("ul", "academy");
+		const rd = league ? `${league.season}:${league.round}` : "0:0";
 		for (const pl of acad) {
 			const li = el("li");
-			li.append(el("span", "pos", POS_LABEL[pl.pos]), el("span", "who", `${pl.name}, ${pl.age} · OVR ${ovrOf(pl)} · potential ${Math.round(pl.pot)}`));
+			const info = el("span", "who");
+			info.append(
+				el("b", "", `${pl.name}, ${pl.age}`),
+				el("span", "acad-meta", ` · OVR ${ovrOf(pl)} · POT ${Math.round(pl.pot)} · PAC ${pl.pac} SHO ${pl.sho} PAS ${pl.pas} DEF ${pl.def}`)
+			);
+			li.append(el("span", "pos", POS_LABEL[pl.pos]), info);
+			const foc = el("select", "acad-focus");
+			foc.title = "Individual training focus";
+			for (const fk of YOUTH_FOCUSES) {
+				const opt = document.createElement("option");
+				opt.value = fk; opt.textContent = YOUTH_FOCUS_LABEL[fk];
+				if ((pl.yFocus || "balanced") === fk) { opt.selected = true; }
+				foc.append(opt);
+			}
+			foc.addEventListener("change", () => setYouthFocus(pl.id, foc.value));
+			const trBtn = el("button", "", pl.yTrained === rd ? "Trained" : "Train"); trBtn.type = "button"; trBtn.disabled = pl.yTrained === rd;
+			trBtn.title = pl.yTrained === rd ? "Already trained this round" : "Run a mentoring session to boost his focused attribute";
+			trBtn.addEventListener("click", () => trainYouth(pl.id));
 			const full = league.club.bench.length >= BENCH, out = full ? promoteSwapFor(pl) : null;
 			const pr = el("button", "", full ? "Promote…" : "Promote"); pr.type = "button"; pr.disabled = full && !out;
 			pr.title = !full ? "Move him to the first-team bench" : out ? `The bench is full: he would take ${out.name}'s place` : "The bench is full";
 			pr.addEventListener("click", () => promoteYouth(pl.id));
+			const xi = el("button", "", "To XI"); xi.type = "button"; xi.disabled = league.club.bench.length >= cap;
+			xi.title = league.club.bench.length >= cap ? `Squad bench is full (${cap}/${cap})` : `Promote ${pl.name} straight into the Starting XI`;
+			xi.addEventListener("click", () => promoteYouthToXI(pl.id));
 			const rl = el("button", "", "Release"); rl.type = "button"; rl.addEventListener("click", () => releaseYouth(pl.id));
-			const acts = el("span", "acts"); acts.append(pr, rl);
+			const acts = el("span", "acts"); acts.append(foc, trBtn, pr, xi, rl);
 			li.append(acts);
 			if (promoteAsk === pl.id && out) {
 				const ask = el("div", "ask");
@@ -12935,6 +13087,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const stopped = state !== "play" || freeze > 0;
 		for (const p of players) { if (p.fall > 0) { p.fall--; } if (p.dive > 0) { p.dive--; } if (p.diveCd > 0) { p.diveCd--; diveTick(p); } if (p.throwA > 0) { p.throwA--; } if (p.prepKind && frame - p.prepF > 1) { p.prepKind = null; p.prepT = 0; } if (stopped) { downTick(p); } }
 		if (flagCall && --flagCall.t <= 0) { flagCall = null; }
+		if (typeof stepRedWalkers === "function" && (state === "play" || state === "goal")) { stepRedWalkers(); }
 		// The crowd gets louder as the ball nears either goal, and goes up for goals.
 		if (ball) {
 			// Louder when the home side is bearing down on goal; when the visitors are, the noise
@@ -12990,6 +13143,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				// The side that conceded is behind: the touchline camera finds their bench, frustrated (45a).
 				if (score[lastConceded] < score[1 - lastConceded] && typeof benchReact === "function") { benchReact("behind", { team: lastConceded }); }
 			}
+			return;
+		}
+		if (tunnelWalkActive()) {
+			stepTunnelWalk();
+			stepLimbs();
 			return;
 		}
 		if (state !== "play") { return; }
@@ -13629,7 +13787,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// the same twice running). sulk: how hard it hits the side that conceded.
 	function celebPlan (ctx, rnd = Math.random) {
 		const late = ctx.minute >= 80, swings = ctx.diff === 0 || ctx.diff === -1;
-		if (late && swings) { const u = rnd(); return { mood: "wild", style: u < 0.45 ? 1 : u < 0.75 ? 2 : 6, run: 420, mgr: 0.85, comm: ctx.diff === 0 ? "lateWin" : "lateEq", sulk: "costly" }; }
+		if (late && swings) { const u = rnd(); return { mood: "wild", style: u < 0.3 ? 1 : u < 0.55 ? 2 : u < 0.72 ? 6 : u < 0.86 ? 10 : 13, run: 420, mgr: 0.85, comm: ctx.diff === 0 ? "lateWin" : "lateEq", sulk: "costly" }; }
 		if (ctx.diff <= -2) { return { mood: "muted", style: 0, run: 0, mgr: 0, comm: null, sulk: "light" }; }
 		if (!ctx.own && ctx.goals >= 2) { return { mood: "special", style: ctx.goals >= 3 || rnd() < 0.5 ? 5 : 4, run: 200, mgr: 0.45, comm: ctx.goals === 3 ? "hattrick" : null, sulk: "normal" }; }
 		return { mood: ctx.diff === 0 && ctx.first ? "opener" : "standard", style: 0, run: 0, mgr: 0.3, comm: null, sulk: "normal" };
@@ -13678,7 +13836,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 						if (Math.hypot(tx - p.x, ty - p.y) < (C.style === 9 ? 34 : 40) || T > (C.style === 7 ? 300 : C.style === 9 ? 240 : 140)) {
 							C.posedAt = T;
 							if (C.style === 10) { p.jump = Math.round(JUMP * 1.25); }   // iconic jump-spin power leap!
-							if (sc === homeSide || C.style === 7 || C.style === 10) { roar(C.style === 10 ? 0.85 : 0.6); }
+							if (C.style === 13) { p.jump = Math.round(JUMP * 1.45); }   // acrobatic somersault leap!
+							if (sc === homeSide || C.style === 7 || C.style === 10 || C.style === 13 || C.style === 14 || C.style === 15) { roar(C.style === 13 ? 0.9 : C.style === 10 ? 0.85 : 0.65); }
 						}
 					}
 					p.celebK = C.posedAt < 0 && C.style !== 2 && C.style !== 6 ? 0 : C.style === 7 ? 5 : C.style === 9 ? 0 : C.style;   // (9: arms round his mate, below)   // at the bench: both arms to the sky   // the aeroplane and the shirt over the head are run, the rest are struck on arrival
@@ -13740,13 +13899,138 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const mateHug = C.style === 9 && C.posedAt >= 0 && !home && (p === hero || p === C.mate) && C.mate && dist(hero, C.mate) < 48;   // the scorer and the man who set it up, in each other's arms
 			p.hug = clamp((p.hug || 0) + (mateHug || (scored && p !== hero && (p.role !== "gk" || wild) && !home && !muted && dist(p, hero) < (wild ? 48 : 40)) ? 0.08 : -0.08), 0, 1);
 			if (home && p === hero) { p.celebK = 0; }
-			const armsUp = muted ? 0 : p === hero ? (home ? 0 : 1) : scored && (p.role !== "gk" || wild) && !home && dist(p, hero) < 60 ? 0.7 : 0;
+			if (scored && p !== hero && !home && !muted && (p.role !== "gk" || wild) && dist(p, hero) < 75 && (C.posedAt >= 0 || C.kneelAt >= 0)) {
+				const v = (p.idx || 0) % 4;
+				p.celebK = v === 0 ? 3 : v === 1 ? 5 : v === 2 ? 8 : 0;   // teammates vary between fist pumps, sky points, arms wide, and hugs
+			} else if (p !== hero) { p.celebK = 0; }
+			const armsUp = muted ? 0 : p === hero ? (home ? 0 : 1) : scored && (p.role !== "gk" || wild) && !home && dist(p, hero) < 75 ? 0.78 : 0;
 			p.celebA = (p.celebA || 0) + (armsUp - (p.celebA || 0)) * 0.08;
 			if (p !== hero && !(C.slump && C.slump.has(p) && !home)) { p.kneel = Math.max(0, (p.kneel || 0) - 0.1); }
 		}
 	}
 	function skipCelebration () {
 		if (state === "goal" && goalTimer > 70 && celeb && celeb.t > 20) { goalTimer = 70; }   // (the replay too)
+	}
+
+	// Animated tunnel exit at half-time and full-time: winners applaud and celebrate with the crowd before
+	// heading down the tunnel; defeated/trailing players slump, put hands on heads, and trudge slowly into the tunnel.
+	const TUNNEL_X = FW / 2, TUNNEL_Y = FH + 48;
+	let tunnelWalk = null;
+	const tunnelWalkActive = () => !!(tunnelWalk && !tunnelWalk.done && (state === "half" || state === "full") && !(typeof ceremonyActive === "function" && ceremonyActive()));
+	function stopTunnelWalk () {
+		tunnelWalk = null;
+		if (typeof players !== "undefined" && Array.isArray(players)) {
+			for (const p of players) { p.tunnelGone = false; p.celebA = 0; p.celebK = 0; p.sulk = 0; p.kneel = 0; p.hug = 0; p.headHands = 0; }
+		}
+	}
+	function startTunnelWalk (kind) {
+		if (bulkSim || tut || shoot || !players || !players.length) { tunnelWalk = null; return; }
+		const [ s0, s1 ] = score;
+		const winner = s0 > s1 ? 0 : s1 > s0 ? 1 : -1;
+		const roles = new Map();
+		players.forEach((p, idx) => {
+			p.tunnelGone = false;
+			p.vx = 0; p.vy = 0;
+			p.kneel = 0; p.sulk = 0; p.celebA = 0; p.celebK = 0; p.hug = 0; p.headHands = 0;
+			const isWin = winner === p.team, isLoss = winner >= 0 && winner !== p.team;
+			const mood = isWin ? "celeb" : isLoss ? "disappointed" : (kind === "full" && p.team === homeSide ? "applaud" : "neutral");
+			// Winners at full-time head toward the near stand to celebrate with the fans first, then walk into the tunnel.
+			const spread = ((idx % 7) - 3) * 62;
+			const crowdX = clamp(TUNNEL_X + spread + (p.team === 0 ? -90 : 90), 90, FW - 90);
+			const crowdY = FH - 26 - (idx % 3) * 14;
+			const slump = kind === "full" && isLoss && (idx % 4 === 0);
+			if (isLoss && idx % 3 === 1) { p.headHands = 95; }
+			const style = [ 16, 8, 3, 5, 15, 16 ][idx % 6];
+			const delay = (idx % 6) * 14 + (isWin ? 35 : 10);
+			roles.set(p, { mood, stage: kind === "full" && isWin ? "crowd" : slump ? "slump" : "tunnel", crowdX, crowdY, hold: 0, delay, style, gone: false });
+		});
+		tunnelWalk = { kind, t: 0, winner, done: false, roles };
+		if (kind === "full" && winner === homeSide) { roar(0.55); }
+	}
+	function stepTunnelWalk () {
+		const W = tunnelWalk;
+		if (!W) { return; }
+		W.t++;
+		let remain = 0;
+		for (const p of players) {
+			const r = W.roles.get(p);
+			if (!r || r.gone) { p.tunnelGone = true; p.vx = 0; p.vy = 0; continue; }
+			remain++;
+			if (p.jump > 0) { p.jump--; }
+			if (p.headHands > 0) { p.headHands--; }
+			let tx = TUNNEL_X, ty = TUNNEL_Y, spd = BASE_SPD * 0.42;
+			if (r.stage === "crowd") {
+				tx = r.crowdX; ty = r.crowdY; spd = BASE_SPD * 0.72;
+				p.celebA = Math.min(1, (p.celebA || 0) + 0.05);
+				p.celebK = r.style;
+				if (Math.hypot(tx - p.x, ty - p.y) < 28 || W.t > 170) { r.stage = "salute"; r.hold = 0; }
+			} else if (r.stage === "salute") {
+				r.hold++;
+				tx = p.x; ty = p.y; spd = 0;
+				p.vx *= 0.82; p.vy *= 0.82;
+				// Face the near stand fans and celebrate with them: clapping, fist pumps, arms wide, jumping!
+				p.dir = turnToward(p.dir, Math.PI / 2, 0.14);
+				p.celebA = Math.min(1, (p.celebA || 0) + 0.08);
+				p.celebK = r.style;
+				if (!(p.jump > 0) && Math.random() < 0.02) { p.jump = JUMP; }
+				const mate = players.find(q => q !== p && q.team === p.team && !q.tunnelGone && dist(p, q) < 34);
+				p.hug = clamp((p.hug || 0) + (mate ? 0.06 : -0.06), 0, 0.9);
+				if (r.hold > 145 + (r.delay % 50)) { r.stage = "tunnel"; p.hug = 0; }
+			} else if (r.stage === "slump") {
+				r.hold++;
+				tx = p.x; ty = p.y; spd = 0;
+				p.vx *= 0.82; p.vy *= 0.82;
+				p.kneel = Math.min(1, (p.kneel || 0) + 0.05);
+				p.sulk = Math.min(1, (p.sulk || 0) + 0.06);
+				if (r.hold > 75) { r.stage = "tunnel"; }
+			} else {
+				// Heading into the players' tunnel.
+				p.kneel = Math.max(0, (p.kneel || 0) - 0.08);
+				p.hug = Math.max(0, (p.hug || 0) - 0.08);
+				if (W.t < r.delay) {
+					spd = 0;
+					if (r.mood === "disappointed") { p.sulk = Math.min(1, (p.sulk || 0) + 0.05); }
+					else if (r.mood === "celeb" || r.mood === "applaud") { p.celebA = Math.min(0.8, (p.celebA || 0) + 0.04); p.celebK = 16; }
+				} else {
+					// Funnel cleanly through the ad-board gap in front of the tunnel before entering.
+					const atGate = Math.abs(p.x - TUNNEL_X) < 16 && p.y > FH - 10;
+					tx = TUNNEL_X + (atGate ? 0 : clamp(p.x - TUNNEL_X, -12, 12));
+					ty = atGate ? TUNNEL_Y : FH - 4;
+					if (r.mood === "disappointed") {
+						spd = BASE_SPD * 0.25;
+						p.sulk = Math.min(1, (p.sulk || 0) + 0.04);
+						p.celebA = Math.max(0, (p.celebA || 0) - 0.08);
+						p.celebK = 0;
+						if (p.headHands <= 0 && Math.random() < 0.004) { p.headHands = 70; }
+					} else if (r.mood === "celeb" || r.mood === "applaud") {
+						spd = BASE_SPD * 0.44;
+						p.celebA = Math.min(0.85, (p.celebA || 0) + 0.04);
+						p.celebK = 16;   // clapping to the fans as they walk down the tunnel
+						p.sulk = Math.max(0, (p.sulk || 0) - 0.05);
+					} else {
+						spd = BASE_SPD * 0.36;
+						p.sulk = Math.min(0.25, (p.sulk || 0) + 0.02);
+						p.celebA = Math.max(0, (p.celebA || 0) - 0.05);
+						p.celebK = 0;
+					}
+				}
+			}
+			const far = Math.hypot(tx - p.x, ty - p.y);
+			if (spd > 0 && far > 4) {
+				const ux = (tx - p.x) / far, uy = (ty - p.y) / far;
+				p.vx += (ux * spd - p.vx) * 0.14;
+				p.vy += (uy * spd - p.vy) * 0.14;
+				p.x += p.vx;
+				p.y += p.vy;
+				if (Math.hypot(p.vx, p.vy) > 0.2) { p.dir = turnToward(p.dir, Math.atan2(p.vy, p.vx), 0.14); }
+			}
+			if (p.y >= FH + 34 && Math.abs(p.x - TUNNEL_X) < 32) {
+				r.gone = true;
+				p.tunnelGone = true;
+				p.vx = 0; p.vy = 0;
+			}
+		}
+		if (remain === 0 || W.t > 900) { W.done = true; }
 	}
 
 	function goalScored (scorer) {
@@ -13793,8 +14077,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// The man who set it up: the team-mate he got the ball from, within the last ten seconds.
 			const assister = !own0 && hero.gotFrom && players.includes(hero.gotFrom) && hero.gotFrom !== hero && hero.gotFrom.team === scorer && hero.gotFrom.role !== "gk" && frame - (hero.gotAt || -1e9) < 600 ? hero.gotFrom : null;
 			if (plan.mood === "standard" || plan.mood === "opener") {
-				// 1 knee slide, 2 aeroplane, 3 fist pump, 4 badge, 8 arms wide to the fans, 9 run to assister, 10 jump-spin power leap, 11 cup ear to the crowd.
-				const pool = [ 1, 2, 3, 4, 8, 10, 11 ].concat(assister ? [ 9, 9 ] : []);
+				// 1 knee slide, 2 aeroplane, 3 fist pump, 4 badge, 8 arms wide to the fans, 9 run to assister,
+				// 10 jump-spin power leap, 11 cup ear, 12 shush, 13 acrobatic backflip, 14 corner dance, 15 bow & salute.
+				const pool = [ 1, 2, 3, 4, 8, 10, 11, 12, 13, 14, 15 ].concat(assister ? [ 9, 9 ] : []);
 				style = pool[Math.floor(Math.random() * pool.length)];
 				if (style === lastCelebStyle) { style = pool[(pool.indexOf(style) + 1) % pool.length]; }
 				lastCelebStyle = style;
@@ -14164,7 +14449,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (inBox) { logEvent(t, "pen", `Penalty won by ${vic.name || "Player"}`); }
 		// A soft one (obstruction rather than a kick) is an indirect free kick.
 		if (inBox) { awardPenalty(t, vic); } else { awardFreeKick(t, vic, { indirect: !card && !behind && Math.random() < 0.15 }); }
-		if (red) { sendOff(off); feelNote(off, "red"); } else if (card) { feelNote(off, "yel"); }
+		if (red) { sendOff(off, card.startsWith("Second") ? "r2" : "red"); feelNote(off, "red"); } else if (card) { startCardShow(off, "yellow"); feelNote(off, "yel"); }
 		if (serious && players.includes(vic)) {
 			// The kick waits for the stretcher.
 			const sp = setPiece, w = freeze;
@@ -14176,8 +14461,64 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		updateSubsBtn();
 	}
 
+	// Animated card confrontation & sent-off walk-off to the tunnel.
+	// The player is removed from `players` immediately so match rules/AI stay exact, while `redWalkers`
+	// keeps rendering and animating him as the referee shows the card and he trudges off down the tunnel.
+	let redWalkers = [], cardShow = null;
+	function startCardShow (p, kind = "yellow") {
+		if (!p || bulkSim) { return; }
+		const red = kind === "red" || kind === "r2";
+		cardShow = { p, kind, red, t: 0, dur: red ? 110 : 70 };
+	}
+	function resetRedWalkers () { redWalkers = []; cardShow = null; }
+	function stepRedWalkers () {
+		if (cardShow) {
+			cardShow.t++;
+			if (cardShow.t >= cardShow.dur) { cardShow = null; }
+		}
+		if (!redWalkers.length) { return; }
+		const txBase = typeof TUNNEL_X === "number" ? TUNNEL_X : FW / 2;
+		const tyBase = typeof TUNNEL_Y === "number" ? TUNNEL_Y : FH + 48;
+		const keep = [];
+		for (const w of redWalkers) {
+			const p = w.p;
+			w.t++;
+			if (p.headHands > 0) { p.headHands--; }
+			if (p.moan > 0) { p.moan--; }
+			if (w.t < 95) {
+				// Phase 1: stunned / protesting as the referee shows the red card.
+				p.vx *= 0.78; p.vy *= 0.78;
+				p.sulk = Math.min(0.65, (p.sulk || 0) + 0.04);
+				if (typeof officials3 !== "undefined" && officials3[0]) {
+					const ref = officials3[0];
+					p.dir = turnToward(p.dir, Math.atan2(ref.y - p.y, ref.x - p.x), 0.16);
+				}
+				if (w.t === 35 && p.headHands <= 0) { p.headHands = 70; }
+			} else {
+				// Phase 2: long lonely trudge down the tunnel with head dropped.
+				p.sulk = Math.min(1, (p.sulk || 0) + 0.05);
+				if (p.headHands <= 0 && w.t % 110 === 0) { p.headHands = 65; }
+				const atGate = Math.abs(p.x - txBase) < 16 && p.y > FH - 10;
+				const tx = txBase + (atGate ? 0 : clamp(p.x - txBase, -10, 10));
+				const ty = atGate ? tyBase : FH - 4;
+				const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
+				const spd = BASE_SPD * 0.28;
+				p.vx += (dx / d * spd - p.vx) * 0.14;
+				p.vy += (dy / d * spd - p.vy) * 0.14;
+				p.x += p.vx; p.y += p.vy;
+				if (Math.hypot(p.vx, p.vy) > 0.15) { p.dir = turnToward(p.dir, Math.atan2(p.vy, p.vx), 0.14); }
+			}
+			const v = Math.hypot(p.vx || 0, p.vy || 0);
+			p.runAmt = (p.runAmt || 0) + (Math.min(1, v / BASE_SPD) - (p.runAmt || 0)) * 0.15;
+			p.stride = (p.stride || 0) + Math.PI * 2 * (0.95 + 0.5 * v) / 60 * clamp(v / 0.4, 0, 1);
+			p.idlePh = (p.idlePh || 0) + 0.028;
+			if (!(p.y >= FH + 34 && Math.abs(p.x - txBase) < 34) && w.t < 700) { keep.push(w); }
+		}
+		redWalkers = keep;
+	}
+
 	// Off he goes: out of the match, and his side plays on a man short.
-	function sendOff (p) {
+	function sendOff (p, kind = "red") {
 		const i = players.indexOf(p);
 		if (i < 0) { return; }
 		const cur = players[ctrl];
@@ -14190,6 +14531,14 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (ctrl < 0) {   // it was the man you had: take the nearest teammate to the ball
 			const mates = outfield(0);
 			ctrl = players.indexOf(ball ? mates.reduce((a, b) => (dist(a, ball) < dist(b, ball) ? a : b)) : mates[0]);
+		}
+		if (!bulkSim) {
+			p.vx = 0; p.vy = 0; p.sulk = 0.4; p.moan = 70; p.headHands = 85; p.celebA = 0; p.celebK = 0; p.kneel = 0; p.fall = 0; p.tunnelGone = false;
+			redWalkers.push({ p, t: 0, kind });
+			startCardShow(p, kind);
+			// Nearby teammates react in disbelief.
+			for (const q of team(p.team).filter(q => q.role !== "gk").sort((a, b) => dist(a, p) - dist(b, p)).slice(0, 2)) { q.moan = 60; }
+			if (p.team === homeSide) { groan(); } else { roar(0.65); }
 		}
 		burst(p.x, p.y, "Sent off");
 	}
@@ -14251,7 +14600,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (typeof commWait !== "undefined") { commWait = { kind: "flare", n: nm(mate), m: nm(off), team: mate.team, until: performance.now() + 14000 }; }
 		if (typeof caption === "function") { setTimeout(() => { if (state === "play" || state === "paused") { caption(sent.length ? "Red card" : "Flare-up", sent.length ? "red" : "yellow", `${nm(mate)} and ${nm(off)}`, sent.length ? "Violent conduct" : "Pushing and shoving", mate.team); } }, 1800); }
 		$("announce").textContent = line;
-		for (const p of sent) { if (players.includes(p)) { sendOff(p); feelNote(p, "red"); } }
+		for (const p of sent) { if (players.includes(p)) { sendOff(p, p.yellow >= 2 ? "r2" : "red"); feelNote(p, "red"); } }
+		if (!sent.length && booked.length && typeof startCardShow === "function") { startCardShow(booked[0], "yellow"); }
 		return { mate, off, booked, sent, line };
 	}
 	// A crunching tackle that wins the ball clean can still start one: the man on the floor doesn't think it was clean.
@@ -15694,6 +16044,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		oppStats = { passes: 0, completed: 0, shots: 0, tackles: 0, corners: 0, fouls: 0, cards: 0 }; oppPending = false;
 		matchInjuries = []; matchInjInfo = {};
 		matchCards = []; dismissed = [];
+		if (typeof stopTunnelWalk === "function") { stopTunnelWalk(); }
+		if (typeof resetRedWalkers === "function") { resetRedWalkers(); }
 		matchLog = []; matchGoals = []; matchGoalsOpp = [];
 		liftAt = -99999; subsLeft = SUBS_MAX; cpuSubs = SUBS_MAX; subQueue = []; subWinAt = []; subLog = []; cameOn = []; wentOff = []; subPick = {}; genericBench = null; subWin = [ 0, 0 ]; matchSta = {};
 		updateSubsBtn();
@@ -15964,7 +16316,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		pauseBtn.textContent = "Pause";
 		if (!tut) { $("ovSubs").hidden = false; renderQuick(); }
 		if (typeof halfTimeRow === "function") { halfTimeRow(); }   // now and then, a row in the dressing room
-		kickoff(1);   // the other side kicks off the second half
+		if (typeof startTunnelWalk === "function") { startTunnelWalk("half"); }
 		saveLive();
 	}
 
@@ -16067,7 +16419,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			showLineups();
 			if (mode !== "tutorial") { store.set("ff-played", String(playedCount() + 1)); showCoachMark(); }
 		}
-		if (state === "half") { toast("Second half: teams change ends", "#eef6ea"); }
+		if (state === "half") {
+			if (typeof stopTunnelWalk === "function") { stopTunnelWalk(); }
+			kickoff(1);   // the other side kicks off the second half
+			toast("Second half: teams change ends", "#eef6ea");
+		}
 		if ((state === "intro" || state === "full" || state === "half") && mode !== "tutorial") { introSweep = { on: true }; }
 		const fresh = state === "intro" || state === "full";
 		state = "play";
@@ -16167,6 +16523,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (leagueMatch && !seasonDone() && tiredStarters().length) { $("ovFix").textContent = "Rotate now"; $("ovFix").hidden = false; }
 		if (leagueMatch && !leagueMatch.intl && seasonDone() && standings()[0].id === 0) { celebrateTrophy("league trophy"); }
 		if (typeof trophyDue === "function") { trophyDue(); }   // a cup won on the night
+		if (!wasSim && typeof startTunnelWalk === "function" && !(typeof ceremonyActive === "function" && ceremonyActive())) { startTunnelWalk("full"); }
 		$("ovHelp").hidden = false;
 		if (!wasSim && !watchFix && typeof askFeedback === "function") { askFeedback(leagueMatch ? "league match" : "friendly"); }
 		renderReport();
@@ -17417,6 +17774,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	}
 
 	function drawPlayer (p) {
+		if (p.tunnelGone) { return; }
 		const X = MX + p.x, Y = MY + p.y;
 		const kit = KITS[p.team];
 		const isHuman = p.team === 0 && players.indexOf(p) === ctrl && state !== "intro";
@@ -19467,6 +19825,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const ballBehind = ball.owner && Math.sin(ball.owner.dir) < 0;
 		if (ballBehind) { drawBall(); }
 		for (const p of order) { drawPlayer(p); }
+		if (typeof redWalkers !== "undefined" && redWalkers.length) {
+			for (const w of redWalkers) {
+				if (!w.p) { continue; }
+				drawPlayer(w.p);
+				const X = MX + w.p.x, Y = MY + w.p.y;
+				ctx.fillStyle = "#e53935"; ctx.strokeStyle = "rgba(0, 0, 0, 0.7)"; ctx.lineWidth = 1;
+				ctx.fillRect(X + 13, Y - 24, 8, 11); ctx.strokeRect(X + 13, Y - 24, 8, 11);
+			}
+		}
 		for (const p of players) {
 			const X = MX + p.x, Y = MY + p.y;
 			if (p.yellow) {   // booked: a yellow card by his shoulder
@@ -23095,6 +23462,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const flags = new T.InstancedMesh(geoAcc3(FA), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), 2);
 		flags.instanceMatrix.setUsage(T.DynamicDrawUsage); flags.frustumCulled = false; flags.count = 0;
 		G3.scene.add(flags);
+		// The referee's disciplinary card (yellow / red), held in his raised right hand on bookings and sendings-off.
+		const refCard = new T.Mesh(new T.BoxGeometry(1.7, 2.4, 0.16), new T.MeshBasicMaterial({ color: 0xe53935 }));
+		refCard.visible = false; refCard.frustumCulled = false;
+		G3.scene.add(refCard);
 		const rigs = [];
 		for (let i = 0; i < MAXF3; i++) { rigs.push(rig3D()); }
 		loadBody3D(rigs); loadAnims3D();
@@ -23109,7 +23480,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		catcher.rotation.x = -Math.PI / 2; catcher.position.set(FW / 2, 0.32, FH / 2); catcher.receiveShadow = true; catcher.renderOrder = -1;
 		G3.scene.add(catcher);
 		G3.shadow = { light: sl, catcher, size: 0 };
-		G3.fig = { parts, nums, chest, chestCv: cc, chestTex, chestKey: '', names, nameCv: nmc, nameTex, nameKeys: [], faceTex, faceCells: [ FACE_COLS3, FACE_COLS3 ], skinLit: skinLit3D, rings, blobs, longs, contacts, flags, rigs, cnt: {}, n: 0, M: new T.Matrix4(), M2: new T.Matrix4(), C: new T.Color(), V: new T.Vector3(), S: new T.Vector3(), Q: new T.Quaternion(), prevDir: new WeakMap(), yawSt: new WeakMap() };
+		G3.fig = { parts, nums, chest, chestCv: cc, chestTex, chestKey: '', names, nameCv: nmc, nameTex, nameKeys: [], faceTex, faceCells: [ FACE_COLS3, FACE_COLS3 ], skinLit: skinLit3D, rings, blobs, longs, contacts, flags, refCard, rigs, cnt: {}, n: 0, M: new T.Matrix4(), M2: new T.Matrix4(), C: new T.Color(), V: new T.Vector3(), S: new T.Vector3(), Q: new T.Quaternion(), prevDir: new WeakMap(), yawSt: new WeakMap() };
 	}
 	// One figure's joints (the skeleton the body is skinned to), standing at the origin facing +x.
 	function rig3D () {
@@ -23804,6 +24175,69 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			r.sh[1].rotation.z = lerp3(r.sh[1].rotation.z, 1.35, w); r.sh[1].rotation.x = lerp3(r.sh[1].rotation.x, OUT3(1) * 0.65, w); r.el[1].rotation.z = lerp3(r.el[1].rotation.z, 2.35, w);
 			r.sh[0].rotation.z = lerp3(r.sh[0].rotation.z, 0.25 + sway, w); r.sh[0].rotation.x = lerp3(r.sh[0].rotation.x, OUT3(0) * 1.45, w); r.el[0].rotation.z = lerp3(r.el[0].rotation.z, 0.2, w);
 			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.08, w); r.neck.rotation.x = lerp3(r.neck.rotation.x, -0.22, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.15, w);
+		} else if (cel > 0 && fall < 0 && ck === 12) {
+			// Shush to the crowd: right finger raised to the lips, left arm lowered wide, cool swagger lean.
+			const w = cel, sway = rm ? 0 : Math.sin(idle * 1.4) * 0.08;
+			r.sh[1].rotation.z = lerp3(r.sh[1].rotation.z, 1.15, w); r.sh[1].rotation.x = lerp3(r.sh[1].rotation.x, -OUT3(1) * 0.28, w); r.el[1].rotation.z = lerp3(r.el[1].rotation.z, 2.45, w);
+			r.sh[0].rotation.z = lerp3(r.sh[0].rotation.z, -0.15 + sway, w); r.sh[0].rotation.x = lerp3(r.sh[0].rotation.x, OUT3(0) * 0.65, w); r.el[0].rotation.z = lerp3(r.el[0].rotation.z, 0.25, w);
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.12, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.08, w); r.chest.rotation.y += sway * 0.4 * w;
+		} else if (cel > 0 && fall < 0 && ck === 13) {
+			// Acrobatic backflip: full 360-degree tucked flip in the air, then a triumphant wide-arm landing!
+			const w = cel;
+			if (jump > 0) {
+				const jMax = Math.round(JUMP * 1.45), j = clamp(1 - jump / jMax, 0, 1);
+				if (!rm) { r.root.rotation.z += j * Math.PI * 2 * w; }
+				const tuck = Math.sin(j * Math.PI);
+				for (let i = 0; i < 2; i++) {
+					r.hip[i].rotation.z = lerp3(r.hip[i].rotation.z, 1.35 * tuck, w);
+					r.kn[i].rotation.z = lerp3(r.kn[i].rotation.z, -2.0 * tuck, w);
+					r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 1.6, w);
+					r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.45, w);
+					r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 1.4 * tuck, w);
+				}
+				r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.45 * tuck, w);
+			} else {
+				const bounce = rm ? 0 : Math.abs(Math.sin(idle * 4.5)) * 0.08;
+				for (let i = 0; i < 2; i++) {
+					r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 2.35 + bounce, w);
+					r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, -OUT3(i) * 0.55, w);
+					r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.2, w);
+					r.hip[i].rotation.x = (i ? 1 : -1) * 0.16 * w;
+					r.kn[i].rotation.z -= 0.22 * w;
+				}
+				r.hips.position.y -= 0.7 * w;
+				r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.22, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.4, w);
+			}
+		} else if (cel > 0 && fall < 0 && ck === 14) {
+			// Rhythmic corner dance: hip sway, alternating high/low arm pumps, knee groove.
+			const w = cel, beat = rm ? 0 : Math.sin(idle * 6.5), beat2 = rm ? 0 : Math.cos(idle * 6.5);
+			r.hips.position.y -= (0.6 + 0.5 * Math.abs(beat)) * w;
+			r.hips.rotation.y += beat * 0.35 * w;
+			r.chest.rotation.y -= beat * 0.25 * w;
+			r.sh[0].rotation.z = lerp3(r.sh[0].rotation.z, 1.3 + beat * 0.85, w); r.sh[0].rotation.x = lerp3(r.sh[0].rotation.x, OUT3(0) * (0.8 + 0.35 * beat2), w); r.el[0].rotation.z = lerp3(r.el[0].rotation.z, 1.2 - beat * 0.4, w);
+			r.sh[1].rotation.z = lerp3(r.sh[1].rotation.z, 1.3 - beat * 0.85, w); r.sh[1].rotation.x = lerp3(r.sh[1].rotation.x, OUT3(1) * (0.8 - 0.35 * beat2), w); r.el[1].rotation.z = lerp3(r.el[1].rotation.z, 1.2 + beat * 0.4, w);
+			for (let i = 0; i < 2; i++) { r.kn[i].rotation.z -= (0.28 + (i ? beat : -beat) * 0.18) * w; }
+			r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.18 + beat2 * 0.1, w);
+		} else if (cel > 0 && fall < 0 && ck === 15) {
+			// Bow and salute to the crowd: deep grateful bow followed by raising both arms high to the stands.
+			const w = cel, ph = rm ? 0.7 : 0.5 + 0.5 * Math.sin(idle * 1.9);
+			const bow = clamp(1 - ph * 1.6, 0, 1), sal = clamp((ph - 0.45) * 2, 0, 1);
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.78 * bow + 0.16 * sal, w);
+			r.neck.rotation.z = lerp3(r.neck.rotation.z, -0.35 * bow + 0.32 * sal, w);
+			for (let i = 0; i < 2; i++) {
+				r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.35 * bow + 2.4 * sal, w);
+				r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * (1.25 * bow - 0.45 * sal), w);
+				r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.35 * bow + 0.25 * sal, w);
+			}
+		} else if (cel > 0 && fall < 0 && ck === 16) {
+			// Applauding / clapping to the crowd (used on celebrations and winning tunnel walk-offs).
+			const w = cel, cl = rm ? 0.5 : 0.5 + 0.5 * Math.sin(idle * 8.5);
+			for (let i = 0; i < 2; i++) {
+				r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 1.75 + 0.15 * cl, w);
+				r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, -OUT3(i) * (0.12 + 0.28 * (1 - cl)), w);
+				r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 1.45 - 0.25 * cl, w);
+			}
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.08, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.22, w);
 		} else if (cel > 0 && fall < 0 && ck === 5) {
 			// A brace or a hat-trick: both arms straight up, pointing to the sky, head back.
 			const w = cel, pt = rm ? 0 : Math.sin(idle * 1.5) * 0.06;
@@ -25527,11 +25961,20 @@ function blockTry3 (p, dir, m) {
 		const live = state === "play" || state === "goal";
 		{
 			const o = officials3[0];
+			const cs = typeof cardShow !== "undefined" && cardShow && cardShow.p ? cardShow : null;
 			let tx = ball.x - (ball.x > FW / 2 ? 140 : -140) * (live ? 1 : 0.4), ty = ball.y + 150 * S;
-			if (freeze > 0 && freezeKind === "kickoff") { tx = FW / 2 - 60; ty = FH / 2 + 90; }
+			if (cs) {
+				// Jog right up to the booked/sent-off player and face him to show the card.
+				const dx = o.x - cs.p.x, dy = o.y - cs.p.y, d = Math.hypot(dx, dy) || 1;
+				tx = cs.p.x + dx / d * 24; ty = cs.p.y + dy / d * 24;
+			} else if (freeze > 0 && freezeKind === "kickoff") { tx = FW / 2 - 60; ty = FH / 2 + 90; }
 			tx = clamp(tx, 40, FW - 40); ty = clamp(ty, 30, FH - 30);
-			for (const p of players) { const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy); if (d < 26 && d > 0.01) { tx += dx / d * 30; ty += dy / d * 30; } }
-			stepOfficial3(o, tx, ty, live ? 2.1 : 0.9, dt);
+			if (!cs) { for (const p of players) { const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy); if (d < 26 && d > 0.01) { tx += dx / d * 30; ty += dy / d * 30; } } }
+			stepOfficial3(o, tx, ty, cs ? 3.2 : live ? 2.1 : 0.9, dt);
+			if (cs && Math.hypot(cs.p.x - o.x, cs.p.y - o.y) < 42) {
+				const a = Math.atan2(cs.p.y - o.y, cs.p.x - o.x);
+				o.dir += Math.atan2(Math.sin(a - o.dir), Math.cos(a - o.dir)) * Math.min(1, 0.25 * dt);
+			}
 		}
 		// The assistant on the left half watches team 0's defence, the other team 1's.
 		for (let k = 1; k <= 2; k++) {
@@ -25729,19 +26172,40 @@ function blockTry3 (p, dir, m) {
 		for (const rg of F.rigs) { rg.mir = mirAll; }   // everyone's left and right (and ground speed) follow the mirrored pitch
 		for (const p of players) {
 			if (F.n >= MAXF3) { break; }
-			if (inBossLine3D(WX(p.x), p.y)) { continue; }
+			if (p.tunnelGone || inBossLine3D(WX(p.x), p.y)) { continue; }
 			poseFigure3D(F, F.rigs[F.n], p, WX, WD, dt, st3);
 			commitFigure3D(F.rigs[F.n], look(p), kit3D(p), p.num);
+		}
+		if (typeof redWalkers !== "undefined" && redWalkers.length) {
+			for (const w of redWalkers) {
+				if (F.n >= MAXF3) { break; }
+				const p = w.p;
+				if (!p || inBossLine3D(WX(p.x), p.y)) { continue; }
+				poseFigure3D(F, F.rigs[F.n], p, WX, WD, dt, null);
+				commitFigure3D(F.rigs[F.n], look(p), kit3D(p), p.num);
+			}
 		}
 		if (state === "play" || state === "goal" || state === "half" || state === "paused") { updateOfficials3(state === "play" || state === "goal" ? dt : 0); }
 		const rk = refKit();
 		F.flags.count = 0;
+		if (F.refCard) { F.refCard.visible = false; }
+		const cs = typeof cardShow !== "undefined" && cardShow && cardShow.p ? cardShow : null;
 		officials3.forEach((o, k) => {
 			if (F.n >= MAXF3 || inBossLine3D(WX(o.x), o.y)) { return; }
 			const rig = F.rigs[F.n];
 			pose3D(rig, o, WX(o.x), o.y, WD(o.dir), 0, 0);
 			if (o.stageY) { rig.root.position.y += o.stageY; }
 			F.rigOf.set(o, rig);
+			if (k === 0 && cs && !o.cerP) {
+				// Referee holds the yellow or red card high in his right hand; on a red card, left arm points to the tunnel!
+				const showNow = cs.t > 8;
+				if (showNow) {
+					rig.sh[1].rotation.set(-0.22, 0, 2.75); rig.el[1].rotation.z = 0.22; rig.ha[1].rotation.set(0, 0, 0);
+					if (cs.red && (cs.kind !== "r2" || cs.t > 36)) {
+						rig.sh[0].rotation.set(OUT3(0) * 0.95, 0, 1.25); rig.el[0].rotation.z = 0.15;
+					}
+				}
+			}
 			if (k > 0 && !o.cerP) {   // (at a trophy ceremony the second official has no flag: his hands are the ceremony's)
 				// The flag hand: down by his side and a little forward, or up for a call (and waved).
 				const up = flagCall && flagCall.k === k ? flagCall : null, wave = reduceMotion || !up ? 0 : Math.sin(frame * 0.5) * 0.25;
@@ -25750,6 +26214,14 @@ function blockTry3 (p, dir, m) {
 				else { rig.sh[1].rotation.z = -0.35; rig.sh[1].rotation.x = 0.3; rig.el[1].rotation.z = 0.3; rig.ha[1].rotation.z = -0.55; }
 			}
 			commitFigure3D(rig, o.look, rk, null);
+			if (k === 0 && cs && cs.t > 8 && !o.cerP && F.refCard) {
+				const isRedNow = cs.kind === "red" || (cs.kind === "r2" && cs.t > 36);
+				F.refCard.material.color.setHex(isRedNow ? 0xe53935 : 0xf7d02c);
+				F.V.set(0, 1.5, 0).applyMatrix4(rig.ha[1].matrixWorld);
+				F.refCard.position.copy(F.V);
+				F.refCard.rotation.set(0, rig.root.rotation.y + Math.PI / 2, 0);
+				F.refCard.visible = true;
+			}
 			if (k > 0 && !o.cerP && F.flags.count < 2) { F.flags.setMatrixAt(F.flags.count++, rig.ha[1].matrixWorld); }
 		});
 		F.flags.instanceMatrix.needsUpdate = true;
@@ -26475,6 +26947,14 @@ function blockTry3 (p, dir, m) {
 	function shot3D (out) {
 		const wideDrift = reduceMotion ? 0 : Math.sin(performance.now() / 9000) * FW * 0.1;
 		if (window.__ffShot) { const q = window.__ffShot; out.kind = "test"; out.eye.set(q[0], q[1], q[2]); out.look.set(q[3], q[4], q[5]); return out; }   // test harness only: a fixed camera for captures
+		if (typeof tunnelWalkActive === "function" && tunnelWalkActive()) {
+			// Animated tunnel exit: gently pan from the players celebrating with the crowd / trudging off toward the tunnel mouth.
+			const u = reduceMotion ? 0.5 : clamp(tunnelWalk.t / 320, 0, 1), e = smooth3(u);
+			out.kind = "tunnel"; out.fov = 34;
+			out.eye.set(FW / 2 + (1 - e) * 140 - e * 40, lerp3(140, 82, e), lerp3(FH * 0.42, FH * 0.52, e));
+			out.look.set(FW / 2, 16, lerp3(FH - 45, FH + 18, e));
+			return out;
+		}
 		if (benchCam()) {
 			// From high in the near stand, inside the ground (that stand itself left out, as for the match camera): from
 			// outside and above it, the bottom third of the picture was the back of its roof, and the town round the ground.
@@ -26519,11 +26999,23 @@ function blockTry3 (p, dir, m) {
 		}
 		if (celebTracking()) {
 			// The celebration: a long lens out on the pitch, low, tracking the scorer, with the fans behind him
-			// squeezed into a wall (a wide lens close in made the front rows huge).
+			// squeezed into a wall (a wide lens close in made the front rows huge), gently arcing around the pose.
 			const h = celeb.hero, nearSide = h.y > FH / 2;
-			out.kind = "celeb"; out.fov = CELEB_FOV3;
-			out.eye.set(WX(clamp(h.x + (h.x < FW / 2 ? 190 : -190), 30, FW - 30)), 46, h.y + (nearSide ? -420 : 420));
+			const posed = celeb.posedAt >= 0 ? celeb.t - celeb.posedAt : celeb.kneelAt >= 0 ? celeb.t - celeb.kneelAt : 0;
+			const arc = posed > 0 && !reduceMotion ? Math.sin(clamp(posed / 140, 0, 1) * Math.PI * 0.65) * 95 : 0;
+			const zoom = posed > 0 && !reduceMotion ? clamp(posed / 90, 0, 1) * 1.4 : 0;
+			out.kind = "celeb"; out.fov = CELEB_FOV3 - zoom;
+			out.eye.set(WX(clamp(h.x + (h.x < FW / 2 ? 190 - arc : -190 + arc), 30, FW - 30)), 44 - zoom * 3, h.y + (nearSide ? -420 : 420));
 			out.look.set(WX(h.x), 18, h.y + (nearSide ? 20 : -20));
+			return out;
+		}
+		if (typeof cardShow !== "undefined" && cardShow && cardShow.red && cardShow.p && cardShow.t < 95 && state === "play" && !stretcher) {
+			// Dramatic red card cutaway: tight framing on the referee raising the red card and the dismissed player.
+			const cp = cardShow.p, ref = officials3[0];
+			const mx = (cp.x + ref.x) / 2, my = (cp.y + ref.y) / 2, nearSide = my > FH / 2;
+			out.kind = "redcard"; out.fov = 16;
+			out.eye.set(WX(clamp(mx + (mx < FW / 2 ? 150 : -150), 30, FW - 30)), 44, my + (nearSide ? -270 : 270));
+			out.look.set(WX(mx), 19, my);
 			return out;
 		}
 		if (stretcher && state === "play") {
@@ -26944,7 +27436,7 @@ function blockTry3 (p, dir, m) {
 	// The HUD over the 3D picture: everything the 2D cameras write in words and marks.
 	// Shots that are not about your man: the kick-off sweep, a goal and its celebration, the manager's run, the stretcher. His
 	// ring, cone, plate and the off-screen arrow stay off them (close in, they were drawn huge over the scene).
-	const cutaway3D = () => state === "intro" || state === "goal" || G3.shot === "intro" || G3.shot === "stretcher" || G3.shot === "celeb" || G3.shot === "boss";
+	const cutaway3D = () => state === "intro" || state === "goal" || G3.shot === "intro" || G3.shot === "stretcher" || G3.shot === "celeb" || G3.shot === "boss" || G3.shot === "redcard" || G3.shot === "tunnel";
 	function hud3D () {
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -28987,7 +29479,7 @@ function blockTry3 (p, dir, m) {
 	// (The simulation steps at 60 whatever the drawing does.)
 	const CAP_FRAME = 1000 / 30 - 2.5;
 	const smoothMoves = () => gfxLevel === "high" || gfxLevel === "medium";
-	const capped = () => !odr && !replayOn() && !(slowMo > 0) && ((IDLE_STATES.has(state) && !(ceremonyActive() && smoothMoves())) || (!smoothMoves() && (state === "goal" || (state === "play" && freeze > 0))) || (gfx3().fps || 60) <= 30);
+	const capped = () => !odr && !replayOn() && !(slowMo > 0) && ((IDLE_STATES.has(state) && !((ceremonyActive() || (typeof tunnelWalkActive === "function" && tunnelWalkActive())) && smoothMoves())) || (!smoothMoves() && (state === "goal" || (state === "play" && freeze > 0))) || (gfx3().fps || 60) <= 30);
 	let wasCapped = false, parked = false;
 	// A hidden tab draws nothing at all: the loop parks and starts again when the tab is shown.
 	document.addEventListener("visibilitychange", () => {
@@ -29017,7 +29509,7 @@ function blockTry3 (p, dir, m) {
 		// redrawn ten times a second instead of sixty and a laptop left on a menu stays cool. A replay still
 		// gets every frame.
 		if (state !== idleState) { idleState = state; idleSince = now; }
-		if (IDLE_STATES.has(state) && !ceremonyActive() && now - idleSince > IDLE_AFTER && !odr && !replayOn() && now - lastDrawAt < IDLE_FRAME) { renderHud(); renderTicker(); updateRainSound(); updateCrowd(); updateMusic(); requestAnimationFrame(loop); return; }
+		if (IDLE_STATES.has(state) && !ceremonyActive() && !(typeof tunnelWalkActive === "function" && tunnelWalkActive()) && now - idleSince > IDLE_AFTER && !odr && !replayOn() && now - lastDrawAt < IDLE_FRAME) { renderHud(); renderTicker(); updateRainSound(); updateCrowd(); updateMusic(); requestAnimationFrame(loop); return; }
 		lastDrawAt = now;
 		const d0 = performance.now();
 		draw(odr ? 1 : acc / STEP);
@@ -29893,7 +30385,7 @@ function blockTry3 (p, dir, m) {
 	// A side's formation, and putting it into another one (the team-defending drills measure each shape); and the
 	// squad moves the namesakes check makes (each takes the player's id).
 	if (window.__ff) { Object.assign(window.__ff, { loanOut, releasePlayer, renewPlayer, shapeKeys: () => Object.keys(SHAPES[fmtKey] || {}), shapeOfTeam: t => teamShape[t], reshapeTest: (t, key) => { reshape(t, key); return teamShape[t] === key; } }); }
-	if (window.__ff) { Object.assign(window.__ff, { banFor, renewWorth, renewPlan, assistContracts, unrestReasons, finalYearReview, windowEvents, renderLeague, reportText, rolloverClub, showContract, goalCall, COMM, cupNight, cupTie, cupPens, ensureCup, seasonAwards, youthIntake, promoteYouth, releaseYouth, renderExtras, CUP_NIGHTS, ensureDrama, dramaAfterMatch, resolveIssue, pressureAfterMatch, fansAtFullTime, renewRefusal, signRefusal, sellRefusal, renderDrama, temperOf, signPlayer, sellPlayer, rejectBid, weeklyClub, flareUp, flareTick, flareStats, flareChance, set flaresLive (v) { flaresLive = !!v; }, halfTimeRow, resolveHalfTime, musicState () { return { tracks: TRACKS.map(x => x.name), vol: musicVol, level: musicLevel(), sel: !!$("musicVol"), next: trackNext, playing: music ? music.track : null }; }, setMusicVol, grooveBarTest (k) { ensureAudio(); const was = music; music = { g: audio.createGain() }; try { grooveBar(audio.currentTime + 0.05, 9, TRACKS[k]); return true; } finally { music.g.disconnect(); music = was; } }, voiceState () { return { on: voiceOn, available: voiceAvailable(), button: !!$("voiceBtn"), spoke: speakLine("Test line", "goal") }; }, commitFoulTest (r) { if (state !== "play") { return null; } freeze = 0; const off = outfield(1)[0], vic = outfield(0).sort((a, b) => dist(a, off) - dist(b, off))[0]; return flareUp(off, vic, true, "", { force: true, rnd: () => r }); } }); }
+	if (window.__ff) { Object.assign(window.__ff, { banFor, renewWorth, renewPlan, assistContracts, unrestReasons, finalYearReview, windowEvents, renderLeague, reportText, rolloverClub, showContract, goalCall, COMM, cupNight, cupTie, cupPens, ensureCup, seasonAwards, youthIntake, promoteYouth, promoteAllYouth, promoteYouthToXI, scoutYouth, trainYouth, setYouthFocus, releaseYouth, renderExtras, startTunnelWalk, stopTunnelWalk, tunnelWalkActive, get tunnelWalk () { return tunnelWalk; }, get redWalkers () { return redWalkers; }, get cardShow () { return cardShow; }, sendOff, startCardShow, CUP_NIGHTS, ensureDrama, dramaAfterMatch, resolveIssue, pressureAfterMatch, fansAtFullTime, renewRefusal, signRefusal, sellRefusal, renderDrama, temperOf, signPlayer, sellPlayer, rejectBid, weeklyClub, flareUp, flareTick, flareStats, flareChance, set flaresLive (v) { flaresLive = !!v; }, halfTimeRow, resolveHalfTime, musicState () { return { tracks: TRACKS.map(x => x.name), vol: musicVol, level: musicLevel(), sel: !!$("musicVol"), next: trackNext, playing: music ? music.track : null }; }, setMusicVol, grooveBarTest (k) { ensureAudio(); const was = music; music = { g: audio.createGain() }; try { grooveBar(audio.currentTime + 0.05, 9, TRACKS[k]); return true; } finally { music.g.disconnect(); music = was; } }, voiceState () { return { on: voiceOn, available: voiceAvailable(), button: !!$("voiceBtn"), spoke: speakLine("Test line", "goal") }; }, commitFoulTest (r) { if (state !== "play") { return null; } freeze = 0; const off = outfield(1)[0], vic = outfield(0).sort((a, b) => dist(a, off) - dist(b, off))[0]; return flareUp(off, vic, true, "", { force: true, rnd: () => r }); } }); }
 	// Offside, the two commentators and the chants.
 	if (window.__ff) { Object.assign(window.__ff, { skillTest (p, q, kind) { return !!skillMove(p, q, { x: attackX(p.team), y: FH / 2 }, kind); }, shotTest (p, pow, kind) { ball.owner = p; ball.x = p.x + (attackX(p.team) === FW ? 8 : -8); ball.y = p.y; ball.z = 0; ball.vx = ball.vy = ball.vz = 0; if (kind === "chip") { chipShot(p); } else { shootAt(p, pow, FH / 2 + (window.__shotAimOff || 20), kind ? { kind } : {}); } }, kickTest (p, x, y, sp, restart) { if (restart) { deadBall = { kind: restart, taker: p }; } ball.owner = null; kick(p, x, y, sp); }, aerialTest (t) { lastTouch = t; return aerial(); }, chantLogTest () { return chantLog.slice(); }, CALLERS, COLOUR, GOAL_SHOUT, goalShout }); }
 	if (window.__ff) { Object.assign(window.__ff, { shotKind, shotFlight, shootAt, header, headPass, clearance, flickOn, headPower, GRAV, finQ }); }   // the strike and the header (22a)

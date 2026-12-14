@@ -263,6 +263,7 @@
 		const stopped = state !== "play" || freeze > 0;
 		for (const p of players) { if (p.fall > 0) { p.fall--; } if (p.dive > 0) { p.dive--; } if (p.diveCd > 0) { p.diveCd--; diveTick(p); } if (p.throwA > 0) { p.throwA--; } if (p.prepKind && frame - p.prepF > 1) { p.prepKind = null; p.prepT = 0; } if (stopped) { downTick(p); } }
 		if (flagCall && --flagCall.t <= 0) { flagCall = null; }
+		if (typeof stepRedWalkers === "function" && (state === "play" || state === "goal")) { stepRedWalkers(); }
 		// The crowd gets louder as the ball nears either goal, and goes up for goals.
 		if (ball) {
 			// Louder when the home side is bearing down on goal; when the visitors are, the noise
@@ -318,6 +319,11 @@
 				// The side that conceded is behind: the touchline camera finds their bench, frustrated (45a).
 				if (score[lastConceded] < score[1 - lastConceded] && typeof benchReact === "function") { benchReact("behind", { team: lastConceded }); }
 			}
+			return;
+		}
+		if (tunnelWalkActive()) {
+			stepTunnelWalk();
+			stepLimbs();
 			return;
 		}
 		if (state !== "play") { return; }
@@ -957,7 +963,7 @@
 	// the same twice running). sulk: how hard it hits the side that conceded.
 	function celebPlan (ctx, rnd = Math.random) {
 		const late = ctx.minute >= 80, swings = ctx.diff === 0 || ctx.diff === -1;
-		if (late && swings) { const u = rnd(); return { mood: "wild", style: u < 0.45 ? 1 : u < 0.75 ? 2 : 6, run: 420, mgr: 0.85, comm: ctx.diff === 0 ? "lateWin" : "lateEq", sulk: "costly" }; }
+		if (late && swings) { const u = rnd(); return { mood: "wild", style: u < 0.3 ? 1 : u < 0.55 ? 2 : u < 0.72 ? 6 : u < 0.86 ? 10 : 13, run: 420, mgr: 0.85, comm: ctx.diff === 0 ? "lateWin" : "lateEq", sulk: "costly" }; }
 		if (ctx.diff <= -2) { return { mood: "muted", style: 0, run: 0, mgr: 0, comm: null, sulk: "light" }; }
 		if (!ctx.own && ctx.goals >= 2) { return { mood: "special", style: ctx.goals >= 3 || rnd() < 0.5 ? 5 : 4, run: 200, mgr: 0.45, comm: ctx.goals === 3 ? "hattrick" : null, sulk: "normal" }; }
 		return { mood: ctx.diff === 0 && ctx.first ? "opener" : "standard", style: 0, run: 0, mgr: 0.3, comm: null, sulk: "normal" };
@@ -1006,7 +1012,8 @@
 						if (Math.hypot(tx - p.x, ty - p.y) < (C.style === 9 ? 34 : 40) || T > (C.style === 7 ? 300 : C.style === 9 ? 240 : 140)) {
 							C.posedAt = T;
 							if (C.style === 10) { p.jump = Math.round(JUMP * 1.25); }   // iconic jump-spin power leap!
-							if (sc === homeSide || C.style === 7 || C.style === 10) { roar(C.style === 10 ? 0.85 : 0.6); }
+							if (C.style === 13) { p.jump = Math.round(JUMP * 1.45); }   // acrobatic somersault leap!
+							if (sc === homeSide || C.style === 7 || C.style === 10 || C.style === 13 || C.style === 14 || C.style === 15) { roar(C.style === 13 ? 0.9 : C.style === 10 ? 0.85 : 0.65); }
 						}
 					}
 					p.celebK = C.posedAt < 0 && C.style !== 2 && C.style !== 6 ? 0 : C.style === 7 ? 5 : C.style === 9 ? 0 : C.style;   // (9: arms round his mate, below)   // at the bench: both arms to the sky   // the aeroplane and the shirt over the head are run, the rest are struck on arrival
@@ -1068,13 +1075,138 @@
 			const mateHug = C.style === 9 && C.posedAt >= 0 && !home && (p === hero || p === C.mate) && C.mate && dist(hero, C.mate) < 48;   // the scorer and the man who set it up, in each other's arms
 			p.hug = clamp((p.hug || 0) + (mateHug || (scored && p !== hero && (p.role !== "gk" || wild) && !home && !muted && dist(p, hero) < (wild ? 48 : 40)) ? 0.08 : -0.08), 0, 1);
 			if (home && p === hero) { p.celebK = 0; }
-			const armsUp = muted ? 0 : p === hero ? (home ? 0 : 1) : scored && (p.role !== "gk" || wild) && !home && dist(p, hero) < 60 ? 0.7 : 0;
+			if (scored && p !== hero && !home && !muted && (p.role !== "gk" || wild) && dist(p, hero) < 75 && (C.posedAt >= 0 || C.kneelAt >= 0)) {
+				const v = (p.idx || 0) % 4;
+				p.celebK = v === 0 ? 3 : v === 1 ? 5 : v === 2 ? 8 : 0;   // teammates vary between fist pumps, sky points, arms wide, and hugs
+			} else if (p !== hero) { p.celebK = 0; }
+			const armsUp = muted ? 0 : p === hero ? (home ? 0 : 1) : scored && (p.role !== "gk" || wild) && !home && dist(p, hero) < 75 ? 0.78 : 0;
 			p.celebA = (p.celebA || 0) + (armsUp - (p.celebA || 0)) * 0.08;
 			if (p !== hero && !(C.slump && C.slump.has(p) && !home)) { p.kneel = Math.max(0, (p.kneel || 0) - 0.1); }
 		}
 	}
 	function skipCelebration () {
 		if (state === "goal" && goalTimer > 70 && celeb && celeb.t > 20) { goalTimer = 70; }   // (the replay too)
+	}
+
+	// Animated tunnel exit at half-time and full-time: winners applaud and celebrate with the crowd before
+	// heading down the tunnel; defeated/trailing players slump, put hands on heads, and trudge slowly into the tunnel.
+	const TUNNEL_X = FW / 2, TUNNEL_Y = FH + 48;
+	let tunnelWalk = null;
+	const tunnelWalkActive = () => !!(tunnelWalk && !tunnelWalk.done && (state === "half" || state === "full") && !(typeof ceremonyActive === "function" && ceremonyActive()));
+	function stopTunnelWalk () {
+		tunnelWalk = null;
+		if (typeof players !== "undefined" && Array.isArray(players)) {
+			for (const p of players) { p.tunnelGone = false; p.celebA = 0; p.celebK = 0; p.sulk = 0; p.kneel = 0; p.hug = 0; p.headHands = 0; }
+		}
+	}
+	function startTunnelWalk (kind) {
+		if (bulkSim || tut || shoot || !players || !players.length) { tunnelWalk = null; return; }
+		const [ s0, s1 ] = score;
+		const winner = s0 > s1 ? 0 : s1 > s0 ? 1 : -1;
+		const roles = new Map();
+		players.forEach((p, idx) => {
+			p.tunnelGone = false;
+			p.vx = 0; p.vy = 0;
+			p.kneel = 0; p.sulk = 0; p.celebA = 0; p.celebK = 0; p.hug = 0; p.headHands = 0;
+			const isWin = winner === p.team, isLoss = winner >= 0 && winner !== p.team;
+			const mood = isWin ? "celeb" : isLoss ? "disappointed" : (kind === "full" && p.team === homeSide ? "applaud" : "neutral");
+			// Winners at full-time head toward the near stand to celebrate with the fans first, then walk into the tunnel.
+			const spread = ((idx % 7) - 3) * 62;
+			const crowdX = clamp(TUNNEL_X + spread + (p.team === 0 ? -90 : 90), 90, FW - 90);
+			const crowdY = FH - 26 - (idx % 3) * 14;
+			const slump = kind === "full" && isLoss && (idx % 4 === 0);
+			if (isLoss && idx % 3 === 1) { p.headHands = 95; }
+			const style = [ 16, 8, 3, 5, 15, 16 ][idx % 6];
+			const delay = (idx % 6) * 14 + (isWin ? 35 : 10);
+			roles.set(p, { mood, stage: kind === "full" && isWin ? "crowd" : slump ? "slump" : "tunnel", crowdX, crowdY, hold: 0, delay, style, gone: false });
+		});
+		tunnelWalk = { kind, t: 0, winner, done: false, roles };
+		if (kind === "full" && winner === homeSide) { roar(0.55); }
+	}
+	function stepTunnelWalk () {
+		const W = tunnelWalk;
+		if (!W) { return; }
+		W.t++;
+		let remain = 0;
+		for (const p of players) {
+			const r = W.roles.get(p);
+			if (!r || r.gone) { p.tunnelGone = true; p.vx = 0; p.vy = 0; continue; }
+			remain++;
+			if (p.jump > 0) { p.jump--; }
+			if (p.headHands > 0) { p.headHands--; }
+			let tx = TUNNEL_X, ty = TUNNEL_Y, spd = BASE_SPD * 0.42;
+			if (r.stage === "crowd") {
+				tx = r.crowdX; ty = r.crowdY; spd = BASE_SPD * 0.72;
+				p.celebA = Math.min(1, (p.celebA || 0) + 0.05);
+				p.celebK = r.style;
+				if (Math.hypot(tx - p.x, ty - p.y) < 28 || W.t > 170) { r.stage = "salute"; r.hold = 0; }
+			} else if (r.stage === "salute") {
+				r.hold++;
+				tx = p.x; ty = p.y; spd = 0;
+				p.vx *= 0.82; p.vy *= 0.82;
+				// Face the near stand fans and celebrate with them: clapping, fist pumps, arms wide, jumping!
+				p.dir = turnToward(p.dir, Math.PI / 2, 0.14);
+				p.celebA = Math.min(1, (p.celebA || 0) + 0.08);
+				p.celebK = r.style;
+				if (!(p.jump > 0) && Math.random() < 0.02) { p.jump = JUMP; }
+				const mate = players.find(q => q !== p && q.team === p.team && !q.tunnelGone && dist(p, q) < 34);
+				p.hug = clamp((p.hug || 0) + (mate ? 0.06 : -0.06), 0, 0.9);
+				if (r.hold > 145 + (r.delay % 50)) { r.stage = "tunnel"; p.hug = 0; }
+			} else if (r.stage === "slump") {
+				r.hold++;
+				tx = p.x; ty = p.y; spd = 0;
+				p.vx *= 0.82; p.vy *= 0.82;
+				p.kneel = Math.min(1, (p.kneel || 0) + 0.05);
+				p.sulk = Math.min(1, (p.sulk || 0) + 0.06);
+				if (r.hold > 75) { r.stage = "tunnel"; }
+			} else {
+				// Heading into the players' tunnel.
+				p.kneel = Math.max(0, (p.kneel || 0) - 0.08);
+				p.hug = Math.max(0, (p.hug || 0) - 0.08);
+				if (W.t < r.delay) {
+					spd = 0;
+					if (r.mood === "disappointed") { p.sulk = Math.min(1, (p.sulk || 0) + 0.05); }
+					else if (r.mood === "celeb" || r.mood === "applaud") { p.celebA = Math.min(0.8, (p.celebA || 0) + 0.04); p.celebK = 16; }
+				} else {
+					// Funnel cleanly through the ad-board gap in front of the tunnel before entering.
+					const atGate = Math.abs(p.x - TUNNEL_X) < 16 && p.y > FH - 10;
+					tx = TUNNEL_X + (atGate ? 0 : clamp(p.x - TUNNEL_X, -12, 12));
+					ty = atGate ? TUNNEL_Y : FH - 4;
+					if (r.mood === "disappointed") {
+						spd = BASE_SPD * 0.25;
+						p.sulk = Math.min(1, (p.sulk || 0) + 0.04);
+						p.celebA = Math.max(0, (p.celebA || 0) - 0.08);
+						p.celebK = 0;
+						if (p.headHands <= 0 && Math.random() < 0.004) { p.headHands = 70; }
+					} else if (r.mood === "celeb" || r.mood === "applaud") {
+						spd = BASE_SPD * 0.44;
+						p.celebA = Math.min(0.85, (p.celebA || 0) + 0.04);
+						p.celebK = 16;   // clapping to the fans as they walk down the tunnel
+						p.sulk = Math.max(0, (p.sulk || 0) - 0.05);
+					} else {
+						spd = BASE_SPD * 0.36;
+						p.sulk = Math.min(0.25, (p.sulk || 0) + 0.02);
+						p.celebA = Math.max(0, (p.celebA || 0) - 0.05);
+						p.celebK = 0;
+					}
+				}
+			}
+			const far = Math.hypot(tx - p.x, ty - p.y);
+			if (spd > 0 && far > 4) {
+				const ux = (tx - p.x) / far, uy = (ty - p.y) / far;
+				p.vx += (ux * spd - p.vx) * 0.14;
+				p.vy += (uy * spd - p.vy) * 0.14;
+				p.x += p.vx;
+				p.y += p.vy;
+				if (Math.hypot(p.vx, p.vy) > 0.2) { p.dir = turnToward(p.dir, Math.atan2(p.vy, p.vx), 0.14); }
+			}
+			if (p.y >= FH + 34 && Math.abs(p.x - TUNNEL_X) < 32) {
+				r.gone = true;
+				p.tunnelGone = true;
+				p.vx = 0; p.vy = 0;
+			}
+		}
+		if (remain === 0 || W.t > 900) { W.done = true; }
 	}
 
 	function goalScored (scorer) {
@@ -1121,8 +1253,9 @@
 			// The man who set it up: the team-mate he got the ball from, within the last ten seconds.
 			const assister = !own0 && hero.gotFrom && players.includes(hero.gotFrom) && hero.gotFrom !== hero && hero.gotFrom.team === scorer && hero.gotFrom.role !== "gk" && frame - (hero.gotAt || -1e9) < 600 ? hero.gotFrom : null;
 			if (plan.mood === "standard" || plan.mood === "opener") {
-				// 1 knee slide, 2 aeroplane, 3 fist pump, 4 badge, 8 arms wide to the fans, 9 run to assister, 10 jump-spin power leap, 11 cup ear to the crowd.
-				const pool = [ 1, 2, 3, 4, 8, 10, 11 ].concat(assister ? [ 9, 9 ] : []);
+				// 1 knee slide, 2 aeroplane, 3 fist pump, 4 badge, 8 arms wide to the fans, 9 run to assister,
+				// 10 jump-spin power leap, 11 cup ear, 12 shush, 13 acrobatic backflip, 14 corner dance, 15 bow & salute.
+				const pool = [ 1, 2, 3, 4, 8, 10, 11, 12, 13, 14, 15 ].concat(assister ? [ 9, 9 ] : []);
 				style = pool[Math.floor(Math.random() * pool.length)];
 				if (style === lastCelebStyle) { style = pool[(pool.indexOf(style) + 1) % pool.length]; }
 				lastCelebStyle = style;

@@ -49,7 +49,7 @@
 		if (inBox) { logEvent(t, "pen", `Penalty won by ${vic.name || "Player"}`); }
 		// A soft one (obstruction rather than a kick) is an indirect free kick.
 		if (inBox) { awardPenalty(t, vic); } else { awardFreeKick(t, vic, { indirect: !card && !behind && Math.random() < 0.15 }); }
-		if (red) { sendOff(off); feelNote(off, "red"); } else if (card) { feelNote(off, "yel"); }
+		if (red) { sendOff(off, card.startsWith("Second") ? "r2" : "red"); feelNote(off, "red"); } else if (card) { startCardShow(off, "yellow"); feelNote(off, "yel"); }
 		if (serious && players.includes(vic)) {
 			// The kick waits for the stretcher.
 			const sp = setPiece, w = freeze;
@@ -61,8 +61,64 @@
 		updateSubsBtn();
 	}
 
+	// Animated card confrontation & sent-off walk-off to the tunnel.
+	// The player is removed from `players` immediately so match rules/AI stay exact, while `redWalkers`
+	// keeps rendering and animating him as the referee shows the card and he trudges off down the tunnel.
+	let redWalkers = [], cardShow = null;
+	function startCardShow (p, kind = "yellow") {
+		if (!p || bulkSim) { return; }
+		const red = kind === "red" || kind === "r2";
+		cardShow = { p, kind, red, t: 0, dur: red ? 110 : 70 };
+	}
+	function resetRedWalkers () { redWalkers = []; cardShow = null; }
+	function stepRedWalkers () {
+		if (cardShow) {
+			cardShow.t++;
+			if (cardShow.t >= cardShow.dur) { cardShow = null; }
+		}
+		if (!redWalkers.length) { return; }
+		const txBase = typeof TUNNEL_X === "number" ? TUNNEL_X : FW / 2;
+		const tyBase = typeof TUNNEL_Y === "number" ? TUNNEL_Y : FH + 48;
+		const keep = [];
+		for (const w of redWalkers) {
+			const p = w.p;
+			w.t++;
+			if (p.headHands > 0) { p.headHands--; }
+			if (p.moan > 0) { p.moan--; }
+			if (w.t < 95) {
+				// Phase 1: stunned / protesting as the referee shows the red card.
+				p.vx *= 0.78; p.vy *= 0.78;
+				p.sulk = Math.min(0.65, (p.sulk || 0) + 0.04);
+				if (typeof officials3 !== "undefined" && officials3[0]) {
+					const ref = officials3[0];
+					p.dir = turnToward(p.dir, Math.atan2(ref.y - p.y, ref.x - p.x), 0.16);
+				}
+				if (w.t === 35 && p.headHands <= 0) { p.headHands = 70; }
+			} else {
+				// Phase 2: long lonely trudge down the tunnel with head dropped.
+				p.sulk = Math.min(1, (p.sulk || 0) + 0.05);
+				if (p.headHands <= 0 && w.t % 110 === 0) { p.headHands = 65; }
+				const atGate = Math.abs(p.x - txBase) < 16 && p.y > FH - 10;
+				const tx = txBase + (atGate ? 0 : clamp(p.x - txBase, -10, 10));
+				const ty = atGate ? tyBase : FH - 4;
+				const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
+				const spd = BASE_SPD * 0.28;
+				p.vx += (dx / d * spd - p.vx) * 0.14;
+				p.vy += (dy / d * spd - p.vy) * 0.14;
+				p.x += p.vx; p.y += p.vy;
+				if (Math.hypot(p.vx, p.vy) > 0.15) { p.dir = turnToward(p.dir, Math.atan2(p.vy, p.vx), 0.14); }
+			}
+			const v = Math.hypot(p.vx || 0, p.vy || 0);
+			p.runAmt = (p.runAmt || 0) + (Math.min(1, v / BASE_SPD) - (p.runAmt || 0)) * 0.15;
+			p.stride = (p.stride || 0) + Math.PI * 2 * (0.95 + 0.5 * v) / 60 * clamp(v / 0.4, 0, 1);
+			p.idlePh = (p.idlePh || 0) + 0.028;
+			if (!(p.y >= FH + 34 && Math.abs(p.x - txBase) < 34) && w.t < 700) { keep.push(w); }
+		}
+		redWalkers = keep;
+	}
+
 	// Off he goes: out of the match, and his side plays on a man short.
-	function sendOff (p) {
+	function sendOff (p, kind = "red") {
 		const i = players.indexOf(p);
 		if (i < 0) { return; }
 		const cur = players[ctrl];
@@ -75,6 +131,14 @@
 		if (ctrl < 0) {   // it was the man you had: take the nearest teammate to the ball
 			const mates = outfield(0);
 			ctrl = players.indexOf(ball ? mates.reduce((a, b) => (dist(a, ball) < dist(b, ball) ? a : b)) : mates[0]);
+		}
+		if (!bulkSim) {
+			p.vx = 0; p.vy = 0; p.sulk = 0.4; p.moan = 70; p.headHands = 85; p.celebA = 0; p.celebK = 0; p.kneel = 0; p.fall = 0; p.tunnelGone = false;
+			redWalkers.push({ p, t: 0, kind });
+			startCardShow(p, kind);
+			// Nearby teammates react in disbelief.
+			for (const q of team(p.team).filter(q => q.role !== "gk").sort((a, b) => dist(a, p) - dist(b, p)).slice(0, 2)) { q.moan = 60; }
+			if (p.team === homeSide) { groan(); } else { roar(0.65); }
 		}
 		burst(p.x, p.y, "Sent off");
 	}

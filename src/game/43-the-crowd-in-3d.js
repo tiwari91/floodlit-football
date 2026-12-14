@@ -701,6 +701,14 @@
 	function shot3D (out) {
 		const wideDrift = reduceMotion ? 0 : Math.sin(performance.now() / 9000) * FW * 0.1;
 		if (window.__ffShot) { const q = window.__ffShot; out.kind = "test"; out.eye.set(q[0], q[1], q[2]); out.look.set(q[3], q[4], q[5]); return out; }   // test harness only: a fixed camera for captures
+		if (typeof tunnelWalkActive === "function" && tunnelWalkActive()) {
+			// Animated tunnel exit: gently pan from the players celebrating with the crowd / trudging off toward the tunnel mouth.
+			const u = reduceMotion ? 0.5 : clamp(tunnelWalk.t / 320, 0, 1), e = smooth3(u);
+			out.kind = "tunnel"; out.fov = 34;
+			out.eye.set(FW / 2 + (1 - e) * 140 - e * 40, lerp3(140, 82, e), lerp3(FH * 0.42, FH * 0.52, e));
+			out.look.set(FW / 2, 16, lerp3(FH - 45, FH + 18, e));
+			return out;
+		}
 		if (benchCam()) {
 			// From high in the near stand, inside the ground (that stand itself left out, as for the match camera): from
 			// outside and above it, the bottom third of the picture was the back of its roof, and the town round the ground.
@@ -745,11 +753,23 @@
 		}
 		if (celebTracking()) {
 			// The celebration: a long lens out on the pitch, low, tracking the scorer, with the fans behind him
-			// squeezed into a wall (a wide lens close in made the front rows huge).
+			// squeezed into a wall (a wide lens close in made the front rows huge), gently arcing around the pose.
 			const h = celeb.hero, nearSide = h.y > FH / 2;
-			out.kind = "celeb"; out.fov = CELEB_FOV3;
-			out.eye.set(WX(clamp(h.x + (h.x < FW / 2 ? 190 : -190), 30, FW - 30)), 46, h.y + (nearSide ? -420 : 420));
+			const posed = celeb.posedAt >= 0 ? celeb.t - celeb.posedAt : celeb.kneelAt >= 0 ? celeb.t - celeb.kneelAt : 0;
+			const arc = posed > 0 && !reduceMotion ? Math.sin(clamp(posed / 140, 0, 1) * Math.PI * 0.65) * 95 : 0;
+			const zoom = posed > 0 && !reduceMotion ? clamp(posed / 90, 0, 1) * 1.4 : 0;
+			out.kind = "celeb"; out.fov = CELEB_FOV3 - zoom;
+			out.eye.set(WX(clamp(h.x + (h.x < FW / 2 ? 190 - arc : -190 + arc), 30, FW - 30)), 44 - zoom * 3, h.y + (nearSide ? -420 : 420));
 			out.look.set(WX(h.x), 18, h.y + (nearSide ? 20 : -20));
+			return out;
+		}
+		if (typeof cardShow !== "undefined" && cardShow && cardShow.red && cardShow.p && cardShow.t < 95 && state === "play" && !stretcher) {
+			// Dramatic red card cutaway: tight framing on the referee raising the red card and the dismissed player.
+			const cp = cardShow.p, ref = officials3[0];
+			const mx = (cp.x + ref.x) / 2, my = (cp.y + ref.y) / 2, nearSide = my > FH / 2;
+			out.kind = "redcard"; out.fov = 16;
+			out.eye.set(WX(clamp(mx + (mx < FW / 2 ? 150 : -150), 30, FW - 30)), 44, my + (nearSide ? -270 : 270));
+			out.look.set(WX(mx), 19, my);
 			return out;
 		}
 		if (stretcher && state === "play") {
@@ -1170,7 +1190,7 @@
 	// The HUD over the 3D picture: everything the 2D cameras write in words and marks.
 	// Shots that are not about your man: the kick-off sweep, a goal and its celebration, the manager's run, the stretcher. His
 	// ring, cone, plate and the off-screen arrow stay off them (close in, they were drawn huge over the scene).
-	const cutaway3D = () => state === "intro" || state === "goal" || G3.shot === "intro" || G3.shot === "stretcher" || G3.shot === "celeb" || G3.shot === "boss";
+	const cutaway3D = () => state === "intro" || state === "goal" || G3.shot === "intro" || G3.shot === "stretcher" || G3.shot === "celeb" || G3.shot === "boss" || G3.shot === "redcard" || G3.shot === "tunnel";
 	function hud3D () {
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.clearRect(0, 0, canvas.width, canvas.height);

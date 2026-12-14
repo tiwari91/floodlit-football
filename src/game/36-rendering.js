@@ -994,6 +994,7 @@
 	}
 
 	function drawPlayer (p) {
+		if (p.tunnelGone) { return; }
 		const X = MX + p.x, Y = MY + p.y;
 		const kit = KITS[p.team];
 		const isHuman = p.team === 0 && players.indexOf(p) === ctrl && state !== "intro";

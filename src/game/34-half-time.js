@@ -37,7 +37,7 @@
 		pauseBtn.textContent = "Pause";
 		if (!tut) { $("ovSubs").hidden = false; renderQuick(); }
 		if (typeof halfTimeRow === "function") { halfTimeRow(); }   // now and then, a row in the dressing room
-		kickoff(1);   // the other side kicks off the second half
+		if (typeof startTunnelWalk === "function") { startTunnelWalk("half"); }
 		saveLive();
 	}
 

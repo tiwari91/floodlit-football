@@ -987,6 +987,10 @@
 		const flags = new T.InstancedMesh(geoAcc3(FA), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), 2);
 		flags.instanceMatrix.setUsage(T.DynamicDrawUsage); flags.frustumCulled = false; flags.count = 0;
 		G3.scene.add(flags);
+		// The referee's disciplinary card (yellow / red), held in his raised right hand on bookings and sendings-off.
+		const refCard = new T.Mesh(new T.BoxGeometry(1.7, 2.4, 0.16), new T.MeshBasicMaterial({ color: 0xe53935 }));
+		refCard.visible = false; refCard.frustumCulled = false;
+		G3.scene.add(refCard);
 		const rigs = [];
 		for (let i = 0; i < MAXF3; i++) { rigs.push(rig3D()); }
 		loadBody3D(rigs); loadAnims3D();
@@ -1001,7 +1005,7 @@
 		catcher.rotation.x = -Math.PI / 2; catcher.position.set(FW / 2, 0.32, FH / 2); catcher.receiveShadow = true; catcher.renderOrder = -1;
 		G3.scene.add(catcher);
 		G3.shadow = { light: sl, catcher, size: 0 };
-		G3.fig = { parts, nums, chest, chestCv: cc, chestTex, chestKey: '', names, nameCv: nmc, nameTex, nameKeys: [], faceTex, faceCells: [ FACE_COLS3, FACE_COLS3 ], skinLit: skinLit3D, rings, blobs, longs, contacts, flags, rigs, cnt: {}, n: 0, M: new T.Matrix4(), M2: new T.Matrix4(), C: new T.Color(), V: new T.Vector3(), S: new T.Vector3(), Q: new T.Quaternion(), prevDir: new WeakMap(), yawSt: new WeakMap() };
+		G3.fig = { parts, nums, chest, chestCv: cc, chestTex, chestKey: '', names, nameCv: nmc, nameTex, nameKeys: [], faceTex, faceCells: [ FACE_COLS3, FACE_COLS3 ], skinLit: skinLit3D, rings, blobs, longs, contacts, flags, refCard, rigs, cnt: {}, n: 0, M: new T.Matrix4(), M2: new T.Matrix4(), C: new T.Color(), V: new T.Vector3(), S: new T.Vector3(), Q: new T.Quaternion(), prevDir: new WeakMap(), yawSt: new WeakMap() };
 	}
 	// One figure's joints (the skeleton the body is skinned to), standing at the origin facing +x.
 	function rig3D () {
@@ -1696,6 +1700,69 @@
 			r.sh[1].rotation.z = lerp3(r.sh[1].rotation.z, 1.35, w); r.sh[1].rotation.x = lerp3(r.sh[1].rotation.x, OUT3(1) * 0.65, w); r.el[1].rotation.z = lerp3(r.el[1].rotation.z, 2.35, w);
 			r.sh[0].rotation.z = lerp3(r.sh[0].rotation.z, 0.25 + sway, w); r.sh[0].rotation.x = lerp3(r.sh[0].rotation.x, OUT3(0) * 1.45, w); r.el[0].rotation.z = lerp3(r.el[0].rotation.z, 0.2, w);
 			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.08, w); r.neck.rotation.x = lerp3(r.neck.rotation.x, -0.22, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.15, w);
+		} else if (cel > 0 && fall < 0 && ck === 12) {
+			// Shush to the crowd: right finger raised to the lips, left arm lowered wide, cool swagger lean.
+			const w = cel, sway = rm ? 0 : Math.sin(idle * 1.4) * 0.08;
+			r.sh[1].rotation.z = lerp3(r.sh[1].rotation.z, 1.15, w); r.sh[1].rotation.x = lerp3(r.sh[1].rotation.x, -OUT3(1) * 0.28, w); r.el[1].rotation.z = lerp3(r.el[1].rotation.z, 2.45, w);
+			r.sh[0].rotation.z = lerp3(r.sh[0].rotation.z, -0.15 + sway, w); r.sh[0].rotation.x = lerp3(r.sh[0].rotation.x, OUT3(0) * 0.65, w); r.el[0].rotation.z = lerp3(r.el[0].rotation.z, 0.25, w);
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.12, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.08, w); r.chest.rotation.y += sway * 0.4 * w;
+		} else if (cel > 0 && fall < 0 && ck === 13) {
+			// Acrobatic backflip: full 360-degree tucked flip in the air, then a triumphant wide-arm landing!
+			const w = cel;
+			if (jump > 0) {
+				const jMax = Math.round(JUMP * 1.45), j = clamp(1 - jump / jMax, 0, 1);
+				if (!rm) { r.root.rotation.z += j * Math.PI * 2 * w; }
+				const tuck = Math.sin(j * Math.PI);
+				for (let i = 0; i < 2; i++) {
+					r.hip[i].rotation.z = lerp3(r.hip[i].rotation.z, 1.35 * tuck, w);
+					r.kn[i].rotation.z = lerp3(r.kn[i].rotation.z, -2.0 * tuck, w);
+					r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 1.6, w);
+					r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.45, w);
+					r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 1.4 * tuck, w);
+				}
+				r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.45 * tuck, w);
+			} else {
+				const bounce = rm ? 0 : Math.abs(Math.sin(idle * 4.5)) * 0.08;
+				for (let i = 0; i < 2; i++) {
+					r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 2.35 + bounce, w);
+					r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, -OUT3(i) * 0.55, w);
+					r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.2, w);
+					r.hip[i].rotation.x = (i ? 1 : -1) * 0.16 * w;
+					r.kn[i].rotation.z -= 0.22 * w;
+				}
+				r.hips.position.y -= 0.7 * w;
+				r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.22, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.4, w);
+			}
+		} else if (cel > 0 && fall < 0 && ck === 14) {
+			// Rhythmic corner dance: hip sway, alternating high/low arm pumps, knee groove.
+			const w = cel, beat = rm ? 0 : Math.sin(idle * 6.5), beat2 = rm ? 0 : Math.cos(idle * 6.5);
+			r.hips.position.y -= (0.6 + 0.5 * Math.abs(beat)) * w;
+			r.hips.rotation.y += beat * 0.35 * w;
+			r.chest.rotation.y -= beat * 0.25 * w;
+			r.sh[0].rotation.z = lerp3(r.sh[0].rotation.z, 1.3 + beat * 0.85, w); r.sh[0].rotation.x = lerp3(r.sh[0].rotation.x, OUT3(0) * (0.8 + 0.35 * beat2), w); r.el[0].rotation.z = lerp3(r.el[0].rotation.z, 1.2 - beat * 0.4, w);
+			r.sh[1].rotation.z = lerp3(r.sh[1].rotation.z, 1.3 - beat * 0.85, w); r.sh[1].rotation.x = lerp3(r.sh[1].rotation.x, OUT3(1) * (0.8 - 0.35 * beat2), w); r.el[1].rotation.z = lerp3(r.el[1].rotation.z, 1.2 + beat * 0.4, w);
+			for (let i = 0; i < 2; i++) { r.kn[i].rotation.z -= (0.28 + (i ? beat : -beat) * 0.18) * w; }
+			r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.18 + beat2 * 0.1, w);
+		} else if (cel > 0 && fall < 0 && ck === 15) {
+			// Bow and salute to the crowd: deep grateful bow followed by raising both arms high to the stands.
+			const w = cel, ph = rm ? 0.7 : 0.5 + 0.5 * Math.sin(idle * 1.9);
+			const bow = clamp(1 - ph * 1.6, 0, 1), sal = clamp((ph - 0.45) * 2, 0, 1);
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.78 * bow + 0.16 * sal, w);
+			r.neck.rotation.z = lerp3(r.neck.rotation.z, -0.35 * bow + 0.32 * sal, w);
+			for (let i = 0; i < 2; i++) {
+				r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.35 * bow + 2.4 * sal, w);
+				r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * (1.25 * bow - 0.45 * sal), w);
+				r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.35 * bow + 0.25 * sal, w);
+			}
+		} else if (cel > 0 && fall < 0 && ck === 16) {
+			// Applauding / clapping to the crowd (used on celebrations and winning tunnel walk-offs).
+			const w = cel, cl = rm ? 0.5 : 0.5 + 0.5 * Math.sin(idle * 8.5);
+			for (let i = 0; i < 2; i++) {
+				r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 1.75 + 0.15 * cl, w);
+				r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, -OUT3(i) * (0.12 + 0.28 * (1 - cl)), w);
+				r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 1.45 - 0.25 * cl, w);
+			}
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.08, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.22, w);
 		} else if (cel > 0 && fall < 0 && ck === 5) {
 			// A brace or a hat-trick: both arms straight up, pointing to the sky, head back.
 			const w = cel, pt = rm ? 0 : Math.sin(idle * 1.5) * 0.06;

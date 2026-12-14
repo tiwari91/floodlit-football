@@ -909,11 +909,17 @@
 	.lg-extras ul { list-style: none; margin: 4px 0; padding: 0; font-size: 13px; }
 	.lg-extras li { padding: 3px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 	.lg-extras li.mine { font-weight: 600; }
-	.lg-extras .academy li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-	.lg-extras .academy .who { flex: 1 1 12em; }
-	.lg-extras .academy .acts { display: inline-flex; gap: 6px; margin-left: auto; }
-	.lg-extras .academy .ask { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--amber); padding: 4px 0 2px; }
-	.lg-extras .academy button { padding: 2px 8px; font-size: 12px; }
+	.lg-extras .academy li, .lg-academy .academy li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+	.lg-extras .academy .who, .lg-academy .academy .who { flex: 1 1 14em; }
+	.lg-academy .acad-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+	.lg-academy .acad-hdr h4 { margin: 0; }
+	.lg-academy .acad-bulk { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+	.lg-academy .acad-bulk button { padding: 3px 10px; font-size: 12px; }
+	.lg-academy .acad-meta { font-size: 12px; color: var(--muted); }
+	.lg-academy .acad-focus { padding: 2px 6px; font-size: 12px; background: rgba(255, 255, 255, 0.06); color: inherit; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 4px; }
+	.lg-extras .academy .acts, .lg-academy .academy .acts { display: inline-flex; gap: 6px; margin-left: auto; flex-wrap: wrap; align-items: center; }
+	.lg-extras .academy .ask, .lg-academy .academy .ask { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--amber); padding: 4px 0 2px; }
+	.lg-extras .academy button, .lg-academy .academy button { padding: 2px 8px; font-size: 12px; }
 	.lg-extras .nat-list summary { cursor: pointer; overflow-wrap: anywhere; }
 	.lg-extras .nat-list summary .detail { font-size: 12px; color: var(--muted); }
 	.lg-extras .nat-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; margin-right: 6px; vertical-align: -1px; }

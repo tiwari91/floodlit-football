@@ -97,7 +97,11 @@
 			showLineups();
 			if (mode !== "tutorial") { store.set("ff-played", String(playedCount() + 1)); showCoachMark(); }
 		}
-		if (state === "half") { toast("Second half: teams change ends", "#eef6ea"); }
+		if (state === "half") {
+			if (typeof stopTunnelWalk === "function") { stopTunnelWalk(); }
+			kickoff(1);   // the other side kicks off the second half
+			toast("Second half: teams change ends", "#eef6ea");
+		}
 		if ((state === "intro" || state === "full" || state === "half") && mode !== "tutorial") { introSweep = { on: true }; }
 		const fresh = state === "intro" || state === "full";
 		state = "play";
@@ -197,6 +201,7 @@
 		if (leagueMatch && !seasonDone() && tiredStarters().length) { $("ovFix").textContent = "Rotate now"; $("ovFix").hidden = false; }
 		if (leagueMatch && !leagueMatch.intl && seasonDone() && standings()[0].id === 0) { celebrateTrophy("league trophy"); }
 		if (typeof trophyDue === "function") { trophyDue(); }   // a cup won on the night
+		if (!wasSim && typeof startTunnelWalk === "function" && !(typeof ceremonyActive === "function" && ceremonyActive())) { startTunnelWalk("full"); }
 		$("ovHelp").hidden = false;
 		if (!wasSim && !watchFix && typeof askFeedback === "function") { askFeedback(leagueMatch ? "league match" : "friendly"); }
 		renderReport();

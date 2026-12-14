@@ -55,7 +55,8 @@
 		if (typeof commWait !== "undefined") { commWait = { kind: "flare", n: nm(mate), m: nm(off), team: mate.team, until: performance.now() + 14000 }; }
 		if (typeof caption === "function") { setTimeout(() => { if (state === "play" || state === "paused") { caption(sent.length ? "Red card" : "Flare-up", sent.length ? "red" : "yellow", `${nm(mate)} and ${nm(off)}`, sent.length ? "Violent conduct" : "Pushing and shoving", mate.team); } }, 1800); }
 		$("announce").textContent = line;
-		for (const p of sent) { if (players.includes(p)) { sendOff(p); feelNote(p, "red"); } }
+		for (const p of sent) { if (players.includes(p)) { sendOff(p, p.yellow >= 2 ? "r2" : "red"); feelNote(p, "red"); } }
+		if (!sent.length && booked.length && typeof startCardShow === "function") { startCardShow(booked[0], "yellow"); }
 		return { mate, off, booked, sent, line };
 	}
 	// A crunching tackle that wins the ball clean can still start one: the man on the floor doesn't think it was clean.

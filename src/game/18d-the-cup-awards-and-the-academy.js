@@ -128,20 +128,25 @@
 		pl.morale = 75;
 		return ensurePlayer(pl);
 	}
-	const ACADEMY_MAX = 6;
+	const ACADEMY_MAX = 8;
+	const YOUTH_FOCUSES = [ "balanced", "pac", "sho", "pas", "def" ];
+	const YOUTH_FOCUS_LABEL = { balanced: "Balanced", pac: "Pace", sho: "Shooting", pas: "Passing", def: "Defence" };
 	function ensureAcademy (c) {
 		if (!Array.isArray(c.academy)) { c.academy = []; }
 		c.academy = c.academy.filter(pl => pl && typeof pl === "object" && pl.name).map(ensurePlayer).slice(0, ACADEMY_MAX);
 		return c.academy;
 	}
-	// Each summer: the youngsters already there grow toward their potential, two or three new ones come
-	// through, and anyone past 19 still in the academy moves on.
+	// Each summer: the youngsters already there grow toward their potential (weighted by any training focus),
+	// two or three new ones come through, and anyone past 19 still in the academy moves on.
 	function youthIntake (c) {
 		const acad = ensureAcademy(c), left = [];
 		for (const pl of acad) {
 			pl.age++;
 			const g = Math.max(0, Math.round(((pl.pot || 60) - ovrOf(pl)) * (0.18 + Math.random() * 0.12)));
-			for (const k of [ "pac", "sho", "pas", "def" ]) { pl[k] = clamp(pl[k] + g + Math.floor(Math.random() * 2), 1, 99); }
+			for (const k of [ "pac", "sho", "pas", "def" ]) {
+				const bonus = pl.yFocus && pl.yFocus === k ? 2 : 0;
+				pl[k] = clamp(pl[k] + g + bonus + Math.floor(Math.random() * 2), 1, 99);
+			}
 		}
 		c.academy = acad.filter(pl => { if (pl.age > 19) { left.push(pl.name); return false; } return true; });
 		const n = 2 + (Math.random() < 0.4 ? 1 : 0), fresh = [];
@@ -190,6 +195,108 @@
 		afterClubChange();
 		return true;
 	}
+	// Promote ALL academy youngsters to the first-team squad in one action (up to BENCH_MAX; with swap = true,
+	// replaces the weakest non-academy bench veterans if needed so every youngster gets promoted).
+	function promoteAllYouth (swap = false) {
+		const c = league.club, acad = ensureAcademy(c);
+		if (!acad.length) { return 0; }
+		const cap = typeof BENCH_MAX === "number" ? BENCH_MAX : BENCH;
+		const promoted = [], swapped = [];
+		const list = acad.slice();
+		for (const pl of list) {
+			pl.academy = true;
+			if (c.bench.length >= cap) {
+				if (!swap) { continue; }
+				const out = promoteSwapFor(pl);
+				if (!out) { continue; }
+				const pay = releaseCost(out);
+				c.bench.splice(c.bench.indexOf(out), 1);
+				c.budget = Math.round((c.budget - pay) * 1000) / 1000;
+				swapped.push(out.name);
+			}
+			const idx = acad.indexOf(pl);
+			if (idx >= 0) { acad.splice(idx, 1); }
+			c.bench.push(pl);
+			promoted.push(pl.name);
+		}
+		promoteAsk = null;
+		if (!promoted.length) {
+			lastDeal = `Squad bench is at capacity (${c.bench.length}/${cap}): sell or release someone first.`;
+			afterClubChange();
+			return 0;
+		}
+		lastDeal = `Promoted ${promoted.length} academy player${promoted.length === 1 ? "" : "s"} (${promoted.join(", ")})${swapped.length ? `, releasing ${swapped.join(", ")}` : ""}.`;
+		c.log = [ ...(c.log || []), lastDeal ].slice(-10);
+		afterClubChange();
+		return promoted.length;
+	}
+	// Promote a youngster directly into the Starting XI in his natural position (the displaced starter moves to the bench).
+	function promoteYouthToXI (who) {
+		const c = league.club, acad = ensureAcademy(c), i = acad.indexOf(findPl(acad, who));
+		if (i < 0) { return false; }
+		const cap = typeof BENCH_MAX === "number" ? BENCH_MAX : BENCH;
+		const pl = acad[i];
+		const slots = c.squad.map((q, si) => ({ q, si })).filter(({ q }) => q && q.pos === pl.pos);
+		const target = slots.length ? slots.reduce((a, b) => (ovrOf(b.q) < ovrOf(a.q) ? b : a)) : null;
+		if (!target) { return promoteYouth(who, false); }
+		if (c.bench.length >= cap) {
+			lastDeal = `Squad bench is full (${c.bench.length}/${cap}): sell or release someone before promoting ${pl.name} to the XI.`;
+			afterClubChange();
+			return false;
+		}
+		pl.academy = true;
+		acad.splice(i, 1);
+		const prev = c.squad[target.si];
+		c.squad[target.si] = pl;
+		c.bench.push(prev);
+		promoteAsk = null;
+		lastDeal = `${pl.name} promoted straight to the Starting XI (${POS_LABEL[pl.pos]}), ${prev.name} moves to the bench.`;
+		c.log = [ ...(c.log || []), lastDeal ].slice(-10);
+		afterClubChange();
+		return true;
+	}
+	// Actively scout a new 16–17yo youngster into the academy whenever there is room.
+	function scoutYouth () {
+		const c = league.club, acad = ensureAcademy(c);
+		if (acad.length >= ACADEMY_MAX) {
+			lastDeal = `The academy is full (${acad.length}/${ACADEMY_MAX}). Promote or release a youngster first.`;
+			afterClubChange();
+			return null;
+		}
+		const pl = academyProspect();
+		acad.push(pl);
+		lastDeal = `Scouted ${pl.name} (${POS_LABEL[pl.pos]}, ${pl.age}, OVR ${ovrOf(pl)}, pot ${Math.round(pl.pot)}) into the academy.`;
+		c.log = [ ...(c.log || []), lastDeal ].slice(-10);
+		afterClubChange();
+		return pl;
+	}
+	function setYouthFocus (who, focus) {
+		const c = league.club, acad = ensureAcademy(c), pl = findPl(acad, who);
+		if (!pl || !YOUTH_FOCUSES.includes(focus)) { return false; }
+		pl.yFocus = focus;
+		afterClubChange();
+		return true;
+	}
+	// Mentor / extra training session for an academy youngster (once per matchday round).
+	function trainYouth (who) {
+		const c = league.club, acad = ensureAcademy(c), pl = findPl(acad, who);
+		if (!pl) { return false; }
+		const rd = league ? `${league.season}:${league.round}` : "0:0";
+		if (pl.yTrained === rd) {
+			lastDeal = `${pl.name} has already completed an extra session this round.`;
+			afterClubChange();
+			return false;
+		}
+		pl.yTrained = rd;
+		const focus = pl.yFocus && pl.yFocus !== "balanced" ? pl.yFocus : [ "pac", "sho", "pas", "def" ][Math.floor(Math.random() * 4)];
+		const room = Math.max(1, Math.round(((pl.pot || 68) - ovrOf(pl)) / 10));
+		const gain = Math.min(2, room);
+		pl[focus] = clamp((pl[focus] || 50) + gain, 1, 99);
+		pl.morale = clamp((pl.morale || 75) + 4, 0, 100);
+		lastDeal = `Mentored ${pl.name}: ${YOUTH_FOCUS_LABEL[focus] || focus.toUpperCase()} +${gain} (OVR ${ovrOf(pl)}).`;
+		afterClubChange();
+		return true;
+	}
 
 	/* The panel: a card for the cup, the awards when the season is over, and the academy. */
 	function renderExtras () {
@@ -233,18 +340,57 @@
 		}
 		const acad = ensureAcademy(league.club);
 		const ac = el("div", "lg-academy");
-		ac.append(el("h4", "", "Academy"));
-		if (!acad.length) { ac.append(el("p", "detail", "No youngsters in the academy right now. New ones come through every summer.")); }
+		const cap = typeof BENCH_MAX === "number" ? BENCH_MAX : BENCH;
+		const hdr = el("div", "acad-hdr");
+		hdr.append(el("h4", "", `Academy (${acad.length}/${ACADEMY_MAX})`));
+		const bulk = el("span", "acad-bulk");
+		const scBtn = el("button", "", "Scout youth"); scBtn.type = "button"; scBtn.disabled = acad.length >= ACADEMY_MAX;
+		scBtn.title = acad.length >= ACADEMY_MAX ? "Academy is full" : "Bring in a new 16–17yo prospect";
+		scBtn.addEventListener("click", () => scoutYouth());
+		bulk.append(scBtn);
+		if (acad.length) {
+			const canFit = cap - league.club.bench.length;
+			const paBtn = el("button", "primary", `Promote all (${acad.length})`); paBtn.type = "button";
+			paBtn.title = canFit >= acad.length
+				? `Promote all ${acad.length} youngsters to the first-team squad`
+				: `Promote all ${acad.length} youngsters (releasing weakest bench players if needed to fit ${cap} bench slots)`;
+			paBtn.addEventListener("click", () => promoteAllYouth(canFit < acad.length));
+			bulk.append(paBtn);
+		}
+		hdr.append(bulk);
+		ac.append(hdr);
+		if (!acad.length) { ac.append(el("p", "detail", "No youngsters in the academy right now. Scout new prospects above or wait for the summer intake.")); }
 		const ul = el("ul", "academy");
+		const rd = league ? `${league.season}:${league.round}` : "0:0";
 		for (const pl of acad) {
 			const li = el("li");
-			li.append(el("span", "pos", POS_LABEL[pl.pos]), el("span", "who", `${pl.name}, ${pl.age} · OVR ${ovrOf(pl)} · potential ${Math.round(pl.pot)}`));
+			const info = el("span", "who");
+			info.append(
+				el("b", "", `${pl.name}, ${pl.age}`),
+				el("span", "acad-meta", ` · OVR ${ovrOf(pl)} · POT ${Math.round(pl.pot)} · PAC ${pl.pac} SHO ${pl.sho} PAS ${pl.pas} DEF ${pl.def}`)
+			);
+			li.append(el("span", "pos", POS_LABEL[pl.pos]), info);
+			const foc = el("select", "acad-focus");
+			foc.title = "Individual training focus";
+			for (const fk of YOUTH_FOCUSES) {
+				const opt = document.createElement("option");
+				opt.value = fk; opt.textContent = YOUTH_FOCUS_LABEL[fk];
+				if ((pl.yFocus || "balanced") === fk) { opt.selected = true; }
+				foc.append(opt);
+			}
+			foc.addEventListener("change", () => setYouthFocus(pl.id, foc.value));
+			const trBtn = el("button", "", pl.yTrained === rd ? "Trained" : "Train"); trBtn.type = "button"; trBtn.disabled = pl.yTrained === rd;
+			trBtn.title = pl.yTrained === rd ? "Already trained this round" : "Run a mentoring session to boost his focused attribute";
+			trBtn.addEventListener("click", () => trainYouth(pl.id));
 			const full = league.club.bench.length >= BENCH, out = full ? promoteSwapFor(pl) : null;
 			const pr = el("button", "", full ? "Promote…" : "Promote"); pr.type = "button"; pr.disabled = full && !out;
 			pr.title = !full ? "Move him to the first-team bench" : out ? `The bench is full: he would take ${out.name}'s place` : "The bench is full";
 			pr.addEventListener("click", () => promoteYouth(pl.id));
+			const xi = el("button", "", "To XI"); xi.type = "button"; xi.disabled = league.club.bench.length >= cap;
+			xi.title = league.club.bench.length >= cap ? `Squad bench is full (${cap}/${cap})` : `Promote ${pl.name} straight into the Starting XI`;
+			xi.addEventListener("click", () => promoteYouthToXI(pl.id));
 			const rl = el("button", "", "Release"); rl.type = "button"; rl.addEventListener("click", () => releaseYouth(pl.id));
-			const acts = el("span", "acts"); acts.append(pr, rl);
+			const acts = el("span", "acts"); acts.append(foc, trBtn, pr, xi, rl);
 			li.append(acts);
 			if (promoteAsk === pl.id && out) {
 				const ask = el("div", "ask");
