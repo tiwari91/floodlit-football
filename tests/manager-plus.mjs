@@ -119,19 +119,50 @@ try {
 	check("Live touchline shout fires during play and respects cooldown",
 		shout.hasSelect && shout.firstOk && shout.cooldownWorks, JSON.stringify(shout));
 
-	// 8. UI cards render on Squad, Club, and matchday overlay
+	// 8. Phase 3: Loan recall, sell-on & buy-back clauses, and player promises
+	const p3 = await page.evaluate(() => {
+		const ff = window.__ff, lg = ff.league, c = lg.club;
+		c.budget = 25;
+		// Loan recall: simulate a loaned-out youngster and recall him
+		const loanKid = c.bTeam[0] || c.bench[0];
+		c.loanedOut = [ { pl: { ...loanKid, id: "loan_test_1", name: "L. Recall" }, to: 1, back: lg.season + 1 } ];
+		const recalled = ff.recallLoan("loan_test_1");
+		const backOnBench = c.bench.some(p => p.id === "loan_test_1");
+
+		// Sell with buy-back clause, then exercise buy-back
+		const seller = c.bench.find(p => p.id === "loan_test_1") || c.bench[0];
+		const cl = ff.sellWithClause(seller.id, "buyback");
+		const hasClause = ff.ensureClauses(c).some(x => x.id === cl.id);
+		const boughtBack = ff.exerciseBuyBack(cl.id);
+		const returnedBench = c.bench.some(p => p.name === seller.name);
+
+		// Player promise: make promise, fulfill via 2 starts
+		const pTarget = c.squad[2];
+		const m0 = pTarget.morale;
+		const pr = ff.makePromise(pTarget.id, "starts");
+		const m1 = pTarget.morale;
+		ff.tickPromises(new Set([ pTarget.id ]));
+		const notes = ff.tickPromises(new Set([ pTarget.id ]));
+		const fulfilled = notes.some(n => /Promise kept/.test(n));
+		return { recalled, backOnBench, hasClause, boughtBack, returnedBench, prOk: !!pr, lifted: m1 > m0, fulfilled };
+	});
+	check("Phase 3: Loan recall, buy-back clause & re-signing, and player promises work end-to-end",
+		p3.recalled && p3.backOnBench && p3.hasClause && p3.boughtBack && p3.returnedBench && p3.prOk && p3.lifted && p3.fulfilled, JSON.stringify(p3));
+
+	// 9. UI cards render on Squad, Club, and matchday overlay
 	const ui = await page.evaluate(() => {
 		window.__ff.renderLeague();
 		return {
 			bteamCard: !!document.querySelector(".lg-bteam"),
 			intlCard: !!document.querySelector(".lg-intlduty"),
+			phase3Card: !!document.querySelector(".lg-phase3"),
 			youthPick: !!document.getElementById("youthPick"),
 			youthPhil: !!document.getElementById("youthPhil"),
 			ovAssist: !!document.getElementById("ovAssist")
 		};
 	});
 	check("Manager Plus UI elements render on Squad, Club, and matchday overlay",
-		ui.bteamCard && ui.intlCard && ui.youthPick && ui.youthPhil && ui.ovAssist, JSON.stringify(ui));
+		ui.bteamCard && ui.intlCard && ui.phase3Card && ui.youthPick && ui.youthPhil && ui.ovAssist, JSON.stringify(ui));
 
 	check("no console errors", errs.length === 0, errs.join(" | "));
 } finally {

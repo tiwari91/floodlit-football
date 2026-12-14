@@ -1635,3 +1635,6 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 .ht-talk { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.14); }
 .ht-talk-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
 #shoutSel { background: rgba(255, 255, 255, 0.08); color: inherit; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 6px; padding: 4px 8px; font: inherit; cursor: pointer; }
+
+/* Phase 3: Loans, Clauses & Promises card */
+.lg-phase3 { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.12); }

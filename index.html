@@ -1657,6 +1657,9 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 .ht-talk { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.14); }
 .ht-talk-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
 #shoutSel { background: rgba(255, 255, 255, 0.08); color: inherit; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 6px; padding: 4px 8px; font: inherit; cursor: pointer; }
+
+/* Phase 3: Loans, Clauses & Promises card */
+.lg-phase3 { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
 </style>
 
 <main class="wrap">
@@ -8400,6 +8403,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		}
 		returnBTeamCallups();
 		simBTeamWeek(lm);
+		if (typeof tickPromises === "function") { tickPromises(played); }
+		if (typeof settleSellOnClauses === "function") { settleSellOnClauses(); }
 	}
 
 	/* --- Render B-Team & International Duty Cards on the Club Tab --- */
@@ -8502,6 +8507,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			iCard.append(iul);
 		}
 		host.append(iCard);
+		if (typeof renderPhase3Cards === "function") { renderPhase3Cards(host); }
 	}
 
 	queueMicrotask(() => {
@@ -8647,6 +8653,268 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				HT_TALKS, giveHalfTimeTalk, renderHalfTimeTalk,
 				SHOUTS, touchlineShout, resetShoutCooldown: () => { lastShoutAt = -99999; },
 				preMatchScoutReport, medicalRedZone, medicalRedZoneNote
+			});
+		}
+	});
+
+	/* ---------- Phase 3: Loan Recalls, Sell-On & Buy-Back Clauses, and Player Promises ---------- */
+
+	/* --- 1. Mid-Season Loan Recall --- */
+	function recallLoan (who) {
+		const c = league && league.club;
+		if (!c || typeof loanedOut !== "function") { return false; }
+		const list = loanedOut(c);
+		const idx = list.findIndex(L => L && L.pl && (L.pl === who || L.pl.id === who || L.pl.name === who));
+		if (idx < 0) { return false; }
+		const cap = typeof BENCH_MAX === "number" ? BENCH_MAX : BENCH;
+		if (c.bench.length >= cap) {
+			lastDeal = `First-team bench is full (${c.bench.length}/${cap}): free a slot before recalling ${list[idx].pl.name}.`;
+			afterClubChange();
+			return false;
+		}
+		const [ item ] = list.splice(idx, 1);
+		item.pl.fit = clamp(fitOf(item.pl) + 6, 40, 100);
+		c.bench.push(item.pl);
+		const from = TEAMS[item.to] ? TEAMS[item.to].name : "his loan club";
+		lastDeal = `Recalled ${item.pl.name} early from ${from} onto the first-team bench.`;
+		c.log = [ ...(c.log || []), lastDeal ].slice(-10);
+		afterClubChange();
+		return true;
+	}
+
+	/* --- 2. Sell-On (20%) & Buy-Back Clauses --- */
+	function ensureClauses (c) {
+		if (!c) { return []; }
+		if (!Array.isArray(c.clauses)) { c.clauses = []; }
+		return c.clauses;
+	}
+	function sellWithClause (who, clauseType = "sellon") {
+		const c = league && league.club;
+		if (!c || ![ "sellon", "buyback" ].includes(clauseType)) { return null; }
+		const all = [ ...c.squad, ...c.bench ];
+		const pl = findPl(all, who);
+		if (!pl) { return null; }
+		if (all.length <= (typeof LOAN_MIN_SQUAD === "number" ? LOAN_MIN_SQUAD : 14)) {
+			lastDeal = "Keep at least 14 players in your squad before selling.";
+			afterClubChange();
+			return null;
+		}
+		// Discount upfront fee slightly (10%) in exchange for a 20% sell-on or a fixed buy-back option.
+		const baseVal = valueOf(pl);
+		const fee = round1(Math.max(0.05, baseVal * 0.9));
+		const buybackPrice = round1(Math.max(fee + 0.1, baseVal * 1.45));
+		c.squad = c.squad.filter(p => p !== pl);
+		c.bench = c.bench.filter(p => p !== pl);
+		refillSquad(c);
+		c.budget = round1(c.budget + fee);
+		const cl = {
+			id: keyOf(pl),
+			pl: { ...pl },
+			kind: clauseType,
+			pct: clauseType === "sellon" ? 0.2 : 0,
+			buyback: clauseType === "buyback" ? buybackPrice : 0,
+			soldSeason: league.season,
+			soldRound: league.round,
+			paid: false
+		};
+		ensureClauses(c).push(cl);
+		const desc = clauseType === "sellon" ? "20% sell-on clause" : `buy-back at ${money(buybackPrice)}`;
+		lastDeal = `Sold ${pl.name} for ${money(fee)} with a ${desc}.`;
+		c.log = [ ...(c.log || []), lastDeal ].slice(-10);
+		afterClubChange();
+		return cl;
+	}
+	function exerciseBuyBack (id) {
+		const c = league && league.club;
+		if (!c) { return false; }
+		const clauses = ensureClauses(c);
+		const idx = clauses.findIndex(x => x.id === id && x.kind === "buyback");
+		if (idx < 0) { return false; }
+		const cl = clauses[idx];
+		const cap = typeof BENCH_MAX === "number" ? BENCH_MAX : BENCH;
+		if (c.bench.length >= cap) { lastDeal = `Bench is full (${c.bench.length}/${cap}): free a slot before buying back ${cl.pl.name}.`; afterClubChange(); return false; }
+		if (c.budget + 1e-9 < cl.buyback) { lastDeal = `Need ${money(cl.buyback)} to trigger ${cl.pl.name}'s buy-back clause.`; afterClubChange(); return false; }
+		c.budget = round1(c.budget - cl.buyback);
+		const pl = ensurePlayer({ ...cl.pl, morale: 82 });
+		// Player improved slightly while away.
+		if (pl.age <= 24 && (pl.pot || 0) > ovrOf(pl)) {
+			const k = pl.pos === "gk" ? "def" : [ "pac", "sho", "pas", "def" ][Math.floor(Math.random() * 4)];
+			pl[k] = clamp((pl[k] || 50) + 1, 1, 99);
+		}
+		c.bench.push(pl);
+		clauses.splice(idx, 1);
+		lastDeal = `Triggered buy-back clause: ${pl.name} returns for ${money(cl.buyback)}!`;
+		c.log = [ ...(c.log || []), lastDeal ].slice(-10);
+		afterClubChange();
+		return true;
+	}
+	function settleSellOnClauses () {
+		const c = league && league.club;
+		if (!c) { return 0; }
+		const clauses = ensureClauses(c);
+		let paidTotal = 0;
+		for (const cl of clauses) {
+			if (cl.kind !== "sellon" || cl.paid) { continue; }
+			// Small weekly chance after a few rounds that his new club sells him on for a profit.
+			const ageGap = (league.season - cl.soldSeason) * 38 + (league.round - cl.soldRound);
+			if (ageGap >= 4 && Math.random() < 0.06) {
+				const onward = round1(Math.max(0.2, valueOf(cl.pl) * (1.2 + Math.random() * 0.5)));
+				const cut = round1(onward * cl.pct);
+				c.budget = round1(c.budget + cut);
+				cl.paid = true;
+				paidTotal = round1(paidTotal + cut);
+				const note = `Sell-on windfall: ${cl.pl.name} moved on for ${money(onward)} — your 20% clause pays ${money(cut)}!`;
+				league.news = `${league.news || ""} ${note}`.trim();
+				c.log = [ ...(c.log || []), note ].slice(-10);
+			}
+		}
+		c.clauses = clauses.filter(cl => !cl.paid);
+		return paidTotal;
+	}
+
+	/* --- 3. Player Promises --- */
+	const PROMISES = {
+		starts: { label: "Start 2 of next 4", need: 2, games: 4 },
+		loan: { label: "Loan move soon", need: 1, games: 6 }
+	};
+	function ensurePromises (c) {
+		if (!c) { return []; }
+		if (!Array.isArray(c.promises)) { c.promises = []; }
+		return c.promises;
+	}
+	function makePromise (who, kind = "starts") {
+		const c = league && league.club;
+		if (!c || !PROMISES[kind]) { return null; }
+		const pl = findPl([ ...c.squad, ...c.bench ], who);
+		if (!pl) { return null; }
+		const list = ensurePromises(c);
+		const existing = list.find(p => p.id === keyOf(pl));
+		if (existing) { lastDeal = `You already have an active promise to ${pl.name} (${PROMISES[existing.kind].label}).`; afterClubChange(); return existing; }
+		const spec = PROMISES[kind];
+		const pr = { id: keyOf(pl), name: pl.name, kind, done: 0, need: spec.need, left: spec.games };
+		list.push(pr);
+		pl.morale = clamp((pl.morale || 70) + 8, 5, 100);
+		lastDeal = `Promised ${pl.name}: "${spec.label}" (morale +8).`;
+		c.log = [ ...(c.log || []), lastDeal ].slice(-10);
+		afterClubChange();
+		return pr;
+	}
+	function tickPromises (played) {
+		const c = league && league.club;
+		if (!c) { return []; }
+		const list = ensurePromises(c), notes = [];
+		const keep = [];
+		for (const pr of list) {
+			const pl = findPl([ ...c.squad, ...c.bench ], pr.id);
+			const outOnLoan = typeof loanedOut === "function" && loanedOut(c).some(L => L.pl && keyOf(L.pl) === pr.id);
+			if (pr.kind === "loan" && outOnLoan) {
+				notes.push(`Promise kept: ${pr.name} got his loan move.`);
+				continue;
+			}
+			if (!pl) { continue; }
+			if (pr.kind === "starts" && playedIn(played, pl)) { pr.done++; }
+			pr.left--;
+			if (pr.done >= pr.need) {
+				pl.morale = clamp((pl.morale || 70) + 6, 5, 100);
+				notes.push(`Promise kept: ${pl.name} started ${pr.done} games (morale +6).`);
+			} else if (pr.left <= 0) {
+				const drop = clubAssistStyle(c) === "man" ? 8 : 14;
+				pl.morale = clamp((pl.morale || 70) - drop, 5, 100);
+				notes.push(`Promise broken: ${pl.name} is frustrated (morale −${drop}).`);
+			} else {
+				keep.push(pr);
+			}
+		}
+		c.promises = keep;
+		if (notes.length) {
+			league.news = `${league.news || ""} ${notes.join(" ")}`.trim();
+			c.log = [ ...(c.log || []), ...notes ].slice(-10);
+		}
+		return notes;
+	}
+
+	/* --- Render Phase 3 Card (Loans, Clauses & Promises) on Club Tab --- */
+	function renderPhase3Cards (host) {
+		const c = league && league.club;
+		if (!c || !host) { return; }
+		const loans = typeof loanedOut === "function" ? loanedOut(c) : [];
+		const clauses = ensureClauses(c);
+		const promises = ensurePromises(c);
+		const card = el("div", "lg-phase3");
+		card.append(el("h4", "", "Loans, Clauses & Promises"));
+		// Loaned-out players with Recall button
+		if (loans.length) {
+			card.append(el("span", "eyebrow", `Out on loan (${loans.length})`));
+			const lul = el("ul", "academy");
+			for (const L of loans) {
+				const li = el("li");
+				const clubName = TEAMS[L.to] ? TEAMS[L.to].name : "loan club";
+				li.append(el("span", "pos", POS_LABEL[L.pl.pos]), el("span", "who", `${L.pl.name}, ${L.pl.age} at ${clubName} · OVR ${ovrOf(L.pl)}`));
+				const rb = el("button", "", "Recall"); rb.type = "button";
+				rb.addEventListener("click", () => recallLoan(L.pl.id));
+				li.append(rb);
+				lul.append(li);
+			}
+			card.append(lul);
+		}
+		// Active sell-on & buy-back clauses
+		if (clauses.length) {
+			card.append(el("span", "eyebrow", `Transfer clauses (${clauses.length})`));
+			const cul = el("ul", "academy");
+			for (const cl of clauses) {
+				const li = el("li");
+				const desc = cl.kind === "sellon" ? "20% sell-on clause active" : `Buy-back option: ${money(cl.buyback)}`;
+				li.append(el("span", "pos", POS_LABEL[cl.pl.pos]), el("span", "who", `${cl.pl.name} · OVR ${ovrOf(cl.pl)} · ${desc}`));
+				if (cl.kind === "buyback") {
+					const bb = el("button", "primary", `Buy back · ${money(cl.buyback)}`); bb.type = "button";
+					bb.disabled = c.budget + 1e-9 < cl.buyback;
+					bb.addEventListener("click", () => exerciseBuyBack(cl.id));
+					li.append(bb);
+				}
+				cul.append(li);
+			}
+			card.append(cul);
+		}
+		// Quick Sell with Clause for young bench players (age <= 24)
+		const youngBench = c.bench.filter(p => p && p.age <= 24 && !p.loan && !p.bCallup).slice(0, 3);
+		if (youngBench.length) {
+			card.append(el("span", "eyebrow", "Young squad deals & promises"));
+			const yul = el("ul", "academy");
+			for (const pl of youngBench) {
+				const li = el("li");
+				li.append(el("span", "pos", POS_LABEL[pl.pos]), el("span", "who", `${pl.name}, ${pl.age} · OVR ${ovrOf(pl)} · Morale ${pl.morale}`));
+				const acts = el("span", "acts");
+				const pBtn = el("button", "", "Promise 2/4 starts"); pBtn.type = "button";
+				pBtn.addEventListener("click", () => makePromise(pl.id, "starts"));
+				const sBtn = el("button", "", "Sell + 20% sell-on"); sBtn.type = "button";
+				sBtn.addEventListener("click", () => sellWithClause(pl.id, "sellon"));
+				const bBtn = el("button", "", "Sell + buy-back"); bBtn.type = "button";
+				bBtn.addEventListener("click", () => sellWithClause(pl.id, "buyback"));
+				acts.append(pBtn, sBtn, bBtn);
+				li.append(acts);
+				yul.append(li);
+			}
+			card.append(yul);
+		}
+		// Active promises
+		if (promises.length) {
+			card.append(el("span", "eyebrow", `Active promises (${promises.length})`));
+			const pul = el("ul", "academy");
+			for (const pr of promises) {
+				const li = el("li");
+				li.append(el("span", "who", `${pr.name}: ${PROMISES[pr.kind].label} (${pr.done}/${pr.need} done, ${pr.left} match${pr.left === 1 ? "" : "es"} left)`));
+				pul.append(li);
+			}
+			card.append(pul);
+		}
+		host.append(card);
+	}
+
+	queueMicrotask(() => {
+		if (window.__ff) {
+			Object.assign(window.__ff, {
+				recallLoan, ensureClauses, sellWithClause, exerciseBuyBack, settleSellOnClauses,
+				PROMISES, makePromise, tickPromises
 			});
 		}
 	});
