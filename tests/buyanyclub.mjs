@@ -45,15 +45,16 @@ const before = await page.evaluate(() => {
 	const F = window.__ff, c = F.league.club, li = document.querySelector("#winMarket li");
 	const name = li.querySelector(".who").textContent.split(" · ")[0], club = li.querySelectorAll(".swap")[0].textContent;
 	const id = Number([ ...document.querySelectorAll("#mkqClub option") ].find(o => o.textContent === club).value);
-	return { name, club, id, budget: c.budget };
+	return { name, club, id, budget: c.budget, size: c.squad.length + c.bench.length, ids: [ ...c.squad, ...c.bench ].map(p => p.id), rowText: li.textContent };
 });
 await page.click("#winMarket li .bids button:first-child");
-const after = await page.evaluate(([ name, id ]) => {
+const after = await page.evaluate(([ name, id, prevIds ]) => {
 	const F = window.__ff, c = F.league.club;
-	return { mine: [ ...c.squad, ...c.bench ].some(p => p.name === name), budget: c.budget, theirs: F.cpuSquad(id, F.getStr(id)).some(p => p.name === name), size: F.cpuSquad(id, F.getStr(id)).length, deal: document.getElementById("winNote").textContent };
-}, [ before.name, before.id ]);
-check("a bid at the asking price signs him: he is in your squad and the money is gone", after.mine && after.budget < before.budget, JSON.stringify(after));
-check("his club no longer has him but still has a full eleven", !after.theirs && after.size === 11, JSON.stringify(after));
+	const all = [ ...c.squad, ...c.bench ];
+	return { mine: all.some(p => p.name === name), budget: c.budget, size: all.length, keptAll: prevIds.every(pid => all.some(p => p.id === pid)), theirs: F.cpuSquad(id, F.getStr(id)).some(p => p.name === name), cpuSize: F.cpuSquad(id, F.getStr(id)).length, deal: document.getElementById("winNote").textContent };
+}, [ before.name, before.id, before.ids ]);
+check("a bid at the asking price signs him: he joins your bench without replacing anyone, and the money is gone", after.mine && after.budget < before.budget && after.size === before.size + 1 && after.keptAll && /Joins your bench/.test(before.rowText) && !/Replaces /.test(before.rowText), JSON.stringify({ before: { size: before.size }, after }));
+check("his club no longer has him but still has a full eleven", !after.theirs && after.cpuSize === 11, JSON.stringify(after));
 check("the signing is announced", /Signed/.test(after.deal));
 
 // A cheeky offer can be turned down and the price rises, through the same rules as the market (the best may be at a club abroad: 18q).

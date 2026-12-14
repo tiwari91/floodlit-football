@@ -135,6 +135,7 @@
 				const peak = 0.5 - 0.1 * jogK - 0.12 * runK, k = Math.log(0.5) / Math.log(peak);
 				y = ANK3 + hr0 * (1 - smooth3(clamp(sv / 0.25, 0, 1))) + lift * Math.sin(Math.PI * Math.pow(sv, k));
 				toe = lerp3(-0.3 - 0.2 * jogK - 0.3 * runK, 0.08 + 0.22 * (1 - jogK), smooth3(sv)) * mov;
+				if (toe < 0) { y = Math.max(y, ANK3 - 3.4 * Math.sin(toe)); }
 			}
 			let x = al * ux + (o.fwd ? o.fwd[i] : 0), z = sgn * (HIP_W3 + wide) + al * uz;
 			y += o.lift ? o.lift[i] : 0; if (o.toe) { toe += o.toe[i]; }

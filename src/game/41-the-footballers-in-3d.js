@@ -1669,6 +1669,33 @@
 			const w = cel, sway = rm ? 0 : Math.sin(idle * 1.2) * 0.1;
 			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.25 + (i ? -1 : 1) * sway, w); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 1.55, w); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.12, w); r.ha[i].rotation.y = lerp3(r.ha[i].rotation.y, -OUT3(i) * 1.2, w); }
 			r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.16, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.3, w); r.chest.rotation.y += sway * 0.5 * w;
+		} else if (cel > 0 && fall < 0 && ck === 10) {
+			// Iconic jump-spin power leap: in the air he tucks and twists, then lands in a wide power stance,
+			// arms swept down and back, chest out, roaring at the crowd.
+			const w = cel;
+			if (jump > 0) {
+				const j = clamp(jump / JUMP, 0, 1), spin = rm ? 0 : Math.sin(j * Math.PI) * 1.4;
+				r.hips.rotation.y += spin * w;
+				for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 2.2, w); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.7, w); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 1.1, w); }
+				r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.22, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.35, w);
+			} else {
+				const pulse = rm ? 0 : Math.sin(idle * 4) * 0.05;
+				for (let i = 0; i < 2; i++) {
+					r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, -0.55 + pulse, w);
+					r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.95, w);
+					r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.18, w);
+					r.hip[i].rotation.x = (i ? 1 : -1) * 0.22 * w;
+					r.kn[i].rotation.z -= 0.32 * w;
+				}
+				r.hips.position.y -= 1.1 * w;
+				r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.26, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.42, w);
+			}
+		} else if (cel > 0 && fall < 0 && ck === 11) {
+			// Cupping the ear to the crowd: right hand behind the ear listening to the roar, left arm wide inviting more noise.
+			const w = cel, sway = rm ? 0 : Math.sin(idle * 1.8) * 0.1;
+			r.sh[1].rotation.z = lerp3(r.sh[1].rotation.z, 1.35, w); r.sh[1].rotation.x = lerp3(r.sh[1].rotation.x, OUT3(1) * 0.65, w); r.el[1].rotation.z = lerp3(r.el[1].rotation.z, 2.35, w);
+			r.sh[0].rotation.z = lerp3(r.sh[0].rotation.z, 0.25 + sway, w); r.sh[0].rotation.x = lerp3(r.sh[0].rotation.x, OUT3(0) * 1.45, w); r.el[0].rotation.z = lerp3(r.el[0].rotation.z, 0.2, w);
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.08, w); r.neck.rotation.x = lerp3(r.neck.rotation.x, -0.22, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.15, w);
 		} else if (cel > 0 && fall < 0 && ck === 5) {
 			// A brace or a hat-trick: both arms straight up, pointing to the sky, head back.
 			const w = cel, pt = rm ? 0 : Math.sin(idle * 1.5) * 0.06;

@@ -195,7 +195,7 @@
 			const amber = 0xf2b52e;
 			const mk = {
 				pass: flat3D(g.ring, 0xffffff, 0.8), me: flat3D(g.ring, amber, 0.95), meFill: flat3D(g.disc, amber, 0.2), arrow: flat3D(g.arrow, amber, 1),
-				cone: new THREE.Mesh(g.cone, mat3D("#f2b52e", false)), offside: flat3D(g.box, 0xde4f5a, 0.55), fk: flat3D(g.thinRing, 0xffffff, 0.5),
+				cone: new THREE.Mesh(g.cone, mat3D("#f2b52e", false)), offside: flat3D(g.box, 0xde4f5a, 0.36), fk: flat3D(g.thinRing, 0xffffff, 0.5),
 				wall: flat3D(g.box, 0xffffff, 0.8), keeper: flat3D(g.thinRing, 0xffffff, 0.3), tut: flat3D(g.ring, amber, 0.9), tutFill: flat3D(g.disc, amber, 0.25),
 				next: flat3D(g.ring, 0xffffff, 0.42)
 			};

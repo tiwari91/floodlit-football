@@ -31,7 +31,7 @@
 	const askOf = pl => (Number.isFinite(pl.ask) ? pl.ask : priceOf(pl));
 	const permitOk = pl => !(MARKETS[pl.region] && MARKETS[pl.region].permit) || ovrOf(pl) >= PERMIT_OVR;
 
-	const BENCH = 7, BENCH_POS = [ "gk", "def", "def", "mid", "mid", "fwd", "fwd" ];
+	const BENCH = 7, BENCH_MAX = 14, BENCH_POS = [ "gk", "def", "def", "mid", "mid", "fwd", "fwd" ];
 	function newClub () {
 		const names = SURNAMES.slice().sort(() => Math.random() - 0.5);
 		const nm = i => `${String.fromCharCode(65 + Math.floor(Math.random() * 26))}. ${names[i % names.length]}`;
@@ -54,7 +54,7 @@
 		if (!Array.isArray(c.squad) || c.squad.length !== POS_OF_SLOT.length) { c.squad = fresh.squad; }
 		c.squad = c.squad.map((pl, i) => (okPlayer(pl, i) ? pl : fresh.squad[i]));
 		const okBench = pl => pl && typeof pl.name === "string" && POS_LABEL[pl.pos] && [ "pac", "sho", "pas", "def" ].every(k => Number.isFinite(pl[k]));
-		c.bench = Array.isArray(c.bench) ? c.bench.filter(okBench).slice(0, BENCH) : fresh.bench;
+		c.bench = Array.isArray(c.bench) ? c.bench.filter(okBench).slice(0, BENCH_MAX) : fresh.bench;
 		if (!Number.isFinite(c.budget)) { c.budget = fresh.budget; }
 		c.upgrades = Object.assign({ training: 0, coaching: 0, defence: 0 }, c.upgrades || {});
 		if (!Array.isArray(c.market)) { c.market = fresh.market; }
@@ -154,20 +154,10 @@
 
 	const windowOpen = () => !!league && !!league.club && (league.round === 0 || league.round === JANUARY || league.round >= league.fixtures.length);
 
-	// The squad slot a new signing takes: the weakest at that position, preferring
-	// slots the league's format actually puts on the pitch.
-	// Where a new signing goes: onto the bench if there is room, otherwise in place
-	// of the weakest player at that position (bench first, then the starters).
-	function signingTarget (pos) {
+	// Where a new signing goes: straight onto the bench/reserves (up to BENCH_MAX), never forcibly
+	// replacing or selling an existing squad player.
+	function signingTarget () {
 		const c = league.club;
-		if (c.bench.length < BENCH) { return { list: "bench", i: c.bench.length, out: null }; }
-		// The weakest man in that position anywhere in the squad makes way, bench or eleven, so a second
-		// signing never pushes out the first one just because he was the only one of his kind on the bench.
-		const cands = [];
-		c.bench.forEach((pl, i) => { if (pl.pos === pos) { cands.push({ list: "bench", i, pl }); } });
-		c.squad.forEach((pl, i) => { if (pl.pos === pos) { cands.push({ list: "squad", i, pl }); } });
-		if (!cands.length) { c.bench.forEach((pl, i) => cands.push({ list: "bench", i, pl })); }
-		const w = cands.reduce((a, b) => (ovrNow(b.pl) < ovrNow(a.pl) ? b : a));
-		return { list: w.list, i: w.i, out: w.pl };
+		return { list: "bench", i: c.bench.length, out: null, full: c.bench.length >= BENCH_MAX };
 	}
 

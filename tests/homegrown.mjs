@@ -43,16 +43,23 @@ check("an under-21 from abroad goes through: under-21s don't count", young.inSqu
 const full = await note();
 check("the note says the places are full", /12 of 12 places.*full/.test(full), full.slice(-200));
 
-// An older save already over the limit may still swap one for one.
+// A squad already over the limit cannot add another senior foreign player (buying adds to the bench, never forces a swap),
+// but can still sign a homegrown player.
 const over = await page.evaluate(() => {
 	const F = window.__ff, c = F.league.club;
 	[ ...c.squad, ...c.bench ].forEach(pl => { pl.nat = "BRA"; pl.age = 27; pl.academy = false; });
 	while (c.bench.length < 7) { c.bench.push({ ...c.squad[1], name: "Spare " + c.bench.length }); }
+	const before = c.squad.length + c.bench.length;
 	const pl = c.market[0]; pl.nat = "ARG"; pl.age = 26; delete pl.cpuClub; delete pl.cpuSlot;
-	const name = pl.name; F.signPlayer(0);
-	return { inSquad: [ ...c.squad, ...c.bench ].some(p => p.name === name) };
+	const foreignName = pl.name; F.signPlayer(0);
+	const blockedForeign = ![ ...c.squad, ...c.bench ].some(p => p.name === foreignName) && c.squad.length + c.bench.length === before;
+	const pl2 = c.market[0]; pl2.nat = "ENG"; pl2.age = 26; delete pl2.cpuClub; delete pl2.cpuSlot;
+	const homeName = pl2.name; F.signPlayer(0);
+	const addedHome = [ ...c.squad, ...c.bench ].some(p => p.name === homeName) && c.squad.length + c.bench.length === before + 1;
+	if (addedHome) { const i = c.bench.findIndex(p => p.name === homeName); if (i >= 0) { c.bench.splice(i, 1); } }
+	return { blockedForeign, addedHome };
 });
-check("a squad already over the limit can still replace one foreign player with another", over.inSquad, JSON.stringify(over));
+check("a squad already over the limit blocks another senior foreign signing but allows a homegrown addition", over.blockedForeign && over.addedHome, JSON.stringify(over));
 
 // Academy graduates are homegrown whatever their passport: one more of them frees a place.
 const acad = await page.evaluate(() => { const F = window.__ff, c = F.league.club, before = [ ...c.squad, ...c.bench ].filter(p => p.age > 21 && !p.academy).length; c.squad[2].academy = true; F.renderLeagueTest(); const t = [ ...document.querySelectorAll("[role=tab]") ].find(x => /^Transfers/i.test(x.textContent.trim())); t.click(); return { before, note: document.getElementById("winNote").textContent }; });

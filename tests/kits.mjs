@@ -53,8 +53,8 @@ try {
 		return { opp: o.color, opp2: o.color2, kit: F.kits[1].outfield, second: F.kits[1].second, cssOpp: cs.getPropertyValue("--opp").trim(), left: chip("l"), right: chip("r"), you: F.kits[0].outfield, youCss: cs.getPropertyValue("--you-kit").trim(), home: fx.home };
 	}, fx);
 	const oppChip = live.home ? live.right : live.left;
-	check("the opponent plays in the file's shirt and second colour", live.kit === live.opp && live.second === live.opp2 && live.cssOpp === live.opp, JSON.stringify(live));
-	check("the scoreboard chip is the opponent's own shirt", oppChip === rgb(live.opp), JSON.stringify({ oppChip, want: rgb(live.opp) }));
+	check("the opponent plays in its home kit at home, or its away kit when visiting you", live.home ? (live.kit !== live.opp && live.cssOpp === live.kit) : (live.kit === live.opp && live.second === live.opp2 && live.cssOpp === live.opp), JSON.stringify(live));
+	check("the scoreboard chip matches the opponent's match shirt", oppChip === rgb(live.kit), JSON.stringify({ oppChip, want: rgb(live.kit) }));
 
 	// The file's ground names: the pre-match card, the line-ups header, the kick-off welcome, fixtures and club cards.
 	const venue = await page.evaluate(fx => {
@@ -77,6 +77,15 @@ try {
 		return { r, kit: F.kits[0].outfield, second: F.kits[0].second, css: cs.getPropertyValue("--you-kit").trim(), bar: getComputedStyle(document.getElementById("bugFill")).backgroundColor };
 	}, fx);
 	check("your kit is your club's own colours, and the momentum bar wears them", mine.r && mine.r.ok && mine.kit === "#2e8b57" && mine.second === "#ffe4b5" && mine.css === "#2e8b57" && mine.bar === rgb("#2e8b57"), JSON.stringify(mine));
+
+	// Home vs away kits: even with no colour clash, the away side wears its away kit (distinct from its home kit).
+	const homeAway = await page.evaluate(() => {
+		const F = window.__ff, them = { name: "Distinct Test", short: "Dist", color: "#2a4dd0", color2: "#e8f86a", str: 3 };
+		F.setOpponent(them, true); const atHome = { you: F.kits[0].outfield, them: F.kits[1].outfield };
+		F.setOpponent(them, false); const away = { you: F.kits[0].outfield, them: F.kits[1].outfield };
+		return { atHome, away };
+	});
+	check("home and away kits are distinct even without a colour clash", homeAway.atHome.you === "#2e8b57" && homeAway.atHome.them !== "#2a4dd0" && homeAway.away.them === "#2a4dd0" && homeAway.away.you !== "#2e8b57", JSON.stringify(homeAway));
 
 	// A clash: the away side changes to its second kit.
 	const clash = await page.evaluate(() => {

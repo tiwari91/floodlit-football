@@ -693,7 +693,7 @@
 	// Which shot the broadcast is on: wide from the gantry between the action, tight behind a
 	// set piece, otherwise following the ball along the near stand.
 	const BOSS_FOV3 = 15, CELEB_FOV3 = 12;   // the manager's run and the celebration: long lenses
-	const FOLLOW_FOV = 34, FOLLOW_H3 = 0.36, FOLLOW_BACK3 = 0.74, FOLLOW_DEPTH3 = 0.45;   // the gameplay camera's lens, height and distance back (shares of the pitch's depth), and how far it follows the ball across
+	const FOLLOW_FOV = 32, FOLLOW_H3 = 0.175, FOLLOW_BACK3 = 0.4, FOLLOW_DEPTH3 = 0.75;   // the close 3D camera: lower and closer than TV broadcast, tracking the ball across the pitch
 	// The kick-off sweep: at the start of each half the camera swings in from high over a corner of
 	// the ground and comes down to the broadcast position while the 3-2-1 runs, arriving with the
 	// whistle. Not with reduced motion.
@@ -1018,7 +1018,7 @@
 			}
 			if (offsideOn()) {
 				const line = offsideLine(0);
-				if (line > FW / 2 + 1) { mk.offside.visible = true; mk.offside.position.set(WX(line), 0.4, FH / 2); mk.offside.scale.set(2.2, 0.5, FH); }
+				if (line > FW / 2 + 1) { mk.offside.visible = true; mk.offside.position.set(WX(line), 0.4, FH / 2); mk.offside.scale.set(1.6, 0.5, FH); }
 			}
 		}
 		if (setPiece && setPiece.kind === "free" && ball.owner === setPiece.taker) {
@@ -1133,9 +1133,11 @@
 			if (p.team !== 0 || p === me || p === card || p === sm || !p.num) { continue; }
 			const q = proj3D(p.x, p.y, 42);
 			if (!q) { continue; }
-			ctx.globalAlpha = 0.85; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(8, 12, 10, 0.85)"; ctx.fillStyle = "#ffffff";
+			ctx.globalAlpha = 0.9; ctx.lineWidth = 4; ctx.strokeStyle = "rgba(5, 9, 7, 0.92)"; ctx.fillStyle = "#ffffff";
+			ctx.shadowColor = "rgba(0, 0, 0, 0.72)"; ctx.shadowBlur = 4;
 			ctx.strokeText(String(p.num), q.x, q.y); ctx.fillText(String(p.num), q.x, q.y);
 		}
+		ctx.shadowBlur = 0;
 		ctx.globalAlpha = 1;
 		if (!card) { return; }
 		const q = proj3D(card.x, card.y, 46);

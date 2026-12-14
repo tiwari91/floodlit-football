@@ -480,7 +480,7 @@
 			// Not while you are steering your man for it and he is in the race (under half a second behind): it took control
 			// off you mid-run, a fifth of a second before the ball got to the team-mate. He is yours when he touches it
 			// (gainBall). Well behind, you still get the team-mate early.
-			const racing = steeringNow() && ct - nt < 30;
+			const racing = steeringNow() && ct - nt < 36;
 			if (near && !racing && nt <= NEAR_BALL && ct >= 14 && ct - nt > 10) {
 				best = near; hold = AUTO_HOLD; kind = "near";
 			} else if (autoSwitchMode === "aggressive") {

@@ -174,7 +174,7 @@
 
 	// Players have weight: they build up to speed over about half a second, and brake or
 	// turn harder than they accelerate. Wet or muddy grass takes some grip away.
-	const ACC_AI = 0.1, ACC_YOU = 0.24;
+	const ACC_AI = 0.095, ACC_YOU = 0.22;
 	// turn: how much of his push he can put sideways at speed (higher turns tighter).
 	function movePlayer (p, dvx, dvy, grip = cond.grip, accMax = ACC_AI, turn = 0.55) {
 		let ax = (dvx - p.vx) * grip, ay = (dvy - p.vy) * grip;
@@ -613,8 +613,8 @@
 				// About 7.3 m/s jogging and 10 flat out. The ball slows you less at a sprint, so a
 				// sprinting dribbler edges away from a chaser but a sprinting defender runs him down.
 				const onBall = ball.owner === p ? (0.88 + 0.04 * p.sprintAmt) / 0.88 : 1;
-				// Without the ball he runs a touch quicker than a dribbler, so a chase is a chase.
-				let spd = BASE_SPD * ((ball.owner === p ? 0.88 : 0.94) + 0.34 * p.sprintAmt) * spdMul * onBall;
+				// Calm broadcast pace when jogging, with a clear sprint gear when holding sprint.
+				let spd = BASE_SPD * ((ball.owner === p ? 0.88 : 0.92) + (ball.owner === p ? 0.34 : 0.36) * p.sprintAmt) * spdMul * onBall;
 				if (setPiece && setPiece.taker === p && ball.owner === p) { spd = 0; }   // at a set piece the arrows only aim
 				if (p.role === "gk" && ball.owner === p) {
 					spd = 0;   // keeper with the ball: aim with the arrows, then S / W / Q / D
@@ -740,9 +740,9 @@
 				// Pace grows with how far he is from where he wants to be, never the whole side flat out
 				// at once; each player has his own work rate on top.
 				const work = p.work || (p.work = 0.88 + ((p.idx * 37 + p.team * 11) % 7) * 0.03);
-				let effort = clamp((ours ? 0.66 : 0.6) + off / 420, 0.6, 0.94) * work;
-				if (near > 520 && off < 90) { effort = Math.min(effort, 0.62); }
-				if (near < 240) { effort = Math.max(effort, 0.9 * work); }
+				let effort = clamp((ours ? 0.62 : 0.58) + off / 430, 0.58, 0.92) * work;
+				if (near > 520 && off < 90) { effort = Math.min(effort, 0.58); }
+				if (near < 240) { effort = Math.max(effort, 0.88 * work); }
 				if (manMarks(p)) { effort = Math.max(effort, (off > 50 ? 1 : 0.82) * work); }
 				const kd = planKind(p), pr = rel(p.team, p.x);
 				if (kd === "coverline" || (kd === "screen" && off > 60)) { effort = Math.max(effort, 0.97); }
@@ -989,7 +989,8 @@
 						if (C.style === 7 && T > 40 && typeof benchFront === "function") { const f = benchFront(sc); if (f !== null && Math.abs(f - p.x) < 140) { tx = f; ty = FH - BENCH_HUDDLE3; } }   // he meets them out on the grass
 						if (Math.hypot(tx - p.x, ty - p.y) < (C.style === 9 ? 34 : 40) || T > (C.style === 7 ? 300 : C.style === 9 ? 240 : 140)) {
 							C.posedAt = T;
-							if (sc === homeSide || C.style === 7) { roar(0.6); }
+							if (C.style === 10) { p.jump = Math.round(JUMP * 1.25); }   // iconic jump-spin power leap!
+							if (sc === homeSide || C.style === 7 || C.style === 10) { roar(C.style === 10 ? 0.85 : 0.6); }
 						}
 					}
 					p.celebK = C.posedAt < 0 && C.style !== 2 && C.style !== 6 ? 0 : C.style === 7 ? 5 : C.style === 9 ? 0 : C.style;   // (9: arms round his mate, below)   // at the bench: both arms to the sky   // the aeroplane and the shirt over the head are run, the rest are struck on arrival
@@ -1016,7 +1017,7 @@
 					// Far off, they run to where he is going (he may be off to the fans or the bench), not where he is.
 					const lead = d > 120 ? Math.min(90, d / (BASE_SPD * 1.6)) * 0.85 : 0;
 					if (d > 36) { tx = clamp(hero.x + hero.vx * lead, CELEB_EDGE, FW - CELEB_EDGE); ty = clamp(hero.y + hero.vy * lead, CELEB_EDGE, FH - CELEB_EDGE); spd = BASE_SPD * (d > 120 ? (wild ? 1.85 : 1.75) : 0.9); }   // (1.45 before: most of them were still on their way when the replay cut in)
-					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 20 : 120) && !(p.jump > 0) && Math.random() < (wild ? 0.03 : 0.012)) { p.jump = JUMP; }
+					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 16 : C.posedAt >= 0 ? C.posedAt + 10 : 100) && !(p.jump > 0) && Math.random() < (wild ? 0.045 : 0.022)) { p.jump = JUMP; }
 				}
 			} else if (scored) {   // their keeper wanders out of his goal
 				tx = p.bx + (p.team === 0 ? 30 : -30); ty = p.by; spd = BASE_SPD * 0.3;
@@ -1104,8 +1105,8 @@
 			// The man who set it up: the team-mate he got the ball from, within the last ten seconds.
 			const assister = !own0 && hero.gotFrom && players.includes(hero.gotFrom) && hero.gotFrom !== hero && hero.gotFrom.team === scorer && hero.gotFrom.role !== "gk" && frame - (hero.gotAt || -1e9) < 600 ? hero.gotFrom : null;
 			if (plan.mood === "standard" || plan.mood === "opener") {
-				// 1 knee slide, 2 aeroplane, 3 fist pump, 4 badge, 8 arms wide to the fans, 9 straight to the man who set it up.
-				const pool = [ 1, 2, 3, 4, 8 ].concat(assister ? [ 9, 9 ] : []);
+				// 1 knee slide, 2 aeroplane, 3 fist pump, 4 badge, 8 arms wide to the fans, 9 run to assister, 10 jump-spin power leap, 11 cup ear to the crowd.
+				const pool = [ 1, 2, 3, 4, 8, 10, 11 ].concat(assister ? [ 9, 9 ] : []);
 				style = pool[Math.floor(Math.random() * pool.length)];
 				if (style === lastCelebStyle) { style = pool[(pool.indexOf(style) + 1) % pool.length]; }
 				lastCelebStyle = style;

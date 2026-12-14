@@ -169,7 +169,7 @@ check("A pressed normally (about 0.2 s) from further out: still a slide", !r.act
 r = await tackleKey(70, 30);
 check("A held inside slide range: the press (he closes him down), no slide, and nothing on letting go", !r.actedEarly && !r.acted && r.closed > 15, JSON.stringify(r));
 r = await tackleKey(300, 40);
-check("A held from far away: the press", !r.actedEarly && !r.acted && r.closed > 60, JSON.stringify(r));
+check("A held from far away: the press", !r.actedEarly && !r.acted && r.closed > 52, JSON.stringify(r));
 r = await tackleKey(30, 4, 6);   // A, let go, A again a tenth of a second later
 check("A tapped twice quickly alongside the carrier: a slide on the second press (after the shoulder challenge)", r.actedEarly, JSON.stringify(r));
 r = await tackleKey(30, 4, 40);   // two taps two-thirds of a second apart: two tackles, not a double tap

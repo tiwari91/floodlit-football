@@ -32,12 +32,15 @@ await page.evaluate(() => { const c = window.__ff.league.club; c.budget = 60; [ 
 await search("n:ESP");
 const buy = await page.evaluate(async () => {
 	const F = window.__ff, c = F.league.club;
+	const beforeIds = [ ...c.squad, ...c.bench ].map(p => p.id);
 	const li = [ ...document.querySelectorAll("#winMarket li") ].find(x => x.querySelector(".bids") && /Abroad: Spain/.test(x.textContent));
+	const rowText = li.textContent;
 	const who = li.querySelector(".who").textContent.split(" · ")[0];
 	li.querySelector(".bids button").click(); await new Promise(r => setTimeout(r, 300));
-	return { who, signed: [ ...c.squad, ...c.bench ].some(p => p.name === who), note: document.getElementById("winNote").textContent.slice(0, 160) };
+	const all = [ ...c.squad, ...c.bench ];
+	return { who, signed: all.some(p => p.name === who), grew: all.length === beforeIds.length + 1, keptAll: beforeIds.every(id => all.some(p => p.id === id)), noReplace: /Joins your bench/.test(rowText) && !/Replaces /.test(rowText), note: document.getElementById("winNote").textContent.slice(0, 160) };
 });
-check("a bid at the asking price signs him from Spain", buy.signed, JSON.stringify(buy));
+check("a bid at the asking price signs him from Spain onto your bench without replacing anyone", buy.signed && buy.grew && buy.keptAll && buy.noReplace, JSON.stringify(buy));
 const again = await search("n:ESP", buy.who);
 check("once he's yours he no longer shows in the search", again.rows.length === 0, JSON.stringify(again.rows.slice(0, 1)));
 

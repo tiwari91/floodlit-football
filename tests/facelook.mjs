@@ -100,8 +100,9 @@ check("the hair carries the skin colour under it", r.hairSkin);
 // lamps are high; the column shone, the skin under it did not) and the ring showed as an edge across the neck.
 const sp = await ctx.newPage();
 const join = async (page, ko, view) => {
+	await page.bringToFront();
 	await page.addStyleTag({ content: "#pitchwrap > :not(canvas) { visibility: hidden !important; }" });   // the line-ups and the buttons lie over the picture
-	await page.waitForFunction(() => window.__ff.freeze <= 0); await page.waitForTimeout(1500);   // (and the kick-off's GO has gone from the picture)
+	await page.waitForFunction(() => window.__ff.freeze <= 0, null, { polling: 100 }); await page.waitForTimeout(1500);   // (and the kick-off's GO has gone from the picture)
 	const pts = await page.evaluate(async back => {
 		const F = window.__ff, G = F.G3, T = window.THREE;
 		F.hold = true;

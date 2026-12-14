@@ -369,6 +369,7 @@
 	function bidFor (i, low) {
 		const c = league.club, pl = c.market[i];
 		if (!pl || !windowOpen() || !permitOk(pl) || pl.bids < 0) { return; }
+		if (c.bench.length >= BENCH_MAX) { lastDeal = `Your squad is full (${POS_OF_SLOT.length + BENCH_MAX} players): sell or release someone first.`; afterClubChange(); return; }
 		const ask = askOf(pl), offer = low ? round1(ask * 0.8) : ask;
 		if (c.budget + 1e-9 < offer || c.budget < 0) { return; }
 		if (low) {
@@ -436,25 +437,25 @@
 	function signPlayer (i, offer) {
 		const c = league.club, pl = c.market[i];
 		if (!pl || !windowOpen()) { return; }
+		if (c.bench.length >= BENCH_MAX) { lastDeal = `Your squad is full (${POS_OF_SLOT.length + BENCH_MAX} players): sell or release someone first.`; afterClubChange(); return; }
 		const cpuFrom = Number.isInteger(pl.cpuClub) ? { id: pl.cpuClub, slot: pl.cpuSlot } : null;
 		if (cpuFrom && !cpuMatch(cpuSquad(cpuFrom.id, getStr(cpuFrom.id))[cpuFrom.slot], pl)) { c.market.splice(i, 1); lastDeal = `${pl.name} is no longer at ${TEAMS[cpuFrom.id].name}.`; afterClubChange(); return; }
 		const price = Number.isFinite(offer) ? offer : askOf(pl);
 		if (c.budget + 1e-9 < price || c.budget < 0) { return; }
 		const no = typeof signRefusal === "function" ? signRefusal(pl, c, price) : null;
 		if (no) { lastDeal = no.why; addIssue("signing", pl, no.why, { offer: no.offer }); afterClubChange(); return; }
-		const hgNo = typeof hgRefusal === "function" ? hgRefusal(pl, signingTarget(pl.pos).out) : null;   // the homegrown rule (18n)
+		const hgNo = typeof hgRefusal === "function" ? hgRefusal(pl, null) : null;   // the homegrown rule (18n)
 		if (hgNo) { lastDeal = hgNo; afterClubChange(); return; }
 		const m = MARKETS[pl.region];
 		pl.adapt = m ? Math.max(0, m.adapt - staffLvl(c, "scout") * 0.5) : 0;
 		delete pl.ask; delete pl.bids; delete pl.from; delete pl.scouted; delete pl.cpuClub; delete pl.cpuSlot; delete pl.abroad;
 		if (cpuFrom) { backfillCpu(cpuFrom.id, cpuFrom.slot); }
-		const tgt = signingTarget(pl.pos), out = tgt.out, fee = out ? round1(priceOf(out) * 0.5) : 0;
-		c.budget = round1(c.budget - price + fee);
-		c[tgt.list][tgt.i] = pl;
+		c.budget = round1(c.budget - price);
+		c.bench.push(pl);
 		c.market.splice(i, 1);
 		picked = null;
-		lastDeal = (out ? `Signed ${pl.name} for ${money(price)}; ${out.name} left for ${money(fee)}.` : `Signed ${pl.name} for ${money(price)}, straight onto the bench.`) + (pl.adapt > 0 ? ` He'll need a few games to settle.` : "");
-		league.club.log = [ ...(league.club.log || []), `Signed ${pl.name} (${pl.nat}) for ${money(price)}${out ? `; ${out.name} (${ovrNow(out)}) left for ${money(fee)}` : ""}` ].slice(-10);
+		lastDeal = `Signed ${pl.name} for ${money(price)}, straight onto the bench.` + (pl.adapt > 0 ? " He'll need a few games to settle." : "");
+		league.club.log = [ ...(league.club.log || []), `Signed ${pl.name} (${pl.nat}) for ${money(price)}` ].slice(-10);
 		afterClubChange();
 	}
 

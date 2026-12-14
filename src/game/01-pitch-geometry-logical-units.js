@@ -4,7 +4,7 @@
 	// (fitView), rather than the same view blown up.
 	let VW = 1072, VH = 648;
 	const NET = 30;                     // goal depth
-	const BASE_SPD = 2.5;
+	const BASE_SPD = 2.32;
 	const KICKOFF_FREEZE = 90;          // 3-2-1 countdown, 30 frames per number
 	const MANUAL_LOCK = 150;            // frames a manual switch (S) overrides auto-switch: 2.5 s, or until possession changes
 	const AUTO_HOLD = 30;               // least frames between auto-switches (0.5 s)

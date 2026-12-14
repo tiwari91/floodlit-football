@@ -314,7 +314,7 @@
 		const group = t => { const tr = el("tr", "grp"), td = el("td", "", t); td.colSpan = 9; tr.append(td); sq.append(tr); };
 		group(five ? `Starting ${league.fmt === "6" ? "six" : "five"}, ${shapeOf(league.fmt).label} (greyed players sit out)` : `Starting eleven, ${shapeOf(league.fmt).label}`);
 		c.squad.forEach((pl, i) => row(pl, "squad", i));
-		group(`Bench (${c.bench.length} of ${BENCH})`);
+		group(`Bench (${c.bench.length} of ${BENCH_MAX})`);
 		c.bench.forEach((pl, i) => row(pl, "bench", i));
 		const ar = $("autoRot"), on = !!c.autoRotate;
 		ar.textContent = on ? "Auto-rotate on" : "Auto-rotate off";
@@ -367,12 +367,12 @@
 			sc.disabled = !(c.scoutLeft > 0) || !assistShortlist(c).some(x => x.est); sc.addEventListener("click", () => scoutShortlist());
 			acts.append(buy, sc);
 		}
+		const sqFull = c.bench.length >= BENCH_MAX, sqFullMsg = `Squad full (${POS_OF_SLOT.length + BENCH_MAX}/${POS_OF_SLOT.length + BENCH_MAX}): sell or release a player first`;
 		if (open && mkTab === "search") {
 			acts.append(...searchForm());
-			const res = searchAnyClub(mkQ), canBuy = open && c.budget >= 0;
+			const res = searchAnyClub(mkQ), canBuy = open && c.budget >= 0 && !sqFull;
 			res.slice(0, SEARCH_SHOW).forEach(r => {
 				const pl = r.pl, held = r.held, ok = !held || held.bids === undefined || held.bids >= 0, li = el("li");
-				const tgt = signingTarget(pl.pos), out = tgt.out;
 				li.append(el("span", "pos", POS_LABEL[pl.pos]), el("span", "who", `${pl.name} · ${pl.age} · ${pl.nat}`));
 				const btns = el("span", "bids"), low = round1(r.ask * 0.8);
 				const b = el("button", "", `Bid ${money(r.ask)}`); b.type = "button"; b.disabled = !canBuy || !ok || c.budget + 1e-9 < r.ask;
@@ -384,7 +384,7 @@
 				li.append(el("span", "swap", `${r.abroad ? r.abroad.name : TEAMS[r.id].name}${ok ? "" : " · talks broken off"}`));
 				if (r.abroad) { li.append(el("span", "swap", `Abroad: ${NATIONS[r.abroad.nat] ? NATIONS[r.abroad.nat][0] : r.abroad.nat}${NATIONS[r.abroad.nat] && MARKETS[NATIONS[r.abroad.nat][1]] && MARKETS[NATIONS[r.abroad.nat][1]].permit ? ` · work permit needed (${PERMIT_OVR}+)` : ""}`)); }
 				else if (!league.members.includes(r.id)) { li.append(el("span", "swap", "Plays in the division below")); }
-				li.append(el("span", "swap", out ? `Replaces ${out.name} (${ovrNow(out)}), sold for ${money(round1(priceOf(out) * 0.5))}` : "Joins your bench"));
+				li.append(el("span", "swap", sqFull ? sqFullMsg : "Joins your bench"));
 				mk.append(li);
 			});
 			const li = el("li"); li.append(el("span", "swap", res.length ? `${res.length} player${res.length === 1 ? "" : "s"} found${res.length > SEARCH_SHOW ? `: showing the best ${SEARCH_SHOW}, narrow the search to see the rest` : ""}.` : "Nobody matches: loosen the filters.")); mk.append(li);
@@ -392,15 +392,15 @@
 		const entries = mkTab === "search" ? [] : shortlist ? shortlist.map(x => [ c.market[x.i], x.i, x ]) : c.market.map((pl, i) => [ pl, i, null ]).filter(([ pl ]) => mkTab === "all" || (pl.region || "home") === mkTab);
 		entries.forEach(([ pl, i, pick ]) => {
 			ensurePlayer(pl);
-			const ask = askOf(pl), tgt = signingTarget(pl.pos), out = tgt.out, rr = ratingRange(pl), ok = permitOk(pl), talks = pl.bids >= 0 || pl.bids === undefined;
+			const ask = askOf(pl), rr = ratingRange(pl), ok = permitOk(pl), talks = pl.bids >= 0 || pl.bids === undefined;
 			const li = el("li");
 			li.append(el("span", "pos", POS_LABEL[pl.pos]), el("span", "who", `${pl.name} · ${pl.age} · ${pl.nat}${typeof isHomegrown === "function" && isHomegrown(pl) ? " · HG" : ""}${pl.trait ? ` · ${traitName(pl.trait)}` : ""}`));
 			const btns = el("span", "bids");
 			const b = el("button", "", `Bid ${money(ask)}`);
-			b.type = "button"; b.disabled = !ok || !talks || c.budget + 1e-9 < ask || c.budget < 0;
+			b.type = "button"; b.disabled = sqFull || !ok || !talks || c.budget + 1e-9 < ask || c.budget < 0;
 			b.addEventListener("click", () => bidFor(i, false));
 			const b2 = el("button", "", `Offer ${money(round1(ask * 0.8))}`);
-			b2.type = "button"; b2.disabled = !ok || !talks || c.budget + 1e-9 < round1(ask * 0.8) || c.budget < 0; b2.title = "A cheeky bid: they may accept, or turn it down and raise the price";
+			b2.type = "button"; b2.disabled = sqFull || !ok || !talks || c.budget + 1e-9 < round1(ask * 0.8) || c.budget < 0; b2.title = "A cheeky bid: they may accept, or turn it down and raise the price";
 			b2.addEventListener("click", () => bidFor(i, true));
 			btns.append(b, b2);
 			if (typeof loanInButton === "function") { btns.append(loanInButton(pl, i)); }   // 18o
@@ -409,7 +409,7 @@
 			li.append(el("span", "ratings", rr ? `OVR about ${rr[0]}–${rr[1]} · not scouted` : `OVR ${ovrOf(pl)} · PAC ${pl.pac} SHO ${pl.sho} PAS ${pl.pas} DRI ${driOf(pl)} DEF ${pl.def} PHY ${phyOf(pl)} · potential ${Math.round(pl.pot)}`));
 			const m = MARKETS[pl.region];
 			li.append(el("span", "swap", `${pl.from ? `${pl.from}, ` : ""}${m ? m.label : "Home"}${m && m.permit ? (ok ? " · work permit: yes" : ` · work permit: refused (needs ${PERMIT_OVR}+)`) : ""}${styleOf(pl.nat) ? ` · ${styleLine(pl.nat).toLowerCase()}` : ""}${m && m.adapt ? ` · settles in about ${Math.max(0, Math.ceil(m.adapt - staffLvl(c, "scout") * 0.5))} games` : ""}${!talks ? " · talks broken off" : ""}`));
-			li.append(el("span", "swap", out ? `Replaces ${out.name} (${ovrNow(out)}), sold for ${money(round1(priceOf(out) * 0.5))}` : "Joins your bench"));
+			li.append(el("span", "swap", sqFull ? sqFullMsg : "Joins your bench"));
 			if (pick) { li.append(el("span", "swap gain", `+${pick.gain} on ${pick.weak.name} (${pick.weakOvr})${pick.est ? " by the estimate: scout him to be sure" : ""}`)); }
 			mk.append(li);
 		});
@@ -475,7 +475,7 @@
 		if (!pool.some(p => p.pos === "gk")) { pool.push(youthPlayer("gk")); }
 		const want = POS_OF_SLOT.length + 5;   // eleven and at least five on the bench
 		while (pool.length < want) { const pos = [ "def", "mid", "fwd", "def", "mid" ][pool.length % 5]; pool.push(youthPlayer(pos)); }
-		c.squad = pool.slice(0, POS_OF_SLOT.length); c.bench = pool.slice(POS_OF_SLOT.length, POS_OF_SLOT.length + BENCH);
+		c.squad = pool.slice(0, POS_OF_SLOT.length); c.bench = pool.slice(POS_OF_SLOT.length, POS_OF_SLOT.length + BENCH_MAX);
 		if (pick) { autoPick(false, true); }   // not while a save is still being loaded
 	}
 	// Careers end. Outfield players may hang up their boots from 34 and all have by 38; keepers last

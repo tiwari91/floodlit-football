@@ -2467,7 +2467,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// (fitView), rather than the same view blown up.
 	let VW = 1072, VH = 648;
 	const NET = 30;                     // goal depth
-	const BASE_SPD = 2.5;
+	const BASE_SPD = 2.32;
 	const KICKOFF_FREEZE = 90;          // 3-2-1 countdown, 30 frames per number
 	const MANUAL_LOCK = 150;            // frames a manual switch (S) overrides auto-switch: 2.5 s, or until possession changes
 	const AUTO_HOLD = 30;               // least frames between auto-switches (0.5 s)
@@ -3084,7 +3084,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	const askOf = pl => (Number.isFinite(pl.ask) ? pl.ask : priceOf(pl));
 	const permitOk = pl => !(MARKETS[pl.region] && MARKETS[pl.region].permit) || ovrOf(pl) >= PERMIT_OVR;
 
-	const BENCH = 7, BENCH_POS = [ "gk", "def", "def", "mid", "mid", "fwd", "fwd" ];
+	const BENCH = 7, BENCH_MAX = 14, BENCH_POS = [ "gk", "def", "def", "mid", "mid", "fwd", "fwd" ];
 	function newClub () {
 		const names = SURNAMES.slice().sort(() => Math.random() - 0.5);
 		const nm = i => `${String.fromCharCode(65 + Math.floor(Math.random() * 26))}. ${names[i % names.length]}`;
@@ -3107,7 +3107,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (!Array.isArray(c.squad) || c.squad.length !== POS_OF_SLOT.length) { c.squad = fresh.squad; }
 		c.squad = c.squad.map((pl, i) => (okPlayer(pl, i) ? pl : fresh.squad[i]));
 		const okBench = pl => pl && typeof pl.name === "string" && POS_LABEL[pl.pos] && [ "pac", "sho", "pas", "def" ].every(k => Number.isFinite(pl[k]));
-		c.bench = Array.isArray(c.bench) ? c.bench.filter(okBench).slice(0, BENCH) : fresh.bench;
+		c.bench = Array.isArray(c.bench) ? c.bench.filter(okBench).slice(0, BENCH_MAX) : fresh.bench;
 		if (!Number.isFinite(c.budget)) { c.budget = fresh.budget; }
 		c.upgrades = Object.assign({ training: 0, coaching: 0, defence: 0 }, c.upgrades || {});
 		if (!Array.isArray(c.market)) { c.market = fresh.market; }
@@ -3207,21 +3207,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 
 	const windowOpen = () => !!league && !!league.club && (league.round === 0 || league.round === JANUARY || league.round >= league.fixtures.length);
 
-	// The squad slot a new signing takes: the weakest at that position, preferring
-	// slots the league's format actually puts on the pitch.
-	// Where a new signing goes: onto the bench if there is room, otherwise in place
-	// of the weakest player at that position (bench first, then the starters).
-	function signingTarget (pos) {
+	// Where a new signing goes: straight onto the bench/reserves (up to BENCH_MAX), never forcibly
+	// replacing or selling an existing squad player.
+	function signingTarget () {
 		const c = league.club;
-		if (c.bench.length < BENCH) { return { list: "bench", i: c.bench.length, out: null }; }
-		// The weakest man in that position anywhere in the squad makes way, bench or eleven, so a second
-		// signing never pushes out the first one just because he was the only one of his kind on the bench.
-		const cands = [];
-		c.bench.forEach((pl, i) => { if (pl.pos === pos) { cands.push({ list: "bench", i, pl }); } });
-		c.squad.forEach((pl, i) => { if (pl.pos === pos) { cands.push({ list: "squad", i, pl }); } });
-		if (!cands.length) { c.bench.forEach((pl, i) => cands.push({ list: "bench", i, pl })); }
-		const w = cands.reduce((a, b) => (ovrNow(b.pl) < ovrNow(a.pl) ? b : a));
-		return { list: w.list, i: w.i, out: w.pl };
+		return { list: "bench", i: c.bench.length, out: null, full: c.bench.length >= BENCH_MAX };
 	}
 
 	/* ---------- DOM ---------- */
@@ -3506,23 +3496,26 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const you = yourKit();
 		let shirt = o.color, trim = o.color2 || "#ffffff", pattern = o.pattern || "plain";
 		const best = (cands, score) => cands.reduce((a, b) => (score(b) > score(a) ? b : a));
-		// A club's own second kit is worn if it reads clearly against the home shirt (ΔE 50: light against
-		// dark, or two distinct hues); only a second colour that is close as well falls back to a plain change.
-		const change = (second, against) => (second && deltaE(second, against) >= 50 ? second : best([ second || "#f4f4f4", ...CHANGE_SHIRTS ], c => deltaE(c, against)));
-		if (deltaE(shirt, you.outfield) < 72) {
-			if (youHome) {
-				// Their change kit: their second colour as the shirt, their first as the shorts when it reads.
-				const first = shirt;
-				shirt = change(o.color2, you.outfield);
-				trim = shirt === o.color2 && deltaE(first, shirt) >= 25 ? first : lum(shirt) > 0.5 ? "#1f2a36" : "#f4f4f4";
-				pattern = "plain";
-			} else {
-				const first = you.outfield;
-				you.outfield = change(YOU.color2 || YOU_HOME_KIT.second, shirt);
-				you.second = you.outfield === (YOU.color2 || YOU_HOME_KIT.second) && deltaE(first, you.outfield) >= 25 ? first : lum(you.outfield) > 0.5 ? "#1f2a36" : "#f2b52e";
-				you.ink = lum(you.outfield) > 0.55 ? "#1b2420" : "#ffffff";
-				you.pattern = "plain";
-			}
+		// The home side wears its home kit; the away side wears its away/second kit (distinct from its own
+		// home kit and with clear contrast against the home side's shirt).
+		const change = (second, against, own) => {
+			if (second && deltaE(second, against) >= 50 && (!own || deltaE(second, own) >= 30)) { return second; }
+			return best([ ...(second ? [ second ] : []), ...CHANGE_SHIRTS ], c => deltaE(c, against) - (own && deltaE(c, own) < 35 ? 40 : 0));
+		};
+		if (youHome) {
+			// Their away kit: their second colour as the shirt (when it contrasts cleanly), their first as shorts when it reads.
+			const first = shirt;
+			shirt = change(o.color2, you.outfield, first);
+			trim = shirt === o.color2 && deltaE(first, shirt) >= 25 ? first : lum(shirt) > 0.5 ? "#1f2a36" : "#f4f4f4";
+			pattern = "plain";
+		} else {
+			// Your away kit: your second colour as the shirt (when it contrasts cleanly), your first as shorts when it reads.
+			const first = you.outfield;
+			const second = YOU.color2 || YOU_HOME_KIT.second;
+			you.outfield = change(second, shirt, first);
+			you.second = you.outfield === second && deltaE(first, you.outfield) >= 25 ? first : lum(you.outfield) > 0.5 ? "#1f2a36" : "#f2b52e";
+			you.ink = lum(you.outfield) > 0.55 ? "#1b2420" : "#ffffff";
+			you.pattern = "plain";
 		}
 		// Kit contrast: the other side plays in white (or black when you are in white), which reads
 		// against the grass and against any colour of yours for every kind of colour vision.
@@ -4188,7 +4181,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const group = t => { const tr = el("tr", "grp"), td = el("td", "", t); td.colSpan = 9; tr.append(td); sq.append(tr); };
 		group(five ? `Starting ${league.fmt === "6" ? "six" : "five"}, ${shapeOf(league.fmt).label} (greyed players sit out)` : `Starting eleven, ${shapeOf(league.fmt).label}`);
 		c.squad.forEach((pl, i) => row(pl, "squad", i));
-		group(`Bench (${c.bench.length} of ${BENCH})`);
+		group(`Bench (${c.bench.length} of ${BENCH_MAX})`);
 		c.bench.forEach((pl, i) => row(pl, "bench", i));
 		const ar = $("autoRot"), on = !!c.autoRotate;
 		ar.textContent = on ? "Auto-rotate on" : "Auto-rotate off";
@@ -4241,12 +4234,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			sc.disabled = !(c.scoutLeft > 0) || !assistShortlist(c).some(x => x.est); sc.addEventListener("click", () => scoutShortlist());
 			acts.append(buy, sc);
 		}
+		const sqFull = c.bench.length >= BENCH_MAX, sqFullMsg = `Squad full (${POS_OF_SLOT.length + BENCH_MAX}/${POS_OF_SLOT.length + BENCH_MAX}): sell or release a player first`;
 		if (open && mkTab === "search") {
 			acts.append(...searchForm());
-			const res = searchAnyClub(mkQ), canBuy = open && c.budget >= 0;
+			const res = searchAnyClub(mkQ), canBuy = open && c.budget >= 0 && !sqFull;
 			res.slice(0, SEARCH_SHOW).forEach(r => {
 				const pl = r.pl, held = r.held, ok = !held || held.bids === undefined || held.bids >= 0, li = el("li");
-				const tgt = signingTarget(pl.pos), out = tgt.out;
 				li.append(el("span", "pos", POS_LABEL[pl.pos]), el("span", "who", `${pl.name} · ${pl.age} · ${pl.nat}`));
 				const btns = el("span", "bids"), low = round1(r.ask * 0.8);
 				const b = el("button", "", `Bid ${money(r.ask)}`); b.type = "button"; b.disabled = !canBuy || !ok || c.budget + 1e-9 < r.ask;
@@ -4258,7 +4251,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				li.append(el("span", "swap", `${r.abroad ? r.abroad.name : TEAMS[r.id].name}${ok ? "" : " · talks broken off"}`));
 				if (r.abroad) { li.append(el("span", "swap", `Abroad: ${NATIONS[r.abroad.nat] ? NATIONS[r.abroad.nat][0] : r.abroad.nat}${NATIONS[r.abroad.nat] && MARKETS[NATIONS[r.abroad.nat][1]] && MARKETS[NATIONS[r.abroad.nat][1]].permit ? ` · work permit needed (${PERMIT_OVR}+)` : ""}`)); }
 				else if (!league.members.includes(r.id)) { li.append(el("span", "swap", "Plays in the division below")); }
-				li.append(el("span", "swap", out ? `Replaces ${out.name} (${ovrNow(out)}), sold for ${money(round1(priceOf(out) * 0.5))}` : "Joins your bench"));
+				li.append(el("span", "swap", sqFull ? sqFullMsg : "Joins your bench"));
 				mk.append(li);
 			});
 			const li = el("li"); li.append(el("span", "swap", res.length ? `${res.length} player${res.length === 1 ? "" : "s"} found${res.length > SEARCH_SHOW ? `: showing the best ${SEARCH_SHOW}, narrow the search to see the rest` : ""}.` : "Nobody matches: loosen the filters.")); mk.append(li);
@@ -4266,15 +4259,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const entries = mkTab === "search" ? [] : shortlist ? shortlist.map(x => [ c.market[x.i], x.i, x ]) : c.market.map((pl, i) => [ pl, i, null ]).filter(([ pl ]) => mkTab === "all" || (pl.region || "home") === mkTab);
 		entries.forEach(([ pl, i, pick ]) => {
 			ensurePlayer(pl);
-			const ask = askOf(pl), tgt = signingTarget(pl.pos), out = tgt.out, rr = ratingRange(pl), ok = permitOk(pl), talks = pl.bids >= 0 || pl.bids === undefined;
+			const ask = askOf(pl), rr = ratingRange(pl), ok = permitOk(pl), talks = pl.bids >= 0 || pl.bids === undefined;
 			const li = el("li");
 			li.append(el("span", "pos", POS_LABEL[pl.pos]), el("span", "who", `${pl.name} · ${pl.age} · ${pl.nat}${typeof isHomegrown === "function" && isHomegrown(pl) ? " · HG" : ""}${pl.trait ? ` · ${traitName(pl.trait)}` : ""}`));
 			const btns = el("span", "bids");
 			const b = el("button", "", `Bid ${money(ask)}`);
-			b.type = "button"; b.disabled = !ok || !talks || c.budget + 1e-9 < ask || c.budget < 0;
+			b.type = "button"; b.disabled = sqFull || !ok || !talks || c.budget + 1e-9 < ask || c.budget < 0;
 			b.addEventListener("click", () => bidFor(i, false));
 			const b2 = el("button", "", `Offer ${money(round1(ask * 0.8))}`);
-			b2.type = "button"; b2.disabled = !ok || !talks || c.budget + 1e-9 < round1(ask * 0.8) || c.budget < 0; b2.title = "A cheeky bid: they may accept, or turn it down and raise the price";
+			b2.type = "button"; b2.disabled = sqFull || !ok || !talks || c.budget + 1e-9 < round1(ask * 0.8) || c.budget < 0; b2.title = "A cheeky bid: they may accept, or turn it down and raise the price";
 			b2.addEventListener("click", () => bidFor(i, true));
 			btns.append(b, b2);
 			if (typeof loanInButton === "function") { btns.append(loanInButton(pl, i)); }   // 18o
@@ -4283,7 +4276,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			li.append(el("span", "ratings", rr ? `OVR about ${rr[0]}–${rr[1]} · not scouted` : `OVR ${ovrOf(pl)} · PAC ${pl.pac} SHO ${pl.sho} PAS ${pl.pas} DRI ${driOf(pl)} DEF ${pl.def} PHY ${phyOf(pl)} · potential ${Math.round(pl.pot)}`));
 			const m = MARKETS[pl.region];
 			li.append(el("span", "swap", `${pl.from ? `${pl.from}, ` : ""}${m ? m.label : "Home"}${m && m.permit ? (ok ? " · work permit: yes" : ` · work permit: refused (needs ${PERMIT_OVR}+)`) : ""}${styleOf(pl.nat) ? ` · ${styleLine(pl.nat).toLowerCase()}` : ""}${m && m.adapt ? ` · settles in about ${Math.max(0, Math.ceil(m.adapt - staffLvl(c, "scout") * 0.5))} games` : ""}${!talks ? " · talks broken off" : ""}`));
-			li.append(el("span", "swap", out ? `Replaces ${out.name} (${ovrNow(out)}), sold for ${money(round1(priceOf(out) * 0.5))}` : "Joins your bench"));
+			li.append(el("span", "swap", sqFull ? sqFullMsg : "Joins your bench"));
 			if (pick) { li.append(el("span", "swap gain", `+${pick.gain} on ${pick.weak.name} (${pick.weakOvr})${pick.est ? " by the estimate: scout him to be sure" : ""}`)); }
 			mk.append(li);
 		});
@@ -4349,7 +4342,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (!pool.some(p => p.pos === "gk")) { pool.push(youthPlayer("gk")); }
 		const want = POS_OF_SLOT.length + 5;   // eleven and at least five on the bench
 		while (pool.length < want) { const pos = [ "def", "mid", "fwd", "def", "mid" ][pool.length % 5]; pool.push(youthPlayer(pos)); }
-		c.squad = pool.slice(0, POS_OF_SLOT.length); c.bench = pool.slice(POS_OF_SLOT.length, POS_OF_SLOT.length + BENCH);
+		c.squad = pool.slice(0, POS_OF_SLOT.length); c.bench = pool.slice(POS_OF_SLOT.length, POS_OF_SLOT.length + BENCH_MAX);
 		if (pick) { autoPick(false, true); }   // not while a save is still being loaded
 	}
 	// Careers end. Outfield players may hang up their boots from 34 and all have by 38; keepers last
@@ -4804,6 +4797,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function bidFor (i, low) {
 		const c = league.club, pl = c.market[i];
 		if (!pl || !windowOpen() || !permitOk(pl) || pl.bids < 0) { return; }
+		if (c.bench.length >= BENCH_MAX) { lastDeal = `Your squad is full (${POS_OF_SLOT.length + BENCH_MAX} players): sell or release someone first.`; afterClubChange(); return; }
 		const ask = askOf(pl), offer = low ? round1(ask * 0.8) : ask;
 		if (c.budget + 1e-9 < offer || c.budget < 0) { return; }
 		if (low) {
@@ -4871,25 +4865,25 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function signPlayer (i, offer) {
 		const c = league.club, pl = c.market[i];
 		if (!pl || !windowOpen()) { return; }
+		if (c.bench.length >= BENCH_MAX) { lastDeal = `Your squad is full (${POS_OF_SLOT.length + BENCH_MAX} players): sell or release someone first.`; afterClubChange(); return; }
 		const cpuFrom = Number.isInteger(pl.cpuClub) ? { id: pl.cpuClub, slot: pl.cpuSlot } : null;
 		if (cpuFrom && !cpuMatch(cpuSquad(cpuFrom.id, getStr(cpuFrom.id))[cpuFrom.slot], pl)) { c.market.splice(i, 1); lastDeal = `${pl.name} is no longer at ${TEAMS[cpuFrom.id].name}.`; afterClubChange(); return; }
 		const price = Number.isFinite(offer) ? offer : askOf(pl);
 		if (c.budget + 1e-9 < price || c.budget < 0) { return; }
 		const no = typeof signRefusal === "function" ? signRefusal(pl, c, price) : null;
 		if (no) { lastDeal = no.why; addIssue("signing", pl, no.why, { offer: no.offer }); afterClubChange(); return; }
-		const hgNo = typeof hgRefusal === "function" ? hgRefusal(pl, signingTarget(pl.pos).out) : null;   // the homegrown rule (18n)
+		const hgNo = typeof hgRefusal === "function" ? hgRefusal(pl, null) : null;   // the homegrown rule (18n)
 		if (hgNo) { lastDeal = hgNo; afterClubChange(); return; }
 		const m = MARKETS[pl.region];
 		pl.adapt = m ? Math.max(0, m.adapt - staffLvl(c, "scout") * 0.5) : 0;
 		delete pl.ask; delete pl.bids; delete pl.from; delete pl.scouted; delete pl.cpuClub; delete pl.cpuSlot; delete pl.abroad;
 		if (cpuFrom) { backfillCpu(cpuFrom.id, cpuFrom.slot); }
-		const tgt = signingTarget(pl.pos), out = tgt.out, fee = out ? round1(priceOf(out) * 0.5) : 0;
-		c.budget = round1(c.budget - price + fee);
-		c[tgt.list][tgt.i] = pl;
+		c.budget = round1(c.budget - price);
+		c.bench.push(pl);
 		c.market.splice(i, 1);
 		picked = null;
-		lastDeal = (out ? `Signed ${pl.name} for ${money(price)}; ${out.name} left for ${money(fee)}.` : `Signed ${pl.name} for ${money(price)}, straight onto the bench.`) + (pl.adapt > 0 ? ` He'll need a few games to settle.` : "");
-		league.club.log = [ ...(league.club.log || []), `Signed ${pl.name} (${pl.nat}) for ${money(price)}${out ? `; ${out.name} (${ovrNow(out)}) left for ${money(fee)}` : ""}` ].slice(-10);
+		lastDeal = `Signed ${pl.name} for ${money(price)}, straight onto the bench.` + (pl.adapt > 0 ? " He'll need a few games to settle." : "");
+		league.club.log = [ ...(league.club.log || []), `Signed ${pl.name} (${pl.nat}) for ${money(price)}` ].slice(-10);
 		afterClubChange();
 	}
 
@@ -11322,7 +11316,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// Not while you are steering your man for it and he is in the race (under half a second behind): it took control
 			// off you mid-run, a fifth of a second before the ball got to the team-mate. He is yours when he touches it
 			// (gainBall). Well behind, you still get the team-mate early.
-			const racing = steeringNow() && ct - nt < 30;
+			const racing = steeringNow() && ct - nt < 36;
 			if (near && !racing && nt <= NEAR_BALL && ct >= 14 && ct - nt > 10) {
 				best = near; hold = AUTO_HOLD; kind = "near";
 			} else if (autoSwitchMode === "aggressive") {
@@ -12746,7 +12740,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 
 	// Players have weight: they build up to speed over about half a second, and brake or
 	// turn harder than they accelerate. Wet or muddy grass takes some grip away.
-	const ACC_AI = 0.1, ACC_YOU = 0.24;
+	const ACC_AI = 0.095, ACC_YOU = 0.22;
 	// turn: how much of his push he can put sideways at speed (higher turns tighter).
 	function movePlayer (p, dvx, dvy, grip = cond.grip, accMax = ACC_AI, turn = 0.55) {
 		let ax = (dvx - p.vx) * grip, ay = (dvy - p.vy) * grip;
@@ -13185,8 +13179,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				// About 7.3 m/s jogging and 10 flat out. The ball slows you less at a sprint, so a
 				// sprinting dribbler edges away from a chaser but a sprinting defender runs him down.
 				const onBall = ball.owner === p ? (0.88 + 0.04 * p.sprintAmt) / 0.88 : 1;
-				// Without the ball he runs a touch quicker than a dribbler, so a chase is a chase.
-				let spd = BASE_SPD * ((ball.owner === p ? 0.88 : 0.94) + 0.34 * p.sprintAmt) * spdMul * onBall;
+				// Calm broadcast pace when jogging, with a clear sprint gear when holding sprint.
+				let spd = BASE_SPD * ((ball.owner === p ? 0.88 : 0.92) + (ball.owner === p ? 0.34 : 0.36) * p.sprintAmt) * spdMul * onBall;
 				if (setPiece && setPiece.taker === p && ball.owner === p) { spd = 0; }   // at a set piece the arrows only aim
 				if (p.role === "gk" && ball.owner === p) {
 					spd = 0;   // keeper with the ball: aim with the arrows, then S / W / Q / D
@@ -13312,9 +13306,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				// Pace grows with how far he is from where he wants to be, never the whole side flat out
 				// at once; each player has his own work rate on top.
 				const work = p.work || (p.work = 0.88 + ((p.idx * 37 + p.team * 11) % 7) * 0.03);
-				let effort = clamp((ours ? 0.66 : 0.6) + off / 420, 0.6, 0.94) * work;
-				if (near > 520 && off < 90) { effort = Math.min(effort, 0.62); }
-				if (near < 240) { effort = Math.max(effort, 0.9 * work); }
+				let effort = clamp((ours ? 0.62 : 0.58) + off / 430, 0.58, 0.92) * work;
+				if (near > 520 && off < 90) { effort = Math.min(effort, 0.58); }
+				if (near < 240) { effort = Math.max(effort, 0.88 * work); }
 				if (manMarks(p)) { effort = Math.max(effort, (off > 50 ? 1 : 0.82) * work); }
 				const kd = planKind(p), pr = rel(p.team, p.x);
 				if (kd === "coverline" || (kd === "screen" && off > 60)) { effort = Math.max(effort, 0.97); }
@@ -13561,7 +13555,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 						if (C.style === 7 && T > 40 && typeof benchFront === "function") { const f = benchFront(sc); if (f !== null && Math.abs(f - p.x) < 140) { tx = f; ty = FH - BENCH_HUDDLE3; } }   // he meets them out on the grass
 						if (Math.hypot(tx - p.x, ty - p.y) < (C.style === 9 ? 34 : 40) || T > (C.style === 7 ? 300 : C.style === 9 ? 240 : 140)) {
 							C.posedAt = T;
-							if (sc === homeSide || C.style === 7) { roar(0.6); }
+							if (C.style === 10) { p.jump = Math.round(JUMP * 1.25); }   // iconic jump-spin power leap!
+							if (sc === homeSide || C.style === 7 || C.style === 10) { roar(C.style === 10 ? 0.85 : 0.6); }
 						}
 					}
 					p.celebK = C.posedAt < 0 && C.style !== 2 && C.style !== 6 ? 0 : C.style === 7 ? 5 : C.style === 9 ? 0 : C.style;   // (9: arms round his mate, below)   // at the bench: both arms to the sky   // the aeroplane and the shirt over the head are run, the rest are struck on arrival
@@ -13588,7 +13583,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					// Far off, they run to where he is going (he may be off to the fans or the bench), not where he is.
 					const lead = d > 120 ? Math.min(90, d / (BASE_SPD * 1.6)) * 0.85 : 0;
 					if (d > 36) { tx = clamp(hero.x + hero.vx * lead, CELEB_EDGE, FW - CELEB_EDGE); ty = clamp(hero.y + hero.vy * lead, CELEB_EDGE, FH - CELEB_EDGE); spd = BASE_SPD * (d > 120 ? (wild ? 1.85 : 1.75) : 0.9); }   // (1.45 before: most of them were still on their way when the replay cut in)
-					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 20 : 120) && !(p.jump > 0) && Math.random() < (wild ? 0.03 : 0.012)) { p.jump = JUMP; }
+					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 16 : C.posedAt >= 0 ? C.posedAt + 10 : 100) && !(p.jump > 0) && Math.random() < (wild ? 0.045 : 0.022)) { p.jump = JUMP; }
 				}
 			} else if (scored) {   // their keeper wanders out of his goal
 				tx = p.bx + (p.team === 0 ? 30 : -30); ty = p.by; spd = BASE_SPD * 0.3;
@@ -13676,8 +13671,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// The man who set it up: the team-mate he got the ball from, within the last ten seconds.
 			const assister = !own0 && hero.gotFrom && players.includes(hero.gotFrom) && hero.gotFrom !== hero && hero.gotFrom.team === scorer && hero.gotFrom.role !== "gk" && frame - (hero.gotAt || -1e9) < 600 ? hero.gotFrom : null;
 			if (plan.mood === "standard" || plan.mood === "opener") {
-				// 1 knee slide, 2 aeroplane, 3 fist pump, 4 badge, 8 arms wide to the fans, 9 straight to the man who set it up.
-				const pool = [ 1, 2, 3, 4, 8 ].concat(assister ? [ 9, 9 ] : []);
+				// 1 knee slide, 2 aeroplane, 3 fist pump, 4 badge, 8 arms wide to the fans, 9 run to assister, 10 jump-spin power leap, 11 cup ear to the crowd.
+				const pool = [ 1, 2, 3, 4, 8, 10, 11 ].concat(assister ? [ 9, 9 ] : []);
 				style = pool[Math.floor(Math.random() * pool.length)];
 				if (style === lastCelebStyle) { style = pool[(pool.indexOf(style) + 1) % pool.length]; }
 				lastCelebStyle = style;
@@ -18854,15 +18849,20 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	   Optional, using the browser's own speech (speechSynthesis). Only the key moments are spoken:
 	   goals, big chances, saves, cards and flare-ups, half-time and full-time, and the odd short
 	   build-up line. Never more than one line waiting; a line that has gone stale is dropped; big
-	   moments come out higher and quicker; the voice drops back under the crowd's roar. Off in the
-	   test mode and wherever speech or an English voice is missing, without a word. */
+	   moments come out with multi-beat pitch/pace energy; grave moments drop into a serious baritone;
+	   the voice drops back under the crowd's roar. Off in the test mode and wherever speech or an
+	   English voice is missing, without a word. */
 	const VOICE_TEST = /[?&]test\b/.test(location.search);
 	const SPOKEN = { near: 1, over: 0, save: 1, tackle: 0.3, woodwork: 1, bar: 1, lateWin: 2, lateEq: 2, hattrick: 2, rocket: 0.4, equaliser: 2, ahead: 2, comeback: 2, own: 2, red: 1, red2: 1, flare: 1, attack: 0.6, offside: 0.7 };
 	const BIG = { lateWin: 1, lateEq: 1, hattrick: 1, equaliser: 1, ahead: 1, comeback: 1, own: 1, red: 1, red2: 1, goal: 1 };
 	const speech = () => (!VOICE_TEST && typeof window.speechSynthesis !== "undefined" && typeof window.SpeechSynthesisUtterance === "function" ? window.speechSynthesis : null);
 	let voicePick = null, voiceWaiting = 0, voiceLastState = "", voiceGap = 0;
-	// The best English voice there is: British first, then any English; the fuller voices over the
-	// "compact" and novelty ones. null when there's no English voice at all.
+	const VOICE_NOVELTY = /compact|whisper|bells|bubbles|zarvox|trinoids|bad news|good news|organ|jester|superstar|wobble|cellos|albert|fred|junior|ralph|boing|bahh|deranged|hysterical|pipe|trinoid/i;
+	const VOICE_MALE = /daniel|arthur|oliver|malcolm|google uk english male|microsoft ryan|microsoft george|ryan|george|gordon|lee|jamie|aaron|alex|tom|nathan|edward|martin|guy|davis|andrew|brian|christopher|eric|reed|rocko|eddy|grandpa|\bmale\b/i;
+	const VOICE_FEMALE = /serena|kate|martha|stephanie|samantha|karen|moira|tessa|fiona|victoria|libby|sonia|maisie|hazel|susan|zira|aria|jenny|ava|allison|nicky|sara|shelley|sandy|flo|grandma|\bfemale\b/i;
+	const VOICE_GRAVE = { red: 1, red2: 1, flare: 1, own: 1, boo: 1, booRed: 1, ironic: 1, leaving: 1 };
+	// The best male English broadcast voice: British male first, then any English male; fuller voices
+	// over compact/novelty ones. null when there's no English voice at all.
 	function pickVoice () {
 		const s = speech();
 		if (!s) { return null; }
@@ -18870,21 +18870,27 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		try { list = s.getVoices() || []; } catch (e) { list = []; }
 		const en = list.filter(v => v && /^en[-_]/i.test(v.lang || ""));
 		if (!en.length) { return null; }
-		const score = v => (/^en[-_]GB/i.test(v.lang) ? 100 : /^en[-_](IE|AU)/i.test(v.lang) ? 60 : 40) + (/compact|whisper|bells|bubbles|zarvox|trinoids|bad news|good news|organ|jester|superstar|wobble|cellos/i.test(v.name) ? -80 : 0) + (/premium|enhanced|natural|neural|google uk|daniel|arthur|serena/i.test(v.name) ? 25 : 0) + (v.localService ? 5 : 0);
+		const score = v => (/^en[-_]GB/i.test(v.lang) ? 100 : /^en[-_](IE|AU|NZ|ZA)/i.test(v.lang) ? 70 : 50)
+			+ (VOICE_MALE.test(v.name) ? 65 : 0)
+			+ (VOICE_FEMALE.test(v.name) ? -55 : 0)
+			+ (VOICE_NOVELTY.test(v.name) ? -120 : 0)
+			+ (/premium|enhanced|natural|neural|google uk/i.test(v.name) ? 30 : 0)
+			+ (v.localService ? 5 : 0);
 		return en.sort((a, b) => score(b) - score(a))[0];
 	}
-	// The co-commentator's voice: the best English voice that isn't the lead's (a different speaker
-	// where the system has one, a female one preferred for contrast); the lead's own voice, pitched
-	// down, when there is only one.
+	// The co-commentator's voice: a distinct second speaker (preferring a natural British/English voice
+	// different from the lead for rich booth contrast); falls back to the lead pitched differently.
 	let voicePick2 = null;
 	function pickVoice2 (lead) {
 		const s = speech();
 		if (!s || !lead) { return lead; }
 		let list = [];
 		try { list = s.getVoices() || []; } catch (e) { list = []; }
-		const en = list.filter(v => v && v !== lead && v.name !== lead.name && /^en[-_]/i.test(v.lang || "") && !/compact|whisper|bells|bubbles|zarvox|trinoids|bad news|good news|organ|jester|superstar|wobble|cellos|albert|fred|junior|ralph/i.test(v.name));
+		const en = list.filter(v => v && v !== lead && v.name !== lead.name && /^en[-_]/i.test(v.lang || "") && !VOICE_NOVELTY.test(v.name));
 		if (!en.length) { return lead; }
-		const score = v => (/^en[-_]GB/i.test(v.lang) ? 30 : /^en[-_](IE|AU)/i.test(v.lang) ? 25 : 10) + (/serena|kate|stephanie|female|karen|moira|tessa|samantha|fiona|martha|google uk english female/i.test(v.name) ? 40 : 0) + (/premium|enhanced|natural|neural/i.test(v.name) ? 15 : 0);
+		const score = v => (/^en[-_]GB/i.test(v.lang) ? 35 : /^en[-_](IE|AU)/i.test(v.lang) ? 25 : 12)
+			+ (VOICE_FEMALE.test(v.name) ? 35 : VOICE_MALE.test(v.name) ? 22 : 0)
+			+ (/premium|enhanced|natural|neural|google uk/i.test(v.name) ? 20 : 0);
 		return en.sort((a, b) => score(b) - score(a))[0];
 	}
 	const phoneLike = () => (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) || innerWidth < 700;
@@ -18896,12 +18902,17 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	}
 	let voiceOn = false;
 	const voiceAvailable = () => !!speech() && !!pickVoice();
-	function setVoice (on, save = true) {
+	function setVoice (on, save = true, preview = false) {
 		voiceOn = !!on && voiceAvailable();
 		if (save) { store.set("ff-voice", on ? "1" : "0"); }
 		const b = $("voiceBtn");
-		if (b) { b.textContent = voiceOn ? "Commentary voice on" : "Commentary voice off"; b.setAttribute("aria-pressed", String(voiceOn)); }
+		if (b) {
+			b.textContent = voiceOn ? "Commentary voice on" : "Commentary voice off";
+			b.setAttribute("aria-pressed", String(voiceOn));
+			b.title = voicePick ? `Live match commentary (${voicePick.name})` : "A commentator's voice for the big moments (uses your browser's speech)";
+		}
 		if (!voiceOn) { const s = speech(); if (s) { try { s.cancel(); } catch (e) { /* nothing to stop */ } } voiceWaiting = 0; }
+		else if (preview) { voiceGap = 0; speakLine("Live from the commentary box! We're ready for kick-off!", "welcome", 0, true); }
 	}
 	function initVoice () {
 		const s = speech();
@@ -18909,41 +18920,76 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (s && !$("voiceBtn") && $("musicBtn")) {
 			const b = document.createElement("button");
 			b.id = "voiceBtn"; b.type = "button"; b.title = "A commentator's voice for the big moments (uses your browser's speech)";
-			b.addEventListener("click", () => setVoice(!voiceOn));
+			b.addEventListener("click", () => setVoice(!voiceOn, true, true));
 			$("musicBtn").after(b);
 		}
 		apply();
 		if (s) { try { s.addEventListener("voiceschanged", apply); } catch (e) { /* older browsers: the first list is all there is */ } }
 	}
+	// Split high-emotion calls into 2-3 dramatic beats ("GOAL!" / "H. Kane!" / "What a strike!") so each beat
+	// gets its own pitch contour and pacing instead of one flat monotone sentence.
+	function voiceChunks (text, dynamic) {
+		const clean = text.replace(/!+/g, "!").trim();
+		if (!dynamic || clean.length < 18) { return [ clean ]; }
+		const parts = clean.split(/(?<=[!?.])\s+/).map(p => p.trim()).filter(Boolean);
+		if (parts.length <= 1) { return [ clean ]; }
+		return parts.length <= 3 ? parts : [ parts[0], parts[1], parts.slice(2).join(" ") ];
+	}
 	// Say one line, by the lead (who 0) or the co-commentator (1). Big moments push out whatever was
 	// being said; anything else waits its turn, and only if nothing is waiting already. A line that
 	// hasn't started within three seconds is dropped. The co-commentator only speaks into a gap after
-	// the lead, never over him. Excitement lifts the pitch and the pace.
-	function speakLine (text, kind, who = 0) {
+	// the lead, never over him. Excitement, match tension, and phrase beats shape pitch and pace dynamically.
+	function speakLine (text, kind, who = 0, force = false) {
 		const s = speech();
 		if (!voiceOn || !s || !text || bulkSim || (typeof replayOn === "function" && replayOn())) { return false; }
 		const big = !!BIG[kind] && who === 0, odds = SPOKEN[kind] === undefined ? (kind === "half" || kind === "full" ? 1 : 0) : SPOKEN[kind];
-		if (!big && Math.random() >= (who === 1 ? Math.min(1, odds + 0.3) : odds)) { return false; }
+		if (!force && !big && Math.random() >= (who === 1 ? Math.min(1, odds + 0.3) : odds)) { return false; }
 		if (!voicePick) { voicePick = pickVoice(); voicePick2 = pickVoice2(voicePick); }
 		const v = who === 1 ? voicePick2 || voicePick : voicePick;
 		if (!v) { return false; }
 		try {
-			if (big && (s.speaking || s.pending)) { s.cancel(); voiceWaiting = 0; }
+			if ((big || force) && (s.speaking || s.pending)) { s.cancel(); voiceWaiting = 0; }
 			else if (voiceWaiting >= 1 || (!big && who === 0 && performance.now() < voiceGap) || (who === 1 && (s.pending || performance.now() < voiceGap - 1800))) { return false; }
-			const u = new SpeechSynthesisUtterance(text.replace(/!+/g, "!"));
-			u.voice = v; u.lang = v.lang;
-			const ex = typeof EXCITE !== "undefined" ? (EXCITE[kind] || 0.3) : (big ? 1 : 0.3), same = who === 1 && v === voicePick;
-			// The lead: up and quicker with the moment, shouting at a goal. The co-commentator: lower and
-			// steadier, but still lifted by it (a shade lower again when she shares the lead's voice).
-			u.pitch = clamp(who === 0 ? 1 + 0.4 * ex : (same ? 0.78 : 1) + 0.18 * ex, 0.5, 1.6);
-			u.rate = clamp(who === 0 ? 1 + 0.22 * ex : 0.97 + 0.1 * ex, 0.8, 1.3);
+			const baseEx = typeof EXCITE !== "undefined" ? (EXCITE[kind] || 0.35) : (big ? 1 : 0.35);
+			const late = typeof minuteNow === "function" && minuteNow() >= 78 ? 0.14 : 0;
+			const close = Array.isArray(score) && Math.abs(score[0] - score[1]) <= 1 ? 0.08 : 0;
 			const roar = typeof crowdMood !== "undefined" ? clamp(crowdMood.excite || 0, 0, 1) : 0;
-			u.volume = clamp(0.95 - roar * 0.35, 0.4, 1);   // under the crowd when it roars
+			const ex = clamp(baseEx + late + close + roar * 0.12, 0.2, 1.25);
+			const grave = !!VOICE_GRAVE[kind], same = who === 1 && v === voicePick;
+			// If the browser only had a female voice for the lead, drop the base pitch slightly toward a warmer baritone.
+			const basePitch = who === 0 ? (VOICE_FEMALE.test(v.name) ? 0.84 : 0.94) : (same ? 0.78 : 1.0);
+			const chunks = voiceChunks(text, who === 0 && (big || ex >= 0.65));
+			const jitter = (Math.random() - 0.5) * 0.05;
 			const queued = performance.now();
-			voiceWaiting++;
-			u.onstart = () => { voiceWaiting = Math.max(0, voiceWaiting - 1); if (performance.now() - queued > 3000) { try { s.cancel(); } catch (e) { /* gone */ } } };
-			u.onend = u.onerror = () => { voiceGap = performance.now() + 2500; if (voiceWaiting > 0 && !s.pending) { voiceWaiting = 0; } };
-			s.speak(u);
+			voiceWaiting += chunks.length;
+			chunks.forEach((part, idx) => {
+				const u = new SpeechSynthesisUtterance(part);
+				u.voice = v; u.lang = v.lang;
+				const exclam = /!$/.test(part), first = idx === 0, last = idx === chunks.length - 1;
+				// Dynamic emotional prosody:
+				// - Big outbursts surge on beat 1 ("GOAL!"), resonate with weight on beat 2, and roll out warmly.
+				// - Grave moments (red cards, flare-ups, own goals) drop into a tense, punchy baritone.
+				// - Calm moments (welcome, half-time) sit in a warm, authoritative broadcast cadence.
+				let p = basePitch + jitter, r = who === 0 ? 1.0 : 0.97;
+				if (grave) {
+					p += (first && exclam ? 0.04 : -0.08) * ex;
+					r += (first ? 0.08 : 0.02) * ex;
+				} else if (who === 0) {
+					const surge = first && exclam ? 0.28 : first ? 0.16 : last ? 0.08 : 0.18;
+					p += surge * ex;
+					r += (first && exclam ? 0.24 : first ? 0.14 : last ? 0.12 : 0.06) * ex;
+				} else {
+					p += (exclam ? 0.22 : 0.12) * ex;
+					r += (exclam ? 0.12 : 0.06) * ex;
+				}
+				u.pitch = clamp(p, 0.65, 1.48);
+				u.rate = clamp(r, 0.86, 1.32);
+				u.volume = clamp((big || exclam ? 1 : 0.94) - roar * 0.22, 0.55, 1);
+				u.onstart = () => { voiceWaiting = Math.max(0, voiceWaiting - 1); if (performance.now() - queued > 3200) { try { s.cancel(); } catch (e) { /* gone */ } } };
+				if (last) { u.onend = u.onerror = () => { voiceGap = performance.now() + 2300; if (voiceWaiting > 0 && !s.pending) { voiceWaiting = 0; } }; }
+				else { u.onerror = () => { voiceWaiting = Math.max(0, voiceWaiting - 1); }; }
+				s.speak(u);
+			});
 			return true;
 		} catch (e) { voiceOn = false; return false; }
 	}
@@ -20147,7 +20193,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const amber = 0xf2b52e;
 			const mk = {
 				pass: flat3D(g.ring, 0xffffff, 0.8), me: flat3D(g.ring, amber, 0.95), meFill: flat3D(g.disc, amber, 0.2), arrow: flat3D(g.arrow, amber, 1),
-				cone: new THREE.Mesh(g.cone, mat3D("#f2b52e", false)), offside: flat3D(g.box, 0xde4f5a, 0.55), fk: flat3D(g.thinRing, 0xffffff, 0.5),
+				cone: new THREE.Mesh(g.cone, mat3D("#f2b52e", false)), offside: flat3D(g.box, 0xde4f5a, 0.36), fk: flat3D(g.thinRing, 0xffffff, 0.5),
 				wall: flat3D(g.box, 0xffffff, 0.8), keeper: flat3D(g.thinRing, 0xffffff, 0.3), tut: flat3D(g.ring, amber, 0.9), tutFill: flat3D(g.disc, amber, 0.25),
 				next: flat3D(g.ring, 0xffffff, 0.42)
 			};
@@ -23602,6 +23648,33 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const w = cel, sway = rm ? 0 : Math.sin(idle * 1.2) * 0.1;
 			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.25 + (i ? -1 : 1) * sway, w); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 1.55, w); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.12, w); r.ha[i].rotation.y = lerp3(r.ha[i].rotation.y, -OUT3(i) * 1.2, w); }
 			r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.16, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.3, w); r.chest.rotation.y += sway * 0.5 * w;
+		} else if (cel > 0 && fall < 0 && ck === 10) {
+			// Iconic jump-spin power leap: in the air he tucks and twists, then lands in a wide power stance,
+			// arms swept down and back, chest out, roaring at the crowd.
+			const w = cel;
+			if (jump > 0) {
+				const j = clamp(jump / JUMP, 0, 1), spin = rm ? 0 : Math.sin(j * Math.PI) * 1.4;
+				r.hips.rotation.y += spin * w;
+				for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 2.2, w); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.7, w); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 1.1, w); }
+				r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.22, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.35, w);
+			} else {
+				const pulse = rm ? 0 : Math.sin(idle * 4) * 0.05;
+				for (let i = 0; i < 2; i++) {
+					r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, -0.55 + pulse, w);
+					r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.95, w);
+					r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.18, w);
+					r.hip[i].rotation.x = (i ? 1 : -1) * 0.22 * w;
+					r.kn[i].rotation.z -= 0.32 * w;
+				}
+				r.hips.position.y -= 1.1 * w;
+				r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.26, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.42, w);
+			}
+		} else if (cel > 0 && fall < 0 && ck === 11) {
+			// Cupping the ear to the crowd: right hand behind the ear listening to the roar, left arm wide inviting more noise.
+			const w = cel, sway = rm ? 0 : Math.sin(idle * 1.8) * 0.1;
+			r.sh[1].rotation.z = lerp3(r.sh[1].rotation.z, 1.35, w); r.sh[1].rotation.x = lerp3(r.sh[1].rotation.x, OUT3(1) * 0.65, w); r.el[1].rotation.z = lerp3(r.el[1].rotation.z, 2.35, w);
+			r.sh[0].rotation.z = lerp3(r.sh[0].rotation.z, 0.25 + sway, w); r.sh[0].rotation.x = lerp3(r.sh[0].rotation.x, OUT3(0) * 1.45, w); r.el[0].rotation.z = lerp3(r.el[0].rotation.z, 0.2, w);
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.08, w); r.neck.rotation.x = lerp3(r.neck.rotation.x, -0.22, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.15, w);
 		} else if (cel > 0 && fall < 0 && ck === 5) {
 			// A brace or a hat-trick: both arms straight up, pointing to the sky, head back.
 			const w = cel, pt = rm ? 0 : Math.sin(idle * 1.5) * 0.06;
@@ -24704,6 +24777,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				const peak = 0.5 - 0.1 * jogK - 0.12 * runK, k = Math.log(0.5) / Math.log(peak);
 				y = ANK3 + hr0 * (1 - smooth3(clamp(sv / 0.25, 0, 1))) + lift * Math.sin(Math.PI * Math.pow(sv, k));
 				toe = lerp3(-0.3 - 0.2 * jogK - 0.3 * runK, 0.08 + 0.22 * (1 - jogK), smooth3(sv)) * mov;
+				if (toe < 0) { y = Math.max(y, ANK3 - 3.4 * Math.sin(toe)); }
 			}
 			let x = al * ux + (o.fwd ? o.fwd[i] : 0), z = sgn * (HIP_W3 + wide) + al * uz;
 			y += o.lift ? o.lift[i] : 0; if (o.toe) { toe += o.toe[i]; }
@@ -26264,7 +26338,7 @@ function blockTry3 (p, dir, m) {
 	// Which shot the broadcast is on: wide from the gantry between the action, tight behind a
 	// set piece, otherwise following the ball along the near stand.
 	const BOSS_FOV3 = 15, CELEB_FOV3 = 12;   // the manager's run and the celebration: long lenses
-	const FOLLOW_FOV = 34, FOLLOW_H3 = 0.36, FOLLOW_BACK3 = 0.74, FOLLOW_DEPTH3 = 0.45;   // the gameplay camera's lens, height and distance back (shares of the pitch's depth), and how far it follows the ball across
+	const FOLLOW_FOV = 32, FOLLOW_H3 = 0.175, FOLLOW_BACK3 = 0.4, FOLLOW_DEPTH3 = 0.75;   // the close 3D camera: lower and closer than TV broadcast, tracking the ball across the pitch
 	// The kick-off sweep: at the start of each half the camera swings in from high over a corner of
 	// the ground and comes down to the broadcast position while the 3-2-1 runs, arriving with the
 	// whistle. Not with reduced motion.
@@ -26589,7 +26663,7 @@ function blockTry3 (p, dir, m) {
 			}
 			if (offsideOn()) {
 				const line = offsideLine(0);
-				if (line > FW / 2 + 1) { mk.offside.visible = true; mk.offside.position.set(WX(line), 0.4, FH / 2); mk.offside.scale.set(2.2, 0.5, FH); }
+				if (line > FW / 2 + 1) { mk.offside.visible = true; mk.offside.position.set(WX(line), 0.4, FH / 2); mk.offside.scale.set(1.6, 0.5, FH); }
 			}
 		}
 		if (setPiece && setPiece.kind === "free" && ball.owner === setPiece.taker) {
@@ -26704,9 +26778,11 @@ function blockTry3 (p, dir, m) {
 			if (p.team !== 0 || p === me || p === card || p === sm || !p.num) { continue; }
 			const q = proj3D(p.x, p.y, 42);
 			if (!q) { continue; }
-			ctx.globalAlpha = 0.85; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(8, 12, 10, 0.85)"; ctx.fillStyle = "#ffffff";
+			ctx.globalAlpha = 0.9; ctx.lineWidth = 4; ctx.strokeStyle = "rgba(5, 9, 7, 0.92)"; ctx.fillStyle = "#ffffff";
+			ctx.shadowColor = "rgba(0, 0, 0, 0.72)"; ctx.shadowBlur = 4;
 			ctx.strokeText(String(p.num), q.x, q.y); ctx.fillText(String(p.num), q.x, q.y);
 		}
+		ctx.shadowBlur = 0;
 		ctx.globalAlpha = 1;
 		if (!card) { return; }
 		const q = proj3D(card.x, card.y, 46);

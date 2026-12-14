@@ -32,23 +32,26 @@
 		const you = yourKit();
 		let shirt = o.color, trim = o.color2 || "#ffffff", pattern = o.pattern || "plain";
 		const best = (cands, score) => cands.reduce((a, b) => (score(b) > score(a) ? b : a));
-		// A club's own second kit is worn if it reads clearly against the home shirt (ΔE 50: light against
-		// dark, or two distinct hues); only a second colour that is close as well falls back to a plain change.
-		const change = (second, against) => (second && deltaE(second, against) >= 50 ? second : best([ second || "#f4f4f4", ...CHANGE_SHIRTS ], c => deltaE(c, against)));
-		if (deltaE(shirt, you.outfield) < 72) {
-			if (youHome) {
-				// Their change kit: their second colour as the shirt, their first as the shorts when it reads.
-				const first = shirt;
-				shirt = change(o.color2, you.outfield);
-				trim = shirt === o.color2 && deltaE(first, shirt) >= 25 ? first : lum(shirt) > 0.5 ? "#1f2a36" : "#f4f4f4";
-				pattern = "plain";
-			} else {
-				const first = you.outfield;
-				you.outfield = change(YOU.color2 || YOU_HOME_KIT.second, shirt);
-				you.second = you.outfield === (YOU.color2 || YOU_HOME_KIT.second) && deltaE(first, you.outfield) >= 25 ? first : lum(you.outfield) > 0.5 ? "#1f2a36" : "#f2b52e";
-				you.ink = lum(you.outfield) > 0.55 ? "#1b2420" : "#ffffff";
-				you.pattern = "plain";
-			}
+		// The home side wears its home kit; the away side wears its away/second kit (distinct from its own
+		// home kit and with clear contrast against the home side's shirt).
+		const change = (second, against, own) => {
+			if (second && deltaE(second, against) >= 50 && (!own || deltaE(second, own) >= 30)) { return second; }
+			return best([ ...(second ? [ second ] : []), ...CHANGE_SHIRTS ], c => deltaE(c, against) - (own && deltaE(c, own) < 35 ? 40 : 0));
+		};
+		if (youHome) {
+			// Their away kit: their second colour as the shirt (when it contrasts cleanly), their first as shorts when it reads.
+			const first = shirt;
+			shirt = change(o.color2, you.outfield, first);
+			trim = shirt === o.color2 && deltaE(first, shirt) >= 25 ? first : lum(shirt) > 0.5 ? "#1f2a36" : "#f4f4f4";
+			pattern = "plain";
+		} else {
+			// Your away kit: your second colour as the shirt (when it contrasts cleanly), your first as shorts when it reads.
+			const first = you.outfield;
+			const second = YOU.color2 || YOU_HOME_KIT.second;
+			you.outfield = change(second, shirt, first);
+			you.second = you.outfield === second && deltaE(first, you.outfield) >= 25 ? first : lum(you.outfield) > 0.5 ? "#1f2a36" : "#f2b52e";
+			you.ink = lum(you.outfield) > 0.55 ? "#1b2420" : "#ffffff";
+			you.pattern = "plain";
 		}
 		// Kit contrast: the other side plays in white (or black when you are in white), which reads
 		// against the grass and against any colour of yours for every kind of colour vision.
