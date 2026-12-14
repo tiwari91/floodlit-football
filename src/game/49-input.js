@@ -124,6 +124,14 @@
 	$("ovSim").addEventListener("click", e => { e.currentTarget.blur(); simulateMine(); });
 	if ($("ovAssist")) { $("ovAssist").addEventListener("click", e => { e.currentTarget.blur(); if (typeof letAssistantManage === "function") { letAssistantManage(); } }); }
 	$("ovSubs").addEventListener("click", () => openSubs());
+	if ($("shoutSel")) {
+		$("shoutSel").addEventListener("change", e => {
+			const v = e.currentTarget.value;
+			e.currentTarget.value = "";
+			e.currentTarget.blur();
+			if (v && typeof touchlineShout === "function") { touchlineShout(v); }
+		});
+	}
 	$("ovSeason").addEventListener("click", e => { e.currentTarget.blur(); simulateSeason(); });
 	$("ovSeasonAll").addEventListener("click", e => { e.currentTarget.blur(); simulateSeason(true); });
 	$("subsBtn").addEventListener("click", e => { e.currentTarget.blur(); openSubs(); });

@@ -474,3 +474,139 @@
 			});
 		}
 	});
+
+	/* ---------- Phase 2: Half-Time Team Talks, Live Touchline Shouts, Pre-Match Scout Report & Medical Red-Zone ---------- */
+	const HT_TALKS = {
+		demand: { label: "Demand more", desc: "Strong lift when trailing or level" },
+		enjoy: { label: "No pressure, enjoy it", desc: "Lifts young players & calms nerves" },
+		focus: { label: "Don't get complacent", desc: "Keeps a winning side sharp" },
+		passion: { label: "Show passion", desc: "Fires up the dressing room (+stamina)" }
+	};
+	let htTalkDone = false;
+	function giveHalfTimeTalk (kind) {
+		if (state !== "half" || htTalkDone || !HT_TALKS[kind]) { return null; }
+		htTalkDone = true;
+		const lead = score[0] - score[1];
+		const c = league && league.club;
+		const manBonus = clubAssistStyle(c) === "man" ? 1.3 : 1;
+		let delta = 0, msg = "";
+		if (kind === "demand") {
+			delta = lead <= 0 ? 0.22 * manBonus : -0.05;
+			msg = lead <= 0 ? "The squad fires up — determined to turn this around." : "A few raised eyebrows — you're already ahead.";
+		} else if (kind === "enjoy") {
+			const kids = c ? c.squad.slice(0, 11).filter(p => p && p.age <= 21) : [];
+			for (const p of kids) { p.morale = clamp((p.morale || 70) + 4, 5, 100); }
+			delta = (0.14 + Math.min(0.12, kids.length * 0.02)) * manBonus;
+			msg = kids.length ? `The youngsters relax and smile (${kids.length} U21s lifted).` : "Nerves settle across the dressing room.";
+		} else if (kind === "focus") {
+			delta = lead > 0 ? 0.2 * manBonus : 0.08;
+			msg = lead > 0 ? "Heads nod — nobody is switching off after the break." : "Calm focus heading back out.";
+		} else {
+			for (const p of players) { if (p.team === 0) { p.sta = Math.min(1, staOf(p) + 0.04); } }
+			delta = 0.16 * manBonus;
+			msg = "Big roar in the dressing room — legs feel lighter for the second half.";
+		}
+		if (typeof swing === "function") { swing(0, delta); }
+		const out = $("htTalkNote");
+		if (out) { out.textContent = msg; }
+		document.querySelectorAll("#htTalkBar button").forEach(b => { b.disabled = true; });
+		toast(`Half-time talk: ${HT_TALKS[kind].label}`, "#7fd49b");
+		return { kind, delta: round1(delta), msg };
+	}
+	function renderHalfTimeTalk () {
+		htTalkDone = false;
+		const host = $("ovQuick");
+		if (!host || state !== "half" || tut) { return; }
+		const old = $("htTalkWrap");
+		if (old) { old.remove(); }
+		const wrap = el("div", "ht-talk");
+		wrap.id = "htTalkWrap";
+		wrap.append(el("span", "eyebrow", "Half-time team talk"));
+		const bar = el("div", "ht-talk-bar");
+		bar.id = "htTalkBar";
+		for (const [ k, info ] of Object.entries(HT_TALKS)) {
+			const b = el("button", "", info.label);
+			b.type = "button";
+			b.title = info.desc;
+			b.addEventListener("click", () => giveHalfTimeTalk(k));
+			bar.append(b);
+		}
+		const note = el("p", "detail", "Pick one message before the second half.");
+		note.id = "htTalkNote";
+		wrap.append(bar, note);
+		host.append(wrap);
+		host.hidden = false;
+	}
+
+	/* --- Live Touchline Shouts (15s cooldown during live play) --- */
+	const SHOUTS = {
+		encourage: { label: "Encourage", swing: 0.12, msg: "Touchline shout: Encourage! The team responds." },
+		demand: { label: "Demand more", swing: 0.16, msg: "Touchline shout: Demand more! Tempo picks up." },
+		calm: { label: "Calm down", swing: 0.14, msg: "Touchline shout: Calm down! Composure returns." },
+		push: { label: "Push up", swing: 0.13, msg: "Touchline shout: Push up! Pressing higher." }
+	};
+	let lastShoutAt = -99999;
+	function touchlineShout (kind = "encourage") {
+		if (state !== "play" || tut || !SHOUTS[kind]) { return null; }
+		if (frame - lastShoutAt < 60 * 15) {
+			const left = Math.ceil((60 * 15 - (frame - lastShoutAt)) / 60);
+			toast(`Touchline shout cooling down (${left}s)`, "#f2b52e");
+			return null;
+		}
+		lastShoutAt = frame;
+		const sh = SHOUTS[kind];
+		const c = league && league.club;
+		const boost = clubAssistStyle(c) === "man" ? 1.25 : 1;
+		let amt = sh.swing * boost;
+		if (kind === "calm" && typeof momentum === "number" && momentum < 0) { amt += Math.min(0.18, -momentum * 0.45); }
+		if (typeof swing === "function") { swing(0, amt); }
+		toast(sh.msg, "#7fd49b");
+		return { kind, amt: round1(amt) };
+	}
+
+	/* --- Pre-Match Opposition Scout Report --- */
+	function preMatchScoutReport () {
+		const c = league && league.club;
+		if (!c || !oppSquad || !oppSquad.length) { return ""; }
+		const scLvl = staffLvl(c, "scout");
+		const tacBonus = clubAssistStyle(c) === "tactician" ? 1 : 0;
+		const depth = scLvl + tacBonus;
+		const weakDef = oppSquad.filter(q => q.pos === "def").sort((a, b) => ovrOf(a) - ovrOf(b))[0];
+		const fastFwd = oppSquad.filter(q => q.pos === "fwd" || q.pos === "mid").sort((a, b) => (b.pac || 0) - (a.pac || 0))[0];
+		const counter = press[1] === "high"
+			? "They press high — Counter or Direct balls in behind will hurt them."
+			: press[1] === "low"
+				? "They sit deep — Possession and patient width will unlock them."
+				: style[1] === "direct"
+					? "Direct side — keep a compact line and win second balls."
+					: "Balanced shape — win midfield duels to control tempo.";
+		const bits = [ counter ];
+		if (depth >= 1 && weakDef) { bits.push(`Target ${weakDef.name} (DEF ${weakDef.def}) at the back.`); }
+		if (depth >= 2 && fastFwd) { bits.push(`Watch ${fastFwd.name}'s pace (${fastFwd.pac}) on transitions.`); }
+		return `Scout report: ${bits.join(" ")}`;
+	}
+
+	/* --- Medical Red-Zone Warnings --- */
+	function medicalRedZone (c = league && league.club) {
+		if (!c || !league) { return []; }
+		const fitCoach = staffLvl(c, "fitness");
+		const threshold = fitCoach >= 3 ? 68 : 62;
+		return slotsFor(league.fmt)
+			.map(i => c.squad[i])
+			.filter(pl => pl && !(pl.inj > 0 || pl.ban > 0) && fitOf(pl) < threshold);
+	}
+	function medicalRedZoneNote (c = league && league.club) {
+		const red = medicalRedZone(c);
+		if (!red.length) { return ""; }
+		return `Medical red zone (high injury risk — rest or sub by 60'): ${red.slice(0, 4).map(p => `${p.name} ${fitOf(p)}%`).join(", ")}${red.length > 4 ? ` +${red.length - 4} more` : ""}.`;
+	}
+
+	queueMicrotask(() => {
+		if (window.__ff) {
+			Object.assign(window.__ff, {
+				HT_TALKS, giveHalfTimeTalk, renderHalfTimeTalk,
+				SHOUTS, touchlineShout, resetShoutCooldown: () => { lastShoutAt = -99999; },
+				preMatchScoutReport, medicalRedZone, medicalRedZoneNote
+			});
+		}
+	});

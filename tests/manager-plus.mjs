@@ -93,7 +93,33 @@ try {
 	});
 	check("Let assistant manage runs the match and advances the round", deleg.ok && deleg.advanced, JSON.stringify(deleg));
 
-	// 6. UI cards render on Squad, Club, and matchday overlay
+	// 6. Phase 2: Pre-match opposition scout report & medical red-zone warnings
+	const prep = await page.evaluate(() => {
+		const ff = window.__ff, lg = ff.league;
+		ff.readyTest();
+		const report = ff.preMatchScoutReport();
+		lg.club.squad[0].fit = 55;
+		const red = ff.medicalRedZone(lg.club);
+		const note = ff.medicalRedZoneNote(lg.club);
+		lg.club.squad[0].fit = 95;
+		return { report, hasReport: report.startsWith("Scout report:"), redCount: red.length, hasRedNote: /Medical red zone/.test(note) };
+	});
+	check("Pre-match scout report and medical red-zone warning generate actionable guidance",
+		prep.hasReport && prep.redCount >= 1 && prep.hasRedNote, JSON.stringify(prep));
+
+	// 7. Phase 2: Live touchline shout & cooldown
+	const shout = await page.evaluate(() => {
+		const ff = window.__ff;
+		document.getElementById("ovButton").click();
+		ff.resetShoutCooldown();
+		const first = ff.touchlineShout("encourage");
+		const blocked = ff.touchlineShout("demand");
+		return { hasSelect: !!document.getElementById("shoutSel"), firstOk: !!(first && first.amt > 0), cooldownWorks: blocked === null };
+	});
+	check("Live touchline shout fires during play and respects cooldown",
+		shout.hasSelect && shout.firstOk && shout.cooldownWorks, JSON.stringify(shout));
+
+	// 8. UI cards render on Squad, Club, and matchday overlay
 	const ui = await page.evaluate(() => {
 		window.__ff.renderLeague();
 		return {

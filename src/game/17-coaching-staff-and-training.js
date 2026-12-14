@@ -795,6 +795,8 @@
 				!leagueMatch.cont && !leagueMatch.intl && !leagueMatch.cup && typeof tvPick === "function" && tvPick(leagueMatch.round, leagueMatch.opp) ? `Live on TV: the facility fee is ${money(TV_FACILITY)} on top of the matchday's TV share.` : "",
 				k.watch ? `Watch: ${k.watch}.` : "",
 				k.how ? `They play: ${k.how}.` : "",
+				typeof preMatchScoutReport === "function" ? preMatchScoutReport() : "",
+				typeof medicalRedZoneNote === "function" ? medicalRedZoneNote() : "",
 				b.coach ? `Coach: ${b.coach[0].toUpperCase()}${b.coach.slice(1)}.` : "",
 				b.squad ? `Your eleven: ${b.squad}.` : "",
 				`Conditions: ${conditionsText()}. You kick off, attacking the goal on the right.`
