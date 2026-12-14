@@ -376,7 +376,9 @@
 		if (frame % 60 === 0 && leagueMatch !== undefined) {
 			// Late on, the computer chases a game it is losing and sits on a lead.
 			const lead = score[1] - score[0], late = timeLeft < matchLen * 0.3;
-			setMentality(1, !late ? 0 : lead < -1 ? 2 : lead < 0 ? 1 : lead > 0 ? -1 : 0);
+			// Two down at any time it comes forward; a goal down in the second half too.
+			const push = lead < -1 || (lead < 0 && timeLeft < matchLen * 0.5);
+			setMentality(1, !late ? (push ? 1 : 0) : lead < -1 ? 2 : lead < 0 ? 1 : lead > 0 ? -1 : 0);
 		}
 		if (frame % 600 === 300 && leagueMatch !== undefined) { cpuTactics(); }
 		if (switchCd > 0) { switchCd--; }
@@ -703,7 +705,7 @@
 			} else if (p === cover1) {
 				const own = { x: FW, y: FH / 2 };
 				const k = press[1] === "high" ? 0.12 : press[1] === "low" ? 0.45 : 0.3;
-				const in1 = dist(p, ball) < pressReach(1, ball.owner) * 0.55 * lv.press;
+				const in1 = dist(p, ball) < pressReach(1, ball.owner) * 0.55 * lvNow().press;
 				target = in1 && ball.owner ? showSpot(p, ball.owner, 1, 17) : in1 ? goalSide(ball, 1, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
 				if (in1 && ball.owner) { jock = ball.owner; }
 			} else if (p === second1 || p === second0) {
@@ -727,7 +729,7 @@
 			const diving = p.role === "gk" && shotAt(p) ? 1.3 * (0.85 + 0.15 * defMul(p)) : 0;
 			// Real pace: a chaser at full tilt tops out near 10 m/s, and a man with the ball is a touch slower.
 			let sprint = diving || (p === chaser1 || autoChaser(p) || p === cover0 || (p === cover1 && press[1] === "high") || ((p === second1 || p === second0) && dist(p, { x: target[0], y: target[1] }) > 60) ? 1.05 : ball.owner === p ? 0.96 : 1);
-			if (!diving && p.team === 1 && sprint > 1 && lv !== LEVELS.normal) { sprint *= lv.chase; }   // difficulty: how hard they press
+			if (!diving && p.team === 1 && sprint > 1 && lvNow() !== LEVELS.normal) { sprint *= lvNow().chase; }   // difficulty: how hard they press
 			// Off the ball, nobody runs flat out all game: they jog back into shape, stride out
 			// when they're well out of position or near the ball, and markers match their runner.
 			if (!diving && sprint === 1 && p.role !== "gk") {

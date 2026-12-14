@@ -294,7 +294,7 @@
 	function passTo (p, m) {
 		notePass(p);
 		// A rattled side's passes stray (yours a little, the computer-run ones more).
-		const err = Math.max(0, steered(p) ? passErr(p) : (aiPassErr(p) + 45 * edge(1 - p.team) + cond.wet * 8 + 30 * Math.max(0, 0.75 - staOf(p)) + 18 * wobble(p.team)) * (tr(p, "playmaker") ? 0.55 : 1) * (p.team === 1 ? lv.pass : 1) + (p.team === 1 ? lv.passAdd : 0));
+		const err = Math.max(0, steered(p) ? passErr(p) : (aiPassErr(p) + 45 * edge(1 - p.team) + cond.wet * 8 + 30 * Math.max(0, 0.75 - staOf(p)) + 18 * wobble(p.team)) * (tr(p, "playmaker") ? 0.55 : 1) * (p.team === 1 ? lvNow().pass : 1) + (p.team === 1 ? lvNow().passAdd : 0));
 		const lx = m.x + m.vx * 10 + (Math.random() * 2 - 1) * err;
 		const ly = m.y + m.vy * 10 + (Math.random() * 2 - 1) * err;
 		const d = Math.hypot(lx - ball.x, ly - ball.y);

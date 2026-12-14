@@ -4,14 +4,15 @@
 	   his technical area and lets the referee have it (or holds his head), the bench behind him
 	   rises or protests, and the caption says what he is shouting. Drawn only while it is showing;
 	   never in bulk simulation, the tutorial, the corner shootout, or on a phone. */
-	const TLC_MS = 2600, TLC_GAP = 7000;
+	const TLC_MS = 2600, TLC_GAP = 22000, TLC_CARD_GAP = 6000;   // rare enough to stay a treat: about two or three a half
 	let tlc = null, tlcLast = -1e9;
 	const pickOf = (list, seed) => list[Math.abs(Math.floor(seed)) % list.length];
 	function benchReact (kind, o = {}) {
 		staffReact(kind, o);
 		if (bulkSim || mode === "tutorial" || mode === "corners" || shoot || coarse || state === "intro") { return; }
 		const now = performance.now();
-		if (now - tlcLast < TLC_GAP && !o.card) { return; }   // a run of fouls doesn't keep cutting away; a card always does
+		if (now - tlcLast < (o.card ? TLC_CARD_GAP : TLC_GAP)) { return; }   // a run of fouls doesn't keep cutting away; a card nearly always does
+		if (kind === "foul" && !o.card && Math.random() < 0.5) { return; }   // not every ordinary foul
 		const seed = Math.floor(now / 7);
 		let team, pose, line;
 		if (kind === "foul") {
@@ -50,7 +51,7 @@
 	const TLC_FOV3 = 26;
 	function tlcRender3D () {
 		G3.tlcReal = false;
-		if (!tlc || !G3.renderer || state === "intro" || state === "full" || cutaway3D()) { return false; }
+		if (!tlc || !G3.renderer || state === "intro" || state === "full" || cutaway3D() || replayOn()) { return false; }   // (the replay has no overlay to dress the box)
 		const el = performance.now() - tlc.t0;
 		if (el > TLC_MS) { return false; }
 		const sf = staff3[tlc.team], m = sf && sf.mgr;

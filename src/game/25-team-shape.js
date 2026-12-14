@@ -126,12 +126,12 @@
 		// A low block is a choice the game forces (a lead to hold late on, or a side clearly better than this
 		// one), never where it starts: a club that likes to sit deep plays a mid block until then.
 		let st = b.style, pr = b.press === "low" ? "mid" : b.press;
-		if (lead < 0 && left < 0.4) { pr = "high"; st = lead < -1 || st === "counter" ? "direct" : st; }
+		if ((lead < 0 && left < 0.4) || lead < -1) { pr = "high"; st = lead < -1 || st === "counter" ? "direct" : st; }   // chasing late, or two down at any time
 		else if (lead > 0 && left < 0.3) { pr = "low"; st = "counter"; }
 		else if (gap < -8 && lead >= 0) { pr = "low"; st = st === "possession" ? "balanced" : "counter"; }
 		else if (gap < -4 && lead >= 0 && pr === "high") { pr = "mid"; }
 		else if (gap > 5 && lead <= 0 && left < 0.6) { pr = "high"; }
-		if (pr === "high" && legs < 0.62 && !(lead < 0 && left < 0.4)) { pr = "mid"; }
+		if (pr === "high" && legs < 0.62 && !(lead < 0 && left < 0.4)) { pr = "mid"; }   // (two down early with no legs left: it cannot keep the press up)
 		if (pr === press[1] && st === style[1] && line[1] === (pr === "high" ? "high" : pr === "low" ? "deep" : "normal")) { return; }
 		const was = press[1];
 		style[1] = st; press[1] = pr; line[1] = pr === "high" ? "high" : pr === "low" ? "deep" : "normal";

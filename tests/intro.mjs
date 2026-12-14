@@ -68,7 +68,9 @@ const tl = await page.evaluate(async () => {
 	F.freeze = 0; F.tlcLast = -1e9;
 	const off = F.players.find(p => p.team === 1 && p.role !== "gk"), vic = F.players.find(p => p.team === 0 && p.role !== "gk");
 	vic.x = F.FW * 0.4; vic.y = F.FH * 0.5; off.x = vic.x + 10; off.y = vic.y;
+	const mr = Math.random; Math.random = () => 0.9;   // (only about half of ordinary fouls cut away: make this one)
 	F.commitFoul(off, vic, false);
+	Math.random = mr;
 	const first = F.tlc && { team: F.tlc.team, pose: F.tlc.pose, line: F.tlc.line };
 	const t0 = F.tlc && F.tlc.t0;
 	// a second foul straight away does not cut away again

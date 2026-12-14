@@ -496,7 +496,7 @@
 		const tape = new T.Points(tg, new T.PointsMaterial({ size: 5, vertexColors: true, sizeAttenuation: true, transparent: true, opacity: 0.95, depthWrite: false }));
 		// A point grows without limit as it nears the camera: a piece by a close-up or replay camera drew as a flat
 		// block of the club's colour across the picture. Capped at a few pixels, and gone within 30 units of the lens.
-		tape.material.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace("#include <fog_vertex>", "gl_PointSize = min(gl_PointSize, 8.0);\n\tif (-mvPosition.z < 30.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }\n#include <fog_vertex>"); };
+		tape.material.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace("#include <fog_vertex>", "gl_PointSize = min(gl_PointSize, 6.0);\n\tif (-mvPosition.z < 30.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }\n#include <fog_vertex>"); };
 		tape.userData.ownGeo = true; tape.userData.ownMat = true; tape.frustumCulled = false; tape.visible = false;
 		st.add(tape);
 		G3.tape = { pts: tape, vel: new Float32Array(NT * 3), t: 0, ends: ends.map(rows => { const r = rows[Math.floor(rows.length * 0.4)]; return { x: r.x / r.n, y: r.y, z0: r.zMin, z1: r.zMax, dir: r.x / r.n < FW / 2 ? 1 : -1 }; }) };
@@ -607,7 +607,8 @@
 		for (let i = 0; i < a.length; i += 3) {
 			vel[i + 1] = Math.max(vel[i + 1] - 60 * k, -9);
 			a[i] += (vel[i] + Math.sin(now * 4 + i) * 6) * k; a[i + 1] += vel[i + 1] * k; a[i + 2] += (vel[i + 2] + Math.cos(now * 3.3 + i) * 6) * k;
-			if (a[i + 1] < 0.3) { a[i + 1] = 0.3; vel[i] = vel[i + 2] = 0; }
+			if (a[i + 1] < 0.3 && a[i + 1] > -500) { a[i + 1] = a[i] > 4 && a[i] < FW - 4 ? -1000 : 0.3; vel[i] = vel[i + 2] = 0; }   // it lies where it lands behind the goal line; a piece that comes down on the pitch is gone (lying there, the pieces were white dots all over the penalty area in the wide shots)
+			else if (a[i + 1] <= -500) { a[i + 1] = -1000; }
 		}
 		tp.pts.geometry.attributes.position.needsUpdate = true;
 		tp.pts.material.opacity = clamp(tp.t / 1.5, 0, 0.95);
@@ -701,9 +702,11 @@
 		const wideDrift = reduceMotion ? 0 : Math.sin(performance.now() / 9000) * FW * 0.1;
 		if (window.__ffShot) { const q = window.__ffShot; out.kind = "test"; out.eye.set(q[0], q[1], q[2]); out.look.set(q[3], q[4], q[5]); return out; }   // test harness only: a fixed camera for captures
 		if (benchCam()) {
-			out.kind = "wide";
-			out.eye.set(FW / 2 + wideDrift, FH * 0.92, FH + FH * 1.02);
-			out.look.set(FW / 2, 10, FH * 0.4);
+			// From high in the near stand, inside the ground (that stand itself left out, as for the match camera): from
+			// outside and above it, the bottom third of the picture was the back of its roof, and the town round the ground.
+			out.kind = "wide"; out.fov = 50;
+			out.eye.set(FW / 2 + wideDrift, FH * 0.44, FH + FH * 0.5);
+			out.look.set(FW / 2, 30, FH * 0.4);
 			return out;
 		}
 		if (introSweep && state === "play" && !reduceMotion) {
@@ -809,12 +812,15 @@
 		const tf = smooth3(TVC.thr);
 		// Wider than 16:9 (a phone on its side) the picture is shallower: a touch more pitch across and a
 		// lower angle, so both touchlines still fit.
-		const k = Math.sqrt(Math.max(1, asp / 1.78)), cover = FW * (tall ? 0.13 : k > 1.01 ? 0.36 * k : TV_COVER3) * (1 - (k > 1.01 ? 0.5 : 0.3) * tf), elev = (tall ? 42 * Math.PI / 180 : Math.asin(Math.sin((k > 1.01 ? 28 : TV_ELEV3) * Math.PI / 180) / k)) + 0.3 * tf;
+		// (pw: a phone on its side. A wide window on a computer is not that: it took the phone's far-off picture, the
+		// players half the size they are at 16:9. There the lens stands where it does at 16:9 and shows more to each side.)
+		const pw = !tall && asp > 1.78 * 1.02 && (coarse || VH < 520);
+		const k = Math.sqrt(Math.max(1, asp / 1.78)), cover = FW * (tall ? 0.13 : pw ? 0.36 * k : TV_COVER3 * Math.max(1, asp / 1.78 * 1.08)) * (1 - (pw ? 0.5 : 0.3) * tf), elev = (tall ? 42 * Math.PI / 180 : Math.asin(Math.sin((pw ? 28 : TV_ELEV3) * Math.PI / 180) / k)) + 0.3 * tf;
 		if (tf > 0) { bx = lerp3(bx, TVC.thrX + (TVC.thrX < FW / 2 ? 1 : -1) * cover * 0.3, tf); by = lerp3(by, FH, tf); }   // (he stands a third of the way out from the middle: clear of the minimap)
 		const dist = cover / tanX, eyeH = dist * Math.sin(elev), back = dist * Math.cos(elev);
 		const half = cover, halfNear = Math.hypot(eyeH, back - FH / 2) * tanX;
 		const wantX = half * 2 >= FW ? FW / 2 : clamp(bx, Math.min(FW / 2, halfNear - MX * 0.55), Math.max(FW / 2, FW - halfNear + MX * 0.55));
-		const wantZ0 = FH * (tall ? 0.5 : 0.66) + (clamp(by, 0, FH) - FH / 2) * (tall ? 0.6 : k > 1.01 ? 0.25 : TV_FOLLOW3);   // centred a little toward the near side; on a desktop screen it is closer in (players big enough to read, the near touchline may leave the picture) and follows the ball's depth further, so play near either touchline stays in shot
+		const wantZ0 = FH * (tall ? 0.5 : 0.66) + (clamp(by, 0, FH) - FH / 2) * (tall ? 0.6 : pw ? 0.25 : TV_FOLLOW3);   // centred a little toward the near side; on a desktop screen it is closer in (players big enough to read, the near touchline may leave the picture) and follows the ball's depth further, so play near either touchline stays in shot
 		const wantT0 = tall ? 0 : smooth3(clamp((FH * 0.32 - by) / (FH * 0.3), 0, 1));
 		// The bottom of the picture stays on the surround behind the near boards: the near stand is left out of
 		// this shot, and past the surround there is only the sky under the end stands (a white gap in the corner
@@ -922,7 +928,7 @@
 		camera3D();
 		// The broadcast camera sits in the near stand, so that side of the ground (its seats, fans, roof
 		// and lights) is only drawn when the camera is out in front of it, looking back.
-		const showNear = G3.eye.z < FH + F_SIDE3 - 2 || G3.shot === "intro" || G3.shot === "wide" || G3.shot === "boss" || G3.shot.startsWith("replay");
+		const showNear = G3.eye.z < FH + F_SIDE3 - 2 || G3.shot === "intro" || G3.shot === "boss" || G3.shot.startsWith("replay");
 		G3.showNear = showNear;
 		if (G3.nearRoof) { for (const o of G3.nearRoof) { o.visible = showNear; } }
 		if (G3.nearStand) { G3.nearStand.visible = showNear; }

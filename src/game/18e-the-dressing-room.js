@@ -350,7 +350,7 @@
 		}
 		box.append(row);
 		const body = $("ovBody");   // under the card's text, above the quick settings, so the card never clips it
-		if (body) { body.after(box); }
+		if (body) { body.after(box); body.closest(".card").classList.add("roomy"); }   // a wider card, so the row does not push the match stats out of sight
 		const go = $("ovButton");
 		if (go) { go.addEventListener("click", () => { const b = $("htRow"); if (b) { b.remove(); } }, { once: true }); }   // gone with the second half
 		return htRow;

@@ -518,7 +518,7 @@
 	// sun's rays, and everything outside it is in shade. Not under cloud (rain, snow) and not at night.
 	function standShadow (g, gs) {
 		if (!g || cond.ko !== "day" || cond.wet || cond.snow || !gs) { return; }
-		const A = arch3(gs), P = bowlProfile3(A), [ sx, sz ] = sunDir3D(), cot = rv2() ? 3.2 : 2.3;   // a low sun (about 23 degrees; v2 a winter 3pm, about 17, the stand's shade well out across the pitch)
+		const A = arch3(gs), P = bowlProfile3(A), [ sx, sz ] = sunDir3D(), cot = rv2() ? 2.7 : 2.3;   // a low sun (about 23 degrees; v2 a winter 3pm, about 17, the stand's shade well out across the pitch)
 		const r0 = bowlRing3(0, A.rc), rR = bowlRing3(P.back * A.roofIn, A.rc), rB = bowlRing3(P.back, A.rc);
 		const c = document.createElement("canvas"); c.width = g.canvas.width; c.height = g.canvas.height;
 		const s = c.getContext && c.getContext("2d");
@@ -536,7 +536,7 @@
 			if (i) { s.lineTo(x, y); } else { s.moveTo(x, y); }
 		});
 		s.closePath(); s.fill();
-		g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = v2 ? (cond.heat ? 0.47 : 0.4) : cond.heat ? 0.32 : 0.26; g.drawImage(c, 0, 0); g.restore();   // light enough that the players in it read clearly
+		g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = v2 ? (cond.heat ? 0.34 : 0.29) : cond.heat ? 0.32 : 0.26;   /* (v2 was 0.4 and a lower sun: under a big roof half the pitch went so dark the men in it were hard to pick out) */ g.drawImage(c, 0, 0); g.restore();   // light enough that the players in it read clearly
 	}
 	// Render v2 (Medium and High): a lit pitch under a real sun or floodlight (with its shadows on the grass),
 	// sky light from a small gradient environment, and a filmic tone curve. Low keeps the painted, unlit
@@ -1733,9 +1733,9 @@
 			board(-F_END3 + 16, gaps[0][0], FH + 12, Math.PI, true); board(gaps[0][1], FW / 2 - 20, FH + 12, Math.PI, true); board(FW / 2 + 20, gaps[1][0], FH + 12, Math.PI, true); board(gaps[1][1], FW + F_END3 - 16, FH + 12, Math.PI, true);   // a gap for the tunnel
 			board(-6, FH + 6, -NET - 12, Math.PI / 2, false); board(-6, FH + 6, FW + NET + 12, -Math.PI / 2, false);
 			if (backs.length) {
-				// One mesh for all of them: a dark frame, a shade lighter by day.
+				// One mesh for all of them: a plain grey frame, a shade lighter than the surround.
 				const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(backs, 3));
-				st.add(own(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: cond.ko === "day" ? 0x3b4247 : 0x15191c, side: THREE.DoubleSide })), true));
+				st.add(own(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: cond.ko === "day" ? (cond.wet ? 0x4a504d : 0x5a605a) : (cond.wet ? 0x1b2022 : 0x20262a), side: THREE.DoubleSide   /* close to the surround behind them: darker, the near boards were a black strip along the foot of the picture */ })), true));
 			}
 			// Behind the near boards a concrete surround runs to the stand (the camera saw bare land there,
 			// a flat band along the bottom of the picture where the near stand is left out).

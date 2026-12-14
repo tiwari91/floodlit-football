@@ -100,24 +100,33 @@
 		const sw = endsSwapped(), gx = sw ? FW - replay.goalX : replay.goalX, side = gx > FW / 2 ? 1 : -1;
 		const bx = sw ? FW - ball.x : ball.x, by = ball.y, bh = Math.max(0, ball.z || 0) * Z3;
 		out.kind = "replay" + replay.angle;
+		// Every angle frames the ball and the goal together, looking down on the grass: the eye is high enough that
+		// the far stand tops the picture (a low lens looking level gave half a screen of sky), the lens turns only
+		// part of the way after the ball (toward a point between it and the goal) and never up after a ball in the
+		// air (bh counts for little), and it zooms so the two fill the width.
+		const dB = Math.hypot(bx - gx, by - FH / 2), bhC = Math.min(bh, 60);
+		const frame = (t, h, pad) => {
+			out.look.set(gx + (bx - gx) * t, h + bhC * 0.25, FH / 2 + (by - FH / 2) * t);
+			out.fov = clamp(2 * Math.atan((dB * 0.5 + pad) / Math.max(1, out.eye.distanceTo(out.look))) * 180 / Math.PI, 15, 44);
+		};
 		if (replayPos() >= replay.len - rpTail()) {
-			// The end of it, in slow motion, from the back of the net (the lens inside the goal, under the bar):
-			// the ball comes at the camera and into the goal. Further back, the boards and the net's frame were in the way.
+			// The end of it, in slow motion, from behind the goal: over the net and off to the side away from the
+			// shot, so the ball comes toward the camera past the keeper and into the goal, the whole frame of the goal
+			// in the picture. (It was a lens inside the goal under the bar: the keeper's back, a post and the sky.)
 			out.kind = "replayGoal";
-			out.eye.set(gx + side * NET * 0.6, 22, FH / 2 + clamp((replay.shotY - FH / 2) * 0.25, -50, 50));
-			if (reduceMotion) { out.look.set(gx - side * 200, 10, FH / 2); } else { out.look.set(bx, 10 + bh * 0.6, by); }
-			out.fov = 38;
+			const off = (replay.shotY > FH / 2 ? -1 : 1) * 95;
+			out.eye.set(gx + side * (NET + 78), 88, FH / 2 + off);
+			if (reduceMotion) { out.look.set(gx - side * 120, 8, FH / 2); out.fov = 36; } else { frame(0.42, 12, 95); }
 			return out;
 		}
 		if (replay.angle === 0) {
-			out.eye.set(gx + side * (F_END3 + 70), 96, clamp(FH / 2 - (replay.shotY - FH / 2) * 0.35, FH * 0.25, FH * 0.75));
+			out.eye.set(gx + side * (F_END3 + 70), 120, clamp(FH / 2 - (replay.shotY - FH / 2) * 0.35, FH * 0.25, FH * 0.75));
+			if (reduceMotion) { out.look.set(gx - side * 140, 8, FH / 2); } else { frame(0.6, 6, 120); }
 		} else {
-			out.eye.set(gx - side * 150, 24, FH + 4);
+			// from the touchline, level with the edge of the area, up on a gantry
+			out.eye.set(gx - side * 170, 74, FH + 10);
+			if (reduceMotion) { out.look.set(gx - side * 140, 8, FH / 2); } else { frame(0.7, 8, 110); }
 		}
-		if (reduceMotion) { out.look.set(gx - side * 140, 8, FH / 2); } else { out.look.set(bx, replay.angle === 0 ? 6 + bh * 0.5 : 26 + bh * 0.3, by); }   // the zoomed angle: the play in the lower half under the crowd, following a lofted ball less
-		// The low touchline angle zooms in on the ball (a lens about 200 units across where it is), so the play on the
-		// far side is not a strip on the horizon over a field of empty grass.
-		if (replay.angle !== 0) { out.fov = clamp(2 * Math.atan(100 / Math.max(1, out.eye.distanceTo(out.look))) * 180 / Math.PI, 16, 36); }
 		return out;
 	}
 

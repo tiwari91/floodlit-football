@@ -108,4 +108,9 @@
 		hard: { name: "Hard", think: -3, pass: 0.7, passAdd: 0, shot: 0.75, press: 1.25, chase: 1.04, gk: 1.1 }
 	};
 	let lv = LEVELS.normal;
+	// Stung: two or more goals down, the computer side plays a level sharper for as long as it stays that
+	// way (quicker on the ball, cleaner passes and shots, a harder press). Its keeper stays as he is.
+	const LEVEL_TOP = { name: "Hard", think: -5, pass: 0.58, passAdd: 0, shot: 0.62, press: 1.4, chase: 1.07, gk: 1.1 };
+	const LEVEL_UP = new Map([ [ LEVELS.easy, LEVELS.normal ], [ LEVELS.normal, LEVELS.hard ], [ LEVELS.hard, LEVEL_TOP ] ]);
+	function lvNow () { return score[0] - score[1] >= 2 && !tut && !shoot ? LEVEL_UP.get(lv) || lv : lv; }
 

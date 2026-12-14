@@ -592,7 +592,7 @@
 		if (sk) { const t = skillStep(p, sk, goal); if (t) { return t; } }
 		else if (p.skill) { p.skill = null; }
 		if (--p.think <= 0) {
-			p.think = Math.max(2, thinkOf(p) + (p.team === 1 ? lv.think : 0) + Math.round(6 * edge(1 - p.team) - 2 * edge(p.team)));   // rattled players dither; confident ones play quicker
+			p.think = Math.max(2, thinkOf(p) + (p.team === 1 ? lvNow().think : 0) + Math.round(6 * edge(1 - p.team) - 2 * edge(p.team)));   // rattled players dither; confident ones play quicker
 			// Wide in the final third: cross it into the box (from the byline, or early, from deeper, with runners going in: 30a).
 			if (crossFrom(p) && Math.random() < 0.45) {
 				const goalX = attackX(p.team);
@@ -626,7 +626,7 @@
 				const side = shotSide(p, goal.x, team(1 - p.team).find(q => q.role === "gk"));
 				// A miss is an angle off his line, so the further out he is, the further from his corner it ends up;
 				// a man closed down snatches at it (shotStray).
-				const aim = FH / 2 + side * FMT.goal * 0.32 + (Math.random() * 2 - 1) * (14 + (60 + 45 * edge(1 - p.team)) * fin * (p.team === 1 ? lv.shot : 1)) * GH * shotStray(p, dg);
+				const aim = FH / 2 + side * FMT.goal * 0.32 + (Math.random() * 2 - 1) * (14 + (60 + 45 * edge(1 - p.team)) * fin * (p.team === 1 ? lvNow().shot : 1)) * GH * shotStray(p, dg);
 				// With time and room close in, a finisher passes it into the corner rather than hitting it (22a).
 				const calm = dg < 230 * range && openness(p) > 48 && Math.random() < clamp(0.45 + (A(p, "sho") - 66) * 0.012, 0.15, 0.7);
 				if (!hopeless) { shootAt(p, clamp(0.55 + Math.random() * 0.45 + (A(p, "sho") - 66) * 0.008, 0.4, 1), aim, { calm }); return null; }

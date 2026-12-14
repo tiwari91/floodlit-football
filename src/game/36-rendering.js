@@ -1302,7 +1302,7 @@
 		// Top right, under the menu button, right-aligned and quiet: the score bug has the top left.
 		const top = tagTop(), R = SW - 10, hasWind = cond.wind.s >= 6;
 		const wtx = `${cond.wind.s} KM/H`, ww = hasWind ? ctx.measureText(wtx).width + 30 : 0, x1 = R - ww - (hasWind ? 4 : 0) - (w + 16);
-		ctx.fillStyle = "rgba(10, 14, 20, 0.55)";
+		ctx.fillStyle = "rgba(10, 14, 20, 0.8)";
 		ctx.fillRect(x1, top, w + 16, 20);
 		ctx.fillStyle = "rgba(238, 246, 234, 0.88)";
 		ctx.fillText(text, x1 + 8, top + 10.5);
@@ -1310,7 +1310,7 @@
 		if (hasWind) {
 			const x0 = R - ww;
 			const sx = Math.cos(cond.wind.a) * (endsSwapped() ? -1 : 1), sy = Math.sin(cond.wind.a) * (camMode === "top" ? 1 : 0.55), sl = Math.hypot(sx, sy) || 1;
-			ctx.fillStyle = cond.wind.s >= 20 ? "rgba(30, 60, 92, 0.75)" : "rgba(10, 14, 20, 0.55)";
+			ctx.fillStyle = cond.wind.s >= 20 ? "rgba(30, 60, 92, 0.75)" : "rgba(10, 14, 20, 0.8)";
 			ctx.fillRect(x0, top, ww, 20);
 			const ax = x0 + 11, ay = top + 10, ux = sx / sl * 6, uy = sy / sl * 6;
 			ctx.strokeStyle = "#cfe6ff"; ctx.fillStyle = "#cfe6ff"; ctx.lineWidth = 2;
@@ -1321,7 +1321,7 @@
 		}
 		if (state === "play" || state === "goal" || state === "paused") {
 			const m = mentality[0], tag = `TACTIC: ${MENTALITY[m + 1].toUpperCase()}${coarse ? "" : "  (1-4 / T)"}`, tw = ctx.measureText(tag).width;
-			ctx.fillStyle = m > 0 ? "rgba(120, 70, 10, 0.7)" : m < 0 ? "rgba(20, 45, 80, 0.7)" : "rgba(10, 14, 20, 0.55)";
+			ctx.fillStyle = m > 0 ? "rgba(120, 70, 10, 0.7)" : m < 0 ? "rgba(20, 45, 80, 0.7)" : "rgba(10, 14, 20, 0.8)";
 			ctx.fillRect(R - tw - 16, top + 24, tw + 16, 20);
 			ctx.fillStyle = m > 0 ? "#ffd27a" : m < 0 ? "#bcd8f5" : "rgba(238, 246, 234, 0.88)";
 			ctx.fillText(tag, R - tw - 8, top + 34.5);

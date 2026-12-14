@@ -2569,6 +2569,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		hard: { name: "Hard", think: -3, pass: 0.7, passAdd: 0, shot: 0.75, press: 1.25, chase: 1.04, gk: 1.1 }
 	};
 	let lv = LEVELS.normal;
+	// Stung: two or more goals down, the computer side plays a level sharper for as long as it stays that
+	// way (quicker on the ball, cleaner passes and shots, a harder press). Its keeper stays as he is.
+	const LEVEL_TOP = { name: "Hard", think: -5, pass: 0.58, passAdd: 0, shot: 0.62, press: 1.4, chase: 1.07, gk: 1.1 };
+	const LEVEL_UP = new Map([ [ LEVELS.easy, LEVELS.normal ], [ LEVELS.normal, LEVELS.hard ], [ LEVELS.hard, LEVEL_TOP ] ]);
+	function lvNow () { return score[0] - score[1] >= 2 && !tut && !shoot ? LEVEL_UP.get(lv) || lv : lv; }
 
 	/* ---------- clubs ---------- */
 	// Invented clubs. str (1-5) sets how well each one's AI plays and how it fares in simulated games.
@@ -6965,7 +6970,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		box.append(row);
 		const body = $("ovBody");   // under the card's text, above the quick settings, so the card never clips it
-		if (body) { body.after(box); }
+		if (body) { body.after(box); body.closest(".card").classList.add("roomy"); }   // a wider card, so the row does not push the match stats out of sight
 		const go = $("ovButton");
 		if (go) { go.addEventListener("click", () => { const b = $("htRow"); if (b) { b.remove(); } }, { once: true }); }   // gone with the second half
 		return htRow;
@@ -10659,7 +10664,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function passTo (p, m) {
 		notePass(p);
 		// A rattled side's passes stray (yours a little, the computer-run ones more).
-		const err = Math.max(0, steered(p) ? passErr(p) : (aiPassErr(p) + 45 * edge(1 - p.team) + cond.wet * 8 + 30 * Math.max(0, 0.75 - staOf(p)) + 18 * wobble(p.team)) * (tr(p, "playmaker") ? 0.55 : 1) * (p.team === 1 ? lv.pass : 1) + (p.team === 1 ? lv.passAdd : 0));
+		const err = Math.max(0, steered(p) ? passErr(p) : (aiPassErr(p) + 45 * edge(1 - p.team) + cond.wet * 8 + 30 * Math.max(0, 0.75 - staOf(p)) + 18 * wobble(p.team)) * (tr(p, "playmaker") ? 0.55 : 1) * (p.team === 1 ? lvNow().pass : 1) + (p.team === 1 ? lvNow().passAdd : 0));
 		const lx = m.x + m.vx * 10 + (Math.random() * 2 - 1) * err;
 		const ly = m.y + m.vy * 10 + (Math.random() * 2 - 1) * err;
 		const d = Math.hypot(lx - ball.x, ly - ball.y);
@@ -11619,12 +11624,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// A low block is a choice the game forces (a lead to hold late on, or a side clearly better than this
 		// one), never where it starts: a club that likes to sit deep plays a mid block until then.
 		let st = b.style, pr = b.press === "low" ? "mid" : b.press;
-		if (lead < 0 && left < 0.4) { pr = "high"; st = lead < -1 || st === "counter" ? "direct" : st; }
+		if ((lead < 0 && left < 0.4) || lead < -1) { pr = "high"; st = lead < -1 || st === "counter" ? "direct" : st; }   // chasing late, or two down at any time
 		else if (lead > 0 && left < 0.3) { pr = "low"; st = "counter"; }
 		else if (gap < -8 && lead >= 0) { pr = "low"; st = st === "possession" ? "balanced" : "counter"; }
 		else if (gap < -4 && lead >= 0 && pr === "high") { pr = "mid"; }
 		else if (gap > 5 && lead <= 0 && left < 0.6) { pr = "high"; }
-		if (pr === "high" && legs < 0.62 && !(lead < 0 && left < 0.4)) { pr = "mid"; }
+		if (pr === "high" && legs < 0.62 && !(lead < 0 && left < 0.4)) { pr = "mid"; }   // (two down early with no legs left: it cannot keep the press up)
 		if (pr === press[1] && st === style[1] && line[1] === (pr === "high" ? "high" : pr === "low" ? "deep" : "normal")) { return; }
 		const was = press[1];
 		style[1] = st; press[1] = pr; line[1] = pr === "high" ? "high" : pr === "low" ? "deep" : "normal";
@@ -12435,7 +12440,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (sk) { const t = skillStep(p, sk, goal); if (t) { return t; } }
 		else if (p.skill) { p.skill = null; }
 		if (--p.think <= 0) {
-			p.think = Math.max(2, thinkOf(p) + (p.team === 1 ? lv.think : 0) + Math.round(6 * edge(1 - p.team) - 2 * edge(p.team)));   // rattled players dither; confident ones play quicker
+			p.think = Math.max(2, thinkOf(p) + (p.team === 1 ? lvNow().think : 0) + Math.round(6 * edge(1 - p.team) - 2 * edge(p.team)));   // rattled players dither; confident ones play quicker
 			// Wide in the final third: cross it into the box (from the byline, or early, from deeper, with runners going in: 30a).
 			if (crossFrom(p) && Math.random() < 0.45) {
 				const goalX = attackX(p.team);
@@ -12469,7 +12474,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				const side = shotSide(p, goal.x, team(1 - p.team).find(q => q.role === "gk"));
 				// A miss is an angle off his line, so the further out he is, the further from his corner it ends up;
 				// a man closed down snatches at it (shotStray).
-				const aim = FH / 2 + side * FMT.goal * 0.32 + (Math.random() * 2 - 1) * (14 + (60 + 45 * edge(1 - p.team)) * fin * (p.team === 1 ? lv.shot : 1)) * GH * shotStray(p, dg);
+				const aim = FH / 2 + side * FMT.goal * 0.32 + (Math.random() * 2 - 1) * (14 + (60 + 45 * edge(1 - p.team)) * fin * (p.team === 1 ? lvNow().shot : 1)) * GH * shotStray(p, dg);
 				// With time and room close in, a finisher passes it into the corner rather than hitting it (22a).
 				const calm = dg < 230 * range && openness(p) > 48 && Math.random() < clamp(0.45 + (A(p, "sho") - 66) * 0.012, 0.15, 0.7);
 				if (!hopeless) { shootAt(p, clamp(0.55 + Math.random() * 0.45 + (A(p, "sho") - 66) * 0.008, 0.4, 1), aim, { calm }); return null; }
@@ -12941,7 +12946,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (frame % 60 === 0 && leagueMatch !== undefined) {
 			// Late on, the computer chases a game it is losing and sits on a lead.
 			const lead = score[1] - score[0], late = timeLeft < matchLen * 0.3;
-			setMentality(1, !late ? 0 : lead < -1 ? 2 : lead < 0 ? 1 : lead > 0 ? -1 : 0);
+			// Two down at any time it comes forward; a goal down in the second half too.
+			const push = lead < -1 || (lead < 0 && timeLeft < matchLen * 0.5);
+			setMentality(1, !late ? (push ? 1 : 0) : lead < -1 ? 2 : lead < 0 ? 1 : lead > 0 ? -1 : 0);
 		}
 		if (frame % 600 === 300 && leagueMatch !== undefined) { cpuTactics(); }
 		if (switchCd > 0) { switchCd--; }
@@ -13268,7 +13275,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			} else if (p === cover1) {
 				const own = { x: FW, y: FH / 2 };
 				const k = press[1] === "high" ? 0.12 : press[1] === "low" ? 0.45 : 0.3;
-				const in1 = dist(p, ball) < pressReach(1, ball.owner) * 0.55 * lv.press;
+				const in1 = dist(p, ball) < pressReach(1, ball.owner) * 0.55 * lvNow().press;
 				target = in1 && ball.owner ? showSpot(p, ball.owner, 1, 17) : in1 ? goalSide(ball, 1, 17) : [ ball.x + (own.x - ball.x) * k, ball.y + (own.y - ball.y) * k ];
 				if (in1 && ball.owner) { jock = ball.owner; }
 			} else if (p === second1 || p === second0) {
@@ -13292,7 +13299,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const diving = p.role === "gk" && shotAt(p) ? 1.3 * (0.85 + 0.15 * defMul(p)) : 0;
 			// Real pace: a chaser at full tilt tops out near 10 m/s, and a man with the ball is a touch slower.
 			let sprint = diving || (p === chaser1 || autoChaser(p) || p === cover0 || (p === cover1 && press[1] === "high") || ((p === second1 || p === second0) && dist(p, { x: target[0], y: target[1] }) > 60) ? 1.05 : ball.owner === p ? 0.96 : 1);
-			if (!diving && p.team === 1 && sprint > 1 && lv !== LEVELS.normal) { sprint *= lv.chase; }   // difficulty: how hard they press
+			if (!diving && p.team === 1 && sprint > 1 && lvNow() !== LEVELS.normal) { sprint *= lvNow().chase; }   // difficulty: how hard they press
 			// Off the ball, nobody runs flat out all game: they jog back into shape, stride out
 			// when they're well out of position or near the ball, and markers match their runner.
 			if (!diving && sprint === 1 && p.role !== "gk") {
@@ -17592,7 +17599,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// Top right, under the menu button, right-aligned and quiet: the score bug has the top left.
 		const top = tagTop(), R = SW - 10, hasWind = cond.wind.s >= 6;
 		const wtx = `${cond.wind.s} KM/H`, ww = hasWind ? ctx.measureText(wtx).width + 30 : 0, x1 = R - ww - (hasWind ? 4 : 0) - (w + 16);
-		ctx.fillStyle = "rgba(10, 14, 20, 0.55)";
+		ctx.fillStyle = "rgba(10, 14, 20, 0.8)";
 		ctx.fillRect(x1, top, w + 16, 20);
 		ctx.fillStyle = "rgba(238, 246, 234, 0.88)";
 		ctx.fillText(text, x1 + 8, top + 10.5);
@@ -17600,7 +17607,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		if (hasWind) {
 			const x0 = R - ww;
 			const sx = Math.cos(cond.wind.a) * (endsSwapped() ? -1 : 1), sy = Math.sin(cond.wind.a) * (camMode === "top" ? 1 : 0.55), sl = Math.hypot(sx, sy) || 1;
-			ctx.fillStyle = cond.wind.s >= 20 ? "rgba(30, 60, 92, 0.75)" : "rgba(10, 14, 20, 0.55)";
+			ctx.fillStyle = cond.wind.s >= 20 ? "rgba(30, 60, 92, 0.75)" : "rgba(10, 14, 20, 0.8)";
 			ctx.fillRect(x0, top, ww, 20);
 			const ax = x0 + 11, ay = top + 10, ux = sx / sl * 6, uy = sy / sl * 6;
 			ctx.strokeStyle = "#cfe6ff"; ctx.fillStyle = "#cfe6ff"; ctx.lineWidth = 2;
@@ -17611,7 +17618,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		if (state === "play" || state === "goal" || state === "paused") {
 			const m = mentality[0], tag = `TACTIC: ${MENTALITY[m + 1].toUpperCase()}${coarse ? "" : "  (1-4 / T)"}`, tw = ctx.measureText(tag).width;
-			ctx.fillStyle = m > 0 ? "rgba(120, 70, 10, 0.7)" : m < 0 ? "rgba(20, 45, 80, 0.7)" : "rgba(10, 14, 20, 0.55)";
+			ctx.fillStyle = m > 0 ? "rgba(120, 70, 10, 0.7)" : m < 0 ? "rgba(20, 45, 80, 0.7)" : "rgba(10, 14, 20, 0.8)";
 			ctx.fillRect(R - tw - 16, top + 24, tw + 16, 20);
 			ctx.fillStyle = m > 0 ? "#ffd27a" : m < 0 ? "#bcd8f5" : "rgba(238, 246, 234, 0.88)";
 			ctx.fillText(tag, R - tw - 8, top + 34.5);
@@ -20444,7 +20451,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// sun's rays, and everything outside it is in shade. Not under cloud (rain, snow) and not at night.
 	function standShadow (g, gs) {
 		if (!g || cond.ko !== "day" || cond.wet || cond.snow || !gs) { return; }
-		const A = arch3(gs), P = bowlProfile3(A), [ sx, sz ] = sunDir3D(), cot = rv2() ? 3.2 : 2.3;   // a low sun (about 23 degrees; v2 a winter 3pm, about 17, the stand's shade well out across the pitch)
+		const A = arch3(gs), P = bowlProfile3(A), [ sx, sz ] = sunDir3D(), cot = rv2() ? 2.7 : 2.3;   // a low sun (about 23 degrees; v2 a winter 3pm, about 17, the stand's shade well out across the pitch)
 		const r0 = bowlRing3(0, A.rc), rR = bowlRing3(P.back * A.roofIn, A.rc), rB = bowlRing3(P.back, A.rc);
 		const c = document.createElement("canvas"); c.width = g.canvas.width; c.height = g.canvas.height;
 		const s = c.getContext && c.getContext("2d");
@@ -20462,7 +20469,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			if (i) { s.lineTo(x, y); } else { s.moveTo(x, y); }
 		});
 		s.closePath(); s.fill();
-		g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = v2 ? (cond.heat ? 0.47 : 0.4) : cond.heat ? 0.32 : 0.26; g.drawImage(c, 0, 0); g.restore();   // light enough that the players in it read clearly
+		g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = v2 ? (cond.heat ? 0.34 : 0.29) : cond.heat ? 0.32 : 0.26;   /* (v2 was 0.4 and a lower sun: under a big roof half the pitch went so dark the men in it were hard to pick out) */ g.drawImage(c, 0, 0); g.restore();   // light enough that the players in it read clearly
 	}
 	// Render v2 (Medium and High): a lit pitch under a real sun or floodlight (with its shadows on the grass),
 	// sky light from a small gradient environment, and a filmic tone curve. Low keeps the painted, unlit
@@ -21659,9 +21666,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			board(-F_END3 + 16, gaps[0][0], FH + 12, Math.PI, true); board(gaps[0][1], FW / 2 - 20, FH + 12, Math.PI, true); board(FW / 2 + 20, gaps[1][0], FH + 12, Math.PI, true); board(gaps[1][1], FW + F_END3 - 16, FH + 12, Math.PI, true);   // a gap for the tunnel
 			board(-6, FH + 6, -NET - 12, Math.PI / 2, false); board(-6, FH + 6, FW + NET + 12, -Math.PI / 2, false);
 			if (backs.length) {
-				// One mesh for all of them: a dark frame, a shade lighter by day.
+				// One mesh for all of them: a plain grey frame, a shade lighter than the surround.
 				const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(backs, 3));
-				st.add(own(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: cond.ko === "day" ? 0x3b4247 : 0x15191c, side: THREE.DoubleSide })), true));
+				st.add(own(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: cond.ko === "day" ? (cond.wet ? 0x4a504d : 0x5a605a) : (cond.wet ? 0x1b2022 : 0x20262a), side: THREE.DoubleSide   /* close to the surround behind them: darker, the near boards were a black strip along the foot of the picture */ })), true));
 			}
 			// Behind the near boards a concrete surround runs to the stand (the camera saw bare land there,
 			// a flat band along the bottom of the picture where the near stand is left out).
@@ -25963,7 +25970,7 @@ function blockTry3 (p, dir, m) {
 		const tape = new T.Points(tg, new T.PointsMaterial({ size: 5, vertexColors: true, sizeAttenuation: true, transparent: true, opacity: 0.95, depthWrite: false }));
 		// A point grows without limit as it nears the camera: a piece by a close-up or replay camera drew as a flat
 		// block of the club's colour across the picture. Capped at a few pixels, and gone within 30 units of the lens.
-		tape.material.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace("#include <fog_vertex>", "gl_PointSize = min(gl_PointSize, 8.0);\n\tif (-mvPosition.z < 30.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }\n#include <fog_vertex>"); };
+		tape.material.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace("#include <fog_vertex>", "gl_PointSize = min(gl_PointSize, 6.0);\n\tif (-mvPosition.z < 30.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }\n#include <fog_vertex>"); };
 		tape.userData.ownGeo = true; tape.userData.ownMat = true; tape.frustumCulled = false; tape.visible = false;
 		st.add(tape);
 		G3.tape = { pts: tape, vel: new Float32Array(NT * 3), t: 0, ends: ends.map(rows => { const r = rows[Math.floor(rows.length * 0.4)]; return { x: r.x / r.n, y: r.y, z0: r.zMin, z1: r.zMax, dir: r.x / r.n < FW / 2 ? 1 : -1 }; }) };
@@ -26074,7 +26081,8 @@ function blockTry3 (p, dir, m) {
 		for (let i = 0; i < a.length; i += 3) {
 			vel[i + 1] = Math.max(vel[i + 1] - 60 * k, -9);
 			a[i] += (vel[i] + Math.sin(now * 4 + i) * 6) * k; a[i + 1] += vel[i + 1] * k; a[i + 2] += (vel[i + 2] + Math.cos(now * 3.3 + i) * 6) * k;
-			if (a[i + 1] < 0.3) { a[i + 1] = 0.3; vel[i] = vel[i + 2] = 0; }
+			if (a[i + 1] < 0.3 && a[i + 1] > -500) { a[i + 1] = a[i] > 4 && a[i] < FW - 4 ? -1000 : 0.3; vel[i] = vel[i + 2] = 0; }   // it lies where it lands behind the goal line; a piece that comes down on the pitch is gone (lying there, the pieces were white dots all over the penalty area in the wide shots)
+			else if (a[i + 1] <= -500) { a[i + 1] = -1000; }
 		}
 		tp.pts.geometry.attributes.position.needsUpdate = true;
 		tp.pts.material.opacity = clamp(tp.t / 1.5, 0, 0.95);
@@ -26168,9 +26176,11 @@ function blockTry3 (p, dir, m) {
 		const wideDrift = reduceMotion ? 0 : Math.sin(performance.now() / 9000) * FW * 0.1;
 		if (window.__ffShot) { const q = window.__ffShot; out.kind = "test"; out.eye.set(q[0], q[1], q[2]); out.look.set(q[3], q[4], q[5]); return out; }   // test harness only: a fixed camera for captures
 		if (benchCam()) {
-			out.kind = "wide";
-			out.eye.set(FW / 2 + wideDrift, FH * 0.92, FH + FH * 1.02);
-			out.look.set(FW / 2, 10, FH * 0.4);
+			// From high in the near stand, inside the ground (that stand itself left out, as for the match camera): from
+			// outside and above it, the bottom third of the picture was the back of its roof, and the town round the ground.
+			out.kind = "wide"; out.fov = 50;
+			out.eye.set(FW / 2 + wideDrift, FH * 0.44, FH + FH * 0.5);
+			out.look.set(FW / 2, 30, FH * 0.4);
 			return out;
 		}
 		if (introSweep && state === "play" && !reduceMotion) {
@@ -26276,12 +26286,15 @@ function blockTry3 (p, dir, m) {
 		const tf = smooth3(TVC.thr);
 		// Wider than 16:9 (a phone on its side) the picture is shallower: a touch more pitch across and a
 		// lower angle, so both touchlines still fit.
-		const k = Math.sqrt(Math.max(1, asp / 1.78)), cover = FW * (tall ? 0.13 : k > 1.01 ? 0.36 * k : TV_COVER3) * (1 - (k > 1.01 ? 0.5 : 0.3) * tf), elev = (tall ? 42 * Math.PI / 180 : Math.asin(Math.sin((k > 1.01 ? 28 : TV_ELEV3) * Math.PI / 180) / k)) + 0.3 * tf;
+		// (pw: a phone on its side. A wide window on a computer is not that: it took the phone's far-off picture, the
+		// players half the size they are at 16:9. There the lens stands where it does at 16:9 and shows more to each side.)
+		const pw = !tall && asp > 1.78 * 1.02 && (coarse || VH < 520);
+		const k = Math.sqrt(Math.max(1, asp / 1.78)), cover = FW * (tall ? 0.13 : pw ? 0.36 * k : TV_COVER3 * Math.max(1, asp / 1.78 * 1.08)) * (1 - (pw ? 0.5 : 0.3) * tf), elev = (tall ? 42 * Math.PI / 180 : Math.asin(Math.sin((pw ? 28 : TV_ELEV3) * Math.PI / 180) / k)) + 0.3 * tf;
 		if (tf > 0) { bx = lerp3(bx, TVC.thrX + (TVC.thrX < FW / 2 ? 1 : -1) * cover * 0.3, tf); by = lerp3(by, FH, tf); }   // (he stands a third of the way out from the middle: clear of the minimap)
 		const dist = cover / tanX, eyeH = dist * Math.sin(elev), back = dist * Math.cos(elev);
 		const half = cover, halfNear = Math.hypot(eyeH, back - FH / 2) * tanX;
 		const wantX = half * 2 >= FW ? FW / 2 : clamp(bx, Math.min(FW / 2, halfNear - MX * 0.55), Math.max(FW / 2, FW - halfNear + MX * 0.55));
-		const wantZ0 = FH * (tall ? 0.5 : 0.66) + (clamp(by, 0, FH) - FH / 2) * (tall ? 0.6 : k > 1.01 ? 0.25 : TV_FOLLOW3);   // centred a little toward the near side; on a desktop screen it is closer in (players big enough to read, the near touchline may leave the picture) and follows the ball's depth further, so play near either touchline stays in shot
+		const wantZ0 = FH * (tall ? 0.5 : 0.66) + (clamp(by, 0, FH) - FH / 2) * (tall ? 0.6 : pw ? 0.25 : TV_FOLLOW3);   // centred a little toward the near side; on a desktop screen it is closer in (players big enough to read, the near touchline may leave the picture) and follows the ball's depth further, so play near either touchline stays in shot
 		const wantT0 = tall ? 0 : smooth3(clamp((FH * 0.32 - by) / (FH * 0.3), 0, 1));
 		// The bottom of the picture stays on the surround behind the near boards: the near stand is left out of
 		// this shot, and past the surround there is only the sky under the end stands (a white gap in the corner
@@ -26389,7 +26402,7 @@ function blockTry3 (p, dir, m) {
 		camera3D();
 		// The broadcast camera sits in the near stand, so that side of the ground (its seats, fans, roof
 		// and lights) is only drawn when the camera is out in front of it, looking back.
-		const showNear = G3.eye.z < FH + F_SIDE3 - 2 || G3.shot === "intro" || G3.shot === "wide" || G3.shot === "boss" || G3.shot.startsWith("replay");
+		const showNear = G3.eye.z < FH + F_SIDE3 - 2 || G3.shot === "intro" || G3.shot === "boss" || G3.shot.startsWith("replay");
 		G3.showNear = showNear;
 		if (G3.nearRoof) { for (const o of G3.nearRoof) { o.visible = showNear; } }
 		if (G3.nearStand) { G3.nearStand.visible = showNear; }
@@ -26914,24 +26927,33 @@ function blockTry3 (p, dir, m) {
 		const sw = endsSwapped(), gx = sw ? FW - replay.goalX : replay.goalX, side = gx > FW / 2 ? 1 : -1;
 		const bx = sw ? FW - ball.x : ball.x, by = ball.y, bh = Math.max(0, ball.z || 0) * Z3;
 		out.kind = "replay" + replay.angle;
+		// Every angle frames the ball and the goal together, looking down on the grass: the eye is high enough that
+		// the far stand tops the picture (a low lens looking level gave half a screen of sky), the lens turns only
+		// part of the way after the ball (toward a point between it and the goal) and never up after a ball in the
+		// air (bh counts for little), and it zooms so the two fill the width.
+		const dB = Math.hypot(bx - gx, by - FH / 2), bhC = Math.min(bh, 60);
+		const frame = (t, h, pad) => {
+			out.look.set(gx + (bx - gx) * t, h + bhC * 0.25, FH / 2 + (by - FH / 2) * t);
+			out.fov = clamp(2 * Math.atan((dB * 0.5 + pad) / Math.max(1, out.eye.distanceTo(out.look))) * 180 / Math.PI, 15, 44);
+		};
 		if (replayPos() >= replay.len - rpTail()) {
-			// The end of it, in slow motion, from the back of the net (the lens inside the goal, under the bar):
-			// the ball comes at the camera and into the goal. Further back, the boards and the net's frame were in the way.
+			// The end of it, in slow motion, from behind the goal: over the net and off to the side away from the
+			// shot, so the ball comes toward the camera past the keeper and into the goal, the whole frame of the goal
+			// in the picture. (It was a lens inside the goal under the bar: the keeper's back, a post and the sky.)
 			out.kind = "replayGoal";
-			out.eye.set(gx + side * NET * 0.6, 22, FH / 2 + clamp((replay.shotY - FH / 2) * 0.25, -50, 50));
-			if (reduceMotion) { out.look.set(gx - side * 200, 10, FH / 2); } else { out.look.set(bx, 10 + bh * 0.6, by); }
-			out.fov = 38;
+			const off = (replay.shotY > FH / 2 ? -1 : 1) * 95;
+			out.eye.set(gx + side * (NET + 78), 88, FH / 2 + off);
+			if (reduceMotion) { out.look.set(gx - side * 120, 8, FH / 2); out.fov = 36; } else { frame(0.42, 12, 95); }
 			return out;
 		}
 		if (replay.angle === 0) {
-			out.eye.set(gx + side * (F_END3 + 70), 96, clamp(FH / 2 - (replay.shotY - FH / 2) * 0.35, FH * 0.25, FH * 0.75));
+			out.eye.set(gx + side * (F_END3 + 70), 120, clamp(FH / 2 - (replay.shotY - FH / 2) * 0.35, FH * 0.25, FH * 0.75));
+			if (reduceMotion) { out.look.set(gx - side * 140, 8, FH / 2); } else { frame(0.6, 6, 120); }
 		} else {
-			out.eye.set(gx - side * 150, 24, FH + 4);
+			// from the touchline, level with the edge of the area, up on a gantry
+			out.eye.set(gx - side * 170, 74, FH + 10);
+			if (reduceMotion) { out.look.set(gx - side * 140, 8, FH / 2); } else { frame(0.7, 8, 110); }
 		}
-		if (reduceMotion) { out.look.set(gx - side * 140, 8, FH / 2); } else { out.look.set(bx, replay.angle === 0 ? 6 + bh * 0.5 : 26 + bh * 0.3, by); }   // the zoomed angle: the play in the lower half under the crowd, following a lofted ball less
-		// The low touchline angle zooms in on the ball (a lens about 200 units across where it is), so the play on the
-		// far side is not a strip on the horizon over a field of empty grass.
-		if (replay.angle !== 0) { out.fov = clamp(2 * Math.atan(100 / Math.max(1, out.eye.distanceTo(out.look))) * 180 / Math.PI, 16, 36); }
 		return out;
 	}
 
@@ -27992,14 +28014,15 @@ function blockTry3 (p, dir, m) {
 	   his technical area and lets the referee have it (or holds his head), the bench behind him
 	   rises or protests, and the caption says what he is shouting. Drawn only while it is showing;
 	   never in bulk simulation, the tutorial, the corner shootout, or on a phone. */
-	const TLC_MS = 2600, TLC_GAP = 7000;
+	const TLC_MS = 2600, TLC_GAP = 22000, TLC_CARD_GAP = 6000;   // rare enough to stay a treat: about two or three a half
 	let tlc = null, tlcLast = -1e9;
 	const pickOf = (list, seed) => list[Math.abs(Math.floor(seed)) % list.length];
 	function benchReact (kind, o = {}) {
 		staffReact(kind, o);
 		if (bulkSim || mode === "tutorial" || mode === "corners" || shoot || coarse || state === "intro") { return; }
 		const now = performance.now();
-		if (now - tlcLast < TLC_GAP && !o.card) { return; }   // a run of fouls doesn't keep cutting away; a card always does
+		if (now - tlcLast < (o.card ? TLC_CARD_GAP : TLC_GAP)) { return; }   // a run of fouls doesn't keep cutting away; a card nearly always does
+		if (kind === "foul" && !o.card && Math.random() < 0.5) { return; }   // not every ordinary foul
 		const seed = Math.floor(now / 7);
 		let team, pose, line;
 		if (kind === "foul") {
@@ -28038,7 +28061,7 @@ function blockTry3 (p, dir, m) {
 	const TLC_FOV3 = 26;
 	function tlcRender3D () {
 		G3.tlcReal = false;
-		if (!tlc || !G3.renderer || state === "intro" || state === "full" || cutaway3D()) { return false; }
+		if (!tlc || !G3.renderer || state === "intro" || state === "full" || cutaway3D() || replayOn()) { return false; }   // (the replay has no overlay to dress the box)
 		const el = performance.now() - tlc.t0;
 		if (el > TLC_MS) { return false; }
 		const sf = staff3[tlc.team], m = sf && sf.mgr;
