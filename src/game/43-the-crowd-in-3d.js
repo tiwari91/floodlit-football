@@ -1164,7 +1164,7 @@
 		if (!card) { return; }
 		const q = proj3D(card.x, card.y, 46);
 		if (!q) { return; }
-		const age = frame - onBall3.at, a = Math.min(1, age / 6, (90 - age) / 12), sur = String(card.name || "").split(" ").pop().toUpperCase();
+		const age = frame - onBall3.at, a = Math.min(1, age / 6, (90 - age) / 12), sur = plateName(card).toUpperCase();
 		const txt = `${card.num || ""} ${sur}`.trim();
 		ctx.font = "800 12px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
 		const w = Math.max(30, (Number(ctx.measureText ? ctx.measureText(txt).width : 0) || txt.length * 7) + 14), h = 17;

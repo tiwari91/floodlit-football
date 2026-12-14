@@ -941,7 +941,7 @@
 			// Straight in from an indirect free kick, untouched: no goal, a goal kick.
 			ball.indirect = null; tally.indirect++;
 			awardGoalKick(1 - sc, sc === 1);
-			showFoulNote("No goal: it was an indirect free kick, straight in", 1 - sc);
+			showFoulNote("No goal: it was an indirect free kick, straight in", 1 - sc, "Must touch another player first");
 			$("announce").textContent = "No goal: an indirect free kick has to touch another player. Goal kick.";
 			return;
 		}

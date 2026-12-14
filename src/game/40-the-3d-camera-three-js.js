@@ -1320,6 +1320,7 @@
 				: cond.wet ? [ [ 0.48, 0.53, 0.57 ], [ 0.34, 0.39, 0.41 ] ]
 				: cond.heat ? [ [ 0.7, 0.66, 0.58 ], [ 0.5, 0.49, 0.41 ] ]
 				: [ [ 0.55, 0.64, 0.72 ], [ 0.36, 0.46, 0.45 ] ];
+			const hazeHill = cond.wet ? [ 0.6, 0.64, 0.67 ] : cond.heat ? [ 0.86, 0.81, 0.7 ] : [ 0.7, 0.78, 0.85 ];
 			for (const [ z, k, col ] of [ [ -FH * 3.6, 1, cols[0] ], [ -FH * 2.7, 0.62, cols[1] ] ]) {
 				const x0 = -FW * 2, x1 = FW * 3, n = 48;
 				let prev = null;
@@ -1330,6 +1331,15 @@
 					const y = FH * k * (0.28 + 0.55 * saddle + 0.16 * Math.sin(f * 23 + k) + 0.1 * mr());
 					if (prev) { accQuad3(hills, [ prev[0], -10, z ], [ x, -10, z ], [ x, y, z ], [ prev[0], prev[1], z ], col, [ 0, 0, 1 ]); }
 					prev = [ x, y ];
+				}
+			}
+			// By day the haze lies low: every ridge fades into it towards its foot (a colour on each corner, so a
+			// smooth fade up the slope rather than one flat tone).
+			if (lit && !cond.snow) {
+				const hz = col3(hazeHill), P = hills.pos, Cc = hills.col;
+				for (let i = 0; i < P.length; i += 3) {
+					const t = 0.62 * Math.pow(clamp(1 - (P[i + 1] + 10) / (FH * 0.85), 0, 1), 1.6);
+					for (let c = 0; c < 3; c++) { Cc[i + c] += (hz[c] - Cc[i + c]) * t; }
 				}
 			}
 		}
@@ -1365,7 +1375,11 @@
 			}
 			// houses, flats and trees on a loose grid, kept clear of the ground, the roads and the car park
 			const cell = gfx3().feet ? 84 : 120, X0 = -FW * 1.4, X1 = FW * 2.4, Z0 = -FH * 2.1, Z1 = FH * 3.1;
-			const roofCols = [ [ 0.45, 0.2, 0.15 ], [ 0.3, 0.3, 0.33 ], [ 0.52, 0.3, 0.2 ] ], wallCols = [ [ 0.62, 0.42, 0.32 ], [ 0.78, 0.74, 0.66 ], [ 0.55, 0.36, 0.28 ], [ 0.86, 0.84, 0.8 ] ];
+			const roofCols = [ [ 0.45, 0.2, 0.15 ], [ 0.3, 0.3, 0.33 ], [ 0.52, 0.3, 0.2 ], [ 0.22, 0.24, 0.27 ], [ 0.4, 0.27, 0.2 ], [ 0.36, 0.38, 0.4 ] ], wallCols = [ [ 0.62, 0.42, 0.32 ], [ 0.78, 0.74, 0.66 ], [ 0.55, 0.36, 0.28 ], [ 0.86, 0.84, 0.8 ] ];
+			// By day the town fades into the haze with distance (air between the camera and the far streets), so it
+			// sits back behind the ground instead of standing as sharp as the stand in front of it.
+			const hazeT = cond.wet ? [ 0.55, 0.59, 0.62 ] : cond.heat ? [ 0.85, 0.8, 0.69 ] : [ 0.66, 0.75, 0.82 ];
+			const hazed = (c, far) => (lit ? c.map((v, i) => v + (hazeT[i] - v) * clamp((far - 1.3) * 0.17, 0, 0.38)) : c);
 			const clear = (x, z, m) => x > x0 - 60 - m && x < x1 + 60 + m && z > z0 - 60 - m && z < z1 + 60 + m;
 			for (let gx = X0; gx < X1; gx += cell) {
 				for (let gz = Z0; gz < Z1; gz += cell) {
@@ -1382,17 +1396,21 @@
 					}
 					const r = tr();
 					if (r < 0.22) {   // trees
-						for (let k = 0; k < 3; k++) { const tx = x + (tr() - 0.5) * cell * 0.7, tz = z + (tr() - 0.5) * cell * 0.7, s = 10 + tr() * 8; tb(T, tx, s * 0.9, tz, s, s * 1.3, s, [ 0.18 * dim, (0.32 + tr() * 0.1) * dim, 0.16 * dim ], tr() * 3); }
+						for (let k = 0; k < 3; k++) { const tx = x + (tr() - 0.5) * cell * 0.7, tz = z + (tr() - 0.5) * cell * 0.7, s = 10 + tr() * 8; tb(T, tx, s * 0.9, tz, s, s * 1.3, s, hazed([ 0.18 * dim, (0.32 + tr() * 0.1) * dim, 0.16 * dim ], far), tr() * 3); }
 					} else if (far > 1.7 && r < 0.3) {   // a block of flats
-						const h = 40 + tr() * 50, w = cell * 0.6, c = wallCols[Math.floor(tr() * wallCols.length)].map(v => v * dim);
+						const h = 40 + tr() * 50, w = cell * 0.6, c = hazed(wallCols[Math.floor(tr() * wallCols.length)].map(v => v * dim * (0.85 + tr() * 0.25)), far);
 						tb(T, x, h / 2, z, w, h, w * 0.8, c);
 						if (!lit) { for (let fy = 10; fy < h - 6; fy += 12) { for (let fx = -w / 2 + 6; fx < w / 2 - 4; fx += 10) { if (tr() < 0.45) { tb(lamp, x + fx, fy, z + w * 0.4 + 0.6, 4, 4.5, 0.4, [ 1.1, 0.86, 0.5 ]); } } } }
 					} else {   // a row of houses with pitched roofs
-						const along = tr() < 0.5, n = 4, w = cell * 0.22, d = cell * 0.34, wall = wallCols[Math.floor(tr() * wallCols.length)].map(v => v * dim), roof = roofCols[Math.floor(tr() * roofCols.length)].map(v => v * dim);
+						// Each house its own height (two storeys, now and then three) and a shade of its own, so the rows
+						// read as streets, not one box stamped out again and again.
+						const along = tr() < 0.5, n = 4, w = cell * 0.22, d = cell * 0.34, tall = tr() < 0.18, wall0 = wallCols[Math.floor(tr() * wallCols.length)], roof0 = roofCols[Math.floor(tr() * roofCols.length)];
 						for (let k = 0; k < n; k++) {
-							const hx = along ? x + (k - 1) * w * 1.05 : x, hz = along ? z : z + (k - 1) * w * 1.05;
-							tb(T, hx, 8, hz, along ? w : d, 16, along ? d : w, wall);
-							tb(T, hx, 16, hz, along ? w * 1.02 : d * 0.72, d * 0.5, along ? d * 0.72 : w * 1.02, roof, 0, along ? Math.PI / 4 : 0, along ? 0 : Math.PI / 4);
+							const hx = along ? x + (k - 1) * w * 1.05 : x, hz = along ? z : z + (k - 1) * w * 1.05, h = (tall ? 24 : 13) + tr() * (tall ? 8 : 7);
+							const wall = hazed((tr() < 0.25 ? wallCols[Math.floor(tr() * wallCols.length)] : wall0).map(v => v * dim * (0.82 + tr() * 0.3)), far);
+							const roof = hazed((tr() < 0.2 ? roofCols[Math.floor(tr() * roofCols.length)] : roof0).map(v => v * dim * (0.85 + tr() * 0.3)), far);
+							tb(T, hx, h / 2, hz, along ? w : d, h, along ? d : w, wall);
+							tb(T, hx, h, hz, along ? w * 1.02 : d * 0.72, d * (0.4 + tr() * 0.2), along ? d * 0.72 : w * 1.02, roof, 0, along ? Math.PI / 4 : 0, along ? 0 : Math.PI / 4);
 							if (!lit && tr() < 0.5) { tb(lamp, hx + (along ? 0 : d / 2 + 0.4), 9, hz + (along ? d / 2 + 0.4 : 0), along ? 4 : 0.4, 4, along ? 0.4 : 4, [ 1.1, 0.82, 0.45 ]); }
 						}
 					}
@@ -1743,7 +1761,10 @@
 			const boardMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: new THREE.Color(cond.ko === "day" ? 0.92 : 1.12, cond.ko === "day" ? 0.92 : 1.12, cond.ko === "day" ? 0.92 : 1.12) });
 			const spill = Q.bloom && cond.ko !== "day" ? acc3() : null;
 			let first = true;
-			const backs = acc3();   // 3D LED cabinet housing behind each board run (real depth, top rubber bumper, end caps)
+			const backsAll = acc3(), backsN = acc3();   // 3D LED cabinet housing behind each board run (real depth, top rubber bumper, end caps); backsN: the near side's
+			// The near side's boards go with the near stand: when the camera sits up there (the TV gantry) it would
+			// only see their grey backs, a flat bar along the foot of the picture across the near assistant.
+			const adFramesN = [];
 			const cabCol = cond.ko === "day" ? (cond.wet ? [ 0.24, 0.27, 0.26 ] : [ 0.30, 0.32, 0.31 ]) : (cond.wet ? [ 0.10, 0.12, 0.13 ] : [ 0.12, 0.14, 0.16 ]);
 			const capCol = cabCol.map(v => v * 0.72);
 			const KmB = 55 * Z3 / 2.44;
@@ -1759,6 +1780,8 @@
 				m.rotation.y = ry;
 				m.userData.ownGeo = true; m.userData.ownMat = first; first = false;
 				st.add(m);
+				const nearRun = alongX && fixed > FH / 2, backs = nearRun ? backsN : backsAll;
+				if (nearRun) { G3.nearRoof.push(m); m.visible = G3.showNear !== false; }
 				{
 					const sgn = alongX ? (fixed < FH / 2 ? -1 : 1) : (fixed < FW / 2 ? -1 : 1), d = 4.2 * sgn, h = 16.4;
 					const q = (a, y, o) => (alongX ? [ a, y, fixed + o ] : [ fixed + o, y, a ]);
@@ -1771,7 +1794,7 @@
 						const nf = Math.max(1, Math.round(w / 120));
 						for (let k = 0; k < nf; k++) {
 							const a = a0 + (k + 0.5) * w / nf, fz = fixed + sgn * 0.27 * KmB;
-							adFrames3.push([ "adframe", alongX ? a : fz, alongX ? fz : a, ry ]);
+							(nearRun ? adFramesN : adFrames3).push([ "adframe", alongX ? a : fz, alongX ? fz : a, ry ]);
 						}
 					}
 				}
@@ -1786,11 +1809,12 @@
 			const gaps = [ FW / 2 - dw * 0.62 - 20, FW / 2 + dw * 0.62 + 20 ].map(cx => [ cx - dw / 2 - 6, cx + dw / 2 + 6 ]);
 			board(-F_END3 + 16, gaps[0][0], FH + 12, Math.PI, true); board(gaps[0][1], FW / 2 - 20, FH + 12, Math.PI, true); board(FW / 2 + 20, gaps[1][0], FH + 12, Math.PI, true); board(gaps[1][1], FW + F_END3 - 16, FH + 12, Math.PI, true);   // a gap for the tunnel
 			board(-6, FH + 6, -NET - 12, Math.PI / 2, false); board(-6, FH + 6, FW + NET + 12, -Math.PI / 2, false);
-			if (backs.pos.length) {
-				const bm = meshAcc3(backs, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-				if (bm) { bm.userData.ownMat = true; st.add(bm); }
+			for (const [ acc, isNear ] of [ [ backsAll, false ], [ backsN, true ] ]) {
+				if (!acc.pos.length) { continue; }
+				const bm = meshAcc3(acc, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+				if (bm) { bm.userData.ownMat = true; st.add(bm); if (isNear) { G3.nearRoof.push(bm); bm.visible = G3.showNear !== false; } }
 			}
-			if (st.userData.propsAt) { st.userData.propsAt.far.push(...adFrames3); }
+			if (st.userData.propsAt) { st.userData.propsAt.far.push(...adFrames3); st.userData.propsAt.near.push(...adFramesN); }
 			// Behind the near boards a concrete surround runs to the stand (the camera saw bare land there,
 			// a flat band along the bottom of the picture where the near stand is left out).
 			{
@@ -1825,6 +1849,29 @@
 			sg.fillStyle = grad; sg.fillRect(0, 0, 2, 128);
 			const sky = new THREE.Mesh(new THREE.SphereGeometry(FH * 9, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), new THREE.MeshBasicMaterial({ map: tex3D(sc), side: THREE.BackSide, fog: false }));
 			sky.position.set(FW / 2, -FH * 0.2, FH / 2); st.add(own(sky, true));
+			// Soft clouds by day: a few billboards of blurred puffs, high and far, paler in the haze; grey in the rain.
+			if (day && !cond.fog) {
+				const cc = document.createElement("canvas"); cc.width = 256; cc.height = 128;
+				const cg = cc.getContext && cc.getContext("2d");
+				if (cg && cg.createRadialGradient) {
+					let ch = 777;
+					const cr = () => (ch = (ch * 48271) % 2147483647) / 2147483647;
+					for (let k = 0; k < 9; k++) {
+						const px = 40 + cr() * 176, py = 60 + (cr() - 0.5) * 30, pr = 26 + cr() * 30, gr = cg.createRadialGradient(px, py, 0, px, py, pr);
+						gr.addColorStop(0, "rgba(255,255,255,0.75)"); gr.addColorStop(0.6, "rgba(255,255,255,0.32)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+						cg.fillStyle = gr; cg.fillRect(0, 0, 256, 128);
+					}
+					const cmat = new THREE.SpriteMaterial({ map: tex3D(cc), transparent: true, depthWrite: false, fog: false, toneMapped: false, opacity: cond.wet ? 0.6 : 0.92, color: cond.wet ? 0xaab2b8 : cond.heat ? 0xfff3e0 : 0xffffff });
+					for (let k = 0; k < 12; k++) {
+						const a = -Math.PI * 0.95 + cr() * Math.PI * 1.9, R = FH * (6 + cr() * 1.6), cw = FH * (1.4 + cr() * 1.6);
+						const cl = new THREE.Sprite(cmat);
+						cl.position.set(FW / 2 + Math.sin(a) * R, FH * (0.8 + cr() * 1.1), FH / 2 - Math.cos(a) * R);
+						cl.scale.set(cw, cw * (0.32 + cr() * 0.12), 1);
+						if (k === 0) { cl.userData.ownMat = true; }
+						st.add(cl);
+					}
+				}
+			}
 		}
 		const starPts = [];
 		let sh = 12345;

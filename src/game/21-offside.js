@@ -132,10 +132,12 @@
 	}
 	let teamShape = [ null, null ];
 
+	let tacticAt = 0;
 	function setMentality (t, m, announce = true) {
 		m = clamp(Math.round(m), -1, 2);
 		if (mentality[t] === m) { return; }
 		mentality[t] = m;
+		if (t === 0) { tacticAt = performance.now(); }   // (the TACTIC tag shows for a few seconds after a change: 36)
 		// "Auto" formation follows the tactic; the computer always does.
 		if ((t === 1 || shapePref[fmtKey] === "auto") && AUTO_SHAPE[fmtKey]) {
 			const key = AUTO_SHAPE[fmtKey][m + 1];

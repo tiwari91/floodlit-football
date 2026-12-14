@@ -905,7 +905,8 @@
 	// dots in their kit colours, the ball in white and your man ringed. On unless you turn it off.
 	let minimapOn = true;
 	const RADAR_W = 168;
-	const radarShown = () => minimapOn && state !== "intro" && (camMode !== "top" || WW > VW || WH > VH);
+	// (not over a cutaway, a goal and its replay, a replay on demand or the pause card: the radar is for live play)
+	const radarShown = () => minimapOn && state !== "intro" && state !== "paused" && state !== "goal" && !odr && !(view3D() && cutaway3D()) && (camMode !== "top" || WW > VW || WH > VH);
 	function drawMinimap () {
 		if (!radarShown()) { return; }
 		const w = RADAR_W, k = w / FW, h = FH * k, x0 = (SW - w) / 2, y0 = SH - h - 12 - tickerUp();

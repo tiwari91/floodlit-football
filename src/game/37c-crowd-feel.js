@@ -68,7 +68,8 @@
 		const m = crowdMood, own = end === 0 ? "home" : "away", oth = end === 0 ? "away" : "home";
 		m[own] = Math.min(m[own], -0.45); m[oth] = Math.max(m[oth], 0.35);
 		if (!commentary(why === "sub" ? "ironic" : why === "red" ? "booRed" : "boo", { n: shortName(p) }, p.team)) { /* a line is already up: the burst says it */ }
-		if (why !== "red") { burst(p.x, p.y, why === "sub" ? "Ironic cheers" : "Boos"); }
+		// (said on the scoreboard's mood line, not as words floating over the pitch where they cover the names)
+		if (why !== "red") { feel.call = { text: `${why === "sub" ? "Ironic cheers" : "Boos"} for ${shortName(p)}`, team: p.team, until: frame + 60 * 4 }; }
 		feelMorale(p, r);
 		swing(p.team, -0.015);   // it rattles the side a little
 		return true;

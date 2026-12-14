@@ -2351,7 +2351,7 @@
 			body.visible = true;
 			// the shirt pulled up over his head: a bare chest and arms (the head parts draw the shirt round his head)
 			const sh = rig.shirtHead, top = sh ? skin : kit.shirt;
-			const arm = kit.sleeves && !sh ? kit.shirt : skin, band = kit.captain && !sh ? (deltaE(kit.shirt, "#f4f1e6") < 25 ? "#1d2330" : "#f4f1e6") : arm;   // the captain's band: white, or dark on a white shirt
+			const arm = kit.sleeves && !sh ? kit.arm || kit.shirt : skin, band = kit.captain && !sh ? (deltaE(kit.shirt, "#f4f1e6") < 25 ? "#1d2330" : "#f4f1e6") : arm;   // the captain's band: white, or dark on a white shirt
 			const boots = kit.boots || "#1a1a1a", trim = trim3D(kit);
 			const stripe = deltaE(kit.shorts, trim) > 20 ? trim : deltaE(kit.shorts, kit.shirt) > 20 ? kit.shirt : lum(kit.shorts) > 0.5 ? "#1d2330" : "#f4f1e6";   // the trim, else the shirt, else white or dark
 			const gl = kit.gloves, palm = gl ? (deltaE(gl, "#f4f4f4") < 70 ? "#33383e" : "#eceee6") : skin, strap = gl ? (lum(gl) > 0.3 ? "#1c2026" : "#eef0ec") : skin;   // the gloves' latex palm and wrist strap
@@ -2390,7 +2390,7 @@
 			mesh.setMatrixAt(k, mtx);
 			if (name === "armband") { mesh.setColorAt(k, C.set(deltaE(kit.shirt, "#f4f1e6") < 25 ? "#1d2330" : "#f4f1e6")); continue; }   // white, or dark on a white shirt
 			const sh = rig.shirtHead && (name === "torso" || name === "collar") ? skin : rig.shirtHead && (name === "head" || name === "hair" || name === "ear") ? kit.shirt : null;   // shirt over his head: bare chest, the shirt bunched round his head
-			const c = sh ? sh : name === "torso" || name === "sleeve" || (name === "arm" && kit.sleeves) ? kit.shirt
+			const c = sh ? sh : name === "torso" ? kit.shirt : name === "sleeve" || (name === "arm" && kit.sleeves) ? kit.arm || kit.shirt
 				: name === "collar" || name === "cuff" || name === "band" ? trim3D(kit) : name === "sole" ? (lum(kit.boots) > 0.5 ? "#26292c" : "#e4e6e8")
 				: name === "shorts" || name === "shortLeg" ? kit.shorts : name === "boot" ? kit.boots
 				: name === "hair" || name === "tail" ? lk.hair : name === "hand" && kit.gloves ? kit.gloves : skin;

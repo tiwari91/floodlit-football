@@ -121,6 +121,7 @@
 	.scorebug b { font-family: var(--display); font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; background: rgba(244, 246, 242, 0.94); color: #0d1612; letter-spacing: 0.04em; min-width: 3em; justify-content: center; }
 	.scorebug b.flash { animation: bugflash 1.6s ease-out; }
 	@keyframes bugflash { 0%, 30% { background: var(--amber); } 100% { background: #f4f6f2; } }
+	.scorebug .t small { font-size: 0.72em; opacity: 0.7; margin-left: 6px; letter-spacing: 0.02em; }
 	.scorebug .t { color: #ffffff; font-size: 14px; font-variant-numeric: tabular-nums; letter-spacing: 0.06em; background: rgba(0, 0, 0, 0.42); border-radius: 0 4px 4px 0; margin-left: 2px; }
 	@media (max-width: 640px) {
 		.scorebug { left: 10px; transform: none; font-size: 14px; max-width: calc(100% - 118px); }
@@ -159,14 +160,16 @@
 	.pitchwrap:has(.overlay:not([hidden])) .lower { display: none; }
 	/* The commentator: one line at the big moments, bottom centre, between the captions and the touchline cam. */
 	.comm {
-		position: absolute; left: 50%; top: 14px; bottom: auto; z-index: 3; transform: translateX(-50%); max-width: min(38%, 460px);
+		position: absolute; left: 50%; top: 14px; bottom: auto; z-index: 3; transform: translateX(-50%); max-width: min(52%, 560px); width: max-content;
 		display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 10px; border-radius: 999px;
 		background: rgba(10, 14, 18, 0.78); border-left: 4px solid var(--comm-kit, #f2b52e); color: #eef4ee;
-		font: italic 600 14px/1.25 var(--body, system-ui, sans-serif); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+		font: italic 600 14px/1.25 var(--body, system-ui, sans-serif); pointer-events: none; white-space: normal; text-wrap: balance;
 		box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 	}
 	.comm[hidden] { display: none; }
-	.comm #commText { overflow: hidden; text-overflow: ellipsis; }
+	/* A long line wraps to a second line (the pill grows into a rounded box) rather than being cut off. */
+	.comm #commText { min-width: 0; }
+	.comm:has(#commText:not(:empty)) { border-radius: 16px; }
 	.comm.in { animation: commIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
 	@keyframes commIn { from { transform: translate(-50%, 10px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
 	.comm-mic { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #e2463f; box-shadow: 0 0 0 3px rgba(226, 70, 63, 0.25); }
@@ -205,7 +208,8 @@
 	.bc-ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; display: flex; align-items: stretch; pointer-events: none; overflow: hidden; background: rgba(8, 12, 10, 0.86);
 		font-size: 12px; font-weight: 700; color: #eef6ea; border-top: 1px solid rgba(242, 181, 46, 0.5); }
 	.bc-tk-tag { flex: 0 0 auto; display: flex; align-items: center; padding: 0 10px; background: var(--amber); color: #10140f; font-family: var(--display); font-weight: 900; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
-	.bc-tk-run { position: relative; flex: 1 1 auto; overflow: hidden; }
+	.bc-tk-run { position: relative; flex: 1 1 auto; overflow: hidden;   /* the results fade in and out at the ends, never cut off hard at the badge */
+		-webkit-mask-image: linear-gradient(90deg, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%); }
 	.bc-tk-run > span { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; white-space: nowrap; padding-left: 100%; animation: tkRun var(--tk-dur, 40s) linear infinite; }
 	.bc-tk-run i { font-style: normal; margin-right: 26px; }
 	.bc-tk-run i.new { color: var(--amber); }
@@ -550,6 +554,7 @@
 	.banner.call { font-size: clamp(30px, 5vw, 58px); top: 26%; max-width: calc(100% - 24px); box-sizing: border-box; letter-spacing: 0.06em; line-height: 1.1; padding: 2px 18px 4px; background: rgba(9, 13, 16, 0.86); border-radius: 4px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }   /* on a dark plate: a dark kit's colour still reads over dark stands */
 	/* A foul note (who was booked, who is hurt): a compact strip near the top, not a headline over play. */
 	.banner.note { font-size: clamp(12px, 1.1vw, 14px); font-weight: 700; letter-spacing: 0.02em; text-transform: none; width: auto; max-width: min(60%, 560px); top: 58px; text-align: center; line-height: 1.3; padding: 7px 14px; background: rgba(9, 13, 16, 0.84); border-left: 4px solid currentColor; border-radius: 4px; text-shadow: none; }
+	.banner.note small.banner-sub { font-size: 0.86em; font-weight: 600; letter-spacing: 0.02em; color: #cfd8d2; margin-top: 2px; opacity: 1; }
 	.banner.home { color: var(--you-text); }
 	.banner.away { color: var(--opp-text); }
 	.banner.call.home { border-bottom: 4px solid var(--you-text); }
@@ -1639,6 +1644,9 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 .fb .fb-off { background: transparent; border-color: transparent; color: var(--muted, #9fb3a6); font-size: 12px; }
 .fb textarea { flex: 1 1 100%; min-height: 44px; font: inherit; font-size: 13px; padding: 8px; border-radius: 6px; background: rgba(0,0,0,0.25); color: inherit; border: 1px solid rgba(255,255,255,0.15); resize: vertical; }
 .fb .fb-row { display: flex; gap: 8px; }
+
+/* Playing on the keyboard or a pad: the mouse pointer hides until the mouse moves again. */
+body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 </style>
 
 <main class="wrap">
@@ -10718,10 +10726,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	}
 	let teamShape = [ null, null ];
 
+	let tacticAt = 0;
 	function setMentality (t, m, announce = true) {
 		m = clamp(Math.round(m), -1, 2);
 		if (mentality[t] === m) { return; }
 		mentality[t] = m;
+		if (t === 0) { tacticAt = performance.now(); }   // (the TACTIC tag shows for a few seconds after a change: 36)
 		// "Auto" formation follows the tactic; the computer always does.
 		if ((t === 1 || shapePref[fmtKey] === "auto") && AUTO_SHAPE[fmtKey]) {
 			const key = AUTO_SHAPE[fmtKey][m + 1];
@@ -13765,7 +13775,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			// Straight in from an indirect free kick, untouched: no goal, a goal kick.
 			ball.indirect = null; tally.indirect++;
 			awardGoalKick(1 - sc, sc === 1);
-			showFoulNote("No goal: it was an indirect free kick, straight in", 1 - sc);
+			showFoulNote("No goal: it was an indirect free kick, straight in", 1 - sc, "Must touch another player first");
 			$("announce").textContent = "No goal: an indirect free kick has to touch another player. Goal kick.";
 			return;
 		}
@@ -14875,11 +14885,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		box.append(acts);
 	}
 
-	function showFoulNote (text, forTeam) {
+	// sub: a smaller second line under the note that says why (kept on screen a little longer to be read).
+	let noteTok = 0;
+	function showFoulNote (text, forTeam, sub) {
 		banner.textContent = text;
+		if (sub) { const sm = document.createElement("small"); sm.className = "banner-sub"; sm.textContent = sub; banner.appendChild(sm); }
 		banner.className = "banner note " + (forTeam === 0 ? "home" : "away");
 		banner.hidden = false;
-		setTimeout(() => { if (banner.textContent === text) { banner.hidden = true; } }, 2200);
+		const tok = ++noteTok;
+		setTimeout(() => { if (tok === noteTok) { banner.hidden = true; } }, sub ? 3200 : 2200);
 	}
 
 	// 9.15 m, to scale: about 148 px on the full-size pitch, less on the small ones.
@@ -16673,7 +16687,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	function renderMomentum () {
 		const pct = Math.round(Math.abs(momentum) * 50);   // half the bar is full
 		const run = passStreak[0] >= 5 ? passStreak[0] : passStreak[1] >= 5 ? -passStreak[1] : 0;
-		const label = run ? `Olé · ${Math.abs(run)} passes${run > 0 ? "" : ` (${opp.short})`}`
+		const call = feel && feel.call && frame < feel.call.until && state === "play" ? feel.call : null;   // the crowd booing a man (37c)
+		const label = call ? call.text : run ? `Olé · ${Math.abs(run)} passes${run > 0 ? "" : ` (${opp.short})`}`
 			: surge ? (surge.team === 0 ? `${opp.short} wobbling` : "You're wobbling")
 			: momentum > 0.6 ? `${opp.short} rattled`
 			: momentum < -0.6 ? "You're rattled"
@@ -16683,7 +16698,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		// and its label never disagree; a run against the tide shows as a sliver on their side.
 		const youSide = run ? run > 0 : momentum >= 0;
 		const w = run && (run > 0) !== (momentum >= 0) ? 4 : pct;
-		const tone = run ? (run > 0 ? " home" : " away") : momentum > 0.25 ? " home" : momentum < -0.25 ? " away" : "";
+		const tone = call ? (call.team === 0 ? " away" : " home") : run ? (run > 0 ? " home" : " away") : momentum > 0.25 ? " home" : momentum < -0.25 ? " away" : "";
 		const key = `${youSide}|${w}|${label}`;
 		if (key === lastMood) { return; }
 		lastMood = key;
@@ -16699,7 +16714,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			bf.classList.toggle("cpu", !youSide);
 			bf.style.width = w + "%";
 			bf.style.left = fill.style.left;
-			bm.hidden = !(run || Math.abs(momentum) > 0.25);
+			bm.hidden = !(call || run || Math.abs(momentum) > 0.25);
 			bm.textContent = label;
 			bm.className = "bugmood" + tone;
 		}
@@ -16770,7 +16785,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const bugScore = `${scoreHomeEl.textContent} – ${scoreAwayEl.textContent}`, bs = $("bugScore");
 		if (bs.textContent !== bugScore && state === "goal") { bs.classList.remove("flash"); void bs.offsetWidth; bs.classList.add("flash"); }
 		bs.textContent = bugScore;
-		$("bugClock").textContent = clock;
+		// The broadcast bug counts like the captions do, in match minutes (a goal at 13' shows 13' here too),
+		// with the real time left beside it, smaller.
+		const bc = $("bugClock");
+		if (shoot || mode === "tutorial") { bc.textContent = clock; }
+		else { bc.textContent = `${minuteNow()}'`; const sm = document.createElement("small"); sm.textContent = clock; bc.appendChild(sm); }
 		const ad = $("bugAdded");
 		ad.hidden = !added; if (added) { ad.textContent = `+${added}`; }
 		const tot = possFrames[0] + possFrames[1];
@@ -17902,10 +17921,17 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// seconds); pointer: false where something else already points at him (the 3D marker cone).
 	// avoid: boxes other markers are in ([ x0, y0, x1, y1 ] each); the plate goes to the nearest place
 	// along its row (or a little higher) that is clear of all of them.
+	// The surname a name plate shows; two men of one surname in the same side get their initial too (S. WALSH, T. WALSH).
+	function plateName (p) {
+		const parts = String(p.name || "").split(" "), sur = parts.pop();
+		if (!parts.length || !parts[0]) { return sur; }
+		const twin = players.some(q => q !== p && q.team === p.team && q.name && String(q.name).split(" ").pop() === sur);
+		return twin ? `${parts[0][0]}. ${sur}` : sur;
+	}
 	function drawPlate (p, x, y, compact = false, pointer = true, avoid = null) {
 		ctx.save();
 		ctx.font = "700 11px Barlow, Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-		const label = compact ? String(p.num) : `${p.num} ${pointer ? p.name : String(p.name).split(" ").pop()}`.toUpperCase(), w = Math.max(compact ? 30 : pointer ? 64 : 44, Math.ceil(ctx.measureText(label).width) + 18), h = 16, sh = 7;
+		const label = compact ? String(p.num) : `${p.num} ${pointer ? p.name : plateName(p)}`.toUpperCase(), w = Math.max(compact ? 30 : pointer ? 64 : 44, Math.ceil(ctx.measureText(label).width) + 18), h = 16, sh = 7;
 		let yb = Math.round(y - 7), y0 = yb - h - sh;
 		if (avoid && avoid.length && !pointer) {
 			const hits = (cx, b0, b1) => avoid.some(a => a[1] < b1 + 2 && a[3] > b0 - 2 && a[0] < cx + w / 2 + 4 && a[2] > cx - w / 2 - 4);
@@ -18083,17 +18109,24 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		}
 		// The weather and tactic tags stand down while the REPLAY badge or the line-ups card sits in their corner.
 		if (replayOn() || !$("bcLineups").hidden) { return; }
+		// In live play the corner stays clear: the weather shows for the first seconds after kick-off (and at
+		// the pause card, half and full time); strong wind keeps its arrow, since it moves the ball; the tactic
+		// tag shows for a few seconds after a change.
+		const live = state === "play" || state === "goal", early = matchLen - timeLeft < 8;
+		const showCond = !live || early, showTac = state === "paused" || (live && (early || performance.now() - tacticAt < 5000));
 		ctx.font = "700 11px Barlow, Arial, sans-serif";
 		ctx.textAlign = "left";
 		ctx.textBaseline = "middle";
 		const text = `${cond.label} · ${cond.ko === "day" ? "Afternoon" : "Night"}`.toUpperCase(), w = ctx.measureText(text).width;
 		// Top right, under the menu button, right-aligned and quiet: the score bug has the top left.
-		const top = tagTop(), R = SW - 10, hasWind = cond.wind.s >= 6;
+		const top = tagTop(), R = SW - 10, hasWind = cond.wind.s >= (showCond ? 6 : 20);
 		const wtx = `${cond.wind.s} KM/H`, ww = hasWind ? ctx.measureText(wtx).width + 30 : 0, x1 = R - ww - (hasWind ? 4 : 0) - (w + 16);
-		ctx.fillStyle = "rgba(10, 14, 20, 0.8)";
-		ctx.fillRect(x1, top, w + 16, 20);
-		ctx.fillStyle = "rgba(238, 246, 234, 0.88)";
-		ctx.fillText(text, x1 + 8, top + 10.5);
+		if (showCond) {
+			ctx.fillStyle = "rgba(10, 14, 20, 0.8)";
+			ctx.fillRect(x1, top, w + 16, 20);
+			ctx.fillStyle = "rgba(238, 246, 234, 0.88)";
+			ctx.fillText(text, x1 + 8, top + 10.5);
+		}
 		// The wind: an arrow the way it blows on screen (flipped with the picture after half time) and its speed.
 		if (hasWind) {
 			const x0 = R - ww;
@@ -18107,7 +18140,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			ctx.fillStyle = "rgba(238, 246, 234, 0.9)";
 			ctx.fillText(wtx, x0 + 22, top + 10.5);
 		}
-		if (state === "play" || state === "goal" || state === "paused") {
+		if (showTac) {
 			const m = mentality[0], tag = `TACTIC: ${MENTALITY[m + 1].toUpperCase()}${coarse ? "" : "  (1-4 / T)"}`, tw = ctx.measureText(tag).width;
 			ctx.fillStyle = m > 0 ? "rgba(120, 70, 10, 0.7)" : m < 0 ? "rgba(20, 45, 80, 0.7)" : "rgba(10, 14, 20, 0.8)";
 			ctx.fillRect(R - tw - 16, top + 24, tw + 16, 20);
@@ -19023,7 +19056,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 	// dots in their kit colours, the ball in white and your man ringed. On unless you turn it off.
 	let minimapOn = true;
 	const RADAR_W = 168;
-	const radarShown = () => minimapOn && state !== "intro" && (camMode !== "top" || WW > VW || WH > VH);
+	// (not over a cutaway, a goal and its replay, a replay on demand or the pause card: the radar is for live play)
+	const radarShown = () => minimapOn && state !== "intro" && state !== "paused" && state !== "goal" && !odr && !(view3D() && cutaway3D()) && (camMode !== "top" || WW > VW || WH > VH);
 	function drawMinimap () {
 		if (!radarShown()) { return; }
 		const w = RADAR_W, k = w / FW, h = FH * k, x0 = (SW - w) / 2, y0 = SH - h - 12 - tickerUp();
@@ -19561,7 +19595,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 		const m = crowdMood, own = end === 0 ? "home" : "away", oth = end === 0 ? "away" : "home";
 		m[own] = Math.min(m[own], -0.45); m[oth] = Math.max(m[oth], 0.35);
 		if (!commentary(why === "sub" ? "ironic" : why === "red" ? "booRed" : "boo", { n: shortName(p) }, p.team)) { /* a line is already up: the burst says it */ }
-		if (why !== "red") { burst(p.x, p.y, why === "sub" ? "Ironic cheers" : "Boos"); }
+		// (said on the scoreboard's mood line, not as words floating over the pitch where they cover the names)
+		if (why !== "red") { feel.call = { text: `${why === "sub" ? "Ironic cheers" : "Boos"} for ${shortName(p)}`, team: p.team, until: frame + 60 * 4 }; }
 		feelMorale(p, r);
 		swing(p.team, -0.015);   // it rattles the side a little
 		return true;
@@ -21814,6 +21849,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				: cond.wet ? [ [ 0.48, 0.53, 0.57 ], [ 0.34, 0.39, 0.41 ] ]
 				: cond.heat ? [ [ 0.7, 0.66, 0.58 ], [ 0.5, 0.49, 0.41 ] ]
 				: [ [ 0.55, 0.64, 0.72 ], [ 0.36, 0.46, 0.45 ] ];
+			const hazeHill = cond.wet ? [ 0.6, 0.64, 0.67 ] : cond.heat ? [ 0.86, 0.81, 0.7 ] : [ 0.7, 0.78, 0.85 ];
 			for (const [ z, k, col ] of [ [ -FH * 3.6, 1, cols[0] ], [ -FH * 2.7, 0.62, cols[1] ] ]) {
 				const x0 = -FW * 2, x1 = FW * 3, n = 48;
 				let prev = null;
@@ -21824,6 +21860,15 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					const y = FH * k * (0.28 + 0.55 * saddle + 0.16 * Math.sin(f * 23 + k) + 0.1 * mr());
 					if (prev) { accQuad3(hills, [ prev[0], -10, z ], [ x, -10, z ], [ x, y, z ], [ prev[0], prev[1], z ], col, [ 0, 0, 1 ]); }
 					prev = [ x, y ];
+				}
+			}
+			// By day the haze lies low: every ridge fades into it towards its foot (a colour on each corner, so a
+			// smooth fade up the slope rather than one flat tone).
+			if (lit && !cond.snow) {
+				const hz = col3(hazeHill), P = hills.pos, Cc = hills.col;
+				for (let i = 0; i < P.length; i += 3) {
+					const t = 0.62 * Math.pow(clamp(1 - (P[i + 1] + 10) / (FH * 0.85), 0, 1), 1.6);
+					for (let c = 0; c < 3; c++) { Cc[i + c] += (hz[c] - Cc[i + c]) * t; }
 				}
 			}
 		}
@@ -21859,7 +21904,11 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			}
 			// houses, flats and trees on a loose grid, kept clear of the ground, the roads and the car park
 			const cell = gfx3().feet ? 84 : 120, X0 = -FW * 1.4, X1 = FW * 2.4, Z0 = -FH * 2.1, Z1 = FH * 3.1;
-			const roofCols = [ [ 0.45, 0.2, 0.15 ], [ 0.3, 0.3, 0.33 ], [ 0.52, 0.3, 0.2 ] ], wallCols = [ [ 0.62, 0.42, 0.32 ], [ 0.78, 0.74, 0.66 ], [ 0.55, 0.36, 0.28 ], [ 0.86, 0.84, 0.8 ] ];
+			const roofCols = [ [ 0.45, 0.2, 0.15 ], [ 0.3, 0.3, 0.33 ], [ 0.52, 0.3, 0.2 ], [ 0.22, 0.24, 0.27 ], [ 0.4, 0.27, 0.2 ], [ 0.36, 0.38, 0.4 ] ], wallCols = [ [ 0.62, 0.42, 0.32 ], [ 0.78, 0.74, 0.66 ], [ 0.55, 0.36, 0.28 ], [ 0.86, 0.84, 0.8 ] ];
+			// By day the town fades into the haze with distance (air between the camera and the far streets), so it
+			// sits back behind the ground instead of standing as sharp as the stand in front of it.
+			const hazeT = cond.wet ? [ 0.55, 0.59, 0.62 ] : cond.heat ? [ 0.85, 0.8, 0.69 ] : [ 0.66, 0.75, 0.82 ];
+			const hazed = (c, far) => (lit ? c.map((v, i) => v + (hazeT[i] - v) * clamp((far - 1.3) * 0.17, 0, 0.38)) : c);
 			const clear = (x, z, m) => x > x0 - 60 - m && x < x1 + 60 + m && z > z0 - 60 - m && z < z1 + 60 + m;
 			for (let gx = X0; gx < X1; gx += cell) {
 				for (let gz = Z0; gz < Z1; gz += cell) {
@@ -21876,17 +21925,21 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 					}
 					const r = tr();
 					if (r < 0.22) {   // trees
-						for (let k = 0; k < 3; k++) { const tx = x + (tr() - 0.5) * cell * 0.7, tz = z + (tr() - 0.5) * cell * 0.7, s = 10 + tr() * 8; tb(T, tx, s * 0.9, tz, s, s * 1.3, s, [ 0.18 * dim, (0.32 + tr() * 0.1) * dim, 0.16 * dim ], tr() * 3); }
+						for (let k = 0; k < 3; k++) { const tx = x + (tr() - 0.5) * cell * 0.7, tz = z + (tr() - 0.5) * cell * 0.7, s = 10 + tr() * 8; tb(T, tx, s * 0.9, tz, s, s * 1.3, s, hazed([ 0.18 * dim, (0.32 + tr() * 0.1) * dim, 0.16 * dim ], far), tr() * 3); }
 					} else if (far > 1.7 && r < 0.3) {   // a block of flats
-						const h = 40 + tr() * 50, w = cell * 0.6, c = wallCols[Math.floor(tr() * wallCols.length)].map(v => v * dim);
+						const h = 40 + tr() * 50, w = cell * 0.6, c = hazed(wallCols[Math.floor(tr() * wallCols.length)].map(v => v * dim * (0.85 + tr() * 0.25)), far);
 						tb(T, x, h / 2, z, w, h, w * 0.8, c);
 						if (!lit) { for (let fy = 10; fy < h - 6; fy += 12) { for (let fx = -w / 2 + 6; fx < w / 2 - 4; fx += 10) { if (tr() < 0.45) { tb(lamp, x + fx, fy, z + w * 0.4 + 0.6, 4, 4.5, 0.4, [ 1.1, 0.86, 0.5 ]); } } } }
 					} else {   // a row of houses with pitched roofs
-						const along = tr() < 0.5, n = 4, w = cell * 0.22, d = cell * 0.34, wall = wallCols[Math.floor(tr() * wallCols.length)].map(v => v * dim), roof = roofCols[Math.floor(tr() * roofCols.length)].map(v => v * dim);
+						// Each house its own height (two storeys, now and then three) and a shade of its own, so the rows
+						// read as streets, not one box stamped out again and again.
+						const along = tr() < 0.5, n = 4, w = cell * 0.22, d = cell * 0.34, tall = tr() < 0.18, wall0 = wallCols[Math.floor(tr() * wallCols.length)], roof0 = roofCols[Math.floor(tr() * roofCols.length)];
 						for (let k = 0; k < n; k++) {
-							const hx = along ? x + (k - 1) * w * 1.05 : x, hz = along ? z : z + (k - 1) * w * 1.05;
-							tb(T, hx, 8, hz, along ? w : d, 16, along ? d : w, wall);
-							tb(T, hx, 16, hz, along ? w * 1.02 : d * 0.72, d * 0.5, along ? d * 0.72 : w * 1.02, roof, 0, along ? Math.PI / 4 : 0, along ? 0 : Math.PI / 4);
+							const hx = along ? x + (k - 1) * w * 1.05 : x, hz = along ? z : z + (k - 1) * w * 1.05, h = (tall ? 24 : 13) + tr() * (tall ? 8 : 7);
+							const wall = hazed((tr() < 0.25 ? wallCols[Math.floor(tr() * wallCols.length)] : wall0).map(v => v * dim * (0.82 + tr() * 0.3)), far);
+							const roof = hazed((tr() < 0.2 ? roofCols[Math.floor(tr() * roofCols.length)] : roof0).map(v => v * dim * (0.85 + tr() * 0.3)), far);
+							tb(T, hx, h / 2, hz, along ? w : d, h, along ? d : w, wall);
+							tb(T, hx, h, hz, along ? w * 1.02 : d * 0.72, d * (0.4 + tr() * 0.2), along ? d * 0.72 : w * 1.02, roof, 0, along ? Math.PI / 4 : 0, along ? 0 : Math.PI / 4);
 							if (!lit && tr() < 0.5) { tb(lamp, hx + (along ? 0 : d / 2 + 0.4), 9, hz + (along ? d / 2 + 0.4 : 0), along ? 4 : 0.4, 4, along ? 0.4 : 4, [ 1.1, 0.82, 0.45 ]); }
 						}
 					}
@@ -22237,7 +22290,10 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const boardMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: new THREE.Color(cond.ko === "day" ? 0.92 : 1.12, cond.ko === "day" ? 0.92 : 1.12, cond.ko === "day" ? 0.92 : 1.12) });
 			const spill = Q.bloom && cond.ko !== "day" ? acc3() : null;
 			let first = true;
-			const backs = acc3();   // 3D LED cabinet housing behind each board run (real depth, top rubber bumper, end caps)
+			const backsAll = acc3(), backsN = acc3();   // 3D LED cabinet housing behind each board run (real depth, top rubber bumper, end caps); backsN: the near side's
+			// The near side's boards go with the near stand: when the camera sits up there (the TV gantry) it would
+			// only see their grey backs, a flat bar along the foot of the picture across the near assistant.
+			const adFramesN = [];
 			const cabCol = cond.ko === "day" ? (cond.wet ? [ 0.24, 0.27, 0.26 ] : [ 0.30, 0.32, 0.31 ]) : (cond.wet ? [ 0.10, 0.12, 0.13 ] : [ 0.12, 0.14, 0.16 ]);
 			const capCol = cabCol.map(v => v * 0.72);
 			const KmB = 55 * Z3 / 2.44;
@@ -22253,6 +22309,8 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 				m.rotation.y = ry;
 				m.userData.ownGeo = true; m.userData.ownMat = first; first = false;
 				st.add(m);
+				const nearRun = alongX && fixed > FH / 2, backs = nearRun ? backsN : backsAll;
+				if (nearRun) { G3.nearRoof.push(m); m.visible = G3.showNear !== false; }
 				{
 					const sgn = alongX ? (fixed < FH / 2 ? -1 : 1) : (fixed < FW / 2 ? -1 : 1), d = 4.2 * sgn, h = 16.4;
 					const q = (a, y, o) => (alongX ? [ a, y, fixed + o ] : [ fixed + o, y, a ]);
@@ -22265,7 +22323,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 						const nf = Math.max(1, Math.round(w / 120));
 						for (let k = 0; k < nf; k++) {
 							const a = a0 + (k + 0.5) * w / nf, fz = fixed + sgn * 0.27 * KmB;
-							adFrames3.push([ "adframe", alongX ? a : fz, alongX ? fz : a, ry ]);
+							(nearRun ? adFramesN : adFrames3).push([ "adframe", alongX ? a : fz, alongX ? fz : a, ry ]);
 						}
 					}
 				}
@@ -22280,11 +22338,12 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			const gaps = [ FW / 2 - dw * 0.62 - 20, FW / 2 + dw * 0.62 + 20 ].map(cx => [ cx - dw / 2 - 6, cx + dw / 2 + 6 ]);
 			board(-F_END3 + 16, gaps[0][0], FH + 12, Math.PI, true); board(gaps[0][1], FW / 2 - 20, FH + 12, Math.PI, true); board(FW / 2 + 20, gaps[1][0], FH + 12, Math.PI, true); board(gaps[1][1], FW + F_END3 - 16, FH + 12, Math.PI, true);   // a gap for the tunnel
 			board(-6, FH + 6, -NET - 12, Math.PI / 2, false); board(-6, FH + 6, FW + NET + 12, -Math.PI / 2, false);
-			if (backs.pos.length) {
-				const bm = meshAcc3(backs, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-				if (bm) { bm.userData.ownMat = true; st.add(bm); }
+			for (const [ acc, isNear ] of [ [ backsAll, false ], [ backsN, true ] ]) {
+				if (!acc.pos.length) { continue; }
+				const bm = meshAcc3(acc, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+				if (bm) { bm.userData.ownMat = true; st.add(bm); if (isNear) { G3.nearRoof.push(bm); bm.visible = G3.showNear !== false; } }
 			}
-			if (st.userData.propsAt) { st.userData.propsAt.far.push(...adFrames3); }
+			if (st.userData.propsAt) { st.userData.propsAt.far.push(...adFrames3); st.userData.propsAt.near.push(...adFramesN); }
 			// Behind the near boards a concrete surround runs to the stand (the camera saw bare land there,
 			// a flat band along the bottom of the picture where the near stand is left out).
 			{
@@ -22319,6 +22378,29 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			sg.fillStyle = grad; sg.fillRect(0, 0, 2, 128);
 			const sky = new THREE.Mesh(new THREE.SphereGeometry(FH * 9, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), new THREE.MeshBasicMaterial({ map: tex3D(sc), side: THREE.BackSide, fog: false }));
 			sky.position.set(FW / 2, -FH * 0.2, FH / 2); st.add(own(sky, true));
+			// Soft clouds by day: a few billboards of blurred puffs, high and far, paler in the haze; grey in the rain.
+			if (day && !cond.fog) {
+				const cc = document.createElement("canvas"); cc.width = 256; cc.height = 128;
+				const cg = cc.getContext && cc.getContext("2d");
+				if (cg && cg.createRadialGradient) {
+					let ch = 777;
+					const cr = () => (ch = (ch * 48271) % 2147483647) / 2147483647;
+					for (let k = 0; k < 9; k++) {
+						const px = 40 + cr() * 176, py = 60 + (cr() - 0.5) * 30, pr = 26 + cr() * 30, gr = cg.createRadialGradient(px, py, 0, px, py, pr);
+						gr.addColorStop(0, "rgba(255,255,255,0.75)"); gr.addColorStop(0.6, "rgba(255,255,255,0.32)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+						cg.fillStyle = gr; cg.fillRect(0, 0, 256, 128);
+					}
+					const cmat = new THREE.SpriteMaterial({ map: tex3D(cc), transparent: true, depthWrite: false, fog: false, toneMapped: false, opacity: cond.wet ? 0.6 : 0.92, color: cond.wet ? 0xaab2b8 : cond.heat ? 0xfff3e0 : 0xffffff });
+					for (let k = 0; k < 12; k++) {
+						const a = -Math.PI * 0.95 + cr() * Math.PI * 1.9, R = FH * (6 + cr() * 1.6), cw = FH * (1.4 + cr() * 1.6);
+						const cl = new THREE.Sprite(cmat);
+						cl.position.set(FW / 2 + Math.sin(a) * R, FH * (0.8 + cr() * 1.1), FH / 2 - Math.cos(a) * R);
+						cl.scale.set(cw, cw * (0.32 + cr() * 0.12), 1);
+						if (k === 0) { cl.userData.ownMat = true; }
+						st.add(cl);
+					}
+				}
+			}
 		}
 		const starPts = [];
 		let sh = 12345;
@@ -24826,7 +24908,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			body.visible = true;
 			// the shirt pulled up over his head: a bare chest and arms (the head parts draw the shirt round his head)
 			const sh = rig.shirtHead, top = sh ? skin : kit.shirt;
-			const arm = kit.sleeves && !sh ? kit.shirt : skin, band = kit.captain && !sh ? (deltaE(kit.shirt, "#f4f1e6") < 25 ? "#1d2330" : "#f4f1e6") : arm;   // the captain's band: white, or dark on a white shirt
+			const arm = kit.sleeves && !sh ? kit.arm || kit.shirt : skin, band = kit.captain && !sh ? (deltaE(kit.shirt, "#f4f1e6") < 25 ? "#1d2330" : "#f4f1e6") : arm;   // the captain's band: white, or dark on a white shirt
 			const boots = kit.boots || "#1a1a1a", trim = trim3D(kit);
 			const stripe = deltaE(kit.shorts, trim) > 20 ? trim : deltaE(kit.shorts, kit.shirt) > 20 ? kit.shirt : lum(kit.shorts) > 0.5 ? "#1d2330" : "#f4f1e6";   // the trim, else the shirt, else white or dark
 			const gl = kit.gloves, palm = gl ? (deltaE(gl, "#f4f4f4") < 70 ? "#33383e" : "#eceee6") : skin, strap = gl ? (lum(gl) > 0.3 ? "#1c2026" : "#eef0ec") : skin;   // the gloves' latex palm and wrist strap
@@ -24865,7 +24947,7 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 			mesh.setMatrixAt(k, mtx);
 			if (name === "armband") { mesh.setColorAt(k, C.set(deltaE(kit.shirt, "#f4f1e6") < 25 ? "#1d2330" : "#f4f1e6")); continue; }   // white, or dark on a white shirt
 			const sh = rig.shirtHead && (name === "torso" || name === "collar") ? skin : rig.shirtHead && (name === "head" || name === "hair" || name === "ear") ? kit.shirt : null;   // shirt over his head: bare chest, the shirt bunched round his head
-			const c = sh ? sh : name === "torso" || name === "sleeve" || (name === "arm" && kit.sleeves) ? kit.shirt
+			const c = sh ? sh : name === "torso" ? kit.shirt : name === "sleeve" || (name === "arm" && kit.sleeves) ? kit.arm || kit.shirt
 				: name === "collar" || name === "cuff" || name === "band" ? trim3D(kit) : name === "sole" ? (lum(kit.boots) > 0.5 ? "#26292c" : "#e4e6e8")
 				: name === "shorts" || name === "shortLeg" ? kit.shorts : name === "boot" ? kit.boots
 				: name === "hair" || name === "tail" ? lk.hair : name === "hand" && kit.gloves ? kit.gloves : skin;
@@ -27410,7 +27492,7 @@ function blockTry3 (p, dir, m) {
 		if (!card) { return; }
 		const q = proj3D(card.x, card.y, 46);
 		if (!q) { return; }
-		const age = frame - onBall3.at, a = Math.min(1, age / 6, (90 - age) / 12), sur = String(card.name || "").split(" ").pop().toUpperCase();
+		const age = frame - onBall3.at, a = Math.min(1, age / 6, (90 - age) / 12), sur = plateName(card).toUpperCase();
 		const txt = `${card.num || ""} ${sur}`.trim();
 		ctx.font = "800 12px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
 		const w = Math.max(30, (Number(ctx.measureText ? ctx.measureText(txt).width : 0) || txt.length * 7) + 14), h = 17;
@@ -29008,13 +29090,11 @@ function blockTry3 (p, dir, m) {
 			ctx.fillStyle = "#3b1210"; ctx.beginPath(); ctx.ellipse(hx + 0.5, hy + 6, 4, open, 0, 0, Math.PI * 2); ctx.fill();
 		}
 		}
-		// What he's shouting, in a bubble by his head.
-		ctx.font = "800 13px Barlow, Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-		const tw = Math.min(w - 20, ctx.measureText(tlc.line).width + 16), bx = Math.max(10 + tw / 2, Math.min(w - 10 - tw / 2, real ? w * 0.5 : 178)), by = 20 + (mo ? Math.sin(t * 9) * 1.2 : 0);
-		ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
-		ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx - tw / 2, by - 11, tw, 22, 6) : ctx.rect(bx - tw / 2, by - 11, tw, 22); ctx.fill();
-		ctx.beginPath(); ctx.moveTo(bx + 10, by + 10); ctx.lineTo(bx + 22, by + 24); ctx.lineTo(bx + 20, by + 10); ctx.closePath(); ctx.fill();
-		ctx.fillStyle = "#111"; ctx.fillText(tlc.line, bx, by + 1, tw - 10);
+		// What he's shouting, as a broadcast subtitle across the foot of the picture (above the name strip).
+		ctx.font = "italic 700 12px Barlow, Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+		const quote = `\u201C${tlc.line}\u201D`;
+		ctx.fillStyle = "rgba(0, 0, 0, 0.62)"; ctx.fillRect(0, h - 42, w, 22);
+		ctx.fillStyle = "#ffffff"; ctx.fillText(quote, w / 2, h - 30.5, w - 16);
 		// The lower third: who this is.
 		const name = tlc.team === 0 ? "YOUR MANAGER" : `${(opp && opp.short ? opp.short : "THEIR").toUpperCase()} MANAGER`;
 		ctx.fillStyle = "rgba(8, 13, 11, 0.86)"; ctx.fillRect(0, h - 20, w, 20);
@@ -29080,9 +29160,9 @@ function blockTry3 (p, dir, m) {
 	function staffKit (t, kind) {
 		const kit = KITS[t] || KITS[0];
 		if (kind === "mgr") { return { shirt: STAFF_COAT[t], shorts: STAFF_COAT[t], socks: "#121418", second: "#e9e9e9", pattern: 0, ink: STAFF_COAT[t], gloves: null, sleeves: true, boots: "#121418", ring: null }; }
-		if (kind === "coach") { const c = kit.second && kit.second !== kit.outfield ? kit.second : "#1f2a36"; return { shirt: c, shorts: c, socks: c, second: kit.outfield, pattern: 0, ink: kit.outfield, gloves: null, sleeves: true, boots: "#15181a", ring: null }; }
+		if (kind === "coach") { const c2 = kit.second && kit.second !== kit.outfield ? kit.second : "#1f2a36", c = lum(c2) > 0.45 ? "#1f2a36" : c2; return { shirt: c, shorts: c, socks: c, second: kit.outfield, pattern: 0, ink: kit.outfield, gloves: null, sleeves: true, boots: "#15181a", ring: null }; }
 		const bib = t === 0 ? "#d6f03c" : "#ff7a1f";   // the substitutes' bibs over the kit
-		return { shirt: bib, shorts: kit.second || "#1f2a36", socks: kit.outfield, second: bib, pattern: 0, ink: bib, gloves: null, sleeves: true, boots: BOOTS3[t % BOOTS3.length], ring: null };
+		return { shirt: bib, arm: kit.outfield, shorts: kit.second || "#1f2a36", socks: kit.outfield, second: bib, pattern: 0, ink: bib, gloves: null, sleeves: true, boots: BOOTS3[t % BOOTS3.length], ring: null };   // (arm: the club shirt's sleeves show under the bib)
 	}
 	// Substitutes warming up: three a side in bibs on the strip between the far touchline and the boards, the
 	// home side's by the left-hand corner and the visitors' by the right, where the TV camera sees them. They jog
@@ -29257,14 +29337,25 @@ function blockTry3 (p, dir, m) {
 	}
 	// A substitute on the bench: sitting (st 0, leaning forward, forearms on his thighs), or up on his feet
 	// with his arms up and out (st 1); hop: a jump for joy.
+	// Up on their feet each man celebrates his own way, so the bench never moves as one: 0 arms up and out,
+	// 1 clapping, 2 one fist punched at the sky, 3 (the coach) both fists clenched at his chest.
+	function benchStand3D (i, k, ph) {
+		const O = OUT3(k), rm = reduceMotion;
+		if (i === 1) { const c = rm ? 0.5 : Math.abs(Math.sin(ph * 14)); return [ 0.75, -O * (0.5 + 0.12 * c), 1.3, -O * 0.5 ]; }
+		if (i === 2) { const b = rm ? 0 : Math.sin(ph * 5) * 0.12; return k === 1 ? [ 0.1, O * (2.85 + b), 0.15, 0 ] : [ 0.35, O * 0.18, 1.5, 0 ]; }
+		if (i === 3) { const b = rm ? 0 : Math.abs(Math.sin(ph * 6)) * 0.25; return [ 0.55 + b, O * 0.25, 2.0, 0 ]; }
+		const b = rm ? 0 : Math.sin(ph * 6 + k) * 0.15;
+		return [ 0.25, O * (2.35 + b), 0.3, 0 ];
+	}
 	function benchPose3D (r, st, ph, hop, i) {
 		const rm = reduceMotion, sit = 1 - st;
 		r.hips.position.y = 15.6 * st + 9.2 * sit + hop;
 		for (let k = 0; k < 2; k++) {
+			const [ sz, sx, ez, sy ] = benchStand3D(i, k, ph);
 			r.hip[k].rotation.z = 1.5 * sit; r.kn[k].rotation.z = -1.5 * sit - 0.1; r.an[k].rotation.z = 0.1 * sit;
-			r.sh[k].rotation.z = 0.45 * sit + 0.25 * st; r.sh[k].rotation.x = OUT3(k) * (0.12 * sit + 2.45 * st); r.el[k].rotation.z = 0.9 * sit + 0.25 * st;
+			r.sh[k].rotation.z = 0.45 * sit + sz * st; r.sh[k].rotation.x = OUT3(k) * 0.12 * sit + sx * st; r.el[k].rotation.z = 0.9 * sit + ez * st; r.sh[k].rotation.y = sy * st;
 		}
-		r.spine.rotation.z = -0.18 * sit; r.neck.rotation.z = 0.12 * sit + (rm ? 0 : Math.sin(ph * 0.4) * 0.05);
+		r.spine.rotation.z = -0.18 * sit + (i === 3 ? 0.12 : i === 1 ? 0.05 : 0) * st; r.neck.rotation.z = 0.12 * sit + (i === 0 ? 0.3 : i === 2 ? 0.2 : 0) * st + (rm ? 0 : Math.sin(ph * 0.4) * 0.05);
 		r.head.rotation.y = rm ? 0 : Math.sin(ph * 0.3 + i) * 0.3 * sit;
 	}
 	function staff3D (WX) {
@@ -29330,12 +29421,22 @@ function blockTry3 (p, dir, m) {
 			sf.bench.forEach((q, i) => {
 				if (F.n >= MAXF3) { return; }
 				const r = F.rigs[F.n];
-				if (q.running) { pose3D(r, q, q.x, q.y, q.dir, 0, 0); commitFigure3D(r, sf.look[i + 1], staffKit(t, i === 3 ? "coach" : "sub"), null); return; }
+				if (q.running) {
+					pose3D(r, q, q.x, q.y, q.dir, 0, 0);
+					// Out on the grass each one celebrates his own way (not four men with the same arms up).
+					const ca = q.celebA || 0;
+					if (ca > 0.05 && i > 0) {
+						q.idlePh += 0.028 * dt;
+						for (let k = 0; k < 2; k++) { const [ sz, sx, ez, sy ] = benchStand3D(i, k, rm ? 0 : q.idlePh); r.sh[k].rotation.z = lerp3(r.sh[k].rotation.z, sz, ca); r.sh[k].rotation.x = lerp3(r.sh[k].rotation.x, sx, ca); r.el[k].rotation.z = lerp3(r.el[k].rotation.z, ez, ca); r.sh[k].rotation.y = lerp3(r.sh[k].rotation.y, sy, ca); }
+					}
+					commitFigure3D(r, sf.look[i + 1], staffKit(t, i === 3 ? "coach" : "sub"), null); return;
+				}
 				q.idlePh += 0.028 * dt;
-				q.st = (q.st || 0) + (upAmt - (q.st || 0)) * Math.min(1, (upAmt ? 0.12 : 0.04) * dt);
+				const myUp = upAmt && now > sf.up - 4200 + [ 0, 260, 120, 480 ][i] ? 1 : 0;   // (each one up a moment apart, not as one)
+				q.st = (q.st || 0) + (myUp - (q.st || 0)) * Math.min(1, (myUp ? [ 0.12, 0.09, 0.14, 0.07 ][i] : 0.04) * dt);
 				const st = q.st, ph = rm ? 0 : q.idlePh;
-				pose3D(r, q, q.x, q.y, -Math.PI / 2, 0, 0);
-				benchPose3D(r, st, ph, rm ? 0 : Math.max(0, Math.sin(ph * 7 + q.hop)) * 4 * st, i);
+				pose3D(r, q, q.x, q.y - 6 * (1 - st), -Math.PI / 2 + [ -0.25, 0.15, -0.05, 0.3 ][i] * st, 0, 0);   // (sitting: forward on the seat, so his shins come down in front of it, not through it)   // turned a little each their own way
+				benchPose3D(r, st, ph, rm || i === 3 ? 0 : Math.max(0, Math.sin(ph * [ 7, 5, 8 ][i] + q.hop)) * [ 4, 2, 5 ][i] * st, i);
 				commitFigure3D(r, sf.look[i + 1], staffKit(t, i === 3 ? "coach" : "sub"), null);
 			});
 		}
@@ -29715,7 +29816,9 @@ function blockTry3 (p, dir, m) {
 	for (const t of [ "keydown", "pointerdown", "touchstart" ]) { window.addEventListener(t, () => { lastHumanInput = performance.now(); }, { passive: true, capture: true }); }
 	function renderSimChip (now = performance.now()) {
 		const chip = $("simChip");
-		const show = state === "play" && mode !== "tutorial" && mode !== "corners" && $("bcLineups").hidden && now - lastHumanInput > SIM_CHIP_IDLE_MS;
+		// Only when the bar's own Simulate button is out of sight (full screen, or scrolled away): never two of them on screen.
+		const sb = $("simBtn"), sr = sb.getBoundingClientRect(), barSeen = !sb.hidden && sr.height > 0 && sr.top >= 0 && sr.bottom <= innerHeight;
+		const show = state === "play" && mode !== "tutorial" && mode !== "corners" && $("bcLineups").hidden && !barSeen && now - lastHumanInput > SIM_CHIP_IDLE_MS;
 		if (chip.hidden === show) { chip.hidden = !show; }
 		// Pause only means something once the match is under way: before kick-off and at half or full time it is greyed out.
 		const canPause = state === "play" || state === "paused" || state === "goal";
@@ -29723,6 +29826,14 @@ function blockTry3 (p, dir, m) {
 		return show;
 	}
 	setInterval(renderSimChip, 500);
+	// Keyboard play hides the mouse pointer over the pitch; moving the mouse brings it back.
+	let mouseAt = null;
+	window.addEventListener("keydown", e => { if (!e.metaKey && !e.ctrlKey && !e.altKey && !document.body.classList.contains("kbplay")) { document.body.classList.add("kbplay"); } }, { passive: true, capture: true });
+	window.addEventListener("mousemove", e => {
+		const far = !mouseAt || Math.abs(e.screenX - mouseAt[0]) + Math.abs(e.screenY - mouseAt[1]) > 4;
+		mouseAt = [ e.screenX, e.screenY ];
+		if (far && document.body.classList.contains("kbplay")) { document.body.classList.remove("kbplay"); }
+	}, { passive: true });
 	$("simChip").addEventListener("click", e => {
 		e.currentTarget.blur(); e.currentTarget.hidden = true;
 		if (state === "play") { state = "paused"; charging = false; }

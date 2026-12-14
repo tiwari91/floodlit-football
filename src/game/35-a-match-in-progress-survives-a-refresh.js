@@ -351,7 +351,8 @@
 	function renderMomentum () {
 		const pct = Math.round(Math.abs(momentum) * 50);   // half the bar is full
 		const run = passStreak[0] >= 5 ? passStreak[0] : passStreak[1] >= 5 ? -passStreak[1] : 0;
-		const label = run ? `Olé · ${Math.abs(run)} passes${run > 0 ? "" : ` (${opp.short})`}`
+		const call = feel && feel.call && frame < feel.call.until && state === "play" ? feel.call : null;   // the crowd booing a man (37c)
+		const label = call ? call.text : run ? `Olé · ${Math.abs(run)} passes${run > 0 ? "" : ` (${opp.short})`}`
 			: surge ? (surge.team === 0 ? `${opp.short} wobbling` : "You're wobbling")
 			: momentum > 0.6 ? `${opp.short} rattled`
 			: momentum < -0.6 ? "You're rattled"
@@ -361,7 +362,7 @@
 		// and its label never disagree; a run against the tide shows as a sliver on their side.
 		const youSide = run ? run > 0 : momentum >= 0;
 		const w = run && (run > 0) !== (momentum >= 0) ? 4 : pct;
-		const tone = run ? (run > 0 ? " home" : " away") : momentum > 0.25 ? " home" : momentum < -0.25 ? " away" : "";
+		const tone = call ? (call.team === 0 ? " away" : " home") : run ? (run > 0 ? " home" : " away") : momentum > 0.25 ? " home" : momentum < -0.25 ? " away" : "";
 		const key = `${youSide}|${w}|${label}`;
 		if (key === lastMood) { return; }
 		lastMood = key;
@@ -377,7 +378,7 @@
 			bf.classList.toggle("cpu", !youSide);
 			bf.style.width = w + "%";
 			bf.style.left = fill.style.left;
-			bm.hidden = !(run || Math.abs(momentum) > 0.25);
+			bm.hidden = !(call || run || Math.abs(momentum) > 0.25);
 			bm.textContent = label;
 			bm.className = "bugmood" + tone;
 		}
@@ -448,7 +449,11 @@
 		const bugScore = `${scoreHomeEl.textContent} – ${scoreAwayEl.textContent}`, bs = $("bugScore");
 		if (bs.textContent !== bugScore && state === "goal") { bs.classList.remove("flash"); void bs.offsetWidth; bs.classList.add("flash"); }
 		bs.textContent = bugScore;
-		$("bugClock").textContent = clock;
+		// The broadcast bug counts like the captions do, in match minutes (a goal at 13' shows 13' here too),
+		// with the real time left beside it, smaller.
+		const bc = $("bugClock");
+		if (shoot || mode === "tutorial") { bc.textContent = clock; }
+		else { bc.textContent = `${minuteNow()}'`; const sm = document.createElement("small"); sm.textContent = clock; bc.appendChild(sm); }
 		const ad = $("bugAdded");
 		ad.hidden = !added; if (added) { ad.textContent = `+${added}`; }
 		const tot = possFrames[0] + possFrames[1];

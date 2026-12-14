@@ -145,7 +145,9 @@
 	for (const t of [ "keydown", "pointerdown", "touchstart" ]) { window.addEventListener(t, () => { lastHumanInput = performance.now(); }, { passive: true, capture: true }); }
 	function renderSimChip (now = performance.now()) {
 		const chip = $("simChip");
-		const show = state === "play" && mode !== "tutorial" && mode !== "corners" && $("bcLineups").hidden && now - lastHumanInput > SIM_CHIP_IDLE_MS;
+		// Only when the bar's own Simulate button is out of sight (full screen, or scrolled away): never two of them on screen.
+		const sb = $("simBtn"), sr = sb.getBoundingClientRect(), barSeen = !sb.hidden && sr.height > 0 && sr.top >= 0 && sr.bottom <= innerHeight;
+		const show = state === "play" && mode !== "tutorial" && mode !== "corners" && $("bcLineups").hidden && !barSeen && now - lastHumanInput > SIM_CHIP_IDLE_MS;
 		if (chip.hidden === show) { chip.hidden = !show; }
 		// Pause only means something once the match is under way: before kick-off and at half or full time it is greyed out.
 		const canPause = state === "play" || state === "paused" || state === "goal";
@@ -153,6 +155,14 @@
 		return show;
 	}
 	setInterval(renderSimChip, 500);
+	// Keyboard play hides the mouse pointer over the pitch; moving the mouse brings it back.
+	let mouseAt = null;
+	window.addEventListener("keydown", e => { if (!e.metaKey && !e.ctrlKey && !e.altKey && !document.body.classList.contains("kbplay")) { document.body.classList.add("kbplay"); } }, { passive: true, capture: true });
+	window.addEventListener("mousemove", e => {
+		const far = !mouseAt || Math.abs(e.screenX - mouseAt[0]) + Math.abs(e.screenY - mouseAt[1]) > 4;
+		mouseAt = [ e.screenX, e.screenY ];
+		if (far && document.body.classList.contains("kbplay")) { document.body.classList.remove("kbplay"); }
+	}, { passive: true });
 	$("simChip").addEventListener("click", e => {
 		e.currentTarget.blur(); e.currentTarget.hidden = true;
 		if (state === "play") { state = "paused"; charging = false; }

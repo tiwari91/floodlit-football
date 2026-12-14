@@ -194,13 +194,11 @@
 			ctx.fillStyle = "#3b1210"; ctx.beginPath(); ctx.ellipse(hx + 0.5, hy + 6, 4, open, 0, 0, Math.PI * 2); ctx.fill();
 		}
 		}
-		// What he's shouting, in a bubble by his head.
-		ctx.font = "800 13px Barlow, Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-		const tw = Math.min(w - 20, ctx.measureText(tlc.line).width + 16), bx = Math.max(10 + tw / 2, Math.min(w - 10 - tw / 2, real ? w * 0.5 : 178)), by = 20 + (mo ? Math.sin(t * 9) * 1.2 : 0);
-		ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
-		ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx - tw / 2, by - 11, tw, 22, 6) : ctx.rect(bx - tw / 2, by - 11, tw, 22); ctx.fill();
-		ctx.beginPath(); ctx.moveTo(bx + 10, by + 10); ctx.lineTo(bx + 22, by + 24); ctx.lineTo(bx + 20, by + 10); ctx.closePath(); ctx.fill();
-		ctx.fillStyle = "#111"; ctx.fillText(tlc.line, bx, by + 1, tw - 10);
+		// What he's shouting, as a broadcast subtitle across the foot of the picture (above the name strip).
+		ctx.font = "italic 700 12px Barlow, Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+		const quote = `\u201C${tlc.line}\u201D`;
+		ctx.fillStyle = "rgba(0, 0, 0, 0.62)"; ctx.fillRect(0, h - 42, w, 22);
+		ctx.fillStyle = "#ffffff"; ctx.fillText(quote, w / 2, h - 30.5, w - 16);
 		// The lower third: who this is.
 		const name = tlc.team === 0 ? "YOUR MANAGER" : `${(opp && opp.short ? opp.short : "THEIR").toUpperCase()} MANAGER`;
 		ctx.fillStyle = "rgba(8, 13, 11, 0.86)"; ctx.fillRect(0, h - 20, w, 20);
@@ -266,9 +264,9 @@
 	function staffKit (t, kind) {
 		const kit = KITS[t] || KITS[0];
 		if (kind === "mgr") { return { shirt: STAFF_COAT[t], shorts: STAFF_COAT[t], socks: "#121418", second: "#e9e9e9", pattern: 0, ink: STAFF_COAT[t], gloves: null, sleeves: true, boots: "#121418", ring: null }; }
-		if (kind === "coach") { const c = kit.second && kit.second !== kit.outfield ? kit.second : "#1f2a36"; return { shirt: c, shorts: c, socks: c, second: kit.outfield, pattern: 0, ink: kit.outfield, gloves: null, sleeves: true, boots: "#15181a", ring: null }; }
+		if (kind === "coach") { const c2 = kit.second && kit.second !== kit.outfield ? kit.second : "#1f2a36", c = lum(c2) > 0.45 ? "#1f2a36" : c2; return { shirt: c, shorts: c, socks: c, second: kit.outfield, pattern: 0, ink: kit.outfield, gloves: null, sleeves: true, boots: "#15181a", ring: null }; }
 		const bib = t === 0 ? "#d6f03c" : "#ff7a1f";   // the substitutes' bibs over the kit
-		return { shirt: bib, shorts: kit.second || "#1f2a36", socks: kit.outfield, second: bib, pattern: 0, ink: bib, gloves: null, sleeves: true, boots: BOOTS3[t % BOOTS3.length], ring: null };
+		return { shirt: bib, arm: kit.outfield, shorts: kit.second || "#1f2a36", socks: kit.outfield, second: bib, pattern: 0, ink: bib, gloves: null, sleeves: true, boots: BOOTS3[t % BOOTS3.length], ring: null };   // (arm: the club shirt's sleeves show under the bib)
 	}
 	// Substitutes warming up: three a side in bibs on the strip between the far touchline and the boards, the
 	// home side's by the left-hand corner and the visitors' by the right, where the TV camera sees them. They jog
@@ -443,14 +441,25 @@
 	}
 	// A substitute on the bench: sitting (st 0, leaning forward, forearms on his thighs), or up on his feet
 	// with his arms up and out (st 1); hop: a jump for joy.
+	// Up on their feet each man celebrates his own way, so the bench never moves as one: 0 arms up and out,
+	// 1 clapping, 2 one fist punched at the sky, 3 (the coach) both fists clenched at his chest.
+	function benchStand3D (i, k, ph) {
+		const O = OUT3(k), rm = reduceMotion;
+		if (i === 1) { const c = rm ? 0.5 : Math.abs(Math.sin(ph * 14)); return [ 0.75, -O * (0.5 + 0.12 * c), 1.3, -O * 0.5 ]; }
+		if (i === 2) { const b = rm ? 0 : Math.sin(ph * 5) * 0.12; return k === 1 ? [ 0.1, O * (2.85 + b), 0.15, 0 ] : [ 0.35, O * 0.18, 1.5, 0 ]; }
+		if (i === 3) { const b = rm ? 0 : Math.abs(Math.sin(ph * 6)) * 0.25; return [ 0.55 + b, O * 0.25, 2.0, 0 ]; }
+		const b = rm ? 0 : Math.sin(ph * 6 + k) * 0.15;
+		return [ 0.25, O * (2.35 + b), 0.3, 0 ];
+	}
 	function benchPose3D (r, st, ph, hop, i) {
 		const rm = reduceMotion, sit = 1 - st;
 		r.hips.position.y = 15.6 * st + 9.2 * sit + hop;
 		for (let k = 0; k < 2; k++) {
+			const [ sz, sx, ez, sy ] = benchStand3D(i, k, ph);
 			r.hip[k].rotation.z = 1.5 * sit; r.kn[k].rotation.z = -1.5 * sit - 0.1; r.an[k].rotation.z = 0.1 * sit;
-			r.sh[k].rotation.z = 0.45 * sit + 0.25 * st; r.sh[k].rotation.x = OUT3(k) * (0.12 * sit + 2.45 * st); r.el[k].rotation.z = 0.9 * sit + 0.25 * st;
+			r.sh[k].rotation.z = 0.45 * sit + sz * st; r.sh[k].rotation.x = OUT3(k) * 0.12 * sit + sx * st; r.el[k].rotation.z = 0.9 * sit + ez * st; r.sh[k].rotation.y = sy * st;
 		}
-		r.spine.rotation.z = -0.18 * sit; r.neck.rotation.z = 0.12 * sit + (rm ? 0 : Math.sin(ph * 0.4) * 0.05);
+		r.spine.rotation.z = -0.18 * sit + (i === 3 ? 0.12 : i === 1 ? 0.05 : 0) * st; r.neck.rotation.z = 0.12 * sit + (i === 0 ? 0.3 : i === 2 ? 0.2 : 0) * st + (rm ? 0 : Math.sin(ph * 0.4) * 0.05);
 		r.head.rotation.y = rm ? 0 : Math.sin(ph * 0.3 + i) * 0.3 * sit;
 	}
 	function staff3D (WX) {
@@ -516,12 +525,22 @@
 			sf.bench.forEach((q, i) => {
 				if (F.n >= MAXF3) { return; }
 				const r = F.rigs[F.n];
-				if (q.running) { pose3D(r, q, q.x, q.y, q.dir, 0, 0); commitFigure3D(r, sf.look[i + 1], staffKit(t, i === 3 ? "coach" : "sub"), null); return; }
+				if (q.running) {
+					pose3D(r, q, q.x, q.y, q.dir, 0, 0);
+					// Out on the grass each one celebrates his own way (not four men with the same arms up).
+					const ca = q.celebA || 0;
+					if (ca > 0.05 && i > 0) {
+						q.idlePh += 0.028 * dt;
+						for (let k = 0; k < 2; k++) { const [ sz, sx, ez, sy ] = benchStand3D(i, k, rm ? 0 : q.idlePh); r.sh[k].rotation.z = lerp3(r.sh[k].rotation.z, sz, ca); r.sh[k].rotation.x = lerp3(r.sh[k].rotation.x, sx, ca); r.el[k].rotation.z = lerp3(r.el[k].rotation.z, ez, ca); r.sh[k].rotation.y = lerp3(r.sh[k].rotation.y, sy, ca); }
+					}
+					commitFigure3D(r, sf.look[i + 1], staffKit(t, i === 3 ? "coach" : "sub"), null); return;
+				}
 				q.idlePh += 0.028 * dt;
-				q.st = (q.st || 0) + (upAmt - (q.st || 0)) * Math.min(1, (upAmt ? 0.12 : 0.04) * dt);
+				const myUp = upAmt && now > sf.up - 4200 + [ 0, 260, 120, 480 ][i] ? 1 : 0;   // (each one up a moment apart, not as one)
+				q.st = (q.st || 0) + (myUp - (q.st || 0)) * Math.min(1, (myUp ? [ 0.12, 0.09, 0.14, 0.07 ][i] : 0.04) * dt);
 				const st = q.st, ph = rm ? 0 : q.idlePh;
-				pose3D(r, q, q.x, q.y, -Math.PI / 2, 0, 0);
-				benchPose3D(r, st, ph, rm ? 0 : Math.max(0, Math.sin(ph * 7 + q.hop)) * 4 * st, i);
+				pose3D(r, q, q.x, q.y - 6 * (1 - st), -Math.PI / 2 + [ -0.25, 0.15, -0.05, 0.3 ][i] * st, 0, 0);   // (sitting: forward on the seat, so his shins come down in front of it, not through it)   // turned a little each their own way
+				benchPose3D(r, st, ph, rm || i === 3 ? 0 : Math.max(0, Math.sin(ph * [ 7, 5, 8 ][i] + q.hop)) * [ 4, 2, 5 ][i] * st, i);
 				commitFigure3D(r, sf.look[i + 1], staffKit(t, i === 3 ? "coach" : "sub"), null);
 			});
 		}

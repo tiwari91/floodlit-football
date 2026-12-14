@@ -152,6 +152,7 @@ check("a goal can send the manager down the touchline, and the broadcast cuts to
 const chip = await page.evaluate(async () => {
 	const F = window.__ff; for (let i = 0; i < 4000 && F.state !== "play"; i++) { F.step(1); }
 	document.getElementById("bcLineups").hidden = true;
+	document.getElementById("simBtn").hidden = true;   // (the bar's own button out of sight, as in full screen)
 	document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
 	const fresh = F.renderSimChip(performance.now());
 	const idle = F.renderSimChip(performance.now() + 60000);

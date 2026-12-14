@@ -99,6 +99,7 @@
 	.scorebug b { font-family: var(--display); font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; background: rgba(244, 246, 242, 0.94); color: #0d1612; letter-spacing: 0.04em; min-width: 3em; justify-content: center; }
 	.scorebug b.flash { animation: bugflash 1.6s ease-out; }
 	@keyframes bugflash { 0%, 30% { background: var(--amber); } 100% { background: #f4f6f2; } }
+	.scorebug .t small { font-size: 0.72em; opacity: 0.7; margin-left: 6px; letter-spacing: 0.02em; }
 	.scorebug .t { color: #ffffff; font-size: 14px; font-variant-numeric: tabular-nums; letter-spacing: 0.06em; background: rgba(0, 0, 0, 0.42); border-radius: 0 4px 4px 0; margin-left: 2px; }
 	@media (max-width: 640px) {
 		.scorebug { left: 10px; transform: none; font-size: 14px; max-width: calc(100% - 118px); }
@@ -137,14 +138,16 @@
 	.pitchwrap:has(.overlay:not([hidden])) .lower { display: none; }
 	/* The commentator: one line at the big moments, bottom centre, between the captions and the touchline cam. */
 	.comm {
-		position: absolute; left: 50%; top: 14px; bottom: auto; z-index: 3; transform: translateX(-50%); max-width: min(38%, 460px);
+		position: absolute; left: 50%; top: 14px; bottom: auto; z-index: 3; transform: translateX(-50%); max-width: min(52%, 560px); width: max-content;
 		display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 10px; border-radius: 999px;
 		background: rgba(10, 14, 18, 0.78); border-left: 4px solid var(--comm-kit, #f2b52e); color: #eef4ee;
-		font: italic 600 14px/1.25 var(--body, system-ui, sans-serif); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+		font: italic 600 14px/1.25 var(--body, system-ui, sans-serif); pointer-events: none; white-space: normal; text-wrap: balance;
 		box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 	}
 	.comm[hidden] { display: none; }
-	.comm #commText { overflow: hidden; text-overflow: ellipsis; }
+	/* A long line wraps to a second line (the pill grows into a rounded box) rather than being cut off. */
+	.comm #commText { min-width: 0; }
+	.comm:has(#commText:not(:empty)) { border-radius: 16px; }
 	.comm.in { animation: commIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
 	@keyframes commIn { from { transform: translate(-50%, 10px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
 	.comm-mic { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #e2463f; box-shadow: 0 0 0 3px rgba(226, 70, 63, 0.25); }
@@ -183,7 +186,8 @@
 	.bc-ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; display: flex; align-items: stretch; pointer-events: none; overflow: hidden; background: rgba(8, 12, 10, 0.86);
 		font-size: 12px; font-weight: 700; color: #eef6ea; border-top: 1px solid rgba(242, 181, 46, 0.5); }
 	.bc-tk-tag { flex: 0 0 auto; display: flex; align-items: center; padding: 0 10px; background: var(--amber); color: #10140f; font-family: var(--display); font-weight: 900; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
-	.bc-tk-run { position: relative; flex: 1 1 auto; overflow: hidden; }
+	.bc-tk-run { position: relative; flex: 1 1 auto; overflow: hidden;   /* the results fade in and out at the ends, never cut off hard at the badge */
+		-webkit-mask-image: linear-gradient(90deg, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%); }
 	.bc-tk-run > span { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; white-space: nowrap; padding-left: 100%; animation: tkRun var(--tk-dur, 40s) linear infinite; }
 	.bc-tk-run i { font-style: normal; margin-right: 26px; }
 	.bc-tk-run i.new { color: var(--amber); }
@@ -528,6 +532,7 @@
 	.banner.call { font-size: clamp(30px, 5vw, 58px); top: 26%; max-width: calc(100% - 24px); box-sizing: border-box; letter-spacing: 0.06em; line-height: 1.1; padding: 2px 18px 4px; background: rgba(9, 13, 16, 0.86); border-radius: 4px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }   /* on a dark plate: a dark kit's colour still reads over dark stands */
 	/* A foul note (who was booked, who is hurt): a compact strip near the top, not a headline over play. */
 	.banner.note { font-size: clamp(12px, 1.1vw, 14px); font-weight: 700; letter-spacing: 0.02em; text-transform: none; width: auto; max-width: min(60%, 560px); top: 58px; text-align: center; line-height: 1.3; padding: 7px 14px; background: rgba(9, 13, 16, 0.84); border-left: 4px solid currentColor; border-radius: 4px; text-shadow: none; }
+	.banner.note small.banner-sub { font-size: 0.86em; font-weight: 600; letter-spacing: 0.02em; color: #cfd8d2; margin-top: 2px; opacity: 1; }
 	.banner.home { color: var(--you-text); }
 	.banner.away { color: var(--opp-text); }
 	.banner.call.home { border-bottom: 4px solid var(--you-text); }
@@ -1617,3 +1622,6 @@ button.fp-club:not(:disabled):hover { border-color: var(--amber); background-col
 .fb .fb-off { background: transparent; border-color: transparent; color: var(--muted, #9fb3a6); font-size: 12px; }
 .fb textarea { flex: 1 1 100%; min-height: 44px; font: inherit; font-size: 13px; padding: 8px; border-radius: 6px; background: rgba(0,0,0,0.25); color: inherit; border: 1px solid rgba(255,255,255,0.15); resize: vertical; }
 .fb .fb-row { display: flex; gap: 8px; }
+
+/* Playing on the keyboard or a pad: the mouse pointer hides until the mouse moves again. */
+body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }

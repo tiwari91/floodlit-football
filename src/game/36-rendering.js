@@ -1122,10 +1122,17 @@
 	// seconds); pointer: false where something else already points at him (the 3D marker cone).
 	// avoid: boxes other markers are in ([ x0, y0, x1, y1 ] each); the plate goes to the nearest place
 	// along its row (or a little higher) that is clear of all of them.
+	// The surname a name plate shows; two men of one surname in the same side get their initial too (S. WALSH, T. WALSH).
+	function plateName (p) {
+		const parts = String(p.name || "").split(" "), sur = parts.pop();
+		if (!parts.length || !parts[0]) { return sur; }
+		const twin = players.some(q => q !== p && q.team === p.team && q.name && String(q.name).split(" ").pop() === sur);
+		return twin ? `${parts[0][0]}. ${sur}` : sur;
+	}
 	function drawPlate (p, x, y, compact = false, pointer = true, avoid = null) {
 		ctx.save();
 		ctx.font = "700 11px Barlow, Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-		const label = compact ? String(p.num) : `${p.num} ${pointer ? p.name : String(p.name).split(" ").pop()}`.toUpperCase(), w = Math.max(compact ? 30 : pointer ? 64 : 44, Math.ceil(ctx.measureText(label).width) + 18), h = 16, sh = 7;
+		const label = compact ? String(p.num) : `${p.num} ${pointer ? p.name : plateName(p)}`.toUpperCase(), w = Math.max(compact ? 30 : pointer ? 64 : 44, Math.ceil(ctx.measureText(label).width) + 18), h = 16, sh = 7;
 		let yb = Math.round(y - 7), y0 = yb - h - sh;
 		if (avoid && avoid.length && !pointer) {
 			const hits = (cx, b0, b1) => avoid.some(a => a[1] < b1 + 2 && a[3] > b0 - 2 && a[0] < cx + w / 2 + 4 && a[2] > cx - w / 2 - 4);
@@ -1303,17 +1310,24 @@
 		}
 		// The weather and tactic tags stand down while the REPLAY badge or the line-ups card sits in their corner.
 		if (replayOn() || !$("bcLineups").hidden) { return; }
+		// In live play the corner stays clear: the weather shows for the first seconds after kick-off (and at
+		// the pause card, half and full time); strong wind keeps its arrow, since it moves the ball; the tactic
+		// tag shows for a few seconds after a change.
+		const live = state === "play" || state === "goal", early = matchLen - timeLeft < 8;
+		const showCond = !live || early, showTac = state === "paused" || (live && (early || performance.now() - tacticAt < 5000));
 		ctx.font = "700 11px Barlow, Arial, sans-serif";
 		ctx.textAlign = "left";
 		ctx.textBaseline = "middle";
 		const text = `${cond.label} · ${cond.ko === "day" ? "Afternoon" : "Night"}`.toUpperCase(), w = ctx.measureText(text).width;
 		// Top right, under the menu button, right-aligned and quiet: the score bug has the top left.
-		const top = tagTop(), R = SW - 10, hasWind = cond.wind.s >= 6;
+		const top = tagTop(), R = SW - 10, hasWind = cond.wind.s >= (showCond ? 6 : 20);
 		const wtx = `${cond.wind.s} KM/H`, ww = hasWind ? ctx.measureText(wtx).width + 30 : 0, x1 = R - ww - (hasWind ? 4 : 0) - (w + 16);
-		ctx.fillStyle = "rgba(10, 14, 20, 0.8)";
-		ctx.fillRect(x1, top, w + 16, 20);
-		ctx.fillStyle = "rgba(238, 246, 234, 0.88)";
-		ctx.fillText(text, x1 + 8, top + 10.5);
+		if (showCond) {
+			ctx.fillStyle = "rgba(10, 14, 20, 0.8)";
+			ctx.fillRect(x1, top, w + 16, 20);
+			ctx.fillStyle = "rgba(238, 246, 234, 0.88)";
+			ctx.fillText(text, x1 + 8, top + 10.5);
+		}
 		// The wind: an arrow the way it blows on screen (flipped with the picture after half time) and its speed.
 		if (hasWind) {
 			const x0 = R - ww;
@@ -1327,7 +1341,7 @@
 			ctx.fillStyle = "rgba(238, 246, 234, 0.9)";
 			ctx.fillText(wtx, x0 + 22, top + 10.5);
 		}
-		if (state === "play" || state === "goal" || state === "paused") {
+		if (showTac) {
 			const m = mentality[0], tag = `TACTIC: ${MENTALITY[m + 1].toUpperCase()}${coarse ? "" : "  (1-4 / T)"}`, tw = ctx.measureText(tag).width;
 			ctx.fillStyle = m > 0 ? "rgba(120, 70, 10, 0.7)" : m < 0 ? "rgba(20, 45, 80, 0.7)" : "rgba(10, 14, 20, 0.8)";
 			ctx.fillRect(R - tw - 16, top + 24, tw + 16, 20);

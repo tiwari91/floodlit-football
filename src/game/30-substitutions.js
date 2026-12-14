@@ -234,11 +234,15 @@
 		box.append(acts);
 	}
 
-	function showFoulNote (text, forTeam) {
+	// sub: a smaller second line under the note that says why (kept on screen a little longer to be read).
+	let noteTok = 0;
+	function showFoulNote (text, forTeam, sub) {
 		banner.textContent = text;
+		if (sub) { const sm = document.createElement("small"); sm.className = "banner-sub"; sm.textContent = sub; banner.appendChild(sm); }
 		banner.className = "banner note " + (forTeam === 0 ? "home" : "away");
 		banner.hidden = false;
-		setTimeout(() => { if (banner.textContent === text) { banner.hidden = true; } }, 2200);
+		const tok = ++noteTok;
+		setTimeout(() => { if (tok === noteTok) { banner.hidden = true; } }, sub ? 3200 : 2200);
 	}
 
 	// 9.15 m, to scale: about 148 px on the full-size pitch, less on the small ones.
