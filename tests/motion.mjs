@@ -63,7 +63,7 @@ const run = await page.evaluate(() => {
 	}
 	check("starting, cutting, turning back and stopping, a planted boot stays where it landed (slides under a tenth of his speed, never a lurch)", n > 20 && sum / n < 0.1 && worst < 1.2, JSON.stringify({ planted: n, slip: +(sum / n).toFixed(3), worst: +worst.toFixed(2), at }));
 	const under = min(run, r => Math.min(...r.low)), stHigh = max(run.filter(r => r.v > 0.8), r => Math.max(...r.st.map((s, i) => (s ? r.low[i] : -9))));
-	check("leaning or not, his soles stay on the grass: none under it, a planted one never floating", under > -0.45 && stHigh < 1.6, JSON.stringify({ under: +under.toFixed(2), plantedHigh: +stHigh.toFixed(2) }));
+	check("leaning or not, his soles stay on the grass: none under it, a planted one never floating", under > -0.45 && stHigh < 1.6, JSON.stringify({ under: +under.toFixed(2), plantedHigh: +stHigh.toFixed(2), at: run.filter(r => Math.min(...r.low) < -0.45).map(r => r.f + ":" + r.v.toFixed(1) + ":" + r.low.map(x => x.toFixed(1))).slice(0, 12) }));
 	console.log(JSON.stringify(run.filter(r => r.f % 6 === 0).map(r => [ r.f, +r.v.toFixed(1), +r.hips[0].toFixed(1), +(r.chest[0] - r.hips[0]).toFixed(1), +r.chestW[0].toFixed(1), +r.chestW[1].toFixed(1) ])));
 }
 

@@ -24614,8 +24614,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			r.el[i].rotation.z = lerp3(0.45 + gv.elbow + 0.5 * a, clamp(fore - r.sh[i].rotation.z, 0.75, 1.75), run);
 		}
 		// The legs are placed once the crouches below are known (go: lower the hips, feet wider, one foot eased forward...).
-		const go = { crouch: 0, wide: 0, back: 0, fwd: [ 0, 0 ], lift: [ 0, 0 ], toe: [ 0, 0 ] };   // back: the hips set back behind the feet (a real crouch: seat back, chest over the knees)
-		r.spine.rotation.z = -(0.06 + 0.2 * a * a + gv.lean * a);   // measured on the rig: -z on the spine leans him forward (forward is +x, the toe and the nose)
+		const go = { crouch: 0.35 * a, wide: 0, back: 0, fwd: [ 0, 0 ], lift: [ 0, 0 ], toe: [ 0, 0 ] };   // (running, the knees stay a little bent through the stride, never locked); back: the hips set back behind the feet (a real crouch: seat back, chest over the knees)
+		r.spine.rotation.z = -(0.08 + 0.3 * a * a + gv.lean * a);   // (a real forward lean running: about 10 degrees jogging, 18 flat out)   // measured on the rig: -z on the spine leans him forward (forward is +x, the toe and the nose)
 		// The pelvis turns with the leading leg and the shoulders against it; the head stays steady.
 		// A little roll and sideways shift of the hips onto the standing leg.
 		if (!rm && a > 0.05) {
@@ -24646,6 +24646,29 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			if (w > 0) {
 				r.spine.rotation.z -= 0.5 * w; go.crouch += 1.1 * w; r.neck.rotation.z += 0.35 * w;
 				for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.32, w); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, (i ? 1 : -1) * 0.08, w); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.1, w); }
+			}
+		}
+		// In open play a footballer is never stood up straight: the ready stance, knees bent, weight forward on
+		// the balls of his feet, a lean from the hips, elbows bent and the arms carried a little away from the body,
+		// set to move. Nearer the ball the deeper the stance and the more he is up on his toes, rocking a little.
+		// (At a stoppage the relaxed stance above stays: weight on one leg, arms loose.)
+		const live = state === "play" && freeze <= 0 && p.team >= 0 && p.role !== "staff" && !p.cerP;
+		const base = live && !gk && !(p.headHands > 0) && !(p.fistPump > 0) && !(p.moan > 0) && !(p.sorry > 0) && !(p.hug > 0) && !(p.flare > 0) && !(p.sulk > 0) ? (1 - shuf) * (rm || acting ? 0 : 1) : 0;   // (not over a gesture)
+		const ready = base * clamp(1 - a * 3, 0, 1);   // stood still: the full set, feet apart, arms held
+		const springy = base * clamp(1 - (a - 0.35) / 0.4, 0, 1);   // stood or walking about: knees bent, leaning in, elbows bent
+		if (springy > 0) {
+			const bd = ball ? Math.hypot((ball.x || 0) - (p.x || 0), (ball.y || 0) - (p.y || 0)) : 999, near = clamp(1 - (bd - 80) / 320, 0, 1);
+			const sd = p.build ? p.build.seed : 0.5, rock = rm ? 0 : Math.sin(idle * 2.3 + sd * 6) * near;
+			const q = 0.55 + 0.45 * near, k = ready * q, j = springy * q;
+			go.crouch += (0.7 + 0.2 * rock * ready) * j; go.wide += 0.4 * k;
+			go.fwd[0] -= go.fwd[0] * 0.6 * ready; go.fwd[1] -= go.fwd[1] * 0.6 * ready;   // (both feet square, not the free foot eased forward as he does at rest)
+			r.spine.rotation.z -= 0.15 * j; r.neck.rotation.z += 0.11 * j;   // leaning from the hips, the head still up
+			r.hips.position.z *= 1 - 0.7 * ready; r.hips.rotation.x *= 1 - 0.7 * ready;   // weight on both feet
+			for (let i = 0; i < 2; i++) {
+				r.el[i].rotation.z = Math.max(r.el[i].rotation.z, lerp3(r.el[i].rotation.z, 0.7 + 0.15 * ((sd * 5.1 + i * 0.4) % 1), j));   // elbows bent, walking too
+				r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.18 + 0.04 * rock * (i ? 1 : -1), k);   // stood: the upper arms a little forward
+				r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.2, k);   // and away from his sides
+				r.ha[i].rotation.y = lerp3(r.ha[i].rotation.y, OUT3(i) * 0.5, k);
 			}
 		}
 		// Cornering he leans into the turn, the whole body from the feet (and the pelvis a little more).
@@ -24851,7 +24874,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		if (!rm && !acting && cel <= 0 && kneel <= 0 && fall < 0 && dive < 0 && !down && !gk && a > 0.06 && p.team >= 0 && p.role !== "staff" && !(p.shieldW > 0) && !(p.headHands > 0) && !(p.fistPump > 0) && !(p.moan > 0) && !(p.sorry > 0) && !(p.hug > 0) && !(p.flare > 0)) {   // not over a gesture: hands on the head, a fist pump, a hug, a flare-up
 			const ms = (r.mir || 1) > 0 ? 0 : 1;
 			const fwd = spd > 0.05 ? ((p.vx || 0) * Math.cos(p.dir || 0) + (p.vy || 0) * Math.sin(p.dir || 0)) / spd : 1;   // (in the simulation's own frame) the loops run forward: none of it backpedalling or sidestepping
-			if (animLand3[ms] !== null) { animPose3D(r, a, ph, (1 - (go.calm || 0)) * (1 - shuf) * (1 - 0.8 * clamp(plant, 0, 1)) * (1 - sulk) * clamp((fwd - 0.55) / 0.35, 0, 1) * clamp((a - 0.08) / 0.2, 0, 1), idle, G); }   // faded in as he gets going, so the coded stance and its arms hold while he barely moves
+			if (animLand3[ms] !== null) { animPose3D(r, a, ph, (1 - (go.calm || 0)) * (1 - shuf) * (1 - 0.8 * clamp(plant, 0, 1)) * (1 - sulk) * clamp((fwd - 0.55) / 0.35, 0, 1) * clamp((a - 0.08) / 0.2, 0, 1), idle, G, 1 - clamp(Math.abs(bank) / 0.3, 0, 1)); }   // faded in as he gets going, so the coded stance and its arms hold while he barely moves
 		}
 		// A trick's own foot (above): off the stride and onto the trick's path, eased in and out.
 		if (go.trick) { const t = go.trick, f = G.feet[t.i]; footTo3(r, t.i, lerp3(f.x, t.x, t.w), Math.max(ANK3, lerp3(f.y, t.y, t.w)), lerp3(f.z, t.z, t.w), lerp3(f.toe || 0, t.toe, t.w)); }
@@ -25741,13 +25764,13 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	// Lay the recorded run (or the idle) over the coded pose: the whole upper body and the hips take it, the legs
 	// part of the way (the coded gait keeps the planted boot on the grass). a: how hard he runs (0..1), ph: his
 	// stride phase, w: how much of it (0 while kicking, tackling, celebrating...).
-	const ANIM_LEG3 = 0.45;
+	const ANIM_LEG3 = 0.7;   // (the swinging leg only: more knee lift, as the recording has it; back to 0.45 leaning into a turn, where the recording's swing would carry the boot through the grass)
 	// How much of the recording each joint takes: the hips none (they carry the planted foot), the spine a third, the
 	// head and neck none (he looks where the game says), the arms most of it, and only the leg swinging through
 	// (the planted one stays where the coded gait set it, so the boot does not slide).
-	const ANIM_W3 = [ 0, 0, 0, 0, 0, 0.3, 0.3, 0.75, 0.3, 0.3, 0.75, ANIM_LEG3, ANIM_LEG3, ANIM_LEG3, ANIM_LEG3, ANIM_LEG3, ANIM_LEG3 ];
+	const ANIM_W3 = [ 0, 0, 0, 0, 0, 0.55, 0.55, 0.75, 0.55, 0.55, 0.75, ANIM_LEG3, ANIM_LEG3, ANIM_LEG3, ANIM_LEG3, ANIM_LEG3, ANIM_LEG3 ];   // (the arms more than half from the recording: the coded swing alone hung them limp by his sides)
 	const animLand3 = [ Math.PI / 2, Math.PI / 2 ];   // the stride phase at which the coded gait puts his first foot down (gait3: foot 0 lands at ph = pi/2), per side of the mirror. It was measured once from the first figure seen landing, but a rig is drawn as a different man from frame to frame, so the reading could catch another man's foot and leave the recorded legs out of step (the planted boot sliding) for the rest of the session
-	function animPose3D (r, a, ph, w, idlePh, G) {
+	function animPose3D (r, a, ph, w, idlePh, G, straight = 1) {
 		if (!ANIM3 || w <= 0) { return; }
 		const A = ANIM3, bones = r.animBones || (r.animBones = [ r.hips, r.spine, r.chest, r.neck, r.head, r.sh[0], r.el[0], r.ha[0], r.sh[1], r.el[1], r.ha[1], r.hip[0], r.kn[0], r.an[0], r.hip[1], r.kn[1], r.an[1] ]);
 		// which loops, and how much of the second: idle -> walk -> jog -> sprint
@@ -25759,7 +25782,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		for (let j = 0; j < 17; j++) {
 			animQ3(k[0], u, j, q0);
 			if (k[2] > 0) { q0.slerp(animQ3(k[1], u, j, q1), k[2]); }
-			const side = j >= 14 ? 1 : 0, ft = j >= 11 && G && G.feet ? G.feet[side] : null, wj = w * ANIM_W3[j] * (j < 11 ? 1 : !ft || ft.st ? 0 : Math.sin(Math.PI * clamp(ft.sv || 0, 0, 1)));   // the swinging leg only, faded in after it lifts and out before it lands
+			const side = j >= 14 ? 1 : 0, ft = j >= 11 && G && G.feet ? G.feet[side] : null, wj = w * ANIM_W3[j] * (j < 11 ? 1 : (0.45 + (ANIM_LEG3 - 0.45) * straight) / ANIM_LEG3) * (j < 11 ? 1 : !ft || ft.st ? 0 : Math.sin(Math.PI * clamp(ft.sv || 0, 0, 1)));   // the swinging leg only, faded in after it lifts and out before it lands
 			bones[j].quaternion.slerp(q0, wj);
 		}
 		r.neck.rotation.z -= (r.spine.rotation.z + r.chest.rotation.z - lean0) * 0.85;   // the head stays up: the neck takes back most of any extra lean

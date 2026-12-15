@@ -564,6 +564,7 @@ const lean = await page.evaluate(() => {
 	const out = {};
 	F.ball.owner = null;
 	calm(p); p.x = F.FW / 2; p.y = F.FH / 2; p.dir = 0; out.stand = M(p);
+	calm(p); F.freeze = 30; out.standCalm = M(p); F.freeze = fz;   // (in open play he stands in a ready crouch, leaning in: the reactions are measured against his upright stance)
 	calm(p); p.runAmt = 1; p.vx = 2.6; p.stride = 1; out.run = M(p);
 	calm(p); p.runAmt = 1; p.vx = 3.4; p.sprintAmt = 1; p.stride = 1; out.sprint = M(p);
 	calm(p); p.plant = 10; out.plant = M(p);
@@ -585,8 +586,8 @@ const lean = await page.evaluate(() => {
 });
 const L = lean;
 check("rig signs: running leans forward, a sprint further, eyes still up the pitch (not at the sky or the grass)", L.run.lean > 8 && L.sprint.lean > L.run.lean + 3 && L.sprint.up > -15 && L.sprint.up < 10, JSON.stringify({ s: L.stand, r: L.run, sp: L.sprint }));
-check("rig signs: tired at a stoppage he bends over (head lower and forward); planting he sits back", L.tired.lean > L.stand.lean + 15 && L.tired.hy < L.stand.hy - 1 && L.plant.lean < L.stand.lean - 6, JSON.stringify({ t: L.tired, p: L.plant }));
-check("rig signs: knee slide arches back, a near miss looks up at the sky, a hug leans in", L.kneel.lean < -10 && L.near.up > L.stand.up + 8 && L.hug.lean > L.stand.lean + 8, JSON.stringify({ k: L.kneel, n: L.near, h: L.hug }));
+check("rig signs: tired at a stoppage he bends over (head lower and forward); planting he sits back", L.tired.lean > L.standCalm.lean + 15 && L.tired.hy < L.standCalm.hy - 1 && L.plant.lean < L.stand.lean - 6, JSON.stringify({ t: L.tired, p: L.plant }));
+check("rig signs: knee slide arches back, a near miss looks up at the sky, a hug leans in", L.kneel.lean < -10 && L.near.up > L.stand.up + 8 && L.hug.lean > L.standCalm.lean + 8, JSON.stringify({ s: L.standCalm, k: L.kneel, n: L.near, h: L.hug }));
 check("rig signs: jockeying and shielding lean in; chest control leans back; a header snaps forward; the keeper's set leans forward", L.jockey.lean > L.stand.lean + 3 && L.shield.lean > L.stand.lean + 2 && L.chest.lean < L.stand.lean - 5 && L.hdSnap.lean > L.hdEarly.lean + 8 && L.gkSet.lean > L.gkStand.lean + 8, JSON.stringify({ j: L.jockey, s: L.shield, c: L.chest, he: L.hdEarly, hs: L.hdSnap, g0: L.gkStand, g1: L.gkSet }));
 const shirt = await page.evaluate(() => {
 	const F = window.__ff, W = n => n.getWorldPosition(n.position.clone()), p = F.outfield(0)[2];
