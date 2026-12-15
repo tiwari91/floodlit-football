@@ -195,7 +195,9 @@
 		const p = w.p;
 		if (ball.owner || ball.lastBy !== p || p.throwA > 0 || ball.pen || ball.headed || !players.includes(p)) { sfx(...w.sound); return; }
 		const first = frame - (p.gotAt || -99) < 12, pw = p.kickPow || 0.5, mine = p.team === 0 && players.indexOf(p) === ctrl;
-		const n = first ? 1 : p.team === 0 && (mine || receiver) ? Math.min(5, 2 + Math.round(3 * pw)) : 2 + Math.round(3 * pw);
+		// (a computer player takes the time a real one does, so the backswing reads: about a tenth of a second for a pass,
+		// up to three-twentieths for a hard drive; yours stays quick, the keys must never feel slow)
+		const n = first ? 1 : p.team === 0 && (mine || receiver) ? Math.min(5, 2 + Math.round(3 * pw)) : 4 + Math.round(5 * pw);
 		const snap = {};
 		for (const k of Object.keys(ball)) { if (!WIND_SKIP.has(k)) { snap[k] = ball[k]; } }
 		p.windSnap = snap; p.windSound = w.sound; p.windUp = n; p.windN = n; p.kickA = 0;
@@ -236,6 +238,7 @@
 		p.windSnap = null; p.windGhost = null;
 		Object.assign(ball, s);
 		ball.owner = null; ball.x = bx; ball.y = by; ball.kickedAt = frame;
+		ball.px = bx; ball.py = by; ball.pz = 0;   // (drawn from where it is struck: the kept flight brought back where it was when the kick was chosen, and it was drawn a frame behind him)
 		if (ball.cross) { ball.cross = { ...ball.cross, at: frame }; }   // a cross is the ball as struck (30a)
 		const a = p.windAim; p.windAim = null;
 		if (a && players.includes(a.m)) {

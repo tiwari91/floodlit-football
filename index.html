@@ -11714,7 +11714,9 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const p = w.p;
 		if (ball.owner || ball.lastBy !== p || p.throwA > 0 || ball.pen || ball.headed || !players.includes(p)) { sfx(...w.sound); return; }
 		const first = frame - (p.gotAt || -99) < 12, pw = p.kickPow || 0.5, mine = p.team === 0 && players.indexOf(p) === ctrl;
-		const n = first ? 1 : p.team === 0 && (mine || receiver) ? Math.min(5, 2 + Math.round(3 * pw)) : 2 + Math.round(3 * pw);
+		// (a computer player takes the time a real one does, so the backswing reads: about a tenth of a second for a pass,
+		// up to three-twentieths for a hard drive; yours stays quick, the keys must never feel slow)
+		const n = first ? 1 : p.team === 0 && (mine || receiver) ? Math.min(5, 2 + Math.round(3 * pw)) : 4 + Math.round(5 * pw);
 		const snap = {};
 		for (const k of Object.keys(ball)) { if (!WIND_SKIP.has(k)) { snap[k] = ball[k]; } }
 		p.windSnap = snap; p.windSound = w.sound; p.windUp = n; p.windN = n; p.kickA = 0;
@@ -11755,6 +11757,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		p.windSnap = null; p.windGhost = null;
 		Object.assign(ball, s);
 		ball.owner = null; ball.x = bx; ball.y = by; ball.kickedAt = frame;
+		ball.px = bx; ball.py = by; ball.pz = 0;   // (drawn from where it is struck: the kept flight brought back where it was when the kick was chosen, and it was drawn a frame behind him)
 		if (ball.cross) { ball.cross = { ...ball.cross, at: frame }; }   // a cross is the ball as struck (30a)
 		const a = p.windAim; p.windAim = null;
 		if (a && players.includes(a.m)) {
@@ -24965,6 +24968,13 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			r.spine.rotation.z = lerp3(r.spine.rotation.z, S.lean * (0.6 + 0.4 * pow) * (0.5 + 0.5 * Math.max(bw, fw)) - 0.08, u);
 			r.root.rotation.x -= sk * (S.side || 0) * 0.55 * fw * u;   // a volley: leaning away from the leg as it comes round
 			r.neck.rotation.z -= 0.18 * u;   // eyes down on the ball
+			// A drive is struck over the ball, the chest staying over it as the leg follows through (leaning back is what
+			// skies it); the arm across from the kicking leg is flung out wide and up on the backswing for balance and
+			// comes round as the hips turn through.
+			if (kp.kind === "drive" || kp.kind === "dip") { r.spine.rotation.z -= 0.28 * Math.max(fw, 0.4 * bw) * u * (0.6 + 0.4 * pow); r.neck.rotation.z += 0.1 * fw * u; }
+			const fling = bw * u * (0.6 + 0.4 * pow);
+			r.sh[pl].rotation.x += OUT3(pl) * 0.55 * fling; r.sh[pl].rotation.z += 0.3 * fling; r.el[pl].rotation.z -= 0.25 * fling;
+			r.sh[kf].rotation.z -= 0.25 * fling;
 			r.sh[pl].rotation.z = lerp3(r.sh[pl].rotation.z, 0.25 + 0.45 * clamp(sw, -0.5, 1.5) * 0.6 + 0.35 * bw, u); r.sh[pl].rotation.x = lerp3(r.sh[pl].rotation.x, OUT3(pl) * (0.45 + 0.45 * pow), u);
 			r.sh[kf].rotation.z = lerp3(r.sh[kf].rotation.z, -0.35 * clamp(sw, 0, 1.6) - 0.1, u); r.sh[kf].rotation.x = lerp3(r.sh[kf].rotation.x, OUT3(kf) * (0.4 + 0.55 * pow * (0.5 + 0.5 * Math.max(bw, fw))), u);
 			r.el[kf].rotation.z = lerp3(r.el[kf].rotation.z, 0.5, u); r.el[pl].rotation.z = lerp3(r.el[pl].rotation.z, 0.75, u);
@@ -26601,7 +26611,9 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const sp = pl ? 1 : -1, wind = k < 0 ? smooth3(clamp((k + Math.max(1, n) + 1) / (Math.max(1, n) + 0.6), 0, 1)) : 1;
 		let plantX = C.ax - 0.5, plantZ = C.az + sk * 0 + sp * 4.6;
 		if (k > 0) { plantX -= G.vf * k; }   // planted: as he carries on past it, it is left behind him
-		const plantW = k < 0 ? wind : 1 - smooth3(clamp((k - 5) / 6, 0, 1)) * (plantX < -6 ? 1 : 0.6);
+		// After the strike the standing foot is let go as the kicking leg comes down, and at once if he has run on far
+		// past it (it used to stay put to the end of the kick: on a pass at a jog he was left in the splits).
+		const plantW = k < 0 ? wind : 1 - Math.max(smooth3(clamp((k - (2.5 + 2 * pow)) / 5, 0, 1)), smooth3(clamp((-plantX - 5) / 4, 0, 1)));
 		r.hips.position.y -= (1.6 + 0.8 * pow) * Math.min(wind, plantW) * (k < 6 ? 1 : 0.5);   // the standing knee gives under him
 		// A hard drive carries him through it: off the standing foot in a skip just after the strike, landing on
 		// the kicking foot ahead of it (the follow-through takes the body with it).
@@ -26633,6 +26645,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	const HEAD_H3 = 29.5;   // the forehead on a standing man, rig units
 	function aerial3 (p, sc) {
 		if (!ball || ball.owner || p.role === "gk" || (ball.z || 0) <= 0.5 && !(ball.vz > 0)) { return null; }
+		if (ball.lastBy === p && !ball.headed && (p.kickA > 0 || frame - (ball.kickedAt ?? -99) < 30)) { return null; }   // his own kick rising past him: not a ball to stoop to or go up for (he used to squat over the strike and float after it)
 		const vx = ball.vx || 0, vy = ball.vy || 0, vz = ball.vz || 0, z0 = ball.z || 0;
 		let best = null;
 		for (let t = -20; t <= 22; t++) {
@@ -31481,7 +31494,7 @@ function blockTry3 (p, dir, m) {
 	if (window.__ff) { Object.assign(window.__ff, { loanOut, releasePlayer, renewPlayer, shapeKeys: () => Object.keys(SHAPES[fmtKey] || {}), shapeOfTeam: t => teamShape[t], reshapeTest: (t, key) => { reshape(t, key); return teamShape[t] === key; } }); }
 	if (window.__ff) { Object.assign(window.__ff, { banFor, renewWorth, renewPlan, assistContracts, unrestReasons, finalYearReview, windowEvents, renderLeague, reportText, rolloverClub, showContract, goalCall, COMM, cupNight, cupTie, cupPens, ensureCup, seasonAwards, youthIntake, promoteYouth, promoteAllYouth, promoteYouthToXI, scoutYouth, trainYouth, setYouthFocus, releaseYouth, renderExtras, startTunnelWalk, stopTunnelWalk, tunnelWalkActive, get tunnelWalk () { return tunnelWalk; }, get redWalkers () { return redWalkers; }, get cardShow () { return cardShow; }, sendOff, startCardShow, CUP_NIGHTS, ensureDrama, dramaAfterMatch, resolveIssue, pressureAfterMatch, fansAtFullTime, renewRefusal, signRefusal, sellRefusal, renderDrama, temperOf, signPlayer, sellPlayer, rejectBid, weeklyClub, flareUp, flareTick, flareStats, flareChance, set flaresLive (v) { flaresLive = !!v; }, halfTimeRow, resolveHalfTime, musicState () { return { tracks: TRACKS.map(x => x.name), vol: musicVol, level: musicLevel(), sel: !!$("musicVol"), next: trackNext, playing: music ? music.track : null }; }, setMusicVol, grooveBarTest (k) { ensureAudio(); const was = music; music = { g: audio.createGain() }; try { grooveBar(audio.currentTime + 0.05, 9, TRACKS[k]); return true; } finally { music.g.disconnect(); music = was; } }, voiceState () { return { on: voiceOn, available: voiceAvailable(), button: !!$("voiceBtn"), spoke: speakLine("Test line", "goal") }; }, commitFoulTest (r) { if (state !== "play") { return null; } freeze = 0; const off = outfield(1)[0], vic = outfield(0).sort((a, b) => dist(a, off) - dist(b, off))[0]; return flareUp(off, vic, true, "", { force: true, rnd: () => r }); } }); }
 	// Offside, the two commentators and the chants.
-	if (window.__ff) { Object.assign(window.__ff, { skillTest (p, q, kind) { return !!skillMove(p, q, { x: attackX(p.team), y: FH / 2 }, kind); }, shotTest (p, pow, kind) { ball.owner = p; ball.x = p.x + (attackX(p.team) === FW ? 8 : -8); ball.y = p.y; ball.z = 0; ball.vx = ball.vy = ball.vz = 0; if (kind === "chip") { chipShot(p); } else { shootAt(p, pow, FH / 2 + (window.__shotAimOff || 20), kind ? { kind } : {}); } }, kickTest (p, x, y, sp, restart) { if (restart) { deadBall = { kind: restart, taker: p }; } ball.owner = null; kick(p, x, y, sp); }, aerialTest (t) { lastTouch = t; return aerial(); }, chantLogTest () { return chantLog.slice(); }, CALLERS, COLOUR, GOAL_SHOUT, goalShout }); }
+	if (window.__ff) { Object.assign(window.__ff, { skillTest (p, q, kind) { return !!skillMove(p, q, { x: attackX(p.team), y: FH / 2 }, kind); }, shotTest (p, pow, kind) { ball.owner = p; ball.x = p.x + (attackX(p.team) === FW ? 8 : -8); ball.y = p.y; ball.z = 0; ball.vx = ball.vy = ball.vz = 0; if (kind === "chip") { chipShot(p); } else { shootAt(p, pow, FH / 2 + (window.__shotAimOff || 20), kind ? { kind } : {}); } }, kickTest (p, x, y, sp, restart, keep) { if (restart) { deadBall = { kind: restart, taker: p }; } if (!keep) { ball.owner = null; } kick(p, x, y, sp); }, aerialTest (t) { lastTouch = t; return aerial(); }, chantLogTest () { return chantLog.slice(); }, CALLERS, COLOUR, GOAL_SHOUT, goalShout }); }
 	if (window.__ff) { Object.assign(window.__ff, { shotKind, shotFlight, shootAt, header, headPass, clearance, flickOn, headPower, GRAV, finQ }); }   // the strike and the header (22a)
 	if (window.__ff) { Object.assign(window.__ff, { subBoard3D }); }   // the fourth official's board, raised (45a)
 	if (window.__ff) { Object.assign(window.__ff, { loftTo, crossMen, crossLive, crossAim, gkCrossCall, claimOdds, punchClear, gkPlan, gkCarry, gkRelease, gkDistribute, spill, keeperClaim, ballFlight, cornerSpots, aiOwnerAct, gkTarget, crossPace, get lastTouch () { return lastTouch; }, set lastTouch (v) { lastTouch = v; } }); }   // crosses and the keeper (30a)

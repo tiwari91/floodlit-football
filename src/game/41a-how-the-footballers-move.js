@@ -342,7 +342,9 @@
 		const sp = pl ? 1 : -1, wind = k < 0 ? smooth3(clamp((k + Math.max(1, n) + 1) / (Math.max(1, n) + 0.6), 0, 1)) : 1;
 		let plantX = C.ax - 0.5, plantZ = C.az + sk * 0 + sp * 4.6;
 		if (k > 0) { plantX -= G.vf * k; }   // planted: as he carries on past it, it is left behind him
-		const plantW = k < 0 ? wind : 1 - smooth3(clamp((k - 5) / 6, 0, 1)) * (plantX < -6 ? 1 : 0.6);
+		// After the strike the standing foot is let go as the kicking leg comes down, and at once if he has run on far
+		// past it (it used to stay put to the end of the kick: on a pass at a jog he was left in the splits).
+		const plantW = k < 0 ? wind : 1 - Math.max(smooth3(clamp((k - (2.5 + 2 * pow)) / 5, 0, 1)), smooth3(clamp((-plantX - 5) / 4, 0, 1)));
 		r.hips.position.y -= (1.6 + 0.8 * pow) * Math.min(wind, plantW) * (k < 6 ? 1 : 0.5);   // the standing knee gives under him
 		// A hard drive carries him through it: off the standing foot in a skip just after the strike, landing on
 		// the kicking foot ahead of it (the follow-through takes the body with it).
@@ -374,6 +376,7 @@
 	const HEAD_H3 = 29.5;   // the forehead on a standing man, rig units
 	function aerial3 (p, sc) {
 		if (!ball || ball.owner || p.role === "gk" || (ball.z || 0) <= 0.5 && !(ball.vz > 0)) { return null; }
+		if (ball.lastBy === p && !ball.headed && (p.kickA > 0 || frame - (ball.kickedAt ?? -99) < 30)) { return null; }   // his own kick rising past him: not a ball to stoop to or go up for (he used to squat over the strike and float after it)
 		const vx = ball.vx || 0, vy = ball.vy || 0, vz = ball.vz || 0, z0 = ball.z || 0;
 		let best = null;
 		for (let t = -20; t <= 22; t++) {

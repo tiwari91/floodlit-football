@@ -1473,6 +1473,13 @@
 			r.spine.rotation.z = lerp3(r.spine.rotation.z, S.lean * (0.6 + 0.4 * pow) * (0.5 + 0.5 * Math.max(bw, fw)) - 0.08, u);
 			r.root.rotation.x -= sk * (S.side || 0) * 0.55 * fw * u;   // a volley: leaning away from the leg as it comes round
 			r.neck.rotation.z -= 0.18 * u;   // eyes down on the ball
+			// A drive is struck over the ball, the chest staying over it as the leg follows through (leaning back is what
+			// skies it); the arm across from the kicking leg is flung out wide and up on the backswing for balance and
+			// comes round as the hips turn through.
+			if (kp.kind === "drive" || kp.kind === "dip") { r.spine.rotation.z -= 0.28 * Math.max(fw, 0.4 * bw) * u * (0.6 + 0.4 * pow); r.neck.rotation.z += 0.1 * fw * u; }
+			const fling = bw * u * (0.6 + 0.4 * pow);
+			r.sh[pl].rotation.x += OUT3(pl) * 0.55 * fling; r.sh[pl].rotation.z += 0.3 * fling; r.el[pl].rotation.z -= 0.25 * fling;
+			r.sh[kf].rotation.z -= 0.25 * fling;
 			r.sh[pl].rotation.z = lerp3(r.sh[pl].rotation.z, 0.25 + 0.45 * clamp(sw, -0.5, 1.5) * 0.6 + 0.35 * bw, u); r.sh[pl].rotation.x = lerp3(r.sh[pl].rotation.x, OUT3(pl) * (0.45 + 0.45 * pow), u);
 			r.sh[kf].rotation.z = lerp3(r.sh[kf].rotation.z, -0.35 * clamp(sw, 0, 1.6) - 0.1, u); r.sh[kf].rotation.x = lerp3(r.sh[kf].rotation.x, OUT3(kf) * (0.4 + 0.55 * pow * (0.5 + 0.5 * Math.max(bw, fw))), u);
 			r.el[kf].rotation.z = lerp3(r.el[kf].rotation.z, 0.5, u); r.el[pl].rotation.z = lerp3(r.el[pl].rotation.z, 0.75, u);
