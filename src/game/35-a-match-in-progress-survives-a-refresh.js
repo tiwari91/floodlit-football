@@ -234,7 +234,8 @@
 		ovTitle.textContent = title;
 		ovText.textContent = text;
 		ovText.classList.remove("lines");
-		ovTitle.closest(".card").classList.toggle("roomy", text.length > 220);   // a long report (full time: injuries, ratings, the review) gets a wider card, so none of it is cut off below
+		ovTitle.closest(".card").classList.toggle("roomy", text.length > 220);
+		ovTitle.closest(".card").classList.remove("split");   // (half time lays itself out in two columns: 34)   // a long report (full time: injuries, ratings, the review) gets a wider card, so none of it is cut off below
 		ovButton.textContent = btn;
 		$("ovSim").hidden = true;
 		if ($("ovAssist")) { $("ovAssist").hidden = true; }

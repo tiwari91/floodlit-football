@@ -393,6 +393,13 @@
 	.card-body { display: grid; gap: 10px; justify-items: center; width: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 	.card > .actions, .card > .quick { flex: none; }
 	.card.roomy { max-width: min(62ch, 100%); }
+	/* Half time: the match stats on the left, your team's choices on the right, the title and buttons across. */
+	@media (min-width: 720px) {
+		.card.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 28px; row-gap: 12px; align-items: start; justify-items: center; max-width: min(860px, 100%); }
+		.card.split > * { grid-column: 1 / -1; }
+		.card.split > .card-body { grid-column: 1; grid-row: 2; max-height: 100%; }
+		.card.split > .quick { grid-column: 2; grid-row: 2; max-height: 100%; min-height: 0; overflow-y: auto; padding-top: 0; }
+	}
 	@keyframes card-in {
 		from { transform: translateY(8px) scale(0.98); opacity: 0; }
 		to { transform: none; opacity: 1; }

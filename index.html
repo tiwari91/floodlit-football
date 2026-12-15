@@ -415,6 +415,13 @@
 	.card-body { display: grid; gap: 10px; justify-items: center; width: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 	.card > .actions, .card > .quick { flex: none; }
 	.card.roomy { max-width: min(62ch, 100%); }
+	/* Half time: the match stats on the left, your team's choices on the right, the title and buttons across. */
+	@media (min-width: 720px) {
+		.card.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 28px; row-gap: 12px; align-items: start; justify-items: center; max-width: min(860px, 100%); }
+		.card.split > * { grid-column: 1 / -1; }
+		.card.split > .card-body { grid-column: 1; grid-row: 2; max-height: 100%; }
+		.card.split > .quick { grid-column: 2; grid-row: 2; max-height: 100%; min-height: 0; overflow-y: auto; padding-top: 0; }
+	}
 	@keyframes card-in {
 		from { transform: translateY(8px) scale(0.98); opacity: 0; }
 		to { transform: none; opacity: 1; }
@@ -17300,6 +17307,9 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		if (!tut) { $("ovSubs").hidden = false; renderQuick(); }
 		if (typeof renderHalfTimeTalk === "function") { renderHalfTimeTalk(); }
 		if (typeof halfTimeRow === "function") { halfTimeRow(); }   // now and then, a row in the dressing room
+		// The stats on the left, your team (tactic, line, the team talk) on the right: in one column the card stood
+		// taller than the pitch, the stats squeezed to their first row and the title off the top.
+		if (!tut) { ovTitle.closest(".card").classList.add("split"); }
 		if (typeof startTunnelWalk === "function") { startTunnelWalk("half"); }
 		saveLive();
 	}
@@ -17540,7 +17550,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		ovTitle.textContent = title;
 		ovText.textContent = text;
 		ovText.classList.remove("lines");
-		ovTitle.closest(".card").classList.toggle("roomy", text.length > 220);   // a long report (full time: injuries, ratings, the review) gets a wider card, so none of it is cut off below
+		ovTitle.closest(".card").classList.toggle("roomy", text.length > 220);
+		ovTitle.closest(".card").classList.remove("split");   // (half time lays itself out in two columns: 34)   // a long report (full time: injuries, ratings, the review) gets a wider card, so none of it is cut off below
 		ovButton.textContent = btn;
 		$("ovSim").hidden = true;
 		if ($("ovAssist")) { $("ovAssist").hidden = true; }
