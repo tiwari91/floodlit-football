@@ -2029,6 +2029,18 @@
 					float twill = sin((vBp.y * 2.0 + vBp.x + vBp.z) * kf * 1.3 * 6.2832);
 					float tFade = 1.0 - smoothstep(0.25, 0.8, length(fwidth(vBp)) * kf * 1.3 * 2.0);
 					diffuseColor.rgb *= 1.0 + 0.045 * knit * kFade * (fShirt + fSock) + 0.03 * twill * tFade * fShorts;
+					// the folds a shirt falls in (on the cloth as it was made, so they move with him): soft rolls round the
+					// waist where it gathers above the shorts, and diagonal pulls from each armpit down to the middle of the
+					// chest; each a shaded trough with a lit ridge beside it, faded out before they would shimmer at the TV camera
+					float fFade = 1.0 - smoothstep(0.3, 1.2, length(fwidth(vBp)) * 1.6);
+					float az = abs(vBp.z);
+					float wy = vBp.y + 0.35 * sin(vBp.z * 1.1 + vBp.x * 0.8);
+					float waist = smoothstep(16.2, 17.0, vBp.y) * (1.0 - smoothstep(18.6, 20.2, vBp.y)) * (0.55 + 0.45 * smoothstep(1.5, 5.0, az));
+					float w1 = sin(wy * 4.4 + 1.7 * sin(vBp.z * 0.7));
+					float pit = smoothstep(1.6, 3.6, az) * (1.0 - smoothstep(5.6, 6.6, az)) * smoothstep(19.0, 20.5, vBp.y) * (1.0 - smoothstep(23.2, 24.4, vBp.y));
+					float w2 = sin((vBp.y - 0.95 * az) * 3.1);
+					float fold = (0.11 * (pow(0.5 + 0.5 * w1, 3.0) - 0.3) * waist + 0.09 * (pow(0.5 + 0.5 * w2, 3.0) - 0.3) * pit);
+					diffuseColor.rgb *= 1.0 - fold * fShirt * fFade * 1.8;
 				}`)
 			.replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
 				roughnessFactor = mix(roughnessFactor, 0.9, clamp(fShirt + fSock, 0.0, 1.0));

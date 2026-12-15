@@ -877,7 +877,10 @@
 		// The broad style is fixed by the hash as before; a second draw splits it (crop or short,
 		// curly or a full afro, long or tied back), so nobody's look changes beyond recognition.
 		const base = [ "short", "short", "short", "curly", "long", "buzz", "shaved" ][(h >>> 5) % 7], alt = (h >>> 13) % 2;
-		const style = base === "short" && alt ? "crop" : base === "curly" && alt ? "afro" : base === "long" && alt ? "tied" : base;
+		// (a buzz cut or a shaved head: about one man in ten, not two in seven as before, when a squad looked half bald;
+		// the rest of those go short or cropped, a near relation of the look they had)
+		const b2 = (h >>> 17) % 3, base2 = base === "buzz" && b2 ? "short" : base === "shaved" && b2 ? (b2 === 1 ? "short" : "crop") : base;
+		const style = base2 === "short" && alt ? "crop" : base2 === "curly" && alt ? "afro" : base2 === "long" && alt ? "tied" : base2;
 		// Hair to go with the skin: the darker tones nearly always black or near it (a bleached blond now and then),
 		// the lighter ones every shade, browns most of all and blond about one in eight.
 		const si = h % SKIN.length, r = ((h >>> 2) ^ (h >>> 19)) % 32;
