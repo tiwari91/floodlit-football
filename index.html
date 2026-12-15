@@ -13815,6 +13815,37 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
 		return a + clamp(d, -rate, rate);
 	}
+	// Turning like a body, not a dial: the turn builds up over a few frames and eases off as he comes round, so a
+	// change of mind never snaps him the other way. p.turnV: his turning speed (rad a frame), kept between frames.
+	function turnSmooth (p, b, rate) {
+		const d = Math.atan2(Math.sin(b - p.dir), Math.cos(b - p.dir));
+		const want = clamp(d * 0.3, -rate, rate), v = p.turnAt === frame - 1 ? p.turnV || 0 : 0;   // (turned some other way last frame: from rest)
+		p.turnAt = frame;
+		p.turnV = v + clamp(want - v, -0.035, 0.035);
+		if (Math.abs(d) < Math.abs(p.turnV)) { p.turnV = d; }   // never past the target
+		return p.dir + p.turnV;
+	}
+	const smoothSim = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+	// Where a man without the ball faces. Eyes on the ball when he is slow; the way he runs when he is quick; dropping
+	// off, side-on with his eyes on the ball until he is flat out (a backwards sprint looked fake). Every one of these
+	// blends into the next by his speed and by where the ball is, with no hard line to flick back and forth across, and
+	// he keeps the shoulder he has opened (p.lookSide) while the ball is about straight behind him, so he never swaps
+	// sides in one go. Measured before this: off-ball runners turned one way then back 2-5 times a second.
+	function offBallFace (p, sp, marking) {
+		const toBall = Math.atan2(ball.y - p.y, ball.x - p.x);
+		// (on his speed over the last half second or so: a stride's ups and downs moved the blend and turned him with them)
+		p.faceSp = p.faceAt === frame - 1 ? p.faceSp + (sp - p.faceSp) * (sp > p.faceSp ? 0.25 : 0.08) : sp;   // quick to see he is away, slow to think he has stopped p.faceAt = frame;
+		if (sp < 0.3 || p.role === "gk") { return toBall; }
+		sp = p.faceSp;
+		const mv = Math.atan2(p.vy, p.vx), off = Math.atan2(Math.sin(mv - toBall), Math.cos(mv - toBall));
+		if (!p.lookSide || Math.abs(off) < Math.PI - 0.4) { p.lookSide = off < 0 ? -1 : 1; }
+		const m = Math.sign(off) === p.lookSide || off === 0 ? Math.abs(off) : 2 * Math.PI - Math.abs(off);   // the way round on his side
+		const fwd = m * smoothSim(1.3, 1.75, sp);
+		const tight = marking && sp < BACKPEDAL_MAX + 0.15 ? 1 - smoothSim(BACKPEDAL_MAX - 0.15, BACKPEDAL_MAX + 0.15, sp) : 0;   // marking in the box, he watches the ball
+		const back = (m - SIDE_ON * (1 - smoothSim(TURN_AND_RUN - 0.15, TURN_AND_RUN + 0.15, sp))) * smoothSim(BACKPEDAL_MAX - 0.15, BACKPEDAL_MAX + 0.15, sp);
+		const th = (fwd + (Math.max(0, back) - fwd) * smoothSim(1.6, 2.2, m)) * (1 - tight);
+		return toBall + p.lookSide * th;
+	}
 
 	// far: how far he really has to go (the point he steers at can be a smoothed step ahead).
 	function steer (p, tx, ty, spd, far) {
@@ -14457,7 +14488,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			if (frame < (p.reactAt || 0) && !setPiece && p.role !== "gk" && ball.owner !== p && p !== receiver && p !== ball.intended && !airMen.has(p) && !(cornerPlan && cornerPlan.role.has(p))
 				&& !(offsideOn() && (ball.owner ? ball.owner.team : lastTouch) === p.team && (p.role === "fwd" || rel(p.team, p.x) > offsideLine(p.team) - 80))) {
 				movePlayer(p, p.vx * 0.97, p.vy * 0.97);
-				p.dir = turnToward(p.dir, Math.atan2(ball.y - p.y, ball.x - p.x), 0.06);
+				p.dir = turnSmooth(p, offBallFace(p, Math.hypot(p.vx, p.vy), false), 0.2);   // his body as it was (the head finds the ball); turning it to the ball here and back after swung him to and fro on every pass
 				continue;
 			}
 			if (diveDown(p)) { movePlayer(p, 0, 0, cond.grip, 0.45); continue; }   // down after a dive: he slides to a stop where he lands and gets up there
@@ -14566,14 +14597,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			if (ball.owner === p) {
 				if (sp > 0.6) { p.dir = turnToward(p.dir, Math.atan2(p.vy, p.vx), 0.2); }
 			} else {
-				const toBall = Math.atan2(ball.y - p.y, ball.x - p.x), mv = Math.atan2(p.vy, p.vx);
-				const off = Math.atan2(Math.sin(mv - toBall), Math.cos(mv - toBall)), away = Math.abs(off) > 1.9;
-				// Dropping off: a real player backpedals only at a jog. Quicker than that he opens his hips and runs
-				// side-on with his eyes on the ball, and flat out he turns and runs (a backwards sprint looked fake).
-				const back = away && p.role !== "gk" && sp >= BACKPEDAL_MAX;
-				const look = !back && (sp < 1.5 || away || p.role === "gk" || (sp < BACKPEDAL_MAX && planKind(p) === "tight"));   // marking in the box, he watches the ball
-				const side = back && sp < TURN_AND_RUN ? toBall + Math.sign(off) * (Math.abs(off) - SIDE_ON) : null;   // side-on: mv turned SIDE_ON back toward the ball
-				p.dir = turnToward(p.dir, side !== null ? side : look || sp < 0.3 ? toBall : mv, look ? 0.12 : 0.2);
+				p.dir = turnSmooth(p, offBallFace(p, sp, planKind(p) === "tight"), 0.2);
 			}
 		}
 
