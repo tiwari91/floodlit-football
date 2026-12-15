@@ -515,8 +515,9 @@ const ft = await page.evaluate(() => {
 		const toe = r.an[f].position.clone().set(4, 0, 0); r.an[f].localToWorld(toe); toe.applyMatrix4(inv);
 		return { kn: L(r.kn[f]), an: L(r.an[f]), kn2: L(r.kn[1 - f]), an2: L(r.an[1 - f]), hip: L(r.hip[f]), hips: L(r.hips), head: L(r.head), toe, chestY: r.chest.rotation.y, hipsY: r.hips.rotation.y }; };
 	rc.idlePh = 0; rc.stride = 0;
-	const base = pose(null, 99), th = pose("thigh", 11), ch = pose("chest", 11), so = pose("sole", 9), ins = pose("inside", 9), hv = pose("heavy", 9);
-	rc.turnTo = Math.PI * 0.9; const tu = pose("turn", 9);
+	// (taken just after the ball meets him, where the pose is fullest: it is got into before the ball arrives and eases off after)
+	const base = pose(null, 99), th = pose("thigh", 2), ch = pose("chest", 2), so = pose("sole", 2), ins = pose("inside", 2), hv = pose("heavy", 2);
+	rc.turnTo = Math.PI * 0.9; const tu = pose("turn", 2);
 	out.thigh = +(th.kn.y - th.kn2.y).toFixed(2);
 	out.chest = +((ch.head.x - ch.hips.x) - (base.head.x - base.hips.x)).toFixed(2);
 	out.sole = { up: +(so.an.y - Math.min(base.an.y, base.an2.y, so.an2.y)).toFixed(2), fwd: +(so.an.x - base.an.x).toFixed(2), toeUp: +(so.toe.y - so.an.y).toFixed(2) };

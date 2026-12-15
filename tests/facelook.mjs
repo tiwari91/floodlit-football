@@ -108,6 +108,7 @@ const join = async (page, ko, view) => {
 		F.hold = true;
 		const p = F.outfield(1).filter(q => q !== F.ball.owner)[3];
 		if (!p.look || p.look.skin !== "#4a3222" || !p.look.shaved) { p.look = { skin: "#4a3222", hair: "#1b1410", shaved: true, style: "shaved", face: 0 }; } p.vx = p.vy = 0; p.runAmt = 0;
+		F.ball.owner = null; F.ball.vx = F.ball.vy = 0; F.ball.intended = null;   // (the ball loose where it was: a man checks his shoulder while his side has it, and this is the lighting of a still head)
 		await new Promise(res => setTimeout(res, 400));
 		const sw = F.endsSwapped && F.endsSwapped(), wx = sw ? F.FW - p.x : p.x;
 		const rig = G.fig.rigs.filter(r => r.body && r.body.visible).sort((a, b) => Math.hypot(a.root.position.x - wx, a.root.position.z - p.y) - Math.hypot(b.root.position.x - wx, b.root.position.z - p.y))[0];

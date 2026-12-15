@@ -24912,9 +24912,23 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			// chest he leans back, arms out; on the thigh the knee comes up to waist height; under the sole the
 			// foot reaches forward, toes up; with the inside of the foot the leg turns out to cushion it; turning,
 			// the hips open toward goal as the foot drags it round; a heavy touch, he lunges after it.
-			const K = p.recvK || (p.recv === 2 ? "chest" : "inside"), win = K === "chest" || K === "thigh" ? 22 : 18;
-			const since = p.recv && p.gotAt !== undefined ? frame - p.gotAt : 99, rk = since < win ? Math.sin(Math.PI * clamp(since / win, 0, 1)) : 0;
-			if (rk > 0 && o === p) {
+			// Getting ready for it: a pass on its way to him (meant for him, his team's, not a shot), the last ten frames
+			// before it reaches him he is already into the shape he will take it with, from how high it will be when it
+			// arrives (on the chest, the thigh, or the foot out to meet it); the pose is fullest as the ball meets him and
+			// eases off after (the give that cushions it), where it used to start only once he had it, peaking ten frames late.
+			let pre = 0, preK = "inside", inT = 99;
+			if (!o && ball && !ball.shot && ball.lastBy && ball.lastBy !== p && ball.lastBy.team === p.team && (ball.intended === p || (typeof receiver !== "undefined" && receiver === p))) {
+				const dx = p.x - ball.x, dy = p.y - ball.y, d = Math.hypot(dx, dy), cl = ((ball.vx || 0) * dx + (ball.vy || 0) * dy) / Math.max(d, 1);
+				if (cl > 0.5) {
+					inT = d / cl;
+					const zt = Math.max(0, (ball.z || 0) + (ball.vz || 0) * inT - 0.5 * GRAV * inT * inT);
+					preK = zt >= 26 ? "chest" : zt >= 11 ? "thigh" : Math.hypot(ball.vx || 0, ball.vy || 0) < 7 && (build(p).seed < 0.4 || tr(p, "playmaker")) ? "sole" : "inside";   // (as recvKind will choose, bar the odd heavy touch)
+					pre = smooth3(clamp(1 - (inT - 1) / 9, 0, 1));
+				}
+			}
+			const own = o === p, K = own ? p.recvK || (p.recv === 2 ? "chest" : "inside") : preK, win = K === "chest" || K === "thigh" ? 22 : 18;
+			const since = p.recv && p.gotAt !== undefined ? frame - p.gotAt : 99, rk = own ? (since < win ? 1 - smooth3(clamp((since - 1) / (win - 1), 0, 1)) : 0) : pre;
+			if (rk > 0 && (own || pre > 0)) {
 				const f = build(p).left ? 0 : 1;
 				if (K === "chest") {
 					r.spine.rotation.z += 0.36 * rk; r.neck.rotation.z -= 0.3 * rk;   // measured: +z on the spine takes the head back, -z on the neck tips the chin down to the ball
@@ -24940,6 +24954,18 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 						r.hips.rotation.y += 0.5 * tw * rk; r.chest.rotation.y += 0.35 * tw * rk; r.neck.rotation.y += 0.3 * tw * rk;
 					}
 				}
+			}
+		}
+		// Checking his shoulder: off the ball while his side has it (or a pass is on its way to him), a quick look over
+		// one shoulder every two or three seconds, then the other, to see who is round him before it comes; twice as
+		// often with the ball coming to him. Each man on his own clock.
+		if (!rm && !acting && cel <= 0 && !down && fall < 0 && !gk && p.team >= 0 && p.role !== "staff" && state === "play" && freeze <= 0 && ball && ball.owner !== p) {
+			const mate = ball.owner && ball.owner.team === p.team, coming = !ball.owner && ball.lastBy && ball.lastBy.team === p.team && (ball.intended === p || (typeof receiver !== "undefined" && receiver === p));
+			const near = Math.hypot((ball.x || 0) - p.x, (ball.y || 0) - p.y) < 420;
+			if ((mate || coming) && near) {
+				const sd = p.build ? p.build.seed : 0.5, P = Math.round((coming ? 0.5 : 1) * (120 + 70 * sd)), c = frame + Math.round(sd * 997), ph = c % P;
+				const look = ph < 18 ? Math.sin(Math.PI * ph / 18) : 0, side = Math.floor(c / P) % 2 ? 1 : -1;
+				if (look > 0) { r.neck.rotation.y += side * 0.7 * look; r.chest.rotation.y += side * 0.35 * look; }   // (more of it from the chest: a big twist of the neck alone opened the join at its foot in close-up)
 			}
 		}
 		// Turning: the head and then the chest come round first, the hips follow.
