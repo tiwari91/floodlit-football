@@ -128,6 +128,15 @@
 			p.endure = pl ? endureOf(pl) : 1; p.nudged = false;
 			if (typeof editMatchPlayer === "function") { editMatchPlayer(p, pl); }   // his own number, foot and look (18g)
 		});
+		uniqueNums(players.filter(p => p.team === 0));
+	}
+	// No two men on a side in the same shirt. A signing keeps the number he wore at his old club (carryEdits, 18g),
+	// so three of your side could all walk out as 5. The first in the line-up keeps it; the others take the lowest
+	// number nobody else on the pitch is wearing.
+	function uniqueNums (side) {
+		const taken = new Set(), clash = [];
+		for (const p of side) { if (p.num && !taken.has(p.num)) { taken.add(p.num); } else { clash.push(p); } }
+		for (const p of clash) { let n = 2; while (taken.has(n)) { n++; } p.num = n; taken.add(n); }
 	}
 	const A = (p, k) => (p && p.attr && Number.isFinite(p.attr[k]) ? p.attr[k] : 65);
 	const tr = (p, k) => !!p && p.trait === k;

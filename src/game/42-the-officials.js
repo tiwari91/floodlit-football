@@ -51,8 +51,12 @@
 				tx = cs.p.x + dx / d * 24; ty = cs.p.y + dy / d * 24;
 			} else if (freeze > 0 && freezeKind === "kickoff") { tx = FW / 2 - 60; ty = FH / 2 + 90; }
 			tx = clamp(tx, 40, FW - 40); ty = clamp(ty, 30, FH - 30);
-			if (!cs) { for (const p of players) { const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy); if (d < 26 && d > 0.01) { tx += dx / d * 30; ty += dy / d * 30; } } }
+			// Out of the players' way: he moves off anyone coming within 60, more the closer they are (from 26 he
+			// eased away too late and a man running alongside went straight through him: seen in play).
+			if (!cs) { for (const p of players) { const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy); if (d < 60 && d > 0.01) { const k = (60 - d) * 1.6; tx += dx / d * k; ty += dy / d * k; } } }
 			stepOfficial3(o, tx, ty, cs ? 3.2 : live ? 2.1 : 0.9, dt);
+			// and never inside one: two bodies 26 apart, as the players keep from each other (separate, 27)
+			for (const p of players) { if (cs && p === cs.p) { continue; } const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy); if (d < 26) { const nx = d > 0.01 ? dx / d : 1, ny = d > 0.01 ? dy / d : 0, m = (26 - d) * Math.min(1, 0.5 * dt); o.x += nx * m; o.y += ny * m; } }
 			if (cs && Math.hypot(cs.p.x - o.x, cs.p.y - o.y) < 42) {
 				const a = Math.atan2(cs.p.y - o.y, cs.p.x - o.x);
 				o.dir += Math.atan2(Math.sin(a - o.dir), Math.cos(a - o.dir)) * Math.min(1, 0.25 * dt);

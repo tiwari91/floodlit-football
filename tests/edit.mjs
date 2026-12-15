@@ -67,6 +67,18 @@ try {
 	const pl = await page.evaluate(() => { const F = window.__ff, q = F.league.club.squad[9], mp = F.players.find(p => p.team === 0 && p.name === q.name); return { name: q.name, shirt: q.shirt, foot: q.foot, lk: q.lk, orig: q.orig, num: mp && mp.num, lookEd: mp && mp.lookEd }; });
 	check("a player edit sets name, number, foot and look", pl.name === "T. Okonkwo-Vale" && pl.shirt === 77 && pl.foot === "left" && pl.lk.style === "afro" && pl.orig.name === orig.player, JSON.stringify(pl));
 	check("the match side wears his number and look", pl.num === 77 && pl.lookEd && pl.lookEd.style === "afro", JSON.stringify({ num: pl.num, lookEd: pl.lookEd }));
+	// Two of the side carrying the same number (a signing keeps the one from his old club; the editor itself refuses
+	// a taken number, so set it straight on the squad and save player 9 again to rebuild the side): only one wears it.
+	const had3 = await page.evaluate(() => { const F = window.__ff, sq = F.league.club.squad, h = sq[3].shirt; sq[3].shirt = 77; F.rematchTest(); return { h: h === undefined ? null : h, st: F.state, s3: sq[3].shirt }; });
+	console.log("setup", JSON.stringify(had3));
+	const dupe = await page.evaluate(had => {
+		const F = window.__ff, sq = F.league.club.squad, nums = F.players.filter(p => p.team === 0).map(p => p.num);
+		const r = { nums, unique: new Set(nums).size === nums.length, wears77: F.players.find(p => p.team === 0 && p.name === sq[9].name).num, his: F.players.find(p => p.team === 0 && p.name === sq[3].name).num };
+		if (had === null) { delete sq[3].shirt; } else { sq[3].shirt = had; }
+		return r;
+	}, had3.h);
+	await page.evaluate(() => window.__ff.rematchTest());
+	check("no two of the side wear the same number; the first in the line-up keeps it", dupe.unique && dupe.nums.filter(n => n === 77).length === 1 && dupe.his !== 6, JSON.stringify(dupe));
 
 	// Ratings only change with custom ratings on.
 	const rat = await page.evaluate(() => {
