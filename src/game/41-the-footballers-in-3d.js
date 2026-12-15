@@ -456,6 +456,15 @@
 			if (y < 17) { continue; }
 			const neck = sm(24.3, 24.9, y) * (1 - sm(2.3, 3.3, az));
 			out[v * 3 + 2] = z - Math.sign(z) * d * sm(17, 21, y) * sm(1.5, 4.35, az) * (1 - neck);
+			// The sleeve over the shoulder stood 2.85 deep against an arm of 2.0 below it (four tenths more): from behind
+			// the shoulders were balloons. Drawn in about the arm's own line (as modelled, it runs out along z) by up to a
+			// fifth at its fullest, easing off to nothing at the armpit and down the upper arm, so nothing steps.
+			if (y > 21.3 && az > 3.6 && az < 8.5) {
+				const t = sm(4, 7, az), cx = -0.6 + 0.5 * t, cy = 24.3 - 0.35 * t, dx = pos[v * 3] - cx, dy = y - cy, r = Math.hypot(dx, dy);
+				const w = sm(3.7, 4.7, az) * (1 - 0.6 * sm(5.8, 7.0, az)) * (1 - sm(7.0, 8.5, az)) * (1 - sm(1.9, 2.4, r));   // (never the chest or back beside it)
+				const f = 1 - 0.2 * w;
+				out[v * 3] = cx + dx * f; out[v * 3 + 1] = cy + dy * f;
+			}
 		}
 		return out;
 	}
