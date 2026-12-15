@@ -878,6 +878,7 @@
 		}
 	}
 
+	const TOUCH_AT = 0.8, TOUCH_NEAR = 11;   // (radians into the stride: the left boot low and furthest forward; how far ahead of him the ball is as the boot meets it)
 	function syncOwnedBall () {
 		if (!ball.owner) { return; }
 		// Winding up, the ball goes on where it would have (from where he would have been, his windGhost)
@@ -896,9 +897,15 @@
 			const reach = 18 + Math.min(16, v * 3.2) + sprint * 7 + (cond.wet ? 3 : 0) - (build(o).agil - 1) * 20 - driD(o) * 5;   // close control: a good dribbler keeps it nearer
 			// The rhythm: a touch every other step at a jog (the same foot each time), every fourth flat out, so the
 			// ball is seen knocked on and run onto rather than nudged on every stride.
+			// The touch is timed to the boot: TOUCH_AT is where in the stride the swinging foot is furthest forward and
+			// down at the grass, and there the ball is at the boot (TOUCH_NEAR ahead of him). Knocked on, it runs out
+			// ahead, slowing all the time, to a little past his reach, and he comes up on it again for the next touch
+			// (a parabola: the ball's lead grows fast just after the touch and shrinks as it slows). On average it is as
+			// far from him as before, so a tackle has the same chance; the difference is that it is now seen touched.
 			const per = flat > 0.5 ? 4 * Math.PI : 2 * Math.PI;
-			const ph = (((o.stride || 0) % per) + per) % per / per;   // 0 as the touching foot comes through, 1 just before the next touch
-			ahead = reach - (reach - 18) * ph * 0.85;
+			const ph = ((((o.stride || 0) - TOUCH_AT) % per) + per) % per / per;   // 0 as the boot meets it, 1 just before the next touch
+			const peak = Math.max(TOUCH_NEAR + 4, reach - 1);
+			ahead = TOUCH_NEAR + (peak - TOUCH_NEAR) * 4 * ph * (1 - ph);
 			o.touchPh = ph;
 		} else {
 			o.touchPh = 1;
@@ -914,12 +921,13 @@
 		// The ball rolls to the spot at his feet rather than jumping there.
 		const fxb = o.x + Math.cos(o.dir) * ahead, fyb = o.y + Math.sin(o.dir) * ahead;
 		const settled = Math.hypot(fxb - ball.x, fyb - ball.y) > 60;   // a fresh gain from far away: take it
-		const k = settled ? 1 : held || v < 0.6 ? 0.55 : 0.4;
+		const k = settled ? 1 : held || v < 0.6 ? 0.55 : 0.7;   // (on the run it keeps close to its line: a lagging ball would sit behind the boot as it is touched)
+		const bx0 = ball.x, by0 = ball.y;
 		ball.x = settled ? fxb : ball.x + (fxb - ball.x) * k;
 		ball.y = settled ? fyb : ball.y + (fyb - ball.y) * k;
 		ball.vx = o.vx; ball.vy = o.vy;
 		ball.z = 0; ball.vz = 0;
-		ball.spin += Math.hypot(o.vx, o.vy) * 0.25;
+		ball.spin += (settled ? Math.hypot(o.vx, o.vy) : Math.min(8, Math.hypot(ball.x - bx0, ball.y - by0))) * 0.25;   // (it rolls as fast as it really goes: quicker just after a touch)
 		const inMouth = ball.y > GOAL_T && ball.y < GOAL_B;
 		if (!inMouth) { ball.x = clamp(ball.x, 5, FW - 5); }
 		// Nobody dribbles into their own net: without this a keeper collecting the

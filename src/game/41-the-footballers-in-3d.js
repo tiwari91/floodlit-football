@@ -1239,7 +1239,12 @@
 		// Eyes on the ball: the head turns toward it when it is near, and drops to the feet on the ball.
 		if (!rm && ball && fall < 0 && dive < 0 && thr < 0 && cel <= 0 && !down) {
 			if (ball.owner === p) {
-				r.neck.rotation.z -= 0.2;
+				// Dribbling, the eyes go down to the ball as the touch comes and up the pitch again as it runs on;
+				// he carries it a little lower, the arms a little wider for balance. (Slow or stood on it: just down at it.)
+				const mov = acting ? 0 : clamp((a - 0.15) / 0.2, 0, 1), look = 0.5 + 0.5 * Math.cos(2 * Math.PI * ((p.touchPh ?? 1) - 0.95));
+				r.neck.rotation.z -= lerp3(0.22, 0.04 + 0.34 * look, mov);
+				go.crouch += 0.45 * mov;
+				for (let i = 0; i < 2; i++) { r.sh[i].rotation.x += OUT3(i) * 0.16 * mov; r.el[i].rotation.z += 0.12 * mov; }
 			} else {
 				r.head.rotation.y += ballYaw;
 			}
@@ -1380,10 +1385,19 @@
 		const G = r.gait = gait3(rm || spd < 0.11 ? Object.assign(Object.create(p), { vx: 0, vy: 0 }) : lk < 1 ? Object.assign(Object.create(p), { vx: (p.vx || 0) * lk, vy: (p.vy || 0) * lk }) : p, ph, dir, r.mir || 1, go);
 		plantFeet3(r, p, G, x, z, dir, rm || p.cerP || thr >= 0 || kneel > 0 ? 0 : lockF);   // (lockF: a player in the match, not a medic, a mascot or a man on the bench)
 		legsTo3(r, G);
-		// Each touch on the run: the foot coming through reaches on and flicks the ball ahead.
-		if (!rm && ball && ball.owner === p && !acting && p.touchPh !== undefined && a > 0.2) {
-			const tap = Math.max(0, 1 - p.touchPh / 0.22), i = G.feet[0].st ? 1 : 0, f = G.feet[i];
-			if (tap > 0 && !f.st) { footTo3(r, i, f.x + 2.4 * tap, Math.max(ANK3, f.y - 0.8 * tap), f.z, f.toe - 0.35 * tap); }
+		// Each touch on the run: the left boot, coming through low (the touch is timed to it, 27 syncOwnedBall),
+		// goes to the ball itself, the laces behind its middle, and knocks it on: in a little before, through it
+		// and on a little after. (The ball is at the boot then; between touches it runs out ahead and comes back.)
+		if (!rm && ball && ball.owner === p && !acting && p.touchPh !== undefined && a > 0.2 && !G.feet[0].st) {
+			const u = p.touchPh > 0.5 ? p.touchPh - 1 : p.touchPh, tap = smooth3(clamp(1 - Math.abs(u + 0.02) / 0.14, 0, 1)), f = G.feet[0];
+			if (tap > 0) {
+				const m = r.mir || 1, sc = figScale3(p), c = Math.cos(dir), s = Math.sin(dir), dx = (m < 0 ? FW - ball.x : ball.x) - x, dz = ball.y - z;
+				const bf = (dx * c + dz * s) / sc, bs = (-dx * s + dz * c) / sc, br = (G3.ballR || 2.6) / sc;
+				if (bf > 2 && bf < 24) {
+					const ax = clamp(bf - br - 1.3, f.x - 1, f.x + 7);
+					footTo3(r, 0, lerp3(f.x, ax, tap), Math.max(ANK3, lerp3(f.y, ANK3 + 0.35, tap)), lerp3(f.z, clamp(bs, f.z - 2.5, f.z + 2.5), tap * 0.7), lerp3(f.toe || 0, -0.25, tap));
+				}
+			}
 		}
 		// Recorded movement over the coded run, for the players (not standing, where the coded stance and its
 		// gestures stay, nor in an action, a fall, a dive, a celebration or shielding the ball).
