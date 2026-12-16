@@ -24,6 +24,7 @@
 		else if (!overlay.hidden && /^(Space|Arrow)/.test(e.code) && !(e.target && e.target.closest && e.target.closest("input, select, textarea, button, a, [role=tab], [role=menu]"))) { e.preventDefault(); }   // a match card is up (kick-off, half time, full time, paused): the page never scrolls the pitch out of view
 		if (e.repeat) { return; }
 		if (e.code === "KeyC") { setCam(nextCam(), true); toast(CAM_NAME[camMode], "#f2b52e"); return; }
+		if (e.code === "KeyZ") { setCamZoom(nextCamZoom(), true); toast(`Camera distance: ${CAM_ZOOM_NAME[camZoom]}`, "#f2b52e"); return; }
 		if (e.code === "KeyF") { setBig(!(document.body && document.body.classList.contains("big"))); return; }
 		padOn = false;
 		keys.add(e.code);
@@ -326,7 +327,10 @@
 		camMenu.hidden = false; camToggle.setAttribute("aria-expanded", "true");
 		(camMenu.querySelector("[aria-checked=true]") || camMenu.querySelector("[data-cam]")).focus();
 	});
+	$("camZoomSel").addEventListener("change", e => { setCamZoom(e.currentTarget.value, true); e.currentTarget.blur(); toast(`Camera distance: ${CAM_ZOOM_NAME[camZoom]}`, "#f2b52e"); });
 	camMenu.addEventListener("click", e => {
+		const z = e.target.closest("[data-zoom]");
+		if (z) { setCamZoom(z.dataset.zoom, true); toast(`Camera distance: ${CAM_ZOOM_NAME[camZoom]}`, "#f2b52e"); return; }   // (the menu stays open: try the three)
 		const b = e.target.closest("[data-cam]");
 		if (!b || b.disabled) { return; }
 		setCam(b.dataset.cam, true); toast(CAM_NAME[camMode], "#f2b52e"); closeCamMenu(false);
@@ -339,6 +343,7 @@
 	});
 	document.addEventListener("pointerdown", e => { if (!camMenu.hidden && !camMenu.contains(e.target) && e.target !== camToggle) { closeCamMenu(false); } });
 	setCam(camMode);
+	setCamZoom(camZoom);
 	$("offsideBtn").addEventListener("click", e => {
 		offsideRule = !offsideRule;
 		offside = { team: -1, set: new Set() };

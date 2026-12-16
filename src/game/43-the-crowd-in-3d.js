@@ -797,7 +797,7 @@
 		// corner flags and both goals in shot.
 		// A gameplay camera in the main stand, close enough that the players read as people: it looks at a
 		// point that follows the ball part of the way across the pitch, and stands that far back from it.
-		const lookZ = FH / 2 + (ty - FH / 2) * FOLLOW_DEPTH3, eyeH = FH * FOLLOW_H3, eyeZ = lookZ + FH * FOLLOW_BACK3;
+		const zk = camZoomK(), lookZ = FH / 2 + (ty - FH / 2) * FOLLOW_DEPTH3, eyeH = FH * FOLLOW_H3 * zk, eyeZ = lookZ + FH * FOLLOW_BACK3 * zk;   // (zk: the player's camera distance)
 		const tanX = Math.tan(FOLLOW_FOV * Math.PI / 360) * G3.cam.aspect;
 		const half = Math.hypot(eyeH, eyeZ - lookZ) * tanX, halfNear = Math.hypot(eyeH, Math.max(1, eyeZ - FH)) * tanX;
 		tx = half * 2 >= FW ? FW / 2 : clamp(tx, halfNear - MX * 0.55, FW - halfNear + MX * 0.55);
@@ -836,9 +836,10 @@
 		// players half the size they are at 16:9. There the lens stands where it does at 16:9 and shows more to each side.)
 		const pw = !tall && asp > 1.78 * 1.02 && (coarse || VH < 520);
 		const k = Math.sqrt(Math.max(1, asp / 1.78)), cover = FW * (tall ? 0.13 : pw ? 0.36 * k : TV_COVER3 * Math.max(1, asp / 1.78 * 1.08)) * (1 - (pw ? 0.5 : 0.3) * tf), elev = (tall ? 42 * Math.PI / 180 : Math.asin(Math.sin((pw ? 28 : TV_ELEV3) * Math.PI / 180) / k)) + 0.3 * tf;
+		const zk = camZoomK();
 		if (tf > 0) { bx = lerp3(bx, TVC.thrX + (TVC.thrX < FW / 2 ? 1 : -1) * cover * 0.3, tf); by = lerp3(by, FH, tf); }   // (he stands a third of the way out from the middle: clear of the minimap)
-		const dist = cover / tanX, eyeH = dist * Math.sin(elev), back = dist * Math.cos(elev);
-		const half = cover, halfNear = Math.hypot(eyeH, back - FH / 2) * tanX;
+		const dist = cover * zk / tanX, eyeH = dist * Math.sin(elev), back = dist * Math.cos(elev);   // (zk: the player's camera distance, Near / Normal / Wide)
+		const half = cover * zk, halfNear = Math.hypot(eyeH, back - FH / 2) * tanX;
 		const wantX = half * 2 >= FW ? FW / 2 : clamp(bx, Math.min(FW / 2, halfNear - MX * 0.55), Math.max(FW / 2, FW - halfNear + MX * 0.55));
 		const wantZ0 = FH * (tall ? 0.5 : 0.66) + (clamp(by, 0, FH) - FH / 2) * (tall ? 0.6 : pw ? 0.25 : TV_FOLLOW3);   // centred a little toward the near side; on a desktop screen it is closer in (players big enough to read, the near touchline may leave the picture) and follows the ball's depth further, so play near either touchline stays in shot
 		const wantT0 = tall ? 0 : smooth3(clamp((FH * 0.32 - by) / (FH * 0.3), 0, 1));

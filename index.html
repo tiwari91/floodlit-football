@@ -1449,6 +1449,12 @@
 	.cam-menu button[aria-checked="true"]::before { background: var(--amber); box-shadow: 0 0 0 2px rgba(242, 181, 46, 0.3); }
 	.cam-menu button b { font-size: 14px; }
 	.cam-menu button span { font-size: 12px; color: var(--muted, #9aa59d); }
+	.cam-menu .cam-zoom { display: flex; align-items: center; gap: 4px; margin-top: 4px; padding: 8px 6px 2px 10px; border-top: 1px solid var(--rule); }
+	.cam-menu .cam-zoom-l { flex: 1; font-size: 12px; color: var(--muted, #9aa59d); }
+	.cam-menu .cam-zoom-l kbd { font-size: 11px; }
+	.cam-menu .cam-zoom button { display: block; padding: 4px 10px; font-size: 12px; border: 1px solid var(--rule); }
+	.cam-menu .cam-zoom button::before { display: none; }
+	.cam-menu .cam-zoom button[aria-checked="true"] { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }
 	.cam-menu button:disabled { opacity: 0.45; cursor: not-allowed; }
 	.mc { position: absolute; top: 78px; right: 10px; z-index: 7; width: min(290px, calc(100% - 20px)); max-height: calc(100% - 130px); display: flex; flex-direction: column;
 		background: rgba(9, 14, 12, 0.9); border: 1px solid var(--rule); border-top: 3px solid var(--opp); border-radius: 6px; color: var(--chalk, #eef6ea); font-size: 13px; line-height: 1.35;
@@ -1738,6 +1744,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		<div class="cam-menu" id="camMenu" role="menu" aria-label="Camera" hidden>
 			<button type="button" role="menuitemradio" aria-checked="false" data-cam="3d"><b>3D close</b><span>Low in the main stand, players big. Follows the ball.</span></button>
 			<button type="button" role="menuitemradio" aria-checked="false" data-cam="tv"><b>TV broadcast</b><span>High in the main stand, as on television.</span></button>
+			<div class="cam-zoom" role="group" aria-label="Camera distance"><span class="cam-zoom-l">Distance <kbd>Z</kbd></span><button type="button" role="menuitemradio" aria-checked="false" data-zoom="near">Near</button><button type="button" role="menuitemradio" aria-checked="true" data-zoom="normal">Normal</button><button type="button" role="menuitemradio" aria-checked="false" data-zoom="wide">Wide</button></div>
 		</div>
 		<aside class="mc" id="matchCentre" aria-label="Match centre" hidden>
 			<div class="mc-head"><div class="mc-tabs" role="group" aria-label="Show"><button type="button" data-mc="opp" aria-pressed="true">Opponent</button><button type="button" data-mc="stats" aria-pressed="false">Live stats</button></div><button type="button" class="mc-close" id="mcClose" aria-label="Close match info" title="Close (O)">&times;</button></div>
@@ -2087,6 +2094,14 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				<option value="tv">TV broadcast</option>
 				</select>
 				</div>
+				<label class="row-label" for="camZoomSel">Camera distance</label>
+				<div class="row-ctl">
+				<select id="camZoomSel" title="How far back the camera stands (Z cycles them)">
+				<option value="near">Near: players bigger</option>
+				<option value="normal">Normal</option>
+				<option value="wide">Wide: more of the pitch</option>
+				</select>
+				</div>
 				<label class="row-label" for="gfx" title="How much the 3D view draws: crowd density and detail, floodlight shadows, sharpness and smoothing. Light also draws 30 frames a second, for a laptop that runs warm">Graphics</label>
 				<div class="row-ctl">
 				<select id="gfx">
@@ -2134,6 +2149,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				<div class="key"><kbd>1</kbd>–<kbd>4</kbd> or <kbd>T</kbd><b>Tactic</b>: Defensive, Balanced, Attacking, All-out attack</div>
 				<div class="key"><kbd>P</kbd> or <kbd>Esc</kbd><b>Pause</b></div>
 				<div class="key"><kbd>C</kbd><b>Camera</b>: cycle overhead, TV and 3D (the Camera button does the same; it names the view you are on)</div>
+				<div class="key"><kbd>Z</kbd><b>Camera distance</b>: cycle Near, Normal and Wide</div>
 				<div class="key"><kbd>H</kbd><b>How to play</b>: every control for the keyboard, touch or a controller, and what the markers on the pitch mean. It pauses the match; <kbd>Esc</kbd> closes it. The How to play buttons (on the kick-off, pause and full-time cards, and next to Pause) do the same</div>
 				<div class="key"><kbd>F</kbd><b>Big pitch</b>: the ground fills the screen; Show menu brings the page back</div>
 				<div class="key"><b>Simulate</b> button (next to Pause): the whole match before kick-off, or the rest of it once it's on. The score so far stands.</div>
@@ -20972,6 +20988,19 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const s = store.get(CAM_KEY) || (store.get("ff-cam") === "3d" ? "3d" : null);
 		return s === "tv" || s === "3d" ? s : defaultCam();   // "top" (overhead) is no longer a choice: an old saved pick falls back to the default
 	})();
+	// How far back the match cameras stand (3D close and TV broadcast alike): the player's pick, remembered.
+	const CAM_ZOOM_KEY = "ff-camzoom", CAM_ZOOM = { near: 0.78, normal: 1, wide: 1.3 }, CAM_ZOOM_NAME = { near: "Near", normal: "Normal", wide: "Wide" };
+	let camZoom = CAM_ZOOM[store.get(CAM_ZOOM_KEY)] ? store.get(CAM_ZOOM_KEY) : "normal";
+	const camZoomK = () => CAM_ZOOM[camZoom] || 1;
+	const nextCamZoom = () => (camZoom === "near" ? "normal" : camZoom === "normal" ? "wide" : "near");
+	function setCamZoom (z, chosen = false) {
+		if (!CAM_ZOOM[z]) { z = "normal"; }
+		camZoom = z;
+		if (chosen) { store.set(CAM_ZOOM_KEY, z); track(`camzoom-${z}`); }
+		const sel = $("camZoomSel");
+		if (sel) { sel.value = z; }
+		for (const b of $("camMenu").querySelectorAll("[data-zoom]")) { b.setAttribute("aria-checked", String(b.dataset.zoom === z)); }
+	}
 	const TV = { camX: null, Cy: 0, Hc: 0, th: 0, f: 1, cy: 0, key: "" };
 	const Z_W = 0.71;   // ball and crossbar heights are in their own units; this turns them into pitch pixels
 	function tvSetup () {
@@ -28264,7 +28293,7 @@ function blockTry3 (p, dir, m) {
 		// corner flags and both goals in shot.
 		// A gameplay camera in the main stand, close enough that the players read as people: it looks at a
 		// point that follows the ball part of the way across the pitch, and stands that far back from it.
-		const lookZ = FH / 2 + (ty - FH / 2) * FOLLOW_DEPTH3, eyeH = FH * FOLLOW_H3, eyeZ = lookZ + FH * FOLLOW_BACK3;
+		const zk = camZoomK(), lookZ = FH / 2 + (ty - FH / 2) * FOLLOW_DEPTH3, eyeH = FH * FOLLOW_H3 * zk, eyeZ = lookZ + FH * FOLLOW_BACK3 * zk;   // (zk: the player's camera distance)
 		const tanX = Math.tan(FOLLOW_FOV * Math.PI / 360) * G3.cam.aspect;
 		const half = Math.hypot(eyeH, eyeZ - lookZ) * tanX, halfNear = Math.hypot(eyeH, Math.max(1, eyeZ - FH)) * tanX;
 		tx = half * 2 >= FW ? FW / 2 : clamp(tx, halfNear - MX * 0.55, FW - halfNear + MX * 0.55);
@@ -28303,9 +28332,10 @@ function blockTry3 (p, dir, m) {
 		// players half the size they are at 16:9. There the lens stands where it does at 16:9 and shows more to each side.)
 		const pw = !tall && asp > 1.78 * 1.02 && (coarse || VH < 520);
 		const k = Math.sqrt(Math.max(1, asp / 1.78)), cover = FW * (tall ? 0.13 : pw ? 0.36 * k : TV_COVER3 * Math.max(1, asp / 1.78 * 1.08)) * (1 - (pw ? 0.5 : 0.3) * tf), elev = (tall ? 42 * Math.PI / 180 : Math.asin(Math.sin((pw ? 28 : TV_ELEV3) * Math.PI / 180) / k)) + 0.3 * tf;
+		const zk = camZoomK();
 		if (tf > 0) { bx = lerp3(bx, TVC.thrX + (TVC.thrX < FW / 2 ? 1 : -1) * cover * 0.3, tf); by = lerp3(by, FH, tf); }   // (he stands a third of the way out from the middle: clear of the minimap)
-		const dist = cover / tanX, eyeH = dist * Math.sin(elev), back = dist * Math.cos(elev);
-		const half = cover, halfNear = Math.hypot(eyeH, back - FH / 2) * tanX;
+		const dist = cover * zk / tanX, eyeH = dist * Math.sin(elev), back = dist * Math.cos(elev);   // (zk: the player's camera distance, Near / Normal / Wide)
+		const half = cover * zk, halfNear = Math.hypot(eyeH, back - FH / 2) * tanX;
 		const wantX = half * 2 >= FW ? FW / 2 : clamp(bx, Math.min(FW / 2, halfNear - MX * 0.55), Math.max(FW / 2, FW - halfNear + MX * 0.55));
 		const wantZ0 = FH * (tall ? 0.5 : 0.66) + (clamp(by, 0, FH) - FH / 2) * (tall ? 0.6 : pw ? 0.25 : TV_FOLLOW3);   // centred a little toward the near side; on a desktop screen it is closer in (players big enough to read, the near touchline may leave the picture) and follows the ball's depth further, so play near either touchline stays in shot
 		const wantT0 = tall ? 0 : smooth3(clamp((FH * 0.32 - by) / (FH * 0.3), 0, 1));
@@ -30834,6 +30864,7 @@ function blockTry3 (p, dir, m) {
 		else if (!overlay.hidden && /^(Space|Arrow)/.test(e.code) && !(e.target && e.target.closest && e.target.closest("input, select, textarea, button, a, [role=tab], [role=menu]"))) { e.preventDefault(); }   // a match card is up (kick-off, half time, full time, paused): the page never scrolls the pitch out of view
 		if (e.repeat) { return; }
 		if (e.code === "KeyC") { setCam(nextCam(), true); toast(CAM_NAME[camMode], "#f2b52e"); return; }
+		if (e.code === "KeyZ") { setCamZoom(nextCamZoom(), true); toast(`Camera distance: ${CAM_ZOOM_NAME[camZoom]}`, "#f2b52e"); return; }
 		if (e.code === "KeyF") { setBig(!(document.body && document.body.classList.contains("big"))); return; }
 		padOn = false;
 		keys.add(e.code);
@@ -31136,7 +31167,10 @@ function blockTry3 (p, dir, m) {
 		camMenu.hidden = false; camToggle.setAttribute("aria-expanded", "true");
 		(camMenu.querySelector("[aria-checked=true]") || camMenu.querySelector("[data-cam]")).focus();
 	});
+	$("camZoomSel").addEventListener("change", e => { setCamZoom(e.currentTarget.value, true); e.currentTarget.blur(); toast(`Camera distance: ${CAM_ZOOM_NAME[camZoom]}`, "#f2b52e"); });
 	camMenu.addEventListener("click", e => {
+		const z = e.target.closest("[data-zoom]");
+		if (z) { setCamZoom(z.dataset.zoom, true); toast(`Camera distance: ${CAM_ZOOM_NAME[camZoom]}`, "#f2b52e"); return; }   // (the menu stays open: try the three)
 		const b = e.target.closest("[data-cam]");
 		if (!b || b.disabled) { return; }
 		setCam(b.dataset.cam, true); toast(CAM_NAME[camMode], "#f2b52e"); closeCamMenu(false);
@@ -31149,6 +31183,7 @@ function blockTry3 (p, dir, m) {
 	});
 	document.addEventListener("pointerdown", e => { if (!camMenu.hidden && !camMenu.contains(e.target) && e.target !== camToggle) { closeCamMenu(false); } });
 	setCam(camMode);
+	setCamZoom(camZoom);
 	$("offsideBtn").addEventListener("click", e => {
 		offsideRule = !offsideRule;
 		offside = { team: -1, set: new Set() };

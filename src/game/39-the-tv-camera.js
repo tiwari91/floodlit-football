@@ -24,6 +24,19 @@
 		const s = store.get(CAM_KEY) || (store.get("ff-cam") === "3d" ? "3d" : null);
 		return s === "tv" || s === "3d" ? s : defaultCam();   // "top" (overhead) is no longer a choice: an old saved pick falls back to the default
 	})();
+	// How far back the match cameras stand (3D close and TV broadcast alike): the player's pick, remembered.
+	const CAM_ZOOM_KEY = "ff-camzoom", CAM_ZOOM = { near: 0.78, normal: 1, wide: 1.3 }, CAM_ZOOM_NAME = { near: "Near", normal: "Normal", wide: "Wide" };
+	let camZoom = CAM_ZOOM[store.get(CAM_ZOOM_KEY)] ? store.get(CAM_ZOOM_KEY) : "normal";
+	const camZoomK = () => CAM_ZOOM[camZoom] || 1;
+	const nextCamZoom = () => (camZoom === "near" ? "normal" : camZoom === "normal" ? "wide" : "near");
+	function setCamZoom (z, chosen = false) {
+		if (!CAM_ZOOM[z]) { z = "normal"; }
+		camZoom = z;
+		if (chosen) { store.set(CAM_ZOOM_KEY, z); track(`camzoom-${z}`); }
+		const sel = $("camZoomSel");
+		if (sel) { sel.value = z; }
+		for (const b of $("camMenu").querySelectorAll("[data-zoom]")) { b.setAttribute("aria-checked", String(b.dataset.zoom === z)); }
+	}
 	const TV = { camX: null, Cy: 0, Hc: 0, th: 0, f: 1, cy: 0, key: "" };
 	const Z_W = 0.71;   // ball and crossbar heights are in their own units; this turns them into pitch pixels
 	function tvSetup () {
