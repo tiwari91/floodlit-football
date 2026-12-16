@@ -365,6 +365,17 @@
 	}
 
 	/* --- Render B-Team & International Duty Cards on the Club Tab --- */
+	// One row of a Manager Plus list: a badge, the name, a line of facts, an optional note, then the buttons.
+	function mpRow (badge, name, meta, buttons, note = "") {
+		const li = el("li");
+		const who = el("span", "mp-who");
+		who.append(el("b", "", name), el("span", "mp-meta", meta));
+		if (note) { who.append(el("span", "mp-note", note)); }
+		const acts = el("span", "mp-row-acts"); acts.append(...buttons);
+		li.append(el("span", "pos", badge), who, acts);
+		return li;
+	}
+	function mpStat (label, value) { const d = el("div", "mp-stat"); d.append(el("span", "mp-stat-l", label), el("span", "mp-stat-v", value)); return d; }
 	function renderManagerPlus () {
 		const c = league && league.club;
 		if (!c) { return; }
@@ -377,91 +388,94 @@
 		}
 		const host = $("lgAcademy");
 		if (!host) { return; }
-		// 1. B-Team / U21 Card
+		// 1. B-Team / U21 Card: what it is, how it is doing, your players, then the players your scout found.
 		const bt = c.bTeam;
-		const bCard = el("div", "lg-bteam");
-		const bh = el("div", "acad-hdr");
-		bh.append(el("h4", "", `B-Team / U21 (${bt.length}/${BTEAM_MAX})`));
-		const bActs = el("span", "acad-bulk");
-		const scOwn = el("button", "", "Scout B-Team"); scOwn.type = "button";
-		scOwn.addEventListener("click", () => scoutBTeam("own"));
-		const scRiv = el("button", "", "Scout rival B-teams"); scRiv.type = "button";
-		scRiv.addEventListener("click", () => scoutBTeam("rival"));
-		const yxi = el("button", "primary", "Pick Youth XI"); yxi.type = "button";
-		yxi.addEventListener("click", () => pickYouthXI(21));
-		bActs.append(scOwn, scRiv, yxi);
-		bh.append(bActs);
-		bCard.append(bh);
+		const bCard = el("div", "lg-bteam mp-card");
+		const bh = el("div", "mp-hdr");
+		bh.append(el("h4", "", "B-Team (Under-21s)"), el("span", "mp-count", `${bt.length} of ${BTEAM_MAX} places`));
+		bCard.append(bh, el("p", "mp-help", "Your reserve side plays a match every week. Bring a player into the first-team squad for one match, or promote him for good."));
 		const rec = c.bRec || { w: 0, d: 0, l: 0, last: "" };
 		const ys = c.youthStats || { apps: 0, goals: 0, debuts: 0 };
-		bCard.append(el("p", "detail", `Reserve record: ${rec.w}W ${rec.d}D ${rec.l}L${rec.last ? ` · Last: ${rec.last}` : ""}. Senior U21 appearances: ${ys.apps}${ys.debuts ? ` (${ys.debuts} B-team call-up${ys.debuts === 1 ? "" : "s"})` : ""}.`));
-		if (Array.isArray(c.bFinds) && c.bFinds.length) {
-			const finds = el("ul", "academy b-finds");
-			c.bFinds.forEach((f, idx) => {
-				const li = el("li");
-				li.append(el("span", "pos", POS_LABEL[f.pl.pos]), el("span", "who", `${f.pl.name}, ${f.pl.age} (${f.from}) · OVR ${ovrOf(f.pl)} · POT ${Math.round(f.pl.pot)}`));
-				const sb = el("button", "primary", `Sign to B-Team · ${money(f.fee)}`); sb.type = "button";
-				sb.disabled = c.budget + 1e-9 < f.fee || bt.length >= BTEAM_MAX;
-				sb.addEventListener("click", () => signBTeamFind(idx));
-				li.append(sb);
-				finds.append(li);
-			});
-			bCard.append(el("span", "eyebrow", "Scouted from rival B-teams"), finds);
-		}
-		const bul = el("ul", "academy");
+		const stats = el("div", "mp-stats");
+		stats.append(mpStat("Record", `${rec.w}W ${rec.d}D ${rec.l}L`));
+		if (rec.last) { stats.append(mpStat("Last match", rec.last.replace(/^B-Team (\S+) /, "$1 v "))); }
+		stats.append(mpStat("First-team games by U21s", `${ys.apps}${ys.debuts ? ` (${ys.debuts} from the B-team)` : ""}`));
+		bCard.append(stats);
+		const bActs = el("div", "mp-acts");
+		const scRiv = el("button", "", "Find players at other B-teams"); scRiv.type = "button";
+		scRiv.title = "Your chief scout looks at rival reserve sides for a young player you can sign";
+		scRiv.addEventListener("click", () => scoutBTeam("rival"));
+		const scOwn = el("button", "", "Scout report on my B-team"); scOwn.type = "button";
+		scOwn.title = "Your scout names the best prospect in your B-team and shows his potential";
+		scOwn.addEventListener("click", () => scoutBTeam("own"));
+		const yxi = el("button", "", "Play a youth XI next match"); yxi.type = "button";
+		yxi.title = "Picks your first-team line-up from players aged 21 or under, calling up B-team players if needed";
+		yxi.addEventListener("click", () => pickYouthXI(21));
+		bActs.append(scRiv, scOwn, yxi);
+		bCard.append(bActs);
+		bCard.append(el("span", "eyebrow", "Your B-team players"));
+		if (!bt.length) { bCard.append(el("p", "mp-help", "No players yet. Find players at other B-teams to sign some.")); }
+		const bul = el("ul", "mp-list");
 		for (const pl of bt) {
-			const li = el("li");
 			const avgR = pl.bApps ? (pl.bRsum / pl.bApps).toFixed(1) : "–";
-			const info = el("span", "who");
-			info.append(
-				el("b", "", `${pl.name}, ${pl.age}`),
-				el("span", "acad-meta", ` · OVR ${ovrOf(pl)} · POT ${pl.bScouted ? Math.round(pl.pot) : "?"} · ${pl.bApps || 0} apps, ${pl.bGoals || 0}G, avg ${avgR}`)
-			);
-			li.append(el("span", "pos", POS_LABEL[pl.pos]), info);
-			const cu = el("button", "", "Call up (1 match)"); cu.type = "button";
-			cu.title = "Temporarily add to the first-team bench for the next match (returns to B-team after)";
+			const cu = el("button", "", "Call up for 1 match"); cu.type = "button";
+			cu.title = "He joins the first-team bench for the next match, then goes back to the B-team";
 			cu.addEventListener("click", () => callUpBTeam(pl.id));
 			const pr = el("button", "", "Promote"); pr.type = "button";
+			pr.title = "He joins the first-team squad for good";
 			pr.addEventListener("click", () => promoteBTeam(pl.id));
-			const acts = el("span", "acts"); acts.append(cu, pr);
-			li.append(acts);
-			bul.append(li);
+			bul.append(mpRow(POS_LABEL[pl.pos], `${pl.name}, ${pl.age}`, `OVR ${ovrOf(pl)} · Potential ${pl.bScouted ? Math.round(pl.pot) : "?"} · ${pl.bApps || 0} games, ${pl.bGoals || 0} goals, rating ${avgR}`, [ cu, pr ], pl.age > 21 ? "Over 21: ready to promote" : ""));
 		}
 		bCard.append(bul);
+		if (Array.isArray(c.bFinds) && c.bFinds.length) {
+			bCard.append(el("span", "eyebrow", "Players your scout found"));
+			const finds = el("ul", "mp-list b-finds");
+			c.bFinds.forEach((f, idx) => {
+				const sb = el("button", "", `Sign for ${money(f.fee)}`); sb.type = "button";
+				sb.disabled = c.budget + 1e-9 < f.fee || bt.length >= BTEAM_MAX;
+				sb.title = bt.length >= BTEAM_MAX ? "Your B-team is full: promote someone first" : c.budget + 1e-9 < f.fee ? "Not enough money" : "Sign him into your B-team";
+				sb.addEventListener("click", () => signBTeamFind(idx));
+				finds.append(mpRow(POS_LABEL[f.pl.pos], `${f.pl.name}, ${f.pl.age}`, `${f.from} · OVR ${ovrOf(f.pl)} · Potential ${Math.round(f.pl.pot)}`, [ sb ]));
+			});
+			bCard.append(finds);
+		}
 		host.append(bCard);
 
-		// 2. International Duty Card
+		// 2. International Duty Card: one choice per player, with the choices explained once.
 		const calls = clubIntlCallups(league);
-		const iCard = el("div", "lg-intlduty");
+		const iCard = el("div", "lg-intlduty mp-card");
 		const nextBrk = typeof INTL_BREAKS !== "undefined" ? INTL_BREAKS.find(r => r >= league.round) : null;
-		iCard.append(
-			el("h4", "", `International Duty (${calls.length} called up)`),
-			el("p", "detail", nextBrk !== undefined && nextBrk !== null
-				? `Next international break after matchday ${nextBrk}. Release players, request a 45-min cap, or withdraw them to stay fresh (refusing competitive qualifiers risks morale drop & FIFA 1-match ban).`
-				: "Manage international duty release rules for your squad's internationals.")
-		);
+		const ih = el("div", "mp-hdr");
+		ih.append(el("h4", "", "International duty"), el("span", "mp-count", `${calls.length} called up`));
+		iCard.append(ih);
+		if (nextBrk !== undefined && nextBrk !== null) { iCard.append(el("p", "mp-help", `Next international break: after matchday ${nextBrk}.`)); }
 		if (!calls.length) {
-			iCard.append(el("p", "detail", "None of your current squad are projected for international call-ups."));
+			iCard.append(el("p", "mp-help", "None of your players are expected to be called up."));
 		} else {
-			const iul = el("ul", "academy intl-duty-list");
+			const key = el("dl", "mp-key");
+			for (const [ t, d ] of [ [ "Let him go", "He plays for his country. He comes back a little tired." ], [ "Half game", "You ask his country to play him for 45 minutes at most." ], [ "Keep him", "He stays and rests, but his morale drops. In a qualifier, the club can get a 1-match ban." ] ]) { key.append(el("dt", "", t), el("dd", "", d)); }
+			iCard.append(key);
+			const counts = { release: 0, cap45: 0, refuse: 0 };
+			const iul = el("ul", "mp-list intl-duty-list");
 			for (const { pl, nation, decision } of calls) {
-				const li = el("li");
-				li.append(
-					el("span", "pos", pl.nat),
-					el("span", "who", `${pl.name} (${nation}) · OVR ${ovrOf(pl)} · Fit ${fitOf(pl)}%`)
-				);
-				const acts = el("span", "acts");
-				for (const [ val, lbl ] of [ [ "release", "Release" ], [ "cap45", "45m cap" ], [ "refuse", "Refuse" ] ]) {
-					const b = el("button", decision === val ? "primary" : "", lbl);
+				counts[decision] = (counts[decision] || 0) + 1;
+				const seg = el("span", "mp-seg");
+				for (const [ val, lbl ] of [ [ "release", "Let him go" ], [ "cap45", "Half game" ], [ "refuse", "Keep him" ] ]) {
+					const b = el("button", decision === val ? "on" : "", lbl);
 					b.type = "button";
 					b.setAttribute("aria-pressed", String(decision === val));
 					b.addEventListener("click", () => setIntlDuty(pl.id, val));
-					acts.append(b);
+					seg.append(b);
 				}
-				li.append(acts);
-				iul.append(li);
+				iul.append(mpRow(pl.nat, pl.name, `${nation} · OVR ${ovrOf(pl)} · Fitness ${fitOf(pl)}%`, [ seg ]));
 			}
-			iCard.append(iul);
+			if (calls.length > 6) {
+				const det = el("details", "mp-more");
+				det.append(el("summary", "", `Show all ${calls.length} players (${counts.release} going, ${counts.cap45} half game, ${counts.refuse} kept)`), iul);
+				iCard.append(det);
+			} else {
+				iCard.append(iul);
+			}
 		}
 		host.append(iCard);
 		if (typeof renderPhase3Cards === "function") { renderPhase3Cards(host); }
@@ -797,73 +811,73 @@
 		const loans = typeof loanedOut === "function" ? loanedOut(c) : [];
 		const clauses = ensureClauses(c);
 		const promises = ensurePromises(c);
-		const card = el("div", "lg-phase3");
-		card.append(el("h4", "", "Loans, Clauses & Promises"));
-		// Loaned-out players with Recall button
+		const card = el("div", "lg-phase3 mp-card");
+		const hd = el("div", "mp-hdr"); hd.append(el("h4", "", "Loans, promises and sales")); card.append(hd);
+		// Loaned-out players, each with a Recall button
 		if (loans.length) {
 			card.append(el("span", "eyebrow", `Out on loan (${loans.length})`));
-			const lul = el("ul", "academy");
+			const lul = el("ul", "mp-list");
 			for (const L of loans) {
-				const li = el("li");
-				const clubName = TEAMS[L.to] ? TEAMS[L.to].name : "loan club";
-				li.append(el("span", "pos", POS_LABEL[L.pl.pos]), el("span", "who", `${L.pl.name}, ${L.pl.age} at ${clubName} · OVR ${ovrOf(L.pl)}`));
-				const rb = el("button", "", "Recall"); rb.type = "button";
+				const clubName = TEAMS[L.to] ? TEAMS[L.to].name : "his loan club";
+				const rb = el("button", "", "Bring him back"); rb.type = "button";
+				rb.title = "End the loan now: he joins your first-team bench";
 				rb.addEventListener("click", () => recallLoan(L.pl.id));
-				li.append(rb);
-				lul.append(li);
+				lul.append(mpRow(POS_LABEL[L.pl.pos], `${L.pl.name}, ${L.pl.age}`, `On loan at ${clubName} · OVR ${ovrOf(L.pl)}`, [ rb ]));
 			}
 			card.append(lul);
 		}
-		// Active sell-on & buy-back clauses
+		// Sell-on and buy-back clauses still running
 		if (clauses.length) {
-			card.append(el("span", "eyebrow", `Transfer clauses (${clauses.length})`));
-			const cul = el("ul", "academy");
+			card.append(el("span", "eyebrow", `Players sold with a clause (${clauses.length})`));
+			const cul = el("ul", "mp-list");
 			for (const cl of clauses) {
-				const li = el("li");
-				const desc = cl.kind === "sellon" ? "20% sell-on clause active" : `Buy-back option: ${money(cl.buyback)}`;
-				li.append(el("span", "pos", POS_LABEL[cl.pl.pos]), el("span", "who", `${cl.pl.name} · OVR ${ovrOf(cl.pl)} · ${desc}`));
+				const desc = cl.kind === "sellon" ? "You get 20% when his new club sells him" : `You can buy him back for ${money(cl.buyback)}`;
+				const btns = [];
 				if (cl.kind === "buyback") {
-					const bb = el("button", "primary", `Buy back · ${money(cl.buyback)}`); bb.type = "button";
+					const bb = el("button", "", `Buy back for ${money(cl.buyback)}`); bb.type = "button";
 					bb.disabled = c.budget + 1e-9 < cl.buyback;
 					bb.addEventListener("click", () => exerciseBuyBack(cl.id));
-					li.append(bb);
+					btns.push(bb);
 				}
-				cul.append(li);
+				cul.append(mpRow(POS_LABEL[cl.pl.pos], cl.pl.name, `OVR ${ovrOf(cl.pl)} · ${desc}`, btns));
 			}
 			card.append(cul);
 		}
-		// Quick Sell with Clause for young bench players (age <= 24)
+		// Young bench players: a promise of games, or a sale that keeps a stake in him
 		const youngBench = c.bench.filter(p => p && p.age <= 24 && !p.loan && !p.bCallup).slice(0, 3);
 		if (youngBench.length) {
-			card.append(el("span", "eyebrow", "Young squad deals & promises"));
-			const yul = el("ul", "academy");
+			card.append(el("span", "eyebrow", "Young players on your bench"));
+			card.append(el("p", "mp-help", "Promise one of them games to lift his morale, or sell him for 10% less now and keep a stake in him."));
+			const yul = el("ul", "mp-list");
 			for (const pl of youngBench) {
-				const li = el("li");
-				li.append(el("span", "pos", POS_LABEL[pl.pos]), el("span", "who", `${pl.name}, ${pl.age} · OVR ${ovrOf(pl)} · Morale ${pl.morale}`));
-				const acts = el("span", "acts");
-				const pBtn = el("button", "", "Promise 2/4 starts"); pBtn.type = "button";
+				const fee = round1(Math.max(0.05, valueOf(pl) * 0.9)), back = round1(Math.max(fee + 0.1, valueOf(pl) * 1.45));
+				const promised = promises.some(x => x.id === keyOf(pl));
+				const pBtn = el("button", "", promised ? "Promised" : "Promise games"); pBtn.type = "button";
+				pBtn.disabled = promised;
+				pBtn.title = "Promise him 2 starts in the next 4 matches: morale +8 now, a bigger drop if you break it";
 				pBtn.addEventListener("click", () => makePromise(pl.id, "starts"));
-				const sBtn = el("button", "", "Sell + 20% sell-on"); sBtn.type = "button";
+				const sBtn = el("button", "", `Sell for ${money(fee)} + 20% later`); sBtn.type = "button";
+				sBtn.title = "Sell now; when his new club sells him on, you get 20% of that fee";
 				sBtn.addEventListener("click", () => sellWithClause(pl.id, "sellon"));
-				const bBtn = el("button", "", "Sell + buy-back"); bBtn.type = "button";
+				const bBtn = el("button", "", `Sell for ${money(fee)}, buy back ${money(back)}`); bBtn.type = "button";
+				bBtn.title = `Sell now, with the right to buy him back later for ${money(back)}`;
 				bBtn.addEventListener("click", () => sellWithClause(pl.id, "buyback"));
-				acts.append(pBtn, sBtn, bBtn);
-				li.append(acts);
-				yul.append(li);
+				yul.append(mpRow(POS_LABEL[pl.pos], `${pl.name}, ${pl.age}`, `OVR ${ovrOf(pl)} · Morale ${pl.morale}`, [ pBtn, sBtn, bBtn ]));
 			}
 			card.append(yul);
 		}
-		// Active promises
+		// Promises still running
 		if (promises.length) {
-			card.append(el("span", "eyebrow", `Active promises (${promises.length})`));
-			const pul = el("ul", "academy");
+			card.append(el("span", "eyebrow", `Promises you made (${promises.length})`));
+			const pul = el("ul", "mp-list");
 			for (const pr of promises) {
 				const li = el("li");
-				li.append(el("span", "who", `${pr.name}: ${PROMISES[pr.kind].label} (${pr.done}/${pr.need} done, ${pr.left} match${pr.left === 1 ? "" : "es"} left)`));
+				li.append(el("span", "mp-who", `${pr.name}: ${PROMISES[pr.kind].label} (${pr.done} of ${pr.need} done, ${pr.left} match${pr.left === 1 ? "" : "es"} left)`));
 				pul.append(li);
 			}
 			card.append(pul);
 		}
+		if (card.children.length === 1) { card.append(el("p", "mp-help", "No loans, promises or clauses right now.")); }
 		host.append(card);
 	}
 

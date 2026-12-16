@@ -1645,3 +1645,34 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 
 /* Phase 3: Loans, Clauses & Promises card */
 .lg-phase3 { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+
+/* Manager Plus cards (B-team, international duty, loans and promises): plain rows, small buttons, the help said once. */
+.mp-card .mp-hdr { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.mp-card .mp-hdr h4 { margin: 0; }
+.mp-card .mp-count { font-size: 12px; color: var(--muted); }
+.mp-card .mp-help { margin: 2px 0 10px; font-size: 13px; color: var(--muted); }
+.mp-card .eyebrow { display: block; margin: 14px 0 4px; }
+.mp-card button { padding: 4px 10px; font-size: 12px; }
+.mp-card button:disabled { opacity: 0.45; cursor: default; }
+.mp-stats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 10px; }
+.mp-stat { display: flex; flex-direction: column; min-width: 0; }
+.mp-stat-l { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.mp-stat-v { font-size: 14px; font-weight: 600; }
+.mp-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.mp-list { list-style: none; margin: 0; padding: 0; }
+.mp-list li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); flex-wrap: wrap; }
+.mp-list li:last-child { border-bottom: 0; }
+.mp-list .pos { flex: 0 0 auto; min-width: 3.2em; text-align: center; }
+.mp-who { flex: 1 1 13em; display: flex; flex-direction: column; min-width: 0; }
+.mp-meta { font-size: 12px; color: var(--muted); }
+.mp-note { font-size: 12px; color: var(--amber); }
+.mp-row-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.mp-seg { display: inline-flex; }
+.mp-seg button { border-radius: 0; margin-left: -1px; }
+.mp-seg button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+.mp-seg button:last-child { border-radius: 0 4px 4px 0; }
+.mp-seg button.on { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }
+.mp-key { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0 0 10px; font-size: 12px; }
+.mp-key dt { font-weight: 700; }
+.mp-key dd { margin: 0; color: var(--muted); }
+.mp-more summary { cursor: pointer; font-size: 13px; padding: 4px 0; }
