@@ -902,7 +902,7 @@
 		}
 	}
 
-	const TOUCH_AT = 0.8, TOUCH_NEAR = 11;   // (radians into the stride: the left boot low and furthest forward; how far ahead of him the ball is as the boot meets it)
+	const TOUCH_AT = 0.8, TOUCH_NEAR = 10;   // (radians into the stride: the left boot low and furthest forward; how far ahead of him the ball is as the boot meets it)
 	function syncOwnedBall () {
 		if (!ball.owner) { return; }
 		// Winding up, the ball goes on where it would have (from where he would have been, his windGhost)
@@ -918,7 +918,7 @@
 			const sprint = clamp(o.sprintAmt || 0, 0, 1);
 			// A computer dribbler has no sprint key: going near his top speed counts as flat out for the rhythm.
 			const flat = o.team === 0 && players.indexOf(o) === ctrl && !autoPilot ? sprint : clamp((v / BASE_SPD - 0.8) / 0.12, 0, 1);
-			const reach = 18 + Math.min(16, v * 3.2) + sprint * 7 + (cond.wet ? 3 : 0) - (build(o).agil - 1) * 20 - driD(o) * 5;   // close control: a good dribbler keeps it nearer
+			const reach = 10 + Math.min(6, v * 2.2) + sprint * 5 + (cond.wet ? 2 : 0) - (build(o).agil - 1) * 12 - driD(o) * 3;   // close control: a good dribbler keeps it nearer (it ran out 1-1.8 m from him at a run: seen as the ball away from his feet)
 			// The rhythm: a touch every other step at a jog (the same foot each time), every fourth flat out, so the
 			// ball is seen knocked on and run onto rather than nudged on every stride.
 			// The touch is timed to the boot: TOUCH_AT is where in the stride the swinging foot is furthest forward and
@@ -928,7 +928,7 @@
 			// far from him as before, so a tackle has the same chance; the difference is that it is now seen touched.
 			const per = flat > 0.5 ? 4 * Math.PI : 2 * Math.PI;
 			const ph = ((((o.stride || 0) - TOUCH_AT) % per) + per) % per / per;   // 0 as the boot meets it, 1 just before the next touch
-			const peak = Math.max(TOUCH_NEAR + 4, reach - 1);
+			const peak = Math.max(TOUCH_NEAR + 2, reach - 1);
 			ahead = TOUCH_NEAR + (peak - TOUCH_NEAR) * 4 * ph * (1 - ph);
 			o.touchPh = ph;
 		} else {

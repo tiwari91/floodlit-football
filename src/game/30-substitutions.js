@@ -99,6 +99,9 @@
 		logEvent(0, "sub", `${pl.name} on for ${out}`);
 		if (!quiet && typeof fansAtSub === "function") { fansAtSub(out, outKey); }
 		p.name = pl.name; p.pid = pl.id || null;
+		// His own shirt, not the one of the man going off: the number he has (an edit, or from his old club) if nobody
+		// on the pitch wears it, else the first free one from 12, as a substitute's numbers run.
+		{ const worn = new Set(players.filter(q => q.team === 0 && q !== p).map(q => q.num)); let n = Number.isInteger(pl.shirt) && !worn.has(pl.shirt) ? pl.shirt : 12; while (worn.has(n)) { n++; } p.num = n; }
 		p.attr = effective(pl, p.role);
 		p.injured = false; p.yellow = 0; p.sqi = null;
 		p.sta = clamp(fitOf(pl) / 100, 0.5, 1); p.nudged = false; p.endure = endureOf(pl);
@@ -662,7 +665,8 @@
 			const sliding = (isHuman && q.lunge > 0) || q.slideAI > 0;
 			// Measure to the ball as well as the carrier: separation keeps bodies 30
 			// apart, so a carrier standing still could otherwise never be tackled.
-			const near = Math.min(dist(q, o), dist(q, ball) + 6);
+			const lead = dist(o, ball) < 18 && Math.hypot(o.vx, o.vy) > 0.6 ? { x: o.x + (ball.x - o.x) * 18 / Math.max(1, dist(o, ball)), y: o.y + (ball.y - o.y) * 18 / Math.max(1, dist(o, ball)) } : ball;   // (the dribbled ball is kept close to his boot now; a tackler reaches as far as he did when it ran 18 ahead)
+			const near = Math.min(dist(q, o), dist(q, lead) + 6);
 			if (near > (sliding ? 28 : 23)) { continue; }
 			// Staying tight to the carrier wins the ball back over time; a slide wins it fast.
 			const yours = isHuman && handsOff < HANDS_OFF;   // left alone, he tackles as the computer would
