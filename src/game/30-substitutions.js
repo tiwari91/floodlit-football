@@ -952,6 +952,13 @@
 		if (w.team === lastTouch) { tally.air.attWin++; } else { tally.air.defWin++; }
 		tallyBy(w, "air");
 		headIntent = null;
+		// Nobody heads a ball in a crowded box unchallenged: the nearest of the other side goes up with him too, even
+		// when the second-nearest man was a team-mate (who wins it is settled as before; this one only contests it).
+		if (!l && !asked) {
+			let c = null, dc = inAttackBox(w) ? 40 : 32;   // (in the box a defender attacks it from a little further)
+			for (const q of players) { if (q.team !== w.team && q.role !== "gk" && !(q.kickCd > 0) && !(q.jump > 0) && !(q.fall > 0) && dist(q, w) < dc) { c = q; dc = dist(q, w); } }
+			if (c) { c.jump = JUMP; c.kickCd = 26; c.dir = Math.atan2(ball.y - c.y, ball.x - c.x); }
+		}
 		if (l) {
 			l.jump = JUMP; l.kickCd = 26;   // beaten in the air, he comes down a step behind
 			// Now and then the man who lost it climbs all over the one who won it.

@@ -11918,8 +11918,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		ball.landX = clamp(tx, 12, FW - 12);
 		ball.landY = clamp(ty, 12, FH - 12);
 		ball.landT = T;
-		ball.meetChest = Math.random() < 0.55; ball.chestX = null;
 		const cross = Math.abs(p.y - FH / 2) > FH * 0.2 && rel(p.team, p.x) > FW * 0.62;
+		ball.meetChest = Math.random() < (cross ? 0.15 : 0.55); ball.chestX = null;   // (a cross is attacked with the head, seldom chested down)
 		if (cross) { tally.crosses[p.team]++; }
 		ball.cross = cross ? { team: p.team, at: frame, sy: p.y < FH / 2 ? -1 : 1 } : null;   // a cross, for the runs and the keeper's call (30a)
 	}
@@ -16643,6 +16643,13 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		if (w.team === lastTouch) { tally.air.attWin++; } else { tally.air.defWin++; }
 		tallyBy(w, "air");
 		headIntent = null;
+		// Nobody heads a ball in a crowded box unchallenged: the nearest of the other side goes up with him too, even
+		// when the second-nearest man was a team-mate (who wins it is settled as before; this one only contests it).
+		if (!l && !asked) {
+			let c = null, dc = inAttackBox(w) ? 40 : 32;   // (in the box a defender attacks it from a little further)
+			for (const q of players) { if (q.team !== w.team && q.role !== "gk" && !(q.kickCd > 0) && !(q.jump > 0) && !(q.fall > 0) && dist(q, w) < dc) { c = q; dc = dist(q, w); } }
+			if (c) { c.jump = JUMP; c.kickCd = 26; c.dir = Math.atan2(ball.y - c.y, ball.x - c.x); }
+		}
 		if (l) {
 			l.jump = JUMP; l.kickCd = 26;   // beaten in the air, he comes down a step behind
 			// Now and then the man who lost it climbs all over the one who won it.

@@ -322,8 +322,8 @@
 		ball.landX = clamp(tx, 12, FW - 12);
 		ball.landY = clamp(ty, 12, FH - 12);
 		ball.landT = T;
-		ball.meetChest = Math.random() < 0.55; ball.chestX = null;
 		const cross = Math.abs(p.y - FH / 2) > FH * 0.2 && rel(p.team, p.x) > FW * 0.62;
+		ball.meetChest = Math.random() < (cross ? 0.15 : 0.55); ball.chestX = null;   // (a cross is attacked with the head, seldom chested down)
 		if (cross) { tally.crosses[p.team]++; }
 		ball.cross = cross ? { team: p.team, at: frame, sy: p.y < FH / 2 ? -1 : 1 } : null;   // a cross, for the runs and the keeper's call (30a)
 	}
