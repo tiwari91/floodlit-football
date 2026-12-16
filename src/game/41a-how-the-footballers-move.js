@@ -441,8 +441,8 @@
 		if (live) { DIVE3.set(p, D); }
 		// A low ball he has got across to, all but at his feet, is no dive: he stoops and gathers it standing (pose3D,
 		// the catch). Settled once, as he would start to go.
-		const L0 = live && Number.isFinite(D.l0) && side * D.l0 > Math.max(26, side * D.l) ? side * D.l0 : side * D.l;   // (under 26 he steps across to it and the simulation moves him there at once: no dive needed)
-		if ((D.on === undefined && T >= -14) || !live) { D.on = L0 >= 14 || D.h >= 22; }
+		const L0 = live && Number.isFinite(D.l0) && side * D.l0 > Math.max(36, side * D.l) ? side * D.l0 : side * D.l;   // (under 36, about 2 m, he steps across to it and takes it standing)
+		if ((D.on === undefined && T >= -14 && p.diveHit !== 0) || !live) { D.on = L0 >= 14 || D.h >= 22; }   // (decided once the simulation has said when the ball reaches him: diveHit 0 is not known yet)
 		if (D.on === false) { return null; }
 		const L = clamp(L0, 10, 40), Lg = clamp(side * D.l, -10, 40), h = clamp(D.h, 1.5, 44), R = 36.5;
 		// lay: how far over from upright; the root lifted and slid toward the ball so the gloves reach it

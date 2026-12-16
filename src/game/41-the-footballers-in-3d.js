@@ -642,8 +642,8 @@
 			// body's ring. collarLine3D gives the body's skin the same facing where the two meet.)
 			throat: () => {
 				const R = NECK3.map(r => (r[0] < 1 ? [ r[0], r[1], r[2], r[3] * 0.65, r[4] ] : r)), g = loft3D(R, 24, 2), P = g.attributes.position, N = g.attributes.normal;
-				for (let i = 1; i < R.length - 1; i++) {
-					const lean = (R[i + 1][4] - R[i - 1][4]) / (R[i + 1][0] - R[i - 1][0]), q = NECK3[i];
+				for (let i = 0; i < R.length - 1; i++) {   // (the foot ring too: left as loft3D made it, facing down, it shaded the column's foot dark over the body's ring)
+					const i0 = Math.max(0, i - 1), lean = (R[i + 1][4] - R[i0][4]) / (R[i + 1][0] - R[i0][0]), q = R[i];
 					for (let j = 0; j < 24; j++) {
 						const k = i * 24 + j, dx = P.getX(k) - q[4], d = dx >= 0 ? q[2] : q[3], ex = dx / (d * d), ez = P.getZ(k) / (q[1] * q[1]), el = Math.hypot(ex, ez) || 1, nx = ex / el, nz = ez / el, ny = -lean * nx, nl = Math.hypot(nx, ny, nz);
 						N.setXYZ(k, nx / nl, ny / nl, nz / nl);
