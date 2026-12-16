@@ -1112,7 +1112,7 @@
 		const idle = rm ? 0 : p.idlePh || 0, gk = p.role === "gk";
 		// A keeper: where a loose ball will reach him, and his dive (41a: timed from the ball reaching him, T).
 		const gAim = gk && fall < 0 ? diveAim3(p, x, z, dir, figScale3(p), r.mir || 1) : null, dT = gk && fall < 0 ? diveT3(p) : null;
-		const dv = dT !== null ? divePose3(r, p, dT, gAim) : null, dive = dv ? 1 : -1;
+		const dv = dT !== null ? divePose3(r, p, dT, gAim, () => diveAim3(p, x, z, dir, figScale3(p), r.mir || 1, true)) : null, dive = dv ? 1 : -1;
 		// Speeding up he drives off leaning from the feet, low, the arms pumping; braking he sits back over feet set ahead of him.
 		const dr0 = rm ? 0 : 0.42 * Math.tanh(acc * 5.5), leanF = dr0 > 0 ? dr0 : Math.max(dr0 * 0.8, -0.24), drive = Math.max(0, leanF) / 0.42, brake = clamp(-acc * 5, 0, 1);
 		let y = 0, ox = 0, oz = 0;   // ox, oz: the figure drawn off his spot for a moment (a dive stretching to the ball)

@@ -779,7 +779,10 @@
 			}
 			// The CPU carrier dribbles a touch slower than you run, so you can close it down.
 			// A keeper facing a shot moves at full stretch; how quickly depends on his handling.
-			const diving = p.role === "gk" && shotAt(p) ? 1.3 * (0.85 + 0.15 * defMul(p)) : 0;
+			// Until he goes, he is set and takes quick side steps; the dive itself covers the rest at full stretch. (He used
+			// to glide across at dive pace from the moment it was struck, stand in its path and jump straight up for it.)
+			const shotIn = p.role === "gk" && shotAt(p), gkDive = shotIn && (p.dive > 0 || Math.abs(target[1] - p.y) <= 18);   // (a ball a step away: across at once to gather it)
+			const diving = shotIn ? (gkDive ? 1.4 : 0.72) * (0.85 + 0.15 * defMul(p)) : 0;
 			// Real pace: a chaser at full tilt tops out near 10 m/s, and a man with the ball is a touch slower.
 			let sprint = diving || (p === chaser1 || autoChaser(p) || p === cover0 || (p === cover1 && press[1] === "high") ? 1.05 : (p === second1 || p === second0) && dist(p, { x: target[0], y: target[1] }) > 36 ? 1.08 : ball.owner === p ? 0.96 : 1);
 			if (!diving && p.team === 1 && sprint > 1 && lvNow() !== LEVELS.normal) { sprint *= lvNow().chase; }   // difficulty: how hard they press
@@ -828,7 +831,7 @@
 			p.ty += (target[1] - p.ty) * k;
 			let [ dvx, dvy ] = steer(p, diving ? target[0] : p.tx, diving ? target[1] : p.ty, BASE_SPD * spdMul * sprint, Math.hypot(target[0] - p.x, target[1] - p.y));
 			if (jock && !diving) { [ dvx, dvy ] = jockeyVel(p, jock, p.tx, p.ty, dvx, dvy, BASE_SPD * spdMul * sprint); }
-			movePlayer(p, dvx, dvy, diving ? 0.4 : cond.grip, diving ? 9 : p.role === "gk" ? 0.16 : ball.owner === p || jock ? 0.13 : ACC_AI);   // a dive is explosive; a man jockeying is on his toes
+			movePlayer(p, dvx, dvy, gkDive ? 0.4 : cond.grip, gkDive ? 9 : shotIn ? 0.5 : p.role === "gk" ? 0.16 : ball.owner === p || jock ? 0.13 : ACC_AI);   // a dive is explosive; a man jockeying is on his toes
 			// Where he looks: the man on the ball looks where he's going; everyone else keeps his
 			// eyes on the ball, backpedalling when he drops off and turning to run only when he must.
 			const sp = Math.hypot(p.vx, p.vy);
