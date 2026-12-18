@@ -11,13 +11,13 @@
 	};
 	const PERMIT_OVR = 68;
 	function genMarket () {
-		const pool = [ "gk", "def", "def", "mid", "mid", "fwd", "fwd" ], out = [];
+		const pool = [ "gk", "def", "def", "mid", "mid", "fwd", "fwd" ], out = [], taken = new Set();   // (no two on the list share a surname: 04a)
 		for (const [ region, m ] of Object.entries(MARKETS)) {
 			for (let k = 0; k < m.n; k++) {
 				// He plays the game of his club's country, with a little of his own (05a).
 				const nats = natsOf(region), nat = nats[Math.floor(Math.random() * nats.length)], from = m.clubs[Math.floor(Math.random() * m.clubs.length)];
 				const lg = region === "home" ? HOME_NAT : MARKET_CLUB_NAT[from] || nat;
-				const pl = genPlayer(pool[Math.floor(Math.random() * pool.length)], m.lo + Math.floor(Math.random() * (m.hi - m.lo + 1)), null, Math.random, { lg, nat });
+				const pl = genPlayer(pool[Math.floor(Math.random() * pool.length)], m.lo + Math.floor(Math.random() * (m.hi - m.lo + 1)), null, Math.random, { lg, nat }, taken);
 				pl.age = styleAge(18 + Math.floor(Math.random() * 15), lg);
 				pl.pot = clamp(ovrOf(pl) + Math.max(0, 27 - pl.age) * 1.5 + Math.floor(Math.random() * 6), ovrOf(pl), 94);
 				pl.region = region; pl.from = from;

@@ -3130,7 +3130,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		// Not looked in: the other clubs' men only (their form, their signings), and history that only shows a name
 		// (Player of the Month, Team of the Week, last season's awards, your career): it keeps the name he had then.
 		const race = lg.race && typeof lg.race === "object" ? lg.race : {};
-		const unsafe = new Set(), seen0 = new Set([ lg.cpuForm, lg.cpuIn, race.potm, race.totw, lg.awards, lg.career ].filter(Boolean));
+		// (league.recovered, this week's "available again" note, lists your own men by name only: it is mended below.)
+		const unsafe = new Set(), seen0 = new Set([ lg.cpuForm, lg.cpuIn, race.potm, race.totw, lg.awards, lg.career, lg.recovered ].filter(Boolean));
 		const scan = (o, key = "") => {
 			if (!o || typeof o !== "object" || seen0.has(o)) { return; }
 			seen0.add(o);
@@ -3165,6 +3166,9 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			st.name = manName(st.nat, key, null, true); st.seedName = key;
 		}
 		if (!renamed.size) { return []; }
+		// The week's "available again" note names only your own men: each old name there that one man had is now his
+		// new one (a name two of yours shared stays as it was; it is only a note, and next week's replaces it).
+		if (Array.isArray(lg.recovered)) { const byOld = new Map([ ...renamed.values() ]); lg.recovered = lg.recovered.map(n => (byOld.has(n) && idsOf.get(n).length === 1 ? byOld.get(n) : n)); }
 		// Every record that names one of them by his id: { id or pid, name } anywhere in the save.
 		const seen = new Set([ race.potm, race.totw, lg.awards, lg.career ].filter(Boolean));
 		const walk = o => {
@@ -3403,13 +3407,13 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	};
 	const PERMIT_OVR = 68;
 	function genMarket () {
-		const pool = [ "gk", "def", "def", "mid", "mid", "fwd", "fwd" ], out = [];
+		const pool = [ "gk", "def", "def", "mid", "mid", "fwd", "fwd" ], out = [], taken = new Set();   // (no two on the list share a surname: 04a)
 		for (const [ region, m ] of Object.entries(MARKETS)) {
 			for (let k = 0; k < m.n; k++) {
 				// He plays the game of his club's country, with a little of his own (05a).
 				const nats = natsOf(region), nat = nats[Math.floor(Math.random() * nats.length)], from = m.clubs[Math.floor(Math.random() * m.clubs.length)];
 				const lg = region === "home" ? HOME_NAT : MARKET_CLUB_NAT[from] || nat;
-				const pl = genPlayer(pool[Math.floor(Math.random() * pool.length)], m.lo + Math.floor(Math.random() * (m.hi - m.lo + 1)), null, Math.random, { lg, nat });
+				const pl = genPlayer(pool[Math.floor(Math.random() * pool.length)], m.lo + Math.floor(Math.random() * (m.hi - m.lo + 1)), null, Math.random, { lg, nat }, taken);
 				pl.age = styleAge(18 + Math.floor(Math.random() * 15), lg);
 				pl.pot = clamp(ovrOf(pl) + Math.max(0, 27 - pl.age) * 1.5 + Math.floor(Math.random() * 6), ovrOf(pl), 94);
 				pl.region = region; pl.from = from;

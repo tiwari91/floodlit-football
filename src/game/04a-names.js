@@ -158,7 +158,8 @@
 		// Not looked in: the other clubs' men only (their form, their signings), and history that only shows a name
 		// (Player of the Month, Team of the Week, last season's awards, your career): it keeps the name he had then.
 		const race = lg.race && typeof lg.race === "object" ? lg.race : {};
-		const unsafe = new Set(), seen0 = new Set([ lg.cpuForm, lg.cpuIn, race.potm, race.totw, lg.awards, lg.career ].filter(Boolean));
+		// (league.recovered, this week's "available again" note, lists your own men by name only: it is mended below.)
+		const unsafe = new Set(), seen0 = new Set([ lg.cpuForm, lg.cpuIn, race.potm, race.totw, lg.awards, lg.career, lg.recovered ].filter(Boolean));
 		const scan = (o, key = "") => {
 			if (!o || typeof o !== "object" || seen0.has(o)) { return; }
 			seen0.add(o);
@@ -193,6 +194,9 @@
 			st.name = manName(st.nat, key, null, true); st.seedName = key;
 		}
 		if (!renamed.size) { return []; }
+		// The week's "available again" note names only your own men: each old name there that one man had is now his
+		// new one (a name two of yours shared stays as it was; it is only a note, and next week's replaces it).
+		if (Array.isArray(lg.recovered)) { const byOld = new Map([ ...renamed.values() ]); lg.recovered = lg.recovered.map(n => (byOld.has(n) && idsOf.get(n).length === 1 ? byOld.get(n) : n)); }
 		// Every record that names one of them by his id: { id or pid, name } anywhere in the save.
 		const seen = new Set([ race.potm, race.totw, lg.awards, lg.career ].filter(Boolean));
 		const walk = o => {
