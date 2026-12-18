@@ -10,13 +10,17 @@
 		// Cards, as the laws have them: reckless (mostly from behind) is a yellow, a second
 		// yellow is a red, and a really bad one from behind is a straight red.
 		// (Keepers are booked but not sent off here: there is no sub to put in goal.)
-		let card = "", red = false;
+		let card = "", red = false, warned = false;
 		const mark = kind => { if (off.team === 0 && off.name && leagueMatch) { matchCards.push({ id: keyOf(off), name: off.name, kind }); } };
 		if (behind && off.role !== "gk" && Math.random() < 0.08) { red = true; card = "Straight red card"; mark("r"); }
-		else if (Math.random() < (how.yellow ?? (behind ? 0.5 : 0.1))) {
-			off.yellow = (off.yellow || 0) + 1;
-			if (off.yellow >= 2 && off.role !== "gk") { red = true; card = "Second yellow, red card"; mark("r2"); }
-			else { card = "Yellow card"; mark("y"); }
+		else {
+			// One draw for the card, as always; the referee may give a close one a word instead the first time (42b).
+			const yo = how.yellow ?? (behind ? 0.5 : 0.1), r = Math.random(), wd = typeof refWord === "function" ? refWord(off, r, yo) : r < yo ? "book" : "";
+			if (wd === "book") {
+				off.yellow = (off.yellow || 0) + 1;
+				if (off.yellow >= 2 && off.role !== "gk") { red = true; card = "Second yellow, red card"; mark("r2"); }
+				else { card = "Yellow card"; mark("y"); }
+			} else if (wd === "warn") { warned = true; }
 		}
 		// A side can't be reduced below the minimum the laws allow (seven in the full game).
 		if (red && team(off.team).length - 1 < (N === 11 ? 7 : 3)) { red = false; card = "Yellow card, last warning"; matchCards = matchCards.filter(c => !((c.id || c.name) === keyOf(off) && c.kind !== "y")); }
@@ -27,7 +31,7 @@
 			serious = Math.random() < (behind ? 0.42 : 0.22) * (rough > 1 ? 1.25 : 1) && !tut && !shoot;
 			noteInjury(vic, rollInjury(serious));
 		}
-		burst(off.x, off.y, card ? card.split(":")[0] : "Foul");
+		burst(off.x, off.y, card ? card.split(":")[0] : warned ? "Last warning" : "Foul");
 		benchReact("foul", { fouled: t, offender: off.team, card: !!card, red });   // the touchline cam: the fouled side's manager lets the referee know
 		if (!how.back) { vic.fall = FALL_T; vic.vx = vic.vy = 0; }   // (brought back after advantage: he is on his feet)
 		ev3d("foul");
@@ -44,13 +48,13 @@
 			setTimeout(() => { caption("Substitution", "sub", np.name, `${opp.short} · off: ${was || "injured"}`, 1); subBoard(1, vic); }, 2600);
 			logEvent(1, "sub", `${np.name} on for ${was || "the injured man"}`);
 		}
-		const extra = [ card ? `${card}${who}.` : `Foul${who}.`, red ? `${off.team === 0 ? "You're" : `${opp.short} are`} down to ${team(off.team).length - 1} men.` : "", hurtText ].filter(Boolean).join(" ");
+		const extra = [ card ? `${card}${who}.` : `Foul${who}.`, warned ? `A last warning for ${off.name || "him"}.` : "", red ? `${off.team === 0 ? "You're" : `${opp.short} are`} down to ${team(off.team).length - 1} men.` : "", hurtText ].filter(Boolean).join(" ");
 		if (card) { logEvent(off.team, red ? "red" : "yellow", `${off.name || "Player"}${red ? ` (${card.toLowerCase()})` : ""}`); }
 		if (card) { caption(red ? (card.startsWith("Second") ? "Second yellow" : "Red card") : "Yellow card", red ? "red" : "yellow", off.name || (off.team === 0 ? "You" : opp.short), `${off.team === 0 ? "You" : opp.short} · ${minuteNow()}'`, off.team); }
 		if (inBox) { logEvent(t, "pen", `Penalty won by ${vic.name || "Player"}`); }
 		// A soft one (obstruction rather than a kick) is an indirect free kick.
 		if (inBox) { awardPenalty(t, vic); } else { awardFreeKick(t, vic, { indirect: !card && !behind && Math.random() < 0.15, spot: how.spot }); }
-		if (red) { sendOff(off, card.startsWith("Second") ? "r2" : "red"); feelNote(off, "red"); } else if (card) { startCardShow(off, "yellow"); feelNote(off, "yel"); }
+		if (red) { sendOff(off, card.startsWith("Second") ? "r2" : "red"); feelNote(off, "red"); } else if (card) { startCardShow(off, "yellow"); feelNote(off, "yel"); } else if (warned) { refWarnShow(off); }
 		if (serious && players.includes(vic)) {
 			// The kick waits for the stretcher.
 			const sp = setPiece, w = freeze;

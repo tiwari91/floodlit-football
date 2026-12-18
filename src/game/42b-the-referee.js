@@ -6,7 +6,7 @@
 	   so no other check is upset by one. A simulated match (bulkSim) never reaches them: it
 	   draws its cards from rates (simEvents, 17). */
 	let refLive = !/[?&]test\b/.test(location.search);
-	const refStats = { adv: 0, back: 0, late: 0 };   // counted for the rate checks in the tests
+	const refStats = { adv: 0, back: 0, late: 0, warn: 0, warnBook: 0 };   // counted for the rate checks in the tests
 	// The signal he is giving: { kind, at (frame), n (frames), x, y (where he points or looks) }.
 	let refSig = null;
 	function refSignal (kind, o = {}) {
@@ -87,6 +87,9 @@
 		if (k <= 0) { return; }
 		if (kind === "adv") {   // play on: both arms out in front, a little up, the way the play goes
 			armTo3(r, k, 0, O(0) * 0.2, 1.8, 0.05); armTo3(r, k, 1, O(1) * 0.2, 1.8, 0.05);
+		} else if (kind === "word") {   // a finger up in front of him (the forearm upright), the other hand on his hip
+			const w = reduceMotion ? 0 : Math.sin(u * 40) * 0.12;
+			armTo3(r, k, 1, O(1) * (0.15 + w), 1.4, 1.75); armTo3(r, k, 0, O(0) * 0.55, -0.15, 1.3);
 		}
 	}
 	// He turns to what he signals: the way play goes, the spot, the man he talks to.
@@ -149,4 +152,27 @@
 		const k = clamp(Math.min(u / 0.1, (1 - u) / 0.15), 0, 1), O = OUT3, b = reduceMotion ? 0 : Math.sin(u * 30) * 0.08;
 		r.sh[1].rotation.x = lerp3(r.sh[1].rotation.x, O(1) * 0.25, k); r.sh[1].rotation.z = lerp3(r.sh[1].rotation.z, 2.85 + b, k); r.el[1].rotation.z = lerp3(r.el[1].rotation.z, 0.15, k);
 		if (p.apRun) { r.sh[0].rotation.x = lerp3(r.sh[0].rotation.x, O(0) * 1.1, k); r.sh[0].rotation.z = lerp3(r.sh[0].rotation.z, 0.7, k); r.el[0].rotation.z = lerp3(r.el[0].rotation.z, 0.5, k); }
+	}
+
+	// A word before the card. A foul that only just misses a yellow (the card's draw within WORD_BAND of its odds), the
+	// first time for that man, gets a word instead: the referee calls him over, a finger up, "last warning". The next
+	// such foul from him is a yellow. WORD_K takes a little off the plain yellow's odds so that the card rate stays
+	// about where it was (a second word is rare: measured with tests/ref-rate.mjs). The same one draw for the card as
+	// before, so with refLive off nothing changes.
+	const WORD_K = 0.99, WORD_BAND = 0.6;
+	function refWord (off, r, yo) {
+		if (!refLive || bulkSim || yo >= 1 || yo <= 0 || off.role === "gk") { return r < yo ? "book" : ""; }
+		if (r < yo * WORD_K) { return "book"; }
+		if (r >= yo * (WORD_K + WORD_BAND)) { return ""; }
+		if (off.warned) { refStats.warnBook++; return "book"; }
+		off.warned = true; refStats.warn++;
+		return "warn";
+	}
+	// The word itself: the referee goes to him (as he does to show a card, 42) with his finger up; the man nods, a
+	// hand raised (his sorry, 41).
+	function refWarnShow (p) {
+		if (bulkSim || !p) { return; }
+		cardShow = { p, kind: "word", red: false, t: 0, dur: 110 };
+		p.sorry = 60;
+		refSignal("word", { n: 110, x: p.x, y: p.y });
 	}

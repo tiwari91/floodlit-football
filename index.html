@@ -15615,13 +15615,17 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		// Cards, as the laws have them: reckless (mostly from behind) is a yellow, a second
 		// yellow is a red, and a really bad one from behind is a straight red.
 		// (Keepers are booked but not sent off here: there is no sub to put in goal.)
-		let card = "", red = false;
+		let card = "", red = false, warned = false;
 		const mark = kind => { if (off.team === 0 && off.name && leagueMatch) { matchCards.push({ id: keyOf(off), name: off.name, kind }); } };
 		if (behind && off.role !== "gk" && Math.random() < 0.08) { red = true; card = "Straight red card"; mark("r"); }
-		else if (Math.random() < (how.yellow ?? (behind ? 0.5 : 0.1))) {
-			off.yellow = (off.yellow || 0) + 1;
-			if (off.yellow >= 2 && off.role !== "gk") { red = true; card = "Second yellow, red card"; mark("r2"); }
-			else { card = "Yellow card"; mark("y"); }
+		else {
+			// One draw for the card, as always; the referee may give a close one a word instead the first time (42b).
+			const yo = how.yellow ?? (behind ? 0.5 : 0.1), r = Math.random(), wd = typeof refWord === "function" ? refWord(off, r, yo) : r < yo ? "book" : "";
+			if (wd === "book") {
+				off.yellow = (off.yellow || 0) + 1;
+				if (off.yellow >= 2 && off.role !== "gk") { red = true; card = "Second yellow, red card"; mark("r2"); }
+				else { card = "Yellow card"; mark("y"); }
+			} else if (wd === "warn") { warned = true; }
 		}
 		// A side can't be reduced below the minimum the laws allow (seven in the full game).
 		if (red && team(off.team).length - 1 < (N === 11 ? 7 : 3)) { red = false; card = "Yellow card, last warning"; matchCards = matchCards.filter(c => !((c.id || c.name) === keyOf(off) && c.kind !== "y")); }
@@ -15632,7 +15636,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			serious = Math.random() < (behind ? 0.42 : 0.22) * (rough > 1 ? 1.25 : 1) && !tut && !shoot;
 			noteInjury(vic, rollInjury(serious));
 		}
-		burst(off.x, off.y, card ? card.split(":")[0] : "Foul");
+		burst(off.x, off.y, card ? card.split(":")[0] : warned ? "Last warning" : "Foul");
 		benchReact("foul", { fouled: t, offender: off.team, card: !!card, red });   // the touchline cam: the fouled side's manager lets the referee know
 		if (!how.back) { vic.fall = FALL_T; vic.vx = vic.vy = 0; }   // (brought back after advantage: he is on his feet)
 		ev3d("foul");
@@ -15649,13 +15653,13 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			setTimeout(() => { caption("Substitution", "sub", np.name, `${opp.short} · off: ${was || "injured"}`, 1); subBoard(1, vic); }, 2600);
 			logEvent(1, "sub", `${np.name} on for ${was || "the injured man"}`);
 		}
-		const extra = [ card ? `${card}${who}.` : `Foul${who}.`, red ? `${off.team === 0 ? "You're" : `${opp.short} are`} down to ${team(off.team).length - 1} men.` : "", hurtText ].filter(Boolean).join(" ");
+		const extra = [ card ? `${card}${who}.` : `Foul${who}.`, warned ? `A last warning for ${off.name || "him"}.` : "", red ? `${off.team === 0 ? "You're" : `${opp.short} are`} down to ${team(off.team).length - 1} men.` : "", hurtText ].filter(Boolean).join(" ");
 		if (card) { logEvent(off.team, red ? "red" : "yellow", `${off.name || "Player"}${red ? ` (${card.toLowerCase()})` : ""}`); }
 		if (card) { caption(red ? (card.startsWith("Second") ? "Second yellow" : "Red card") : "Yellow card", red ? "red" : "yellow", off.name || (off.team === 0 ? "You" : opp.short), `${off.team === 0 ? "You" : opp.short} · ${minuteNow()}'`, off.team); }
 		if (inBox) { logEvent(t, "pen", `Penalty won by ${vic.name || "Player"}`); }
 		// A soft one (obstruction rather than a kick) is an indirect free kick.
 		if (inBox) { awardPenalty(t, vic); } else { awardFreeKick(t, vic, { indirect: !card && !behind && Math.random() < 0.15, spot: how.spot }); }
-		if (red) { sendOff(off, card.startsWith("Second") ? "r2" : "red"); feelNote(off, "red"); } else if (card) { startCardShow(off, "yellow"); feelNote(off, "yel"); }
+		if (red) { sendOff(off, card.startsWith("Second") ? "r2" : "red"); feelNote(off, "red"); } else if (card) { startCardShow(off, "yellow"); feelNote(off, "yel"); } else if (warned) { refWarnShow(off); }
 		if (serious && players.includes(vic)) {
 			// The kick waits for the stretcher.
 			const sp = setPiece, w = freeze;
@@ -28021,7 +28025,7 @@ function blockTry3 (p, dir, m) {
 			pose3D(rig, o, WX(o.x), o.y, WD(o.dir), 0, 0);
 			if (o.stageY) { rig.root.position.y += o.stageY; }
 			F.rigOf.set(o, rig);
-			if (k === 0 && cs && !o.cerP) {
+			if (k === 0 && cs && cs.kind !== "word" && !o.cerP) {
 				// Referee holds the yellow or red card high in his right hand; on a red card, left arm points to the tunnel!
 				const showNow = cs.t > 8;
 				if (showNow) {
@@ -28031,7 +28035,7 @@ function blockTry3 (p, dir, m) {
 					}
 				}
 			}
-			if (k === 0 && !cs && !o.cerP) { refPose3D(rig); }   // his signals: advantage, the spot, a word (42b)
+			if (k === 0 && (!cs || cs.kind === "word") && !o.cerP) { refPose3D(rig); }   // his signals: advantage, the spot, a word (42b)
 			if (k > 0 && !o.cerP) {   // (at a trophy ceremony the second official has no flag: his hands are the ceremony's)
 				// The flag hand: down by his side and a little forward, or up for a call (and waved).
 				const up = flagCall && flagCall.k === k ? flagCall : null, wave = reduceMotion || !up ? 0 : Math.sin(frame * 0.5) * 0.25;
@@ -28040,7 +28044,7 @@ function blockTry3 (p, dir, m) {
 				else { rig.sh[1].rotation.z = -0.35; rig.sh[1].rotation.x = 0.3; rig.el[1].rotation.z = 0.3; rig.ha[1].rotation.z = -0.55; }
 			}
 			commitFigure3D(rig, o.look, rk, null);
-			if (k === 0 && cs && cs.t > 8 && !o.cerP && F.refCard) {
+			if (k === 0 && cs && cs.kind !== "word" && cs.t > 8 && !o.cerP && F.refCard) {
 				const isRedNow = cs.kind === "red" || (cs.kind === "r2" && cs.t > 36);
 				F.refCard.material.color.setHex(isRedNow ? 0xe53935 : 0xf7d02c);
 				F.V.set(0, 1.5, 0).applyMatrix4(rig.ha[1].matrixWorld);
@@ -28081,7 +28085,7 @@ function blockTry3 (p, dir, m) {
 	   so no other check is upset by one. A simulated match (bulkSim) never reaches them: it
 	   draws its cards from rates (simEvents, 17). */
 	let refLive = !/[?&]test\b/.test(location.search);
-	const refStats = { adv: 0, back: 0, late: 0 };   // counted for the rate checks in the tests
+	const refStats = { adv: 0, back: 0, late: 0, warn: 0, warnBook: 0 };   // counted for the rate checks in the tests
 	// The signal he is giving: { kind, at (frame), n (frames), x, y (where he points or looks) }.
 	let refSig = null;
 	function refSignal (kind, o = {}) {
@@ -28162,6 +28166,9 @@ function blockTry3 (p, dir, m) {
 		if (k <= 0) { return; }
 		if (kind === "adv") {   // play on: both arms out in front, a little up, the way the play goes
 			armTo3(r, k, 0, O(0) * 0.2, 1.8, 0.05); armTo3(r, k, 1, O(1) * 0.2, 1.8, 0.05);
+		} else if (kind === "word") {   // a finger up in front of him (the forearm upright), the other hand on his hip
+			const w = reduceMotion ? 0 : Math.sin(u * 40) * 0.12;
+			armTo3(r, k, 1, O(1) * (0.15 + w), 1.4, 1.75); armTo3(r, k, 0, O(0) * 0.55, -0.15, 1.3);
 		}
 	}
 	// He turns to what he signals: the way play goes, the spot, the man he talks to.
@@ -28224,6 +28231,29 @@ function blockTry3 (p, dir, m) {
 		const k = clamp(Math.min(u / 0.1, (1 - u) / 0.15), 0, 1), O = OUT3, b = reduceMotion ? 0 : Math.sin(u * 30) * 0.08;
 		r.sh[1].rotation.x = lerp3(r.sh[1].rotation.x, O(1) * 0.25, k); r.sh[1].rotation.z = lerp3(r.sh[1].rotation.z, 2.85 + b, k); r.el[1].rotation.z = lerp3(r.el[1].rotation.z, 0.15, k);
 		if (p.apRun) { r.sh[0].rotation.x = lerp3(r.sh[0].rotation.x, O(0) * 1.1, k); r.sh[0].rotation.z = lerp3(r.sh[0].rotation.z, 0.7, k); r.el[0].rotation.z = lerp3(r.el[0].rotation.z, 0.5, k); }
+	}
+
+	// A word before the card. A foul that only just misses a yellow (the card's draw within WORD_BAND of its odds), the
+	// first time for that man, gets a word instead: the referee calls him over, a finger up, "last warning". The next
+	// such foul from him is a yellow. WORD_K takes a little off the plain yellow's odds so that the card rate stays
+	// about where it was (a second word is rare: measured with tests/ref-rate.mjs). The same one draw for the card as
+	// before, so with refLive off nothing changes.
+	const WORD_K = 0.99, WORD_BAND = 0.6;
+	function refWord (off, r, yo) {
+		if (!refLive || bulkSim || yo >= 1 || yo <= 0 || off.role === "gk") { return r < yo ? "book" : ""; }
+		if (r < yo * WORD_K) { return "book"; }
+		if (r >= yo * (WORD_K + WORD_BAND)) { return ""; }
+		if (off.warned) { refStats.warnBook++; return "book"; }
+		off.warned = true; refStats.warn++;
+		return "warn";
+	}
+	// The word itself: the referee goes to him (as he does to show a card, 42) with his finger up; the man nods, a
+	// hand raised (his sorry, 41).
+	function refWarnShow (p) {
+		if (bulkSim || !p) { return; }
+		cardShow = { p, kind: "word", red: false, t: 0, dur: 110 };
+		p.sorry = 60;
+		refSignal("word", { n: 110, x: p.x, y: p.y });
 	}
 	/* ---------- the crowd in 3D ----------
 	   Every seat a fan, as instances of one shape per level of detail whose vertices are tagged by

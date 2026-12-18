@@ -163,6 +163,28 @@ const run = await page.evaluate(async () => {
 });
 check("a hot-head runs at the referee at a stoppage; the calm ones stay put; nobody moves in the match itself", run.n >= 2 && run.run[0] && !run.run[1] && run.moved[0] > 20 && run.moved[1] < 3 && run.toRef[1] < run.toRef[0] - 20 && run.still, JSON.stringify(run));
 
+// R2 a word before the card: a foul that only just misses a yellow gets a word the first time, a yellow the second.
+const word = await page.evaluate(() => {
+	const F = window.__ff, out = [];
+	F.refLive = true;
+	const foul = (pick, v) => { const s = window.__refSetup(0, { deep: -0.15 }), off = pick(s); const y0 = off.yellow || 0; window.__fixed(v, () => F.commitFoul(off, s.car, false)); const S = F.refSig; out.push({ name: off.name, yellow: (off.yellow || 0) - y0, warned: !!off.warned, sig: S && S.kind, set: F.setPiece && F.setPiece.kind }); return off; };
+	const close = 0.1 * 0.94 + 0.01, clear = 0.3;   // the card's odds for an ordinary foul are 0.1
+	const a = foul(s => s.off, close);
+	foul(() => a, close);
+	const b = foul(s => F.outfield(1).find(p => p !== a && p.role === "def"), clear);
+	foul(() => b, clear);
+	F.refLive = false;
+	return { out, stats: { warn: F.refStats.warn, warnBook: F.refStats.warnBook } };
+});
+check("a close one, his first: no card, a last warning (the referee calls him over), and the free kick", word.out[0].yellow === 0 && word.out[0].warned && word.out[0].sig === "word" && word.out[0].set === "free", JSON.stringify(word));
+check("the second close one from the same man is a yellow; a clear non-booking foul is never a warning", word.out[1].yellow === 1 && word.out[2].yellow === 0 && !word.out[2].warned && !word.out[3].warned && word.stats.warn >= 1 && word.stats.warnBook >= 1, JSON.stringify(word));
+const fing = await page.evaluate(() => {
+	const F = window.__ff, W = n => n.getWorldPosition(n.position.clone()), r = F.refProbe("word", 0.5), inv = r.root.matrixWorld.clone().invert(), L = n => W(n).applyMatrix4(inv);
+	const h = L(r.ha[1]), sh = L(r.sh[1]), el = L(r.el[1]), ch = L(r.chest);
+	return { up: +(h.y - sh.y).toFixed(1), fore: +((h.y - el.y) / h.distanceTo(el)).toFixed(2), ahead: +(h.x - ch.x).toFixed(1) };
+});
+check("the word on the rig: his right forearm upright in front of him, the finger above his shoulder", fing.up > 2 && fing.fore > 0.8 && fing.ahead > 4, JSON.stringify(fing));
+
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close(); server.stop();
 process.exit(done() ? 1 : 0);

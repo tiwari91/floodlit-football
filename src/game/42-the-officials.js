@@ -292,7 +292,7 @@
 			pose3D(rig, o, WX(o.x), o.y, WD(o.dir), 0, 0);
 			if (o.stageY) { rig.root.position.y += o.stageY; }
 			F.rigOf.set(o, rig);
-			if (k === 0 && cs && !o.cerP) {
+			if (k === 0 && cs && cs.kind !== "word" && !o.cerP) {
 				// Referee holds the yellow or red card high in his right hand; on a red card, left arm points to the tunnel!
 				const showNow = cs.t > 8;
 				if (showNow) {
@@ -302,7 +302,7 @@
 					}
 				}
 			}
-			if (k === 0 && !cs && !o.cerP) { refPose3D(rig); }   // his signals: advantage, the spot, a word (42b)
+			if (k === 0 && (!cs || cs.kind === "word") && !o.cerP) { refPose3D(rig); }   // his signals: advantage, the spot, a word (42b)
 			if (k > 0 && !o.cerP) {   // (at a trophy ceremony the second official has no flag: his hands are the ceremony's)
 				// The flag hand: down by his side and a little forward, or up for a call (and waved).
 				const up = flagCall && flagCall.k === k ? flagCall : null, wave = reduceMotion || !up ? 0 : Math.sin(frame * 0.5) * 0.25;
@@ -311,7 +311,7 @@
 				else { rig.sh[1].rotation.z = -0.35; rig.sh[1].rotation.x = 0.3; rig.el[1].rotation.z = 0.3; rig.ha[1].rotation.z = -0.55; }
 			}
 			commitFigure3D(rig, o.look, rk, null);
-			if (k === 0 && cs && cs.t > 8 && !o.cerP && F.refCard) {
+			if (k === 0 && cs && cs.kind !== "word" && cs.t > 8 && !o.cerP && F.refCard) {
 				const isRedNow = cs.kind === "red" || (cs.kind === "r2" && cs.t > 36);
 				F.refCard.material.color.setHex(isRedNow ? 0xe53935 : 0xf7d02c);
 				F.V.set(0, 1.5, 0).applyMatrix4(rig.ha[1].matrixWorld);
