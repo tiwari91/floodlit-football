@@ -161,6 +161,38 @@ check("diving is off in the test mode until a check turns it on; mostly even a t
 check("he goes down without a touch: the referee waves play on, the ball runs loose", dv.wave.fall && dv.wave.loose && dv.wave.sig === "adv" && !dv.wave.sp, JSON.stringify(dv.wave));
 check("or books him for simulation: an indirect free kick to the defenders", dv.book.log.length === 1 && /simulation/.test(dv.book.log[0]) && dv.book.sp && dv.book.sp.kind === "free" && dv.book.sp.team === 0 && dv.book.sp.ind, JSON.stringify(dv.book));
 
+// P7. Full time: half of the losers drop to the grass, two pairs swap shirts, and both sides go to applaud their own
+// fans (the home side the near stand, the visitors their corner of the away end) before the tunnel.
+const ft = await page.evaluate(() => {
+	const F = window.__ff, out = {};
+	F.autoPilot = true; F.hold = true; F.calm();
+	F.timeLeft = 3; F.halfDone = true;
+	for (let i = 0; i < 20000 && F.state !== "full"; i++) { if (F.state === "half") { document.getElementById("ovButton").click(); } F.step(1); }
+	out.state = F.state;
+	F.score[0] = 0; F.score[1] = 1; F.startTunnelWalk("full");
+	out.plan = { ...F.pl5.ft };
+	const W = F.ftWalk, sawSit = new Set(), sawShirt = new Set(), atFans = [ new Set(), new Set() ], gone = new Set();
+	const sw = F.endsSwapped(), home = F.homeSide;
+	for (let i = 0; i < 2500 && F.tunnelWalkActive(); i++) {
+		F.step(1);
+		for (const p of F.players) {
+			const r = W.roles.get(p);
+			if (p.ftPose === "sit" || p.ftPose === "lie") { sawSit.add(p); }
+			if (p.celebK === 6 && p.celebA > 0.5) { sawShirt.add(p); }
+			if (r && r.ft === "clap") { atFans[p.team].add(p); if (r.hold === 60) { (out["fan" + p.team] = out["fan" + p.team] || []).push([ Math.round(p.x), Math.round(p.y) ]); } }
+			if (p.tunnelGone) { gone.add(p); }
+		}
+	}
+	out.sit = [ ...sawSit ].map(p => p.team); out.shirt = [ ...sawShirt ].map(p => p.team);
+	out.fans = atFans.map(s => s.size); out.gone = gone.size; out.n = F.players.length; out.applaud = F.pl5.applaud || 0; out.sw = sw; out.home = home; out.FW = F.FW; out.FH = F.FH;
+	return out;
+});
+const awayEnd = ft.sw ? x => x < ft.FW * 0.25 : x => x > ft.FW * 0.75, away = 1 - ft.home;
+check("full time: half the losers drop to the grass (and only they)", ft.state === "full" && ft.plan.grass >= 3 && ft.sit.length >= 3 && ft.sit.every(t => t === 0), JSON.stringify(ft));
+check("two pairs swap shirts, one of each side in each (the shirt up over the head)", ft.plan.pairs === 2 && ft.shirt.filter(t => t === 0).length === 2 && ft.shirt.filter(t => t === 1).length === 2, JSON.stringify(ft));
+check("both sides applaud their own fans: the home side at the near stand, the visitors at their end", ft.fans[0] >= 6 && ft.fans[1] >= 6 && ft["fan" + ft.home].every(f => f[1] > ft.FH * 0.85) && ft["fan" + away].every(f => awayEnd(f[0])), JSON.stringify(ft));
+check("then into the tunnel, everyone", ft.gone === ft.n, JSON.stringify(ft));
+
 // None of the drawing changes a match: the same seed, the same match (score, ball, log), with it on or left out. A
 // held clock and a seeded Math.random (as crowd.mjs does); the match runs on autopilot.
 const SEEDED = s0 => {

@@ -162,6 +162,7 @@
 		const uc = plU(p.plClap, PL_CLAP_N);
 		if (uc >= 0 && uc < 1) { clap3(r, plEnv(uc, 0.12, 0.2), frame * 0.3); r.neck.rotation.z += 0.12 * plEnv(uc, 0.12, 0.2); }
 		if (state === "goal") { celebPose3(r, p); }
+		if (p.ftPose) { ftPose3(r, p); }
 	}
 
 	// Time-wasting late on. In the last ten minutes the side ahead takes its time over its throw-ins, goal kicks and free
@@ -244,3 +245,98 @@
 	}
 	// Each frame (update, 27).
 	function plTick () { diveCheck(); }
+
+	// Full time (the walk off, 27, before any trophy ceremony, 44a, which has the pitch to itself). The side that lost:
+	// half of them drop to the grass and sit there a while, knees up, head down (a couple lie back). Two pairs swap
+	// shirts: one of each side meets the man of the other side nearest him, an arm round him, the shirt pulled up over
+	// his head and handed over. Then both sides walk over to their own fans and applaud them (the home side to the near
+	// stand in their half, the visitors to their corner of the away end, 43b) before the tunnel. Winners do as before
+	// (to the near stand, celebrating); the visitors, winners or not, go to their own end. Drawing only: the match is over.
+	const FT_LIMIT = 2400;   // (frames: the walk off's own limit is 900, too short for all this)
+	function fullTimePlan (W) {
+		if (plOff || !W || W.kind !== "full") { return; }
+		W.limit = FT_LIMIT;
+		const sw = endsSwapped(), awayX = sw ? 60 : FW - 60, AB = G3 && G3.awayBlock, awayY = AB ? clamp((AB.z0 + AB.z1) / 2, 60, FH - 60) : FH / 2;
+		const fansAt = (p, idx) => (p.team === homeSide ? [ clamp(FW / 2 + ((idx % 7) - 3) * 75, 90, FW - 90), FH - 30 - (idx % 3) * 14 ] : [ awayX + (sw ? 1 : -1) * (idx % 3) * 16, clamp(awayY + ((idx % 6) - 2.5) * 30, 40, FH - 40) ]);
+		const used = new Set();
+		let pairs = 0;
+		players.forEach((p, idx) => {
+			const r = W.roles.get(p);
+			if (!r) { return; }
+			[ r.fanX, r.fanY ] = fansAt(p, idx);
+			if (r.mood === "celeb" && p.team === homeSide) { r.crowdX = r.fanX; r.crowdY = r.fanY; return; }   // the home side's winners: to their fans, as before
+			const lost = r.mood === "disappointed";
+			r.ft = lost && idx % 2 === 0 ? "grass" : "fans"; r.hold = 0; r.ftLie = lost && idx % 4 === 0;
+			r.stage = "ft";
+		});
+		// Two shirt swaps: an outfield man of each side with the nearest of the other.
+		for (const p of players) {
+			if (pairs >= 2) { break; }
+			if (p.team !== 0 || p.role === "gk" || used.has(p)) { continue; }
+			let q = null, qd = 1e9;
+			for (const m of players) { if (m.team === 1 && m.role !== "gk" && !used.has(m)) { const d = dist(m, p); if (d < qd) { qd = d; q = m; } } }
+			if (!q || qd > 400) { continue; }
+			const a = W.roles.get(p), b = W.roles.get(q);
+			if (!a || !b) { continue; }
+			used.add(p); used.add(q); pairs++;
+			const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
+			for (const [ r, o, s ] of [ [ a, q, -1 ], [ b, p, 1 ] ]) { r.stage = "ft"; r.ft = "swap"; r.mate = o; r.mx = mx + s * 9; r.my = my; r.hold = 0; }
+		}
+		pl5.ft = { pairs, grass: [ ...W.roles.values() ].filter(r => r.ft === "grass").length };
+	}
+	const FTS = { x: 0, y: 0, s: 0 };   // (one object, reused)
+	// Each frame of the walk off for a man in one of these stages: where he heads and how fast; null when he is done
+	// with them (on to the tunnel).
+	function fullTimeStep (p, r) {
+		if (r.stage !== "ft") { return null; }
+		r.hold++;
+		FTS.x = p.x; FTS.y = p.y; FTS.s = 0;
+		p.ftPose = "";
+		if (r.ft === "grass") {
+			p.vx *= 0.8; p.vy *= 0.8; p.ftPose = r.ftLie ? "lie" : "sit"; p.sulk = Math.min(1, (p.sulk || 0) + 0.05);
+			if (r.hold > 200) { r.ft = "fans"; r.hold = 0; p.ftPose = ""; }
+		} else if (r.ft === "swap") {
+			const d = Math.hypot(r.mx - p.x, r.my - p.y);
+			if (r.met === undefined && d > 6 && r.hold < 240) { FTS.x = r.mx; FTS.y = r.my; FTS.s = BASE_SPD * 0.45; }
+			else {
+				if (r.met === undefined) { r.met = r.hold; }
+				const h = r.hold - r.met;
+				p.vx *= 0.8; p.vy *= 0.8;
+				if (r.mate) { p.dir = turnToward(p.dir, Math.atan2(r.mate.y - p.y, r.mate.x - p.x), 0.15); }
+				p.hug = h < 50 ? Math.min(0.9, (p.hug || 0) + 0.06) : Math.max(0, (p.hug || 0) - 0.08);   // an arm round him
+				if (h >= 55 && h < 120) { p.celebA = 1; p.celebK = 6; } else { p.celebK = 0; p.celebA = Math.max(0, (p.celebA || 0) - 0.1); }   // the shirt up over his head
+				p.ftPose = h >= 120 && h < 170 ? "give" : "";   // and handed over
+				if (h >= 170) { r.ft = "fans"; r.hold = 0; p.ftPose = ""; p.hug = 0; if (r.mate && p.team === 0) { pl5.swapped = (pl5.swapped || 0) + 1; } }
+			}
+		} else if (r.ft === "fans") {
+			FTS.x = r.fanX; FTS.y = r.fanY; FTS.s = BASE_SPD * 0.8;   // (a jog: the visitors' end is a long way)
+			p.sulk = Math.max(0, (p.sulk || 0) - 0.02); p.kneel = Math.max(0, (p.kneel || 0) - 0.08);
+			if (Math.hypot(r.fanX - p.x, r.fanY - p.y) < 22 || r.hold > 900) { r.ft = "clap"; r.hold = 0; }
+		} else if (r.ft === "clap") {
+			p.vx *= 0.8; p.vy *= 0.8;
+			const ax = p.team === homeSide ? p.x : (endsSwapped() ? -100 : FW + 100), ay = p.team === homeSide ? FH + 100 : r.fanY;
+			p.dir = turnToward(p.dir, Math.atan2(ay - p.y, ax - p.x), 0.12);
+			p.celebA = Math.min(0.85, (p.celebA || 0) + 0.05); p.celebK = 16;   // applauding them (41)
+			if (r.hold > 150 + (r.delay % 40)) { r.stage = "tunnel"; r.ft = ""; r.delay = 0; r.mood = "applaud";   /* (then off at a walk, clapping) */ pl5.applaud = (pl5.applaud || 0) + 1; }
+		}
+		return FTS;
+	}
+	// The poses the walk off has no figure pose for: sitting on the grass, knees up and forearms on them, head down, or
+	// lying back; and the shirt held out to the other man.
+	function ftPose3 (r, p) {
+		const k = p.ftPose;
+		if (!k || !tunnelWalkActive()) { return; }
+		if (k === "sit" || k === "lie") {
+			r.hips.position.y = 2.6;
+			for (let i = 0; i < 2; i++) { r.hip[i].rotation.z = 1.35; r.kn[i].rotation.z = -1.7; r.an[i].rotation.z = 0.5; r.hip[i].rotation.x = OUT3(i) * 0.12; }
+			if (k === "sit") {
+				r.spine.rotation.z = -0.35; r.neck.rotation.z = -0.5;
+				for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = 1.0; r.sh[i].rotation.x = OUT3(i) * 0.25; r.el[i].rotation.z = 0.6; }
+			} else {
+				r.spine.rotation.z = 1.25; r.neck.rotation.z = -0.3;   // flat on his back, staring at the sky
+				for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = 2.6; r.sh[i].rotation.x = OUT3(i) * 0.9; r.el[i].rotation.z = 0.3; }
+			}
+		} else if (k === "give") {
+			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = 1.35; r.sh[i].rotation.x = -OUT3(i) * 0.1; r.el[i].rotation.z = 0.35; }
+		}
+	}

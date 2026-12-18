@@ -1170,6 +1170,7 @@
 			roles.set(p, { mood, stage: kind === "full" && isWin ? "crowd" : slump ? "slump" : "tunnel", crowdX, crowdY, hold: 0, delay, style, gone: false });
 		});
 		tunnelWalk = { kind, t: 0, winner, done: false, roles };
+		if (typeof fullTimePlan === "function") { fullTimePlan(tunnelWalk); }   // full time: down on the grass, shirts swapped, applause for their fans (45e)
 		if (kind === "full" && winner === homeSide) { roar(0.55); }
 	}
 	function stepTunnelWalk () {
@@ -1184,7 +1185,8 @@
 			if (p.jump > 0) { p.jump--; }
 			if (p.headHands > 0) { p.headHands--; }
 			let tx = TUNNEL_X, ty = TUNNEL_Y, spd = BASE_SPD * 0.42;
-			if (r.stage === "crowd") {
+			const ft = typeof fullTimeStep === "function" ? fullTimeStep(p, r) : null;   // (45e)
+			if (ft) { tx = ft.x; ty = ft.y; spd = ft.s; } else if (r.stage === "crowd") {
 				tx = r.crowdX; ty = r.crowdY; spd = BASE_SPD * 0.72;
 				p.celebA = Math.min(1, (p.celebA || 0) + 0.05);
 				p.celebK = r.style;
@@ -1255,7 +1257,7 @@
 				p.vx = 0; p.vy = 0;
 			}
 		}
-		if (remain === 0 || W.t > 900) { W.done = true; }
+		if (remain === 0 || W.t > (W.limit || 900)) { W.done = true; }
 	}
 
 	function goalScored (scorer) {
