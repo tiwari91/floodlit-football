@@ -54,21 +54,45 @@ check("lunge: hips down, the front foot well ahead of the back one", st.lunge.dr
 // A change: the first man still warming up runs along the touchline to his manager, gets his word, goes to the line.
 const call = await page.evaluate(() => {
 	const F = window.__ff, m = F.staff3[0].mgr, out = {};
+	F.tlcLast = -1e9;
 	out.called = F.warmCall(0, { pos: "fwd", diff: -1, min: 70 });
+	out.fwdBehind = F.SUB_LINES.fwd.behind;
 	out.left = F.warmLeft3(0);
 	const q = F.warm3[0].find(w => w.call), x0 = q.x;
 	let arrived = -1, gone = -1, maxV = 0, g = "";
 	for (let i = 0; i < 1500 && gone < 0; i++) {
 		F.warmTick3(1); maxV = Math.max(maxV, Math.hypot(q.vx, q.vy));
-		if (arrived < 0 && q.call && q.call.at >= 0) { arrived = i; g = F.staff3[0].g; out.byMgr = +Math.hypot(q.x - m.x, q.y - m.y).toFixed(1); }
+		if (arrived < 0 && q.call && q.call.at >= 0) { arrived = i; g = F.staff3[0].g; out.tlc = F.tlc && { pose: F.tlc.pose, team: F.tlc.team, line: F.tlc.line }; out.byMgr = +Math.hypot(q.x - m.x, q.y - m.y).toFixed(1); }
 		if (q.gone) { gone = i; }
 	}
 	Object.assign(out, { arrived, gone, g, maxV: +maxV.toFixed(2), moved: +Math.abs(q.x - x0).toFixed(0), leftAfter: F.warmLeft3(0), talk: F.WARM_TALK3 });
 	return out;
 });
 check("a change calls one of the group: two left warming up", call.called && call.left === 2 && call.leftAfter === 2, JSON.stringify(call));
-check("he runs (a sprint) back to his manager, who points him at the pitch", call.arrived > 0 && call.maxV > 2.5 && call.byMgr < 16 && call.g === "point", JSON.stringify(call));
+check("he runs (a sprint) back to his manager, who puts an arm round him and points at the pitch", call.arrived > 0 && call.maxV > 2.5 && call.byMgr < 16 && call.g === "instruct", JSON.stringify(call));
+check("the touchline cam cuts to it, with what he is told (a forward, one down: go and get a goal)", call.tlc && call.tlc.pose === "instruct" && call.tlc.team === 0 && call.fwdBehind.includes(call.tlc.line), JSON.stringify(call));
 check("after a word he goes to the line and is on", call.gone > call.arrived + call.talk * 60 * 0.9, JSON.stringify(call));
+// What the manager says varies by the man's position and the score; the arm round him and the point, on the rig.
+const ins = await page.evaluate(() => {
+	const F = window.__ff, L = F.SUB_LINES, out = {};
+	const all = o => [ ...o.ahead, ...o.level, ...o.behind ];
+	out.byScore = Object.keys(L).every(k => !L[k].ahead.some(x => L[k].behind.includes(x)) && !L[k].level.some(x => L[k].ahead.includes(x) || L[k].behind.includes(x)));
+	out.byPos = Object.keys(L).every(a => Object.keys(L).every(b => a === b || !all(L[a]).some(x => all(L[b]).includes(x))));
+	out.picks = [ F.subLine("fwd", -1, 0), F.subLine("fwd", -1, 1), F.subLine("def", 1, 0), F.subLine("mid", 0, 0), F.subLine("fwd", 0, 0), F.subLine("keeper?", 0, 0) ];
+	const W = n => n.getWorldPosition(n.position.clone());
+	const M = r => { const inv = r.root.matrixWorld.clone().invert(), Lc = n => W(n).applyMatrix4(inv), hd = Lc(r.head), ch = Lc(r.chest);
+		return [ 0, 1 ].map(k => { const sg = Math.sign(Lc(r.sh[k]).z) || 1, h = Lc(r.ha[k]), sh = Lc(r.sh[k]); return { hx: +(h.x - ch.x).toFixed(1), hy: +(h.y - hd.y).toFixed(1), hout: +(h.z * sg - Math.abs(sh.z)).toFixed(1), shy: +(h.y - sh.y).toFixed(1) }; }); };
+	out.a0 = M(F.staffProbe("instruct", { ph: 0.3, arm: 0 })); out.a1 = M(F.staffProbe("instruct", { ph: 0.3, arm: 1 }));
+	// With nobody warming up (first half) the manager gives his word at once, from the dugout, and the cam still cuts to it.
+	F.halfDone = false; F.tlcLast = -1e9; F.subCalled(1, { pos: "def", diff: 1 });
+	out.now = F.tlc && { pose: F.tlc.pose, team: F.tlc.team, line: F.tlc.line }; out.defAhead = L.def.ahead; out.g1 = F.staff3[1].g;
+	F.halfDone = true;
+	return out;
+});
+check("the instruction depends on the score (ahead, level, behind each their own) and on his position", ins.byScore && ins.byPos && ins.picks[0] !== ins.picks[2] && ins.picks[4] !== ins.picks[0] && ins.picks[5].length > 0, JSON.stringify(ins.picks));
+const round = (a, k) => a[k].hout > 5 && Math.abs(a[k].shy) < 9, point = (a, k) => a[k].hx > 9 && Math.abs(a[k].hy) < 10;
+check("on the rig: one arm out round a man's shoulders at shoulder height, the other pointing ahead (either way round)", round(ins.a0, 0) && point(ins.a0, 1) && round(ins.a1, 1) && point(ins.a1, 0), JSON.stringify({ a0: ins.a0, a1: ins.a1 }));
+check("nobody warming up: the word is given at once, and the cam shows it (a defender sent on to see a lead out)", ins.now && ins.now.pose === "instruct" && ins.now.team === 1 && ins.defAhead.includes(ins.now.line) && ins.g1 === "point", JSON.stringify(ins));
 // Out of changes: nobody left warming up. A real change in the second half calls the next man.
 const real = await page.evaluate(() => {
 	const F = window.__ff, was = F.subsLeft, before = F.warmLeft3(0);

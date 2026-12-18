@@ -11,7 +11,7 @@
 		staffReact(kind, o);
 		if (bulkSim || mode === "tutorial" || mode === "corners" || shoot || coarse || state === "intro") { return; }
 		const now = performance.now();
-		if (now - tlcLast < (o.card ? TLC_CARD_GAP : TLC_GAP)) { return; }   // a run of fouls doesn't keep cutting away; a card nearly always does
+		if (now - tlcLast < (o.card || kind === "sub" ? TLC_CARD_GAP : TLC_GAP)) { return; }   // a run of fouls doesn't keep cutting away; a card or a change nearly always does
 		if (kind === "foul" && !o.card && Math.random() < 0.5) { return; }   // not every ordinary foul
 		const seed = Math.floor(now / 7);
 		let team, pose, line;
@@ -25,11 +25,29 @@
 		} else if (kind === "near") {
 			team = o.team; pose = "anguish";
 			line = pickOf([ "So close!", "How's that not in?!", "Unlucky! Keep going!", "Ohh! Inches!" ], seed);
+		} else if (kind === "sub") {
+			team = o.team; pose = "instruct";
+			line = subLine(o.pos, o.diff, seed);
 		} else { return; }
 		if (team !== 0 && team !== 1) { return; }
 		tlc = { t0: now, team, pose, line, seed, fouler: kind === "foul" ? o.offender : null };
 		tlcLast = now;
 		shoutSfx(pose);
+	}
+	// What the manager tells a substitute with his arm round him, by where the man plays and how the game stands for
+	// his side (ahead, level or behind): a defender sent on to see a lead out is told something else than a forward
+	// sent on to find a goal. Several of each, picked by the moment.
+	const SUB_LINES = {
+		gk: { ahead: [ "Talk to them. Organise it.", "Big hands now, keep it tight" ], level: [ "Command your box", "Talk to your back four" ], behind: [ "Get it out quick to the wide men", "Quick throws, quick kicks, go" ] },
+		def: { ahead: [ "Keep it tight, no silly fouls", "Head everything, see it out" ], level: [ "Stay with your man, win your headers", "Tidy at the back, nothing daft" ], behind: [ "Push up, start it from the back", "Get it forward early" ] },
+		mid: { ahead: [ "Keep the ball, slow it down", "Sit in front of the back four" ], level: [ "Get on the ball, make it tick", "Win it back, then play" ], behind: [ "Get forward, support the front men", "Shoot when you see it" ] },
+		fwd: { ahead: [ "Hold it up, run the clock down", "Chase everything, make them work" ], level: [ "Get on the left, run at them", "Get in behind them, stretch them" ], behind: [ "Get in the box, we need a goal", "Run at them, get us back in it" ] }
+	};
+	const subLine = (pos, diff, seed = 0) => { const b = SUB_LINES[pos] || SUB_LINES.mid; return pickOf(diff > 0 ? b.ahead : diff < 0 ? b.behind : b.level, seed); };
+	// A change has been decided for side t (30): one warming up runs back to the manager for his word, or (nobody
+	// warming up: the first half, or the group used up) the manager gives it at once, by the dugout.
+	function subCalled (t, o = {}) {
+		if (!warmCall(t, o)) { benchReact("sub", { ...o, team: t }); }
 	}
 	// A man's shout, synthesised: two voiced syllables through a mouth-like filter, behind the Sound setting.
 	function shoutSfx (pose) {
@@ -172,6 +190,7 @@
 			// arms, by pose
 			const pump = mo ? Math.sin(t * 9) : 0;
 			const arms = tlc.pose === "anguish" ? [ [ -2.5, -1.67 ], [ 2.5, 1.67 ] ]   // elbows out, hands on top of his head
+				: tlc.pose === "instruct" ? [ [ -1.7, -1.0 ], [ 1.95 + pump * 0.05, 0.1 ] ]   // an arm round the substitute, the other pointing at the pitch
 				: tlc.pose === "furious" ? [ [ -2.4 - pump * 0.25, -0.4 ], [ 2.4 + pump * 0.25, 0.4 ] ]   // both up, pumping
 				: [ [ -1.35 - pump * 0.18, -0.35 ], [ 1.35 + pump * 0.18, 0.35 ] ];   // out wide, palms open: "Referee!"
 			for (let i = 0; i < 2; i++) {
@@ -240,6 +259,7 @@
 		else if (kind === "near") { set(o.team, Math.random() < 0.6 ? "head" : "clap", 2200); }
 		else if (kind === "behind") { set(o.team, "head", 3200); }   // behind after conceding: head in hands on the touchline
 		else if (kind === "foul") { set(o.fouled, "protest", 2400); }
+		else if (kind === "sub") { set(o.team, o.runner ? "instruct" : "point", WARM_TALK3 * 1000); if (o.team === 0 || o.team === 1) { staff3[o.team].nextPoint = performance.now() + 6000; } }   // a word for the man coming on
 	}
 	// Where a side's dugout is, along the near touchline, in the simulation's own x (the 3D world swaps ends
 	// after half-time; the dugouts stay put).
@@ -324,7 +344,7 @@
 				const spd = Math.hypot(q.vx, q.vy);
 				q.runAmt += (Math.min(1, spd / 2.6) - q.runAmt) * Math.min(1, 0.1 * dt);
 				q.stride += Math.PI * 2 * (0.95 + 0.5 * spd) / 60 * clamp(spd / 0.4, 0, 1) * dt; q.idlePh += 0.028 * dt;
-				q.dir = spd > 0.3 ? Math.atan2(q.vy, q.vx) : c ? Math.atan2(m.y - q.y, m.x - q.x) : -Math.PI / 2;   // stopped, he faces the play (or his manager, listening)
+				q.dir = spd > 0.3 ? Math.atan2(q.vy, q.vx) : -Math.PI / 2;   // stopped, he faces the play (beside his manager, where he is pointed)
 			});
 		}
 	}
@@ -333,10 +353,11 @@
 		for (const side of warm3) { side.forEach((q, i) => Object.assign(q, { on: false, call: null, gone: false, vx: 0, vy: 0, to: i % 2, wait: i * 0.9, n: 0 })); }
 	}
 	const WARM_TALK3 = 2.4;   // seconds with the manager before he goes to the line
-	// He has reached his manager: the manager turns to him and points him at the pitch.
+	// He has reached his manager: an arm round his shoulders and a point at the pitch, and the touchline cam cuts to
+	// it with what he is being told (benchReact "sub").
 	function warmArrive3 (t, q) {
-		const sf = staff3[t], now = performance.now();
-		sf.g = "point"; sf.t = now + WARM_TALK3 * 1000; sf.nextPoint = now + 6000;
+		staff3[t].with = q;
+		benchReact("sub", { ...q.call, team: t, runner: true });
 	}
 	// A stretch, on a figure stood still by pose3D: 0 a quad stretch (his left heel pulled up behind him by his left
 	// hand, the right arm out for balance), 1 both arms straight up over his head, 2 a deep lunge (right leg forward,
@@ -499,7 +520,7 @@
 	// Signs measured on the rig: +z on a shoulder swings the arm forward; OUT3 on x takes a hanging arm out
 	// to the side (and, past horizontal, raises it out wide); -z on the spine leans forward; +z on the neck
 	// tips the head back. Each gesture is checked numerically in tests/move.mjs.
-	function staffGesture3D (r, g, ph, sprinting, kn) {
+	function staffGesture3D (r, g, ph, sprinting, kn, arm = 0) {
 		const rm = reduceMotion, O = OUT3;
 		if (sprinting) {
 			// Fists pumping in front of him as he runs; on his knees at the end, both arms flung up and out.
@@ -513,6 +534,11 @@
 		else if (g === "head") { for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = 2.3; r.sh[i].rotation.x = O(i) * 0.8; r.el[i].rotation.z = 1.9; } r.spine.rotation.z = -0.1; r.neck.rotation.z = 0.25; }   // hands on his head, as the players do it
 		else if (g === "clap") { const c = rm ? 0.5 : Math.abs(Math.sin(ph * 14)); for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = 0.75; r.sh[i].rotation.x = -O(i) * (0.5 + 0.12 * c); r.el[i].rotation.z = 1.3; r.sh[i].rotation.y = -O(i) * 0.5; } }   // hands meeting in front of his chest
 		else if (g === "protest") { const c = rm ? 0 : Math.sin(ph * 5) * 0.15; for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = 0.55 + c; r.sh[i].rotation.x = O(i) * 0.75; r.el[i].rotation.z = 0.7; } r.neck.rotation.z = 0.15; }   // arms out in front, palms up: "what was that?"
+		else if (g === "instruct") {   // an arm (arm: which) round the shoulders of the man beside him, the other pointing out to the pitch
+			const k = arm, j = 1 - k, b = rm ? 0 : Math.sin(ph * 4) * 0.08;
+			r.sh[k].rotation.set(O(k) * 1.45, 0, 0.35); r.el[k].rotation.z = 1.0;
+			r.sh[j].rotation.set(O(j) * 0.15, 0, 1.5 + b); r.el[j].rotation.z = 0.05; r.neck.rotation.z = 0.05;
+		}
 		else if (g === "point") { r.sh[1].rotation.z = 1.5; r.sh[1].rotation.x = O(1) * 0.15; r.el[1].rotation.z = 0.05; r.sh[0].rotation.z = 0.1; r.sh[0].rotation.x = O(0) * 0.12; r.el[0].rotation.z = 0.6; }   // pointing out to the pitch
 		else { for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = -0.6; r.sh[i].rotation.x = -O(i) * 0.3; r.el[i].rotation.z = 0.8; r.sh[i].rotation.y = O(i) * 0.4; } }   // hands behind his back
 	}
@@ -571,11 +597,19 @@
 			}
 			m.runAmt += (Math.min(1, Math.abs(m.vx) / 2.6) - m.runAmt) * Math.min(1, 0.1 * dt);
 			m.stride += Math.PI * 2 * (0.95 + 0.5 * Math.abs(m.vx)) / 60 * clamp(Math.abs(m.vx) / 0.4, 0, 1) * dt; m.idlePh += 0.028 * dt;
-			m.dir = sf.sprint && Math.abs(m.vx) > 0.4 ? (m.vx > 0 ? 0 : Math.PI) : Math.atan2(by - m.y, bx - m.x);
+			m.dir = sf.sprint && Math.abs(m.vx) > 0.4 ? (m.vx > 0 ? 0 : Math.PI) : sf.g === "instruct" ? -Math.PI / 2 : Math.atan2(by - m.y, bx - m.x);   // (instructing: square to the pitch, as is the man beside him)
 			if (F.n < MAXF3) {
 				const r = F.rigs[F.n];
 				pose3D(r, m, m.x, m.y, m.dir, 0, 0);
-				staffGesture3D(r, sf.g, rm ? 0 : m.idlePh, sf.sprint && (m.celebA || 0) > 0.3, m.kneel || 0);
+				staffGesture3D(r, sf.g, rm ? 0 : m.idlePh, sf.sprint && (m.celebA || 0) > 0.3, m.kneel || 0, 0);
+				// The arm round the substitute goes round him: whichever shoulder is on his side (the figure's left and
+				// right follow the mirrored pitch, so it is measured, not assumed).
+				if (sf.g === "instruct" && sf.with) {
+					r.root.updateMatrixWorld(true);
+					const V = G3.instV || (G3.instV = [ new THREE.Vector3(), new THREE.Vector3() ]), a = r.sh[0].getWorldPosition(V[0]), b = r.sh[1].getWorldPosition(V[1]);
+					sf.armK = Math.abs(b.x - sf.with.x) < Math.abs(a.x - sf.with.x) ? 1 : 0;
+					if (sf.armK) { staffGesture3D(r, "instruct", rm ? 0 : m.idlePh, false, 0, 1); }
+				}
 				commitFigure3D(r, sf.look[0], staffKit(t, "mgr"), null);
 			}
 			// The bench running on: out of the dugout, over the line and away down the touchline towards the
