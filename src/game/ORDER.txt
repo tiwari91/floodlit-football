@@ -81,6 +81,7 @@
 45a-the-touchline-cam.js
 45c-the-owner.js
 45b-match-centre.js
+45d-your-man.js
 46-replay-on-demand-and-slow-motion.js
 47-loop.js
 48-game-controller-standard-mapping-xbox-pl.js

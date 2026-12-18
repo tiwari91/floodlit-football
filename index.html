@@ -19110,6 +19110,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			// A lit disc under your player's feet, and an arrow the way they face.
 			ctx.fillStyle = "rgba(242, 181, 46, 0.22)";
 			ctx.beginPath(); ctx.arc(X, Y, 22, 0, Math.PI * 2); ctx.fill();
+			yourRing2D(X, Y, 22);   // its dark edge (45d)
 			ctx.strokeStyle = "rgba(242, 181, 46, 0.95)";
 			ctx.lineWidth = 2.5;
 			ctx.beginPath(); ctx.arc(X, Y, 22, 0, Math.PI * 2); ctx.stroke();
@@ -20388,16 +20389,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const sx0 = MX + me.x - camX;
 		let sx = endsSwapped() ? VW - sx0 : sx0, sy = MY + me.y - camY;
 		if (rotTop) { [ sx, sy ] = [ SW - sy, sx ]; }
-		const pad = 26;
-		if (sx > 0 && sx < SW && sy > 0 && sy < SH) { return; }
-		const ex = clamp(sx, pad, SW - pad), ey = clamp(sy, pad, SH - pad);
-		const a = Math.atan2(sy - ey, sx - ex);
-		ctx.save();
-		ctx.translate(ex, ey);
-		ctx.rotate(a);
-		ctx.fillStyle = "#ffffff";
-		ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill();
-		ctx.restore();
+		drawEdgeArrow(sx, sy, SW, SH, me);   // (45d)
 	}
 
 	// 3-2-1 before each kickoff, then a brief "Go".
@@ -21649,6 +21641,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			const bz = Math.max(0, ball.z);
 			ctx.fillStyle = `rgba(0, 0, 0, ${Math.max(0.2, 0.45 / (1 + bz / 60))})`;
 			ctx.beginPath(); ctx.ellipse(MX + ball.x + bz * 0.15, MY + ball.y + bz * 0.1, 6 + bz * 0.05, 3.6 + bz * 0.035, 0, 0, Math.PI * 2); ctx.fill();
+			yourRingFlat();   // your man's ring (45d)
 			drawFreeKickSpray(); drawPassTarget(); drawStrikerMarker(); drawSwitchPreview(); drawOffsideLine(); drawAim(); drawPenAim(false); drawReview(false); drawStretcher(false);
 			if (tut && tut.marker) {
 				ctx.strokeStyle = "#f2b52e"; ctx.lineWidth = 3;
@@ -21735,6 +21728,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		ctx.globalAlpha = 1;
 		ctx.setTransform(scale, 0, 0, scale, 0, 0);
 		drawFog2D(true); drawRain();
+		edgeArrowTV();   // (45d)
 		drawMinimap(); drawTouchlineCam();
 		drawHints((x, y) => tvProj(x, y, 0));
 		drawPowerMeter();
@@ -29431,6 +29425,7 @@ function blockTry3 (p, dir, m) {
 			mk.me.position.set(x, 0.45, z); mk.me.scale.set(22 + chg * 10, 1, 22 + chg * 10);
 			if (mk.me.material && mk.me.material.color) { mk.me.material.color.setHex(chg > 0.75 ? 0xff453a : chg > 0.35 ? 0xff8c2e : 0xf2b52e); }
 			mk.meFill.position.set(x, 0.4, z); mk.meFill.scale.set(22 + chg * 6, 1, 22 + chg * 6);
+			yourRing3D(mk, x, z, 22 + chg * 10);   // its dark edge (45d)
 			mk.arrow.position.set(x, 0.5, z); mk.arrow.rotation.y = -WD(me.dir);
 			mk.cone.position.set(x, MARK_UP3 - MARK_DROP3 * markLow3(me) + (reduceMotion ? 0 : Math.sin(frame * 0.15) * 1.5), z);
 		}
@@ -29728,14 +29723,7 @@ function blockTry3 (p, dir, m) {
 		// An arrow at the screen edge when your player is out of the picture.
 		if (me && !cutaway3D()) {
 			const q = proj3D(me.x, me.y, 16);
-			const sx = q ? q.x : VW / 2, sy = q ? q.y : VH + 100, pad = 26;
-			if (!q || sx < 0 || sx > VW || sy < 0 || sy > VH) {
-				const ex = clamp(sx, pad, VW - pad), ey = clamp(sy, pad, VH - pad), a = Math.atan2(sy - ey, sx - ex);
-				ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
-				ctx.fillStyle = "#ffffff";
-				ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill();
-				ctx.restore();
-			}
+			drawEdgeArrow(q ? q.x : VW / 2, q ? q.y : VH + 100, VW, VH, me);   // (45d)
 		}
 		drawMinimap(); drawTouchlineCam();
 		drawPenAim(true);
@@ -32214,6 +32202,76 @@ function blockTry3 (p, dir, m) {
 	});
 	// The button shows only while a match is on (not the tutorial or the shootout).
 	setInterval(() => { const on = mcLive(), t = $("mcToggle"); if (t.hidden === on) { t.hidden = !on; } if (!on && !$("matchCentre").hidden) { closeMatchCentre(); } }, 500);
+	/* ---------- your man: what the player you control shows you ----------
+	   Display only: everything here reads the match and draws; nothing changes what happens in it.
+	   A clearer marker: a dark edge round the amber ring under him (3D, the overhead and the TV camera), so it
+	   reads on any grass, kit, snow or night; an amber arrow with his number at the screen's edge when he is out
+	   of the picture. */
+	let uxOff = false;   // (test switch: all of it left out, as before it was added)
+	const ux6 = { edge: -1, arrow: -1, ax: 0, ay: 0, num: -1, numTxt: "" };
+	// 3D: a dark band just outside the amber ring and a fainter one just inside it, made once for each scene.
+	function yourRing3D (mk, x, z, R) {
+		if (uxOff) { return; }
+		if (!mk.meEdge) {
+			mk.meEdge = flat3D(new THREE.RingGeometry(0.99, 1.14, 48).rotateX(-Math.PI / 2), 0x070b09, 0.5);
+			mk.meIn = flat3D(new THREE.RingGeometry(0.79, 0.9, 48).rotateX(-Math.PI / 2), 0x070b09, 0.3);
+			mk.meEdge.renderOrder = mk.meIn.renderOrder = 1; mk.me.renderOrder = 2;   // the amber over its edges
+			G3.scene.add(mk.meEdge, mk.meIn);
+		}
+		const k = cond.snow ? 0.22 : 0;   // on white grass the edge does the work
+		mk.meEdge.visible = mk.meIn.visible = true;
+		mk.meEdge.position.set(x, 0.44, z); mk.meEdge.scale.set(R, 1, R); mk.meEdge.material.opacity = 0.5 + k;
+		mk.meIn.position.set(x, 0.44, z); mk.meIn.scale.set(R, 1, R); mk.meIn.material.opacity = 0.28 + k;
+		ux6.edge = drawn;
+	}
+	// 2D: a dark halo under the amber line (drawn just before it).
+	function yourRing2D (X, Y, r) {
+		if (uxOff) { return; }
+		ctx.strokeStyle = "rgba(7, 11, 9, 0.55)"; ctx.lineWidth = 6.5;
+		ctx.beginPath(); ctx.arc(X, Y, r, 0, Math.PI * 2); ctx.stroke();
+		ux6.edge = drawn;
+	}
+	// The TV camera had no ring at all: the same lit disc and edged ring, painted on its grass.
+	function yourRingFlat () {
+		const me = human();
+		if (uxOff || !me || state === "intro") { return; }
+		const X = MX + me.x, Y = MY + me.y;
+		ctx.fillStyle = "rgba(242, 181, 46, 0.2)"; ctx.beginPath(); ctx.arc(X, Y, 21, 0, Math.PI * 2); ctx.fill();
+		yourRing2D(X, Y, 21);
+		ctx.strokeStyle = "#f2b52e"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X, Y, 21, 0, Math.PI * 2); ctx.stroke();
+	}
+	// The arrow at the screen's edge when he is out of the picture. (sx, sy): where he is on the screen; w, h: the
+	// picture. Amber with a dark edge, nudging towards him (still with reduced motion), his number beside it.
+	function drawEdgeArrow (sx, sy, w, h, me) {
+		if (sx > 0 && sx < w && sy > 0 && sy < h) { return; }
+		// (above the hint bar and the radar along the bottom, which hid it in a bottom corner)
+		const pad = 26, ex = clamp(sx, pad, w - pad), ey = clamp(sy, pad, h - (uxOff ? pad : 64)), a = Math.atan2(sy - ey, sx - ex);
+		ctx.save();
+		ctx.translate(ex, ey);
+		if (!uxOff && me.num) {
+			if (me.num !== ux6.num) { ux6.num = me.num; ux6.numTxt = String(me.num); }
+			ctx.font = "800 13px Barlow, Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+			ctx.lineJoin = "round"; ctx.lineWidth = 4; ctx.strokeStyle = "rgba(7, 11, 9, 0.9)"; ctx.fillStyle = "#ffffff";
+			const nx = -Math.cos(a) * 20, ny = -Math.sin(a) * 20;
+			ctx.strokeText(ux6.numTxt, nx, ny); ctx.fillText(ux6.numTxt, nx, ny);
+		}
+		ctx.rotate(a);
+		if (!uxOff && !reduceMotion) { ctx.translate(Math.sin(frame * 0.15) * 3, 0); }
+		ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-8, 10); ctx.closePath();
+		if (uxOff) { ctx.fillStyle = "#ffffff"; ctx.fill(); } else {
+			ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(7, 11, 9, 0.85)"; ctx.stroke();
+			ctx.fillStyle = "#f2b52e"; ctx.fill();
+		}
+		ctx.restore();
+		ux6.arrow = drawn; ux6.ax = ex; ux6.ay = ey;
+	}
+	// The TV camera pans with play too: the same arrow over its picture.
+	function edgeArrowTV () {
+		const me = human();
+		if (uxOff || !me || state === "intro") { return; }
+		const q = tvProj(me.x, me.y, 16);
+		drawEdgeArrow(q ? (endsSwapped() ? VW - q.x : q.x) : VW / 2, q ? q.y : VH + 100, VW, VH, me);
+	}
 	/* ---------- replay on demand, and slow motion ----------
 	   R (or the Replay pad) shows the last six seconds again from the same recording, a touch slower
 	   than life, in whichever view is on. Nothing moves on meanwhile and the clock stands still. Any
@@ -33222,6 +33280,9 @@ function blockTry3 (p, dir, m) {
 			refProbe (kind, u = 0.5) { const F3 = G3.fig; if (!F3) { return null; } const r = F3.rigs[F3.rigs.length - 1], m = { x: FW / 2, y: FH / 2, vx: 0, vy: 0, dir: 0, stride: 0, runAmt: 0, idlePh: 0, role: "ref", team: -1 }; r.mir = 1; resetRig3D(r); pose3D(r, m, m.x, m.y, 0, 0, 0); refArms3D(r, kind, u); r.root.updateMatrixWorld(true); return r; } });
 		Object.defineProperties(window.__ff, { refLive: { get: () => refLive, set: v => { refLive = !!v; } }, refStats: { get: () => refStats }, advNow: { get: () => advNow, set: v => { advNow = v; } }, refSig: { get: () => refSigOn() }, refSigNext: { get: () => refSigNext }, refCrowdNow: { get: () => refCrowdNow, set: v => { refCrowdNow = v; } }, freezeKind: { get: () => freezeKind }, stall: { get: () => stall, set: v => { stall = v; } }, addedReact: { get: () => addedReact }, add3: { get: () => add3 } });
 	}
+
+	// Your man (45d): his marker; a switch to leave it all out.
+	if (window.__ff) { Object.assign(window.__ff, { ux6, drawTest: () => draw(1) }); Object.defineProperty(window.__ff, "uxOff", { get: () => uxOff, set: v => { uxOff = !!v; } }); }
 
 	const hot = window.claude && window.claude.hot;
 	if (hot && typeof hot.snapshot === "function") {

@@ -1031,6 +1031,7 @@
 			mk.me.position.set(x, 0.45, z); mk.me.scale.set(22 + chg * 10, 1, 22 + chg * 10);
 			if (mk.me.material && mk.me.material.color) { mk.me.material.color.setHex(chg > 0.75 ? 0xff453a : chg > 0.35 ? 0xff8c2e : 0xf2b52e); }
 			mk.meFill.position.set(x, 0.4, z); mk.meFill.scale.set(22 + chg * 6, 1, 22 + chg * 6);
+			yourRing3D(mk, x, z, 22 + chg * 10);   // its dark edge (45d)
 			mk.arrow.position.set(x, 0.5, z); mk.arrow.rotation.y = -WD(me.dir);
 			mk.cone.position.set(x, MARK_UP3 - MARK_DROP3 * markLow3(me) + (reduceMotion ? 0 : Math.sin(frame * 0.15) * 1.5), z);
 		}
@@ -1328,14 +1329,7 @@
 		// An arrow at the screen edge when your player is out of the picture.
 		if (me && !cutaway3D()) {
 			const q = proj3D(me.x, me.y, 16);
-			const sx = q ? q.x : VW / 2, sy = q ? q.y : VH + 100, pad = 26;
-			if (!q || sx < 0 || sx > VW || sy < 0 || sy > VH) {
-				const ex = clamp(sx, pad, VW - pad), ey = clamp(sy, pad, VH - pad), a = Math.atan2(sy - ey, sx - ex);
-				ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
-				ctx.fillStyle = "#ffffff";
-				ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill();
-				ctx.restore();
-			}
+			drawEdgeArrow(q ? q.x : VW / 2, q ? q.y : VH + 100, VW, VH, me);   // (45d)
 		}
 		drawMinimap(); drawTouchlineCam();
 		drawPenAim(true);

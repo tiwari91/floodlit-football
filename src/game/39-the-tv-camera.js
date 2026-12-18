@@ -107,6 +107,7 @@
 			const bz = Math.max(0, ball.z);
 			ctx.fillStyle = `rgba(0, 0, 0, ${Math.max(0.2, 0.45 / (1 + bz / 60))})`;
 			ctx.beginPath(); ctx.ellipse(MX + ball.x + bz * 0.15, MY + ball.y + bz * 0.1, 6 + bz * 0.05, 3.6 + bz * 0.035, 0, 0, Math.PI * 2); ctx.fill();
+			yourRingFlat();   // your man's ring (45d)
 			drawFreeKickSpray(); drawPassTarget(); drawStrikerMarker(); drawSwitchPreview(); drawOffsideLine(); drawAim(); drawPenAim(false); drawReview(false); drawStretcher(false);
 			if (tut && tut.marker) {
 				ctx.strokeStyle = "#f2b52e"; ctx.lineWidth = 3;
@@ -193,6 +194,7 @@
 		ctx.globalAlpha = 1;
 		ctx.setTransform(scale, 0, 0, scale, 0, 0);
 		drawFog2D(true); drawRain();
+		edgeArrowTV();   // (45d)
 		drawMinimap(); drawTouchlineCam();
 		drawHints((x, y) => tvProj(x, y, 0));
 		drawPowerMeter();

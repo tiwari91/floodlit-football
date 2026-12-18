@@ -956,16 +956,7 @@
 		const sx0 = MX + me.x - camX;
 		let sx = endsSwapped() ? VW - sx0 : sx0, sy = MY + me.y - camY;
 		if (rotTop) { [ sx, sy ] = [ SW - sy, sx ]; }
-		const pad = 26;
-		if (sx > 0 && sx < SW && sy > 0 && sy < SH) { return; }
-		const ex = clamp(sx, pad, SW - pad), ey = clamp(sy, pad, SH - pad);
-		const a = Math.atan2(sy - ey, sx - ex);
-		ctx.save();
-		ctx.translate(ex, ey);
-		ctx.rotate(a);
-		ctx.fillStyle = "#ffffff";
-		ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill();
-		ctx.restore();
+		drawEdgeArrow(sx, sy, SW, SH, me);   // (45d)
 	}
 
 	// 3-2-1 before each kickoff, then a brief "Go".

@@ -1033,6 +1033,7 @@
 			// A lit disc under your player's feet, and an arrow the way they face.
 			ctx.fillStyle = "rgba(242, 181, 46, 0.22)";
 			ctx.beginPath(); ctx.arc(X, Y, 22, 0, Math.PI * 2); ctx.fill();
+			yourRing2D(X, Y, 22);   // its dark edge (45d)
 			ctx.strokeStyle = "rgba(242, 181, 46, 0.95)";
 			ctx.lineWidth = 2.5;
 			ctx.beginPath(); ctx.arc(X, Y, 22, 0, Math.PI * 2); ctx.stroke();
