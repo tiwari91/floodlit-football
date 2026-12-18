@@ -123,3 +123,19 @@
 		tf.cloth.geometry.attributes.position.needsUpdate = true;
 		tf.cloth.material.opacity = 1 - drop;
 	}
+	// The away fans' block: the corner of the end behind the right-hand goal nearest the far stand, from the far corner
+	// along the end, as wide as their following (a big club, a derby: more), packed in; a strip of empty seats keeps
+	// them from the home fans beside them. A final on a neutral ground: the whole end is theirs, as it used to be.
+	function awayBlockPlan (vis) {
+		const big = typeof bigMatch === "function" ? bigMatch() : null, str = (vis && vis.str) || 3;
+		const z0 = FH * 0.06, whole = big === "final" || !!(leagueMatch && leagueMatch.neutral);
+		const frac = whole ? 1 : clamp(0.24 + 0.05 * (str - 3) + (big === "derby" ? 0.1 : 0), 0.16, 0.42);
+		const plan = { z0, z1: z0 + FH * 0.88 * frac, gap: whole ? 0 : 16, fill: clamp(0.8 + 0.04 * str, 0.84, 1), whole };
+		G3.awayBlock = plan;
+		return plan;
+	}
+	// 1: a seat in the away block; 2: an empty seat between it and the home fans; 0: anyone else's.
+	function awayBlockAt (P, x, z, nearSide) {
+		if (nearSide || x <= FW + 10 || z <= P.z0) { return 0; }
+		return z < P.z1 ? 1 : z < P.z1 + P.gap && z < FH * 0.94 ? 2 : 0;
+	}

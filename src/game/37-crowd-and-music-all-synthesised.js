@@ -170,7 +170,7 @@
 		if (!audio) { return null; }
 		lastChant[end] = kind;
 		chantLog = [ ...chantLog, { kind, away, shift, tempo } ].slice(-12);
-		const g = 0.035 * loud * (isDerby() ? 1.3 : 1) * (away ? 0.8 : 1) * fansIn(end), pan = (away ? 0.5 : -0.3) + (Math.random() - 0.5) * 0.12;
+		const g = 0.035 * loud * (isDerby() ? 1.3 : 1) * (away ? 0.8 : 1) * fansIn(end) * (typeof crowdChantGain === "function" ? crowdChantGain(end) : 1), pan = (away ? 0.5 : -0.3) + (Math.random() - 0.5) * 0.12;
 		const fans = { n: away ? 4 : 6, lp: away ? 1350 : 1150 }, t = audio.currentTime + 0.05;
 		if (kind === "clap") { clapChant(t, g, pan, tempo, fans); }
 		else if (kind === "call") { callChant(t, g, pan, tempo, shift, fans, away); }

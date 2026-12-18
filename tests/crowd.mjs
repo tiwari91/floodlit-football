@@ -179,6 +179,52 @@ await page.screenshot({ path: `${OUT}/crowd-banners.png` });
 const lite = await page.evaluate(async () => { const F = window.__ff, was = F.gfxLevel; F.setGfx("light"); await new Promise(r => setTimeout(r, 2500)); const n = F.G3.banners && F.G3.banners.n; F.setGfx(was); await new Promise(r => setTimeout(r, 2500)); return { n, back: F.G3.banners && F.G3.banners.n, was }; });
 check("on Light, fewer banners", lite.n > 20 && lite.n < 110 && lite.back > lite.n, JSON.stringify(lite));
 
+// C4. The away end: a small, packed block of the visitors' fans in the corner of the end behind the right-hand goal,
+// with empty seats between them and the home fans who fill the rest of that end; a final: the whole end is theirs.
+const fansIn3D = () => {
+	const F = window.__ff, G = F.G3, out = { away: 0, awayOut: 0, homeEnd: 0, zMax: -1e9 }, P = G.awayBlock;
+	for (const k of [ "full", "lite", "hi" ]) {
+		const m = G.crowd[k]; if (!m) { continue; }
+		const M = m.instanceMatrix.array, A = m.geometry.attributes.aFan.array;
+		for (let i = 0; i < m.count; i++) {
+			const x = M[i * 16 + 12], z = M[i * 16 + 14], side = A[i * 4 + 1];
+			if (side < 0.25) { out.away++; out.zMax = Math.max(out.zMax, z); if (x < F.FW || z < P.z0 - 1 || z > P.z1 + 1) { out.awayOut++; } }
+			else if (x > F.FW + 10 && z > P.z1 + P.gap && side > 0.75) { out.homeEnd++; }
+		}
+	}
+	out.plan = { z0: Math.round(P.z0), z1: Math.round(P.z1), whole: P.whole, FH: F.FH };
+	return out;
+};
+const ab = await page.evaluate(async src => {
+	const F = window.__ff, wait = ms => new Promise(r => setTimeout(r, ms)), count = new Function(`return (${src})()`);
+	F.bigMatchTest = null; await wait(1500); const plain = count();
+	F.bigMatchTest = "final"; await wait(1500); const fin = count();
+	F.bigMatchTest = null; await wait(1500);
+	return { plain, fin };
+}, fansIn3D.toString());
+check("the visitors' fans: a block in the corner of the end, all of them inside it", ab.plain.away > 60 && ab.plain.awayOut === 0 && !ab.plain.plan.whole && ab.plain.plan.z1 - ab.plain.plan.z0 < ab.plain.plan.FH * 0.45, JSON.stringify(ab.plain));
+check("the rest of that end: home fans, past a strip of empty seats", ab.plain.homeEnd > 60, JSON.stringify(ab.plain));
+check("a final: the whole end is the visitors'", ab.fin.plan.whole && ab.fin.away > ab.plain.away * 1.8, JSON.stringify(ab.fin));
+await page.screenshot({ path: `${OUT}/crowd-away.png` });
+// Their goal: the away end sings, the rest of the ground silent; a home goal: the away end hushed and sitting down,
+// and the home end sings "You're not singing any more" at them.
+const ag = await page.evaluate(async () => {
+	const F = window.__ff, t = F.homeSide, out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+	F.hold = true; F.resetCrowd4(); F.resetFeel(); F.crowd4Tick();
+	F.score[1 - t]++; for (let i = 0; i < 100; i++) { F.crowd4Tick(); }
+	out.away = F.c4.log.map(e => e.kind); out.line = F.feel.call && F.feel.call.text; out.gainAway = F.crowdChantGain(1);
+	F.hold = false; await wait(1200); out.chantA = +F.crowdU().uChant.value[1].toFixed(2); F.hold = true;
+	F.score[t]++; F.crowd4Tick(); out.home = F.c4.log.map(e => e.kind); out.hush = +(F.crowdChantGain(1) / F.crowdChantGain(0)).toFixed(2); out.down = F.crowd4AwayDown();
+	F.hold = false; await wait(300); out.uAway = +F.crowdU().uAway.value.toFixed(2); F.hold = true;
+	for (let i = 0; i < 60 * 7 + 5; i++) { F.crowd4Tick(); }
+	out.after = F.c4.log.map(e => e.kind); out.line2 = F.feel.call && F.feel.call.text;
+	F.score[0] = F.score[1] = 0; F.resetCrowd4(); F.hold = false;
+	return out;
+});
+check("their goal: the away end sings on its own, said on the mood line", ag.away.includes("awayParty") && ag.away.includes("awaySing") && /Only the away end/.test(ag.line) && ag.gainAway > 0.5 && ag.chantA > 0.3, JSON.stringify(ag));
+check("a home goal: the away end hushed (a fifth as loud) and down in its seats", ag.home.includes("awayQuiet") && ag.hush === 0.2 && ag.down && ag.uAway <= -0.44, JSON.stringify(ag));
+check("then the home end sings \"You're not singing any more\"", ag.after.includes("notSinging") && /not singing any more/.test(ag.line2), JSON.stringify(ag));
+
 // None of it changes a match: the same seed, the same match (score, ball, log), with all of it on or left out. A held
 // clock and a seeded Math.random (as matchstats does); the match runs on autopilot with your captain changed, a near
 // miss and a decision against the home side put in on the way.

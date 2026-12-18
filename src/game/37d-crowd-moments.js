@@ -10,7 +10,7 @@
 	const C4 = { OOH_GAP: 60 * 5, BUILD_GAP: 60 * 10, REF_GAP: 60 * 9, SUB_GAP: 60 * 8 };
 	let c4 = null, crowd4Off = false;   // crowd4Off: a test switch (the same match with all of this left out)
 	function resetCrowd4 () {
-		c4 = { log: [], oohAt: -1e9, buildAt: -1e9, buildStage: 0, build: 0, refAt: -1e9, seenLog: 0, seenOff: [ 0, 0 ], subAt: -1e9, angry: 0, verdict: null, ovation: null, big: undefined, tifoForce: null };
+		c4 = { log: [], oohAt: -1e9, buildAt: -1e9, buildStage: 0, build: 0, refAt: -1e9, seenLog: 0, seenOff: [ 0, 0 ], subAt: -1e9, angry: 0, verdict: null, ovation: null, big: undefined, tifoForce: null, score: null, due: [], awayHush: -1e9 };
 		if (typeof tally === "object" && tally && tally.offsides) { c4.seenOff = tally.offsides.slice(); }
 	}
 	resetCrowd4();
@@ -90,6 +90,7 @@
 		if (!c4) { return; }
 		if (matchLog.length < c4.seenLog) { c4.seenLog = 0; }
 		if (!c4Live() || !score) { c4.seenLog = matchLog.length; if (tally && tally.offsides) { c4.seenOff = tally.offsides.slice(); } return; }
+		crowd4Goals();
 		const st = buildStage4();
 		if (st === 0) { c4.buildStage = 0; } else if (st > c4.buildStage) {
 			const fresh = c4.buildStage === 0;
@@ -251,3 +252,54 @@
 	const BIG_WORDS = { derby: "Derby day", final: "Cup final", title: "Title decider" };
 	// What the 3D stands are built for (40 rebuilds the stadium when it changes): the size of the match.
 	const crowdBuildKey = () => `${bigMatch() || ""}`;
+
+	/* The away end: a small, loud block of the visitors' fans in their colours, in the corner of the end behind the
+	   right-hand goal (43b, awayBlockPlan; the whole end for a final on a neutral ground). Their goal: they go wild and
+	   sing while the rest of the ground is silent (the home end's hush is 27's). A home goal: they sit down and go
+	   quiet (their songs a fifth as loud for a while), and the home end sings "You're not singing any more" at them. */
+	function c4chant (loud, away, kind) {   // a chant from 37, its sound from these random numbers; 37's own record of what was sung kept as it was
+		const lc = lastChant.slice(), cl = chantLog;
+		try { c4quiet(() => chant(loud, away, kind)); } finally { lastChant[0] = lc[0]; lastChant[1] = lc[1]; chantLog = cl; }
+	}
+	const NSAM = { notes: [ 4, 4, 7, 7, 9, 7, 4 ], rhythm: [ 1, 1, 1, 1, 1, 1, 3 ] };
+	function notSinging (end) {
+		const at = audio.currentTime + 0.1, pan = endPan(end), g = 0.034 * c4Loud() * fansIn(end) * (end ? 0.8 : 1);
+		const tune = { root: 59, notes: NSAM.notes, rhythm: NSAM.rhythm, beat: 0.26, wave: "sawtooth" };
+		let t = at;
+		for (let k = 0; k < 2; k++) { t += sing(t, tune, 0, tune.notes.length, k ? 7 : 4, g * (k ? 1 : 0.75), pan) + 0.3; }
+	}
+	function crowd4Goals () {
+		if (!c4.score) { c4.score = score.slice(); }
+		for (const t of [ 0, 1 ]) {
+			if (score[t] < c4.score[t]) { c4.score[t] = score[t]; }   // (a goal taken away)
+			if (score[t] > c4.score[t]) {
+				c4.score[t] = score[t];
+				if (t === homeSide) {
+					c4.awayHush = frame + 60 * 45; c4Note("awayQuiet");
+					if (feel) { feel.chant[1] = null; }
+					c4.due.push({ n: 60 * 7, kind: "notSinging" });
+				} else {
+					c4Note("awayParty");
+					c4.due.push({ n: 80, kind: "awayParty" });
+				}
+			}
+		}
+		for (const d of c4.due) { d.n--; }
+		const now = c4.due.filter(d => d.n <= 0);
+		if (!now.length) { return; }
+		c4.due = c4.due.filter(d => d.n > 0);
+		for (const d of now) {
+			if (d.kind === "awayParty") {
+				c4Say("Only the away end is singing", 1 - homeSide, 5); c4Note("awaySing", { snd: c4Sound() });
+				if (c4Sound()) { c4chant(1.15, true, "party"); } else if (typeof feelChant3D === "function") { feelChant3D(1, "party", 0.84); }
+			} else if (d.kind === "notSinging" && (state === "play" || state === "goal")) {
+				c4Say("♪ \"You're not singing any more\"", homeSide, 5); c4Note("notSinging", { snd: c4Sound() });
+				if (c4Sound()) { c4quiet(() => notSinging(0)); }
+				if (typeof feelChant3D === "function") { feelChant3D(0, "call", 0.8); }   // the home end points and sings (not loud enough to count as a roar)
+			}
+		}
+	}
+	// A chant's loudness from an end (37, chant): the away end hushed after a home goal; the size of the crowd (C5).
+	const crowdChantGain = end => (c4 && !crowd4Off && end === 1 && frame < c4.awayHush ? 0.2 : 1) * c4Loud();
+	// The away fans held down in 3D while hushed (43).
+	const crowd4AwayDown = () => !!c4 && !crowd4Off && frame < c4.awayHush;

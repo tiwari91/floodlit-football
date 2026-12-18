@@ -371,6 +371,7 @@
 		const ownRow = B.rows.findIndex(r => r.h >= 20);
 		G3.ownerSeat = null;
 		const vis = (leagueMatch ? (leagueMatch.home ? TEAMS[leagueMatch.opp] : YOU) : null) || {}, awayFill = clamp(0.45 + (vis.str || 3) * 0.1, 0.5, 0.95);   // a big club brings a full end
+		const AB = typeof awayBlockPlan === "function" ? awayBlockPlan(vis) : null;   // the away fans' block in a corner (43b)
 		B.rows.forEach((row, i) => {
 			const dS = row.d + row.rd * 0.66, ring = B.ring(dS), y = row.h + 1.5;
 			for (let j = 0; j < B.N; j++) {
@@ -381,9 +382,9 @@
 					const uj = u + (rnd() - 0.5) * SEAT * 0.22 / L, x = a.x + (b.x - a.x) * uj, z = a.z + (b.z - a.z) * uj;   // not all sat dead centre on the seat: the rows read less like a grid
 					if (nearSide && i === ownRow && !G3.ownerSeat && Math.abs(x - FW / 2) <= SEAT * 0.6) { G3.ownerSeat = { x, y: row.h, z, dir: Math.atan2(-(a.nz + b.nz) / 2, -(a.nx + b.nx) / 2) }; continue; }
 					if (nearSide && row.h < 20 && Math.abs(x - FW / 2) < 190 * Math.sqrt(S) * 1.24 + 26 && Math.abs(x - FW / 2) > 14) { continue; }   // the dugouts
-					const away = !nearSide && x > FW + 10 && z > FH * 0.06 && z < FH * 0.94;   // the visitors: the end behind the right-hand goal, in their colours
+					const ab = AB ? awayBlockAt(AB, x, z, nearSide) : !nearSide && x > FW + 10 && z > FH * 0.06 && z < FH * 0.94 ? 1 : 0, away = ab === 1;   // the visitors: in the end behind the right-hand goal, in their colours (2: the empty seats between them and the home fans)
 					const nx = a.nx + (b.nx - a.nx) * u, nz = a.nz + (b.nz - a.nz) * u;
-					if (!(away ? rnd() < awayFill : rnd() < fill)) { if (B.seats) { seat3D(B.seats[nearSide ? "near" : "main"], x, y - 1.5, z, nx, nz, SEAT, seatColOf(gs, i / B.rows.length, x * 0.37 + z * 0.91)); } continue; }   // an empty seat
+					if (ab === 2 || !(away ? rnd() < (AB ? AB.fill : awayFill) : rnd() < fill)) { if (B.seats) { seat3D(B.seats[nearSide ? "near" : "main"], x, y - 1.5, z, nx, nz, SEAT, seatColOf(gs, i / B.rows.length, x * 0.37 + z * 0.91)); } continue; }   // an empty seat
 					const q = rnd();
 					// Behind the goals: the home ends, a standing, flag-waving block striped in the club's two colours.
 					const end = !away && !nearSide && (x < -10 || x > FW + 10) && z > FH * 0.12 && z < FH * 0.88;
@@ -641,7 +642,7 @@
 		if (typeof crowd4Excite === "function") { m.excite = Math.max(m.excite, crowd4Excite()); }   // up for an attack building, or at the referee (37d)
 		CROWD_U.uTime.value = reduceMotion ? 0 : performance.now() / 1000;
 		CROWD_U.uExcite.value = reduceMotion ? 0.2 : m.excite;
-		CROWD_U.uHome.value = m.home; CROWD_U.uAway.value = m.away; CROWD_U.uOoh.value = m.ooh; CROWD_U.uWave.value = m.wave;
+		CROWD_U.uHome.value = m.home; CROWD_U.uAway.value = typeof crowd4AwayDown === "function" && crowd4AwayDown() ? Math.min(m.away, -0.45) : m.away;   // (the away end hushed by a home goal, 37d) CROWD_U.uOoh.value = m.ooh; CROWD_U.uWave.value = m.wave;
 		// La Ola: after a long quiet spell (or with the home side two up) the stands start a Mexican
 		// wave that runs round the bowl a couple of times. Not with reduced motion.
 		const live = state === "play" && freeze <= 0, now = performance.now();
