@@ -1,6 +1,6 @@
 // Run: node tests/ceremony.mjs   The trophy ceremony: it starts, it can be skipped, it leaves nothing behind.
 // FF_SHOTS=<dir> also saves a picture of each part.
-import { launch, serve, sleep, tally, hostNoise, drawRate as rateOf } from "./_env.mjs";
+import { launch, serve, sleep, tally, hostNoise, kickedOff, drawRate as rateOf } from "./_env.mjs";
 const server = serve(8800), URL = server.url;
 process.on("exit", () => server.stop());   // never leave the server behind, even on a failure
 const { check, done } = tally();
@@ -24,6 +24,14 @@ async function open (gfx, extra = {}) {
 		const st = await page.evaluate(() => window.__ff.state);
 		if (st === "full") { break; }
 		if (st === "half") { await page.click("#ovButton"); await page.waitForFunction(() => window.__ff.state === "play", null, { timeout: 30000 }); }
+		// A few frames of open play drawn first, as in a real match: some things are made the first time they are
+		// drawn and kept for the match (the dark edge of your man's ring, 45d). On a busy machine the kick-off sweep
+		// could take every frame drawn before full time, and they then turned up during the ceremony instead.
+		if (half === 0 && gfx) {
+			await kickedOff(page, { need3D: true });
+			const d0 = await page.evaluate(() => window.__ff.drawn);
+			await page.waitForFunction(d0 => window.__ff.drawn >= d0 + 10, d0, { timeout: 60000 }).catch(() => {});
+		}
 		// The clock run down by the game's own frames, not waited out (the kick-off countdown first).
 		await page.evaluate(() => { const F = window.__ff; F.timeLeft = 0.05; for (let i = 0; i < 2000 && F.state === "play"; i++) { F.step(1); } });
 		await page.waitForFunction(() => window.__ff.state !== "play", null, { timeout: 120000 });
@@ -33,11 +41,36 @@ async function open (gfx, extra = {}) {
 	return { ctx, page, errs };
 }
 const mem = page => page.evaluate(() => { const G = window.__ff.G3, m = G.renderer.info.memory; return { geo: m.geometries, tex: m.textures, kids: G.scene.children.length }; });
+// What the ceremonies leave on the GPU. three.js counts a geometry or texture the first time it is drawn, so the
+// counts alone rise when the ceremony's cameras turn to parts of the ground the match camera never showed (boards,
+// banners, a stand): those stay in the ground and are drawn again every time. On a busy machine (several suites at
+// once) fewer of them had been drawn by full time, and the counts rose by a few (135 to 139) with nothing left
+// behind. So every geometry and texture first sent to the GPU from here on is noted, and dropped once disposed;
+// whatever is left must still be part of the scene. (Render targets are left out: a resize remakes them.)
+const watchGPU = page => page.evaluate(() => {
+	const ED = window.THREE.EventDispatcher.prototype, add = ED.addEventListener, fire = ED.dispatchEvent, sent = window.__sentGPU = new Set();
+	ED.addEventListener = function (type, fn) { if (type === "dispose" && (this.isBufferGeometry || (this.isTexture && !this.isRenderTargetTexture))) { sent.add(this); } return add.call(this, type, fn); };
+	ED.dispatchEvent = function (e) { if (e && e.type === "dispose") { sent.delete(this); } return fire.call(this, e); };
+});
+const leftOnGPU = page => page.evaluate(() => {
+	const G = window.__ff.G3, inScene = new Set([ G.scene.background, G.scene.environment ]);
+	const texOf = v => { if (v && v.isTexture) { inScene.add(v); } };
+	G.scene.traverse(o => {
+		if (o.geometry) { inScene.add(o.geometry); }
+		if (o.skeleton) { texOf(o.skeleton.boneTexture); }
+		for (const m of Array.isArray(o.material) ? o.material : o.material ? [ o.material ] : []) {
+			for (const k in m) { texOf(m[k]); }
+			for (const k in m.uniforms || {}) { const v = m.uniforms[k] && m.uniforms[k].value; if (Array.isArray(v)) { v.forEach(texOf); } else { texOf(v); } }
+		}
+	});
+	return [ ...window.__sentGPU ].filter(r => !inScene.has(r)).map(r => r.isTexture ? `texture ${r.image ? r.image.width + "x" + r.image.height : ""}` : `${r.type} ${r.attributes.position ? r.attributes.position.count : 0} points`);
+});
 const drawRate = page => page.evaluate(async () => { const F = window.__ff, d0 = F.drawn, t0 = performance.now(); await new Promise(r => setTimeout(r, 1000)); return { fps: Math.round((F.drawn - d0) / ((performance.now() - t0) / 1000)), ms: +F.drawMs.toFixed(2) }; });
 
 {
 	const { ctx, page, errs } = await open("high");
 	const before = await mem(page);
+	await watchGPU(page);
 	const started = await page.evaluate(() => { const F = window.__ff; F.celebrateTrophy("league trophy"); return F.ceremonyInfo(); });
 	check("the ceremony starts after a title is won", started.on && started.phase === "stage" && started.team >= 5 && started.tEnd > 25 && started.tEnd < 62, JSON.stringify(started));
 	// One man on the steps at a time: nobody is on the treads or the top step (the deck by the stage's edge) while
@@ -75,8 +108,8 @@ const drawRate = page => page.evaluate(async () => { const F = window.__ff, d0 =
 	const after = await page.evaluate(() => { const F = window.__ff, G = F.G3; return { info: F.ceremonyInfo(), last: F.lastCeremony(), state: F.state, overlay: !document.getElementById("overlay").hidden, trophy: !document.getElementById("ovTrophy").hidden, cer: !!G.scene.getObjectByName("ceremony"), stadium: G.stadium.visible, caps: document.querySelectorAll(".cer-cap").length }; });
 	check("a key skips it (and does nothing else), and the full-time card comes back with the trophy", !after.info.on && after.last.why === "skip" && after.state === "full" && after.overlay && after.trophy && after.caps === 0, JSON.stringify(after));
 	await sleep(600);
-	const m2 = await mem(page);
-	check("nothing is left behind in the scene or on the GPU", m2.kids === before.kids && m2.geo <= before.geo && m2.tex <= before.tex && !after.cer && after.stadium, `before ${JSON.stringify(before)} after ${JSON.stringify(m2)}`);
+	const m2 = await mem(page), left2 = await leftOnGPU(page);
+	check("nothing is left behind in the scene or on the GPU", m2.kids === before.kids && left2.length === 0 && !after.cer && after.stadium, `before ${JSON.stringify(before)} after ${JSON.stringify(m2)} left ${JSON.stringify(left2)}`);
 	// A tap skips it too; and a cup won on the night joins the title in the same ceremony.
 	const both = await page.evaluate(() => { const F = window.__ff; F.queueTrophy("League Cup"); F.celebrateTrophy("league trophy"); F.trophyDue(); return F.ceremonyInfo(); });
 	check("a League Cup won the same night joins the ceremony", both.on && both.what.join("|") === "league trophy|League Cup", JSON.stringify(both));
@@ -88,8 +121,8 @@ const drawRate = page => page.evaluate(async () => { const F = window.__ff, d0 =
 	await page.waitForFunction(() => !window.__ff.ceremonyInfo().on, null, { timeout: 15000 }).catch(() => {});   // its last 0.4 s, however slowly they are drawn
 	const ended = await page.evaluate(() => ({ info: window.__ff.ceremonyInfo(), last: window.__ff.lastCeremony() }));
 	check("left alone it ends by itself", !ended.info.on && ended.last.why === "done", JSON.stringify(ended));
-	const m3 = await mem(page);
-	check("still nothing left behind after three ceremonies", m3.kids === before.kids && m3.geo <= before.geo && m3.tex <= before.tex, `before ${JSON.stringify(before)} after ${JSON.stringify(m3)}`);
+	const m3 = await mem(page), left3 = await leftOnGPU(page);
+	check("still nothing left behind after three ceremonies", m3.kids === before.kids && left3.length === 0, `before ${JSON.stringify(before)} after ${JSON.stringify(m3)} left ${JSON.stringify(left3)}`);
 	check("no console errors (High)", errs.length === 0, errs.join(" | "));
 	await ctx.close();
 }
