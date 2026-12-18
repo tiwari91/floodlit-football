@@ -260,6 +260,7 @@
 			if (F.n >= MAXF3) { break; }
 			if (p.tunnelGone || inBossLine3D(WX(p.x), p.y)) { continue; }
 			poseFigure3D(F, F.rigs[F.n], p, WX, WD, dt, st3);
+			if (subWalks.length) { swapPose3D(F.rigs[F.n], p); }   // the slap of hands with the man going off (45a)
 			commitFigure3D(F.rigs[F.n], look(p), kit3D(p), p.num);
 		}
 		if (typeof redWalkers !== "undefined" && redWalkers.length) {
@@ -315,6 +316,7 @@
 		staff3D(WX);
 		fourth3D();
 		warmups3D();
+		offs3D();
 		ballKids3D();
 		for (const k in F.parts) {
 			const m = F.parts[k];

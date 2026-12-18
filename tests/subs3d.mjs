@@ -103,6 +103,37 @@ const real = await page.evaluate(() => {
 const none = await page.evaluate(() => { const F = window.__ff, was = F.subsLeft; F.subsLeft = 0; const n = F.warmLeft3(0); F.subsLeft = was; return { n }; });
 check("a side with no changes left has nobody warming up", none.n === 0, JSON.stringify(none));
 check("making a change in the second half calls the next man back", real.used === 1 && real.called === 1 && real.after === real.before - 1, JSON.stringify(real));
+// The swap at the line: the two slap hands, unless he was taken off early (before the hour) or is low.
+const sw = await page.evaluate(() => {
+	const F = window.__ff, out = {};
+	out.rule = [ F.swapFive(70, 60), F.swapFive(59, 60), F.swapFive(80, 40), F.swapFive(60, 45) ];
+	const run = (min, t) => {
+		F.calm(); F.touchlineReset3(); F.timeLeft = F.matchLen * (1 - min / 90);
+		const off = F.players.find(p => p.team === t && p.role === "mid" && !F.subWalks.some(w => w.p === p));
+		if (t === 0) { F.makeSub(off, F.subPool()[0]); } else { F.cpuSub(off, "mid", "tired"); }
+		const w = F.subWalks.find(x => x.p === off);
+		if (!w) { return { none: true }; }
+		let up = null;
+		for (let i = 0; i < 800 && !F.offs3[t].length; i++) { F.step(1); }
+		const o = F.offs3[t][0];
+		F.step(1);
+		const r = F.moveProbe(off); up = F.swapPose3D(r, off);
+		const res = { five: o && o.five, wfive: w.five, name: o && o.name, x: o && +o.x.toFixed(0), up };
+		for (let i = 0; i < 800 && F.subWalks.length; i++) { F.step(1); }
+		return res;
+	};
+	out.late = run(72, 0); out.early = run(40, 0); out.theirs = run(80, 1);
+	// From the line he walks along the front of the dugout to the bench and sits, on the end away from halfway.
+	const o = F.offs3[1][0]; let sat = -1;
+	for (let i = 0; i < 2400 && sat < 0; i++) { F.offTick3(1); if (o.ph === "sit") { sat = i; } }
+	const dw = 190 * Math.sqrt(F.S || F.FW / 1000), left = F.homeSide === 1, cx = left ? F.FW / 2 - dw * 0.62 - 20 : F.FW / 2 + dw * 0.62 + 20;
+	out.sit = { sat, y: +(o.y - F.FH).toFixed(0), bench: +(F.staff3[1].bench[0].y - F.FH).toFixed(0), away: left ? o.x < cx : o.x > cx };
+	return out;
+});
+check("the slap of hands: late on and in good heart yes; early or low, no", sw.rule.join() === "true,false,false,true", JSON.stringify(sw.rule));
+check("a late change: the two slap hands at the line (the man coming on with his hand up)", sw.late.five === true && sw.late.wfive === true && sw.late.up === true && !!sw.late.name, JSON.stringify(sw.late));
+check("an early change: he walks straight past", sw.early.five === false && sw.early.up === false, JSON.stringify(sw.early));
+check("theirs too; and the man off walks to the end of his bench and sits", sw.theirs.five === true && sw.sit.sat > 0 && Math.abs(sw.sit.y - sw.sit.bench) < 1 && sw.sit.y > 10 && sw.sit.away, JSON.stringify(sw));
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close(); server.stop();
 process.exit(done() ? 1 : 0);

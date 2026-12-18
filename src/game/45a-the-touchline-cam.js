@@ -350,6 +350,7 @@
 	}
 	// A new match: the whole group warming up again.
 	function touchlineReset3 () {
+		offs3[0].length = 0; offs3[1].length = 0;
 		for (const side of warm3) { side.forEach((q, i) => Object.assign(q, { on: false, call: null, gone: false, vx: 0, vy: 0, to: i % 2, wait: i * 0.9, n: 0 })); }
 	}
 	const WARM_TALK3 = 2.4;   // seconds with the manager before he goes to the line
@@ -394,6 +395,78 @@
 			});
 		}
 	}
+	// The swap and the man taken off. At the line the two slap hands (swapFive, 30: not when he is taken off early or
+	// is low) and from there the man going off is drawn on his own, the same face and kit, walking along the front of
+	// the dugout to the bench, where he sits down. The figure in the simulation is the man coming on, so none of this
+	// changes the match. offs3: the men taken off this match, per side.
+	const offs3 = [ [], [] ];
+	const OFF_SLAP3 = 0.45;   // seconds at the line with a hand up for the slap
+	function subSwap3D (w) {
+		const p = w.p, t = p && p.team;
+		if (bulkSim || !G3.fig || (t !== 0 && t !== 1) || offs3[t].length >= 5) { return; }   // (no 3D: nothing to draw him with)
+		const mind = offMind(t, w.key, w.off), min = minuteNow(), five = swapFive(min, mind.morale);
+		w.five = five;
+		const ex = endsSwapped() ? FW - w.edge.x : w.edge.x, kit = { ...kit3D(p), captain: false, name: w.off };
+		offs3[t].push({ x: ex, y: FH + 22, vx: 0, vy: 0, dir: -Math.PI / 2, stride: 0, runAmt: 0, idlePh: offs3[t].length * 1.9 + t, role: "staff", team: t,
+			el: 0, ph: "line", five, min, mood: "happy", look: { ...look(p) }, kit, num: w.num, name: w.off, k: offs3[t].length });
+	}
+	// The slap, on the man coming on: his hand up to meet the other's while the two are at the line.
+	function swapPose3D (r, p) {
+		for (const w of subWalks) {
+			if (w.p === p && w.five && w.n > w.a && w.n <= w.a + SUB_HAND + 6) { r.sh[1].rotation.set(OUT3(1) * 0.15, 0, 2.55); r.el[1].rotation.z = 0.25; return true; }
+		}
+		return false;
+	}
+	// His seat: past the substitutes at the end of the bench away from halfway, a seat each in the order they came off.
+	function offSeat3 (t, o) {
+		const dw = 190 * Math.sqrt(S), sp = Math.min(26, dw / 5), left = t === homeSide, cx = left ? FW / 2 - dw * 0.62 - 20 : FW / 2 + dw * 0.62 + 20, s = left ? -1 : 1;
+		const k = offs3[t].filter(q => q.k < o.k && q.mood === o.mood).length;
+		return { x: cx + s * (2.25 + 0.9 * k) * sp, y: FH + F_SIDE3 + 5 };
+	}
+	// One step for the men taken off, apart from drawing them: the slap at the line, the walk to the bench, sitting.
+	function offTick3 (dt) {
+		for (let t = 0; t < 2; t++) {
+			for (const o of offs3[t]) {
+				o.el += dt / 60;
+				if (o.ph === "line" && o.el >= (o.five ? OFF_SLAP3 : 0.05)) { o.ph = "walk"; }
+				let tx = o.x, ty = o.y;
+				if (o.ph === "walk") {
+					const seat = offSeat3(t, o);
+					// along the front of the dugout (between the touchline and the boards), then in to his seat
+					if (Math.abs(seat.x - o.x) > 6) { tx = seat.x; ty = FH + 16; } else { tx = seat.x; ty = seat.y; }
+					if (Math.hypot(seat.x - o.x, seat.y - o.y) < 3) { o.ph = "sit"; o.x = seat.x; o.y = seat.y; }
+				}
+				const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy), v = o.ph === "walk" && d > 1 ? Math.min(1.15, d / 8) : 0;
+				o.vx += ((d ? dx / d * v : 0) - o.vx) * Math.min(1, 0.15 * dt); o.vy += ((d ? dy / d * v : 0) - o.vy) * Math.min(1, 0.15 * dt);
+				if (o.ph !== "sit") { o.x += o.vx * dt; o.y += o.vy * dt; } else { o.vx = o.vy = 0; }
+				const spd = Math.hypot(o.vx, o.vy);
+				o.runAmt += (Math.min(1, spd / 2.6) - o.runAmt) * Math.min(1, 0.1 * dt);
+				o.stride += Math.PI * 2 * (0.95 + 0.5 * spd) / 60 * clamp(spd / 0.4, 0, 1) * dt; o.idlePh += 0.028 * dt;
+				o.dir = spd > 0.3 ? Math.atan2(o.vy, o.vx) : -Math.PI / 2;   // stopped: facing the pitch (at the line, the man coming on)
+			}
+		}
+	}
+	function offs3D () {
+		const F = G3.fig;
+		if (!F || !ball || bulkSim || state === "intro" || !(offs3[0].length || offs3[1].length)) { return; }
+		offTick3(state === "paused" ? 0 : frameDt / 16.7);
+		const rm = reduceMotion;
+		for (let t = 0; t < 2; t++) {
+			for (const o of offs3[t]) {
+				if (F.n >= MAXF3) { return; }
+				const sit = o.ph === "sit";
+				if (sit && !G3.showNear) { continue; }   // on the bench: drawn with the dugouts
+				const r = F.rigs[F.n];
+				if (sit) { pose3D(r, o, o.x, o.y - 6, -Math.PI / 2, 0, 0); benchPose3D(r, 0, rm ? 0 : o.idlePh, 0, 0); }
+				else {
+					pose3D(r, o, o.x, o.y, o.dir, 0, 0);
+					if (o.ph === "line" && o.five) { r.sh[1].rotation.set(OUT3(1) * 0.15, 0, 2.55); r.el[1].rotation.z = 0.25; }   // the slap
+				}
+				commitFigure3D(r, o.look, o.kit, o.num);
+			}
+		}
+	}
+
 	// Ball boys and girls: three along the far touchline in front of the boards, two along the near one (out past
 	// the dugouts) and one by each corner behind the goals, in the home club's training tops. They stand turned to
 	// the ball, and when it goes out near one of them (a throw, a corner, a goal kick) that one puts a hand up with

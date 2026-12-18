@@ -27,7 +27,17 @@
 		const cards = t === 0 ? matchCards.filter(c => (c.id || c.name) === key).reduce((a, c) => a + (c.kind === "y" ? 1 : 3), 0) : 0;
 		return clamp(0.35 + 0.32 * goals + 0.04 * Math.min(8, st.tackle || 0) + 0.04 * Math.min(4, st.air || 0) - 0.2 * cards, 0.1, 1);
 	}
-	function startSubWalk (p, offName, onName, offKey = offName) {
+	// The swap at the line: the man coming off and the one coming on slap hands, unless he was taken off early (before
+	// the hour) or is low (morale under 45): then he walks straight past. (Drawing only: see subSwap3D, 45a.)
+	const SWAP_EARLY = 60, SWAP_LOW = 45;
+	const swapFive = (min, morale) => min >= SWAP_EARLY && morale >= SWAP_LOW;
+	// His morale and temper, for the drawing (and, for yours, the dressing room): yours from the squad, theirs an
+	// even 70 (the computer's men have no morale) and a temper from his name, as anyone's is.
+	function offMind (t, key, name) {
+		const sq = t === 0 && typeof matchSquad === "function" ? matchSquad() : null, pl = sq ? findPl([ ...sq.squad, ...sq.bench ], key) : null;
+		return { pl, morale: pl && Number.isFinite(pl.morale) ? pl.morale : 70, temper: temperOf(pl || { name }) };
+	}
+	function startSubWalk (p, offName, onName, offKey = offName, offNum = p.num) {
 		if (bulkSim || mode === "tutorial" || shoot || !players.includes(p)) { return false; }
 		if (freeze > 0 && freezeKind !== "sub") { return false; }   // another stoppage is on: the change is made in place
 		// Off to his own bench, on the near touchline by the dugout, where the new man is waiting to come on.
@@ -36,7 +46,7 @@
 		const far = Math.hypot(edge.x - p.x, edge.y - p.y);
 		// A walk off (about 0.7 of a jog) and a jog back on, each a few seconds at most.
 		const a = Math.round(Math.max(clamp(far / (BASE_SPD * 0.8), 45, 330), far / 3.2)), c = Math.round(Math.max(clamp(far / (BASE_SPD * 1.15), 40, 240), far / 3.2));   // (the bench can be across the pitch: a brisk walk, never a dash)
-		subWalks.push({ p, off: offName, on: onName, at: { x: p.x, y: p.y }, edge, n: 0, perf, far, a, c, end: a + SUB_HAND + c });
+		subWalks.push({ p, off: offName, on: onName, key: offKey, num: offNum, at: { x: p.x, y: p.y }, edge, n: 0, perf, far, a, c, end: a + SUB_HAND + c });
 		p.name = offName;   // he walks off under his own name; the new man's comes on at the line
 		freeze = 1; freezeKind = "sub"; charging = false;
 		if (!feelSubOff(p, offKey) && typeof applause === "function") { applause(perf, p.team); }   // a bad game: boos and ironic cheers instead (37c)
@@ -57,6 +67,7 @@
 			else if (w.n <= a + SUB_HAND) {
 				p.vx = p.vy = 0;
 				if (w.n === a + 1) {
+					if (typeof subSwap3D === "function") { subSwap3D(w); }   // the man going off, drawn on from here (45a)
 					p.name = w.on;
 					const lt = $("lowerThird");
 					if (lt && !lt.hidden) { lt.hidden = true; }   // the board and caption have had their moment
@@ -95,7 +106,7 @@
 		wentOff.push(outKey);
 		cameOn.push(keyOf(pl));
 		subLog.push([ p.idx, keyOf(pl) ]);
-		const out = p.name, hurt = p.injured;
+		const out = p.name, hurt = p.injured, outNum = p.num;
 		logEvent(0, "sub", `${pl.name} on for ${out}`);
 		if (!quiet && typeof fansAtSub === "function") { fansAtSub(out, outKey); }
 		p.name = pl.name; p.pid = pl.id || null;
@@ -113,7 +124,7 @@
 			subBoard(0, p);
 			if (typeof subCalled === "function") { subCalled(0, { pos: pl.pos || p.role, diff: score[0] - score[1], min: minuteNow() }); }   // one warming up runs back to the manager for his instructions (45a)
 			$("announce").textContent = `Substitution: ${pl.name} on for ${out}.`;
-			if (!hurt) { startSubWalk(p, out, pl.name, outKey); }
+			if (!hurt) { startSubWalk(p, out, pl.name, outKey, outNum); }
 		}
 		updateSubsBtn();
 		saveLive();

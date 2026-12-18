@@ -139,9 +139,9 @@
 	if (window.__ff) { Object.assign(window.__ff, { subBoard3D }); }   // the fourth official's board, raised (45a)
 	// Substitutions and the bench in 3D (45a): the warm-up group, the man called back, the stretches on a spare figure.
 	if (window.__ff) {
-		Object.assign(window.__ff, { subLine, SUB_LINES, subCalled, warmTick3, warmCall, warmLeft3, warmSpan3, touchlineReset3, WARM_TALK3,
+		Object.assign(window.__ff, { swapFive, swapPose3D, offTick3, cpuSub, subLine, SUB_LINES, subCalled, warmTick3, warmCall, warmLeft3, warmSpan3, touchlineReset3, WARM_TALK3,
 			warmProbe (kind, ph = 0) { const F3 = G3.fig; if (!F3) { return null; } const r = F3.rigs[F3.rigs.length - 1], m = { x: FW / 2, y: FH + 14, vx: 0, vy: 0, dir: 0, stride: 0, runAmt: 0, idlePh: ph, role: "staff", team: 0 }; r.mir = 1; resetRig3D(r); pose3D(r, m, m.x, m.y, 0, 0, 0); if (kind >= 0) { warmStretch3D(r, kind, ph); } r.root.updateMatrixWorld(true); return r; } });
-		Object.defineProperties(window.__ff, { warm3: { get: () => warm3 }, halfDone: { get: () => halfDone, set: v => { halfDone = !!v; } }, subsLeft: { get: () => subsLeft, set: v => { subsLeft = v; }, configurable: true } });
+		Object.defineProperties(window.__ff, { warm3: { get: () => warm3 }, offs3: { get: () => offs3 }, halfDone: { get: () => halfDone, set: v => { halfDone = !!v; } }, subsLeft: { get: () => subsLeft, set: v => { subsLeft = v; }, configurable: true } });
 	}
 	if (window.__ff) { Object.assign(window.__ff, { loftTo, crossMen, crossLive, crossAim, gkCrossCall, claimOdds, punchClear, gkPlan, gkCarry, gkRelease, gkDistribute, spill, keeperClaim, ballFlight, cornerSpots, aiOwnerAct, gkTarget, crossPace, get lastTouch () { return lastTouch; }, set lastTouch (v) { lastTouch = v; } }); }   // crosses and the keeper (30a)
 	if (window.__ff) { Object.assign(window.__ff, { trophyCeremony, ceremonySeek, ceremonyInfo, ceremonyPlan, ceremonySpots, ceremonyCam, endCeremony, queueTrophy, trophyDue, lastCeremony: () => lastCeremony }); }
