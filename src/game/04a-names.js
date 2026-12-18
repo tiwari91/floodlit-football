@@ -126,3 +126,93 @@
 	// the national stand-ins, the clubs abroad) until its next season, so this season's form, awards race and
 	// transfer lists still match them. regen: one of those squads.
 	const natNamesNow = st => !(st && st.regen && league && league.natNames === 0);
+	/* An old save (before these names): your own men, and your coaches, keep everything but a name that does not fit
+	   their country. Only a name the old lists made (an initial and one of the 34 old surnames; a coach's old first
+	   name and surname) is changed, never one you or a league file set (pl.orig.name), and only for a man with an id.
+	   The old name becomes his hidden key, so his trait, temper, looks and foot stay. Every record in the save that
+	   names him by his id (bids, the dressing room, the assistant's list, promises, the awards race) follows; old news
+	   and history lines keep the name he had then. The squads made up each time (the other clubs, the national
+	   stand-ins, the clubs abroad) keep their old names until the next season (natNames 0), so this season's form,
+	   awards race and transfer lists still match them. Runs once: league.natNames is set after. */
+	function fitNamesOnLoad (lg) {
+		if (!lg || typeof lg !== "object" || lg.natNames !== undefined) { return []; }
+		lg.natNames = 0;
+		const c = lg.club;
+		if (!c || typeof c !== "object") { return []; }
+		const esc = a => a.map(s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+		const oldPl = new RegExp(`^[A-Z]\\. (${esc(SURNAMES)})$`), oldStaff = new RegExp(`^(${esc(FIRST)}) (${esc(SURNAMES)})$`);
+		const userNamed = pl => !!pl.orig && typeof pl.orig === "object" && Object.prototype.hasOwnProperty.call(pl.orig, "name");
+		const out = Array.isArray(c.loanedOut) ? c.loanedOut.map(L => L && L.pl) : [];
+		// (A listed man copied from a computer club or a club abroad stays as his club still has him: by his id, c... or a...)
+		const market = (Array.isArray(c.market) ? c.market : []).filter(pl => pl && !/^[ca]/.test(String(pl.id || "")) && !Number.isInteger(pl.cpuClub));
+		const mine = [ ...(c.squad || []), ...(c.bench || []), ...(c.academy || []), ...(Array.isArray(c.bTeam) ? c.bTeam : []), ...out, ...market ];
+		const taken = new Set(mine.filter(pl => pl && typeof pl.name === "string").map(pl => surnameOf(pl.name)));
+		const cands = mine.filter((pl, i) => pl && typeof pl === "object" && typeof pl.id === "string" && pl.id && mine.findIndex(q => q && q.id === pl.id) === i && !pl.seedName && !userNamed(pl)
+			&& typeof pl.name === "string" && oldPl.test(pl.name) && NATIONS[pl.nat] && !fitsNat(pl.name, pl.nat));
+		// Safe only if nothing in the save names him without his id: a record from before ids (a bid, a list of names,
+		// a table keyed by name) would lose him. Any such record, or another man of that name, and he keeps his name.
+		const idsOf = new Map();
+		for (const pl of cands) { idsOf.set(pl.name, [ ...(idsOf.get(pl.name) || []), pl.id ]); }
+		// A list of names beside a list of the same men's ids (the assistant's shortlist, the new deals) is by id.
+		const pairOf = (o, k) => (Array.isArray(o[k]) ? [ k === "names" ? "ids" : `${k}Ids` ].map(q => o[q]).find(ids => Array.isArray(ids) && ids.length === o[k].length) : null);
+		// Not looked in: the other clubs' men only (their form, their signings), and history that only shows a name
+		// (Player of the Month, Team of the Week, last season's awards, your career): it keeps the name he had then.
+		const race = lg.race && typeof lg.race === "object" ? lg.race : {};
+		const unsafe = new Set(), seen0 = new Set([ lg.cpuForm, lg.cpuIn, race.potm, race.totw, lg.awards, lg.career ].filter(Boolean));
+		const scan = (o, key = "") => {
+			if (!o || typeof o !== "object" || seen0.has(o)) { return; }
+			seen0.add(o);
+			const own = typeof o.id === "string" ? o.id : typeof o.pid === "string" ? o.pid : "";
+			if (!Array.isArray(o)) {
+				for (const k of Object.keys(o)) {
+					if (idsOf.has(k)) { unsafe.add(k); }   // a table kept by his name
+					if (k.startsWith("You|") && idsOf.has(k.slice(4))) { unsafe.add(k.slice(4)); }   // the awards race from before ids
+					const ids = pairOf(o, k);
+					if (ids) { o[k].forEach((n, j) => { if (idsOf.has(n) && !idsOf.get(n).includes(ids[j])) { unsafe.add(n); } }); seen0.add(o[k]); }
+				}
+				// A record of one man by name: by his id is safe, another man's (an id not his, another club's) is not about him.
+				if (typeof o.name === "string" && idsOf.has(o.name) && !own && !key.startsWith("You|") && !(typeof o.club === "string" && o.club !== "You")) { unsafe.add(o.name); }
+			}
+			for (const [ k, v ] of Object.entries(o)) {
+				if (Array.isArray(o) && typeof v === "string" && idsOf.has(v)) { unsafe.add(v); }   // a list of names
+				scan(v, k);
+			}
+		};
+		scan(lg);
+		const renamed = new Map();   // id -> [ old, new ]
+		for (const pl of cands) {
+			if (unsafe.has(pl.name)) { continue; }
+			const old = pl.name;
+			nameByNat(pl, taken);
+			renamed.set(pl.id, [ old, pl.name ]);
+		}
+		// Coaches have no id and nothing names them but old notes: a coach on the staff or the shortlist is safe to rename.
+		for (const st of [ ...Object.values(c.staff || {}), ...(Array.isArray(lg.staffPool) ? lg.staffPool : []) ]) {
+			if (!st || typeof st !== "object" || typeof st.name !== "string" || st.seedName || !NATIONS[st.nat] || !oldStaff.test(st.name) || fitsNat(st.name, st.nat)) { continue; }
+			const key = st.name;
+			st.name = manName(st.nat, key, null, true); st.seedName = key;
+		}
+		if (!renamed.size) { return []; }
+		// Every record that names one of them by his id: { id or pid, name } anywhere in the save.
+		const seen = new Set([ race.potm, race.totw, lg.awards, lg.career ].filter(Boolean));
+		const walk = o => {
+			if (!o || typeof o !== "object" || seen.has(o)) { return; }
+			seen.add(o);
+			if (Array.isArray(o)) { o.forEach(walk); return; }
+			const r = renamed.get(typeof o.id === "string" ? o.id : typeof o.pid === "string" ? o.pid : "");
+			if (r && o.name === r[0]) { o.name = r[1]; }
+			for (const v of Object.values(o)) { walk(v); }
+		};
+		walk(lg);
+		// Records keyed by his id rather than holding it: the awards race ("You|id"), the assistant's parallel lists.
+		for (const tab of [ race.boot, race.glove ]) {
+			for (const [ k, e ] of Object.entries(tab && typeof tab === "object" ? tab : {})) {
+				const r = k.startsWith("You|") ? renamed.get(k.slice(4)) : null;
+				if (r && e && e.name === r[0]) { e.name = r[1]; }
+			}
+		}
+		for (const o of [ lg.assistShort, c ]) {   // the lists of names beside their ids
+			for (const k of [ "names", "resigned" ]) { const ids = o && pairOf(o, k); if (ids) { o[k] = o[k].map((n, j) => { const r = renamed.get(ids[j]); return r && n === r[0] ? r[1] : n; }); } }
+		}
+		return [ ...renamed.values() ];
+	}

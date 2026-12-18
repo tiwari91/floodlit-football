@@ -92,6 +92,8 @@
 		if (!Array.isArray(lg.ko) || lg.ko.length !== lg.fixtures.length) { lg.ko = genKickoff(lg.fixtures.length, lg.ident && lg.ident.country); }
 		if (typeof ensureDrama === "function") { ensureDrama(lg); }   // older saves: no dressing room yet
 		if (typeof ensureIntl === "function") { ensureIntl(lg); }   // older saves: no national job, no breaks until next season (18j)
+		const fit = fitNamesOnLoad(lg);   // older saves: your men's names fit their country (04a)
+		if (fit.length) { lg.news = `${lg.news || ""} Names now fit each player's country: ${fit.slice(0, 4).map(([ a, b ]) => `${a} is ${b}`).join(", ")}${fit.length > 4 ? `, and ${fit.length - 4} more` : ""}.`.trim(); }
 		return lg;
 	}
 

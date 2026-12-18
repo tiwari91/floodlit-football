@@ -52,6 +52,7 @@
 		let gone = [];
 		league = {
 			v: 1,
+			natNames: 1,   // every name made this season fits the man's country (04a; 0: an old save's first season)
 			season: prev ? prev.season + 1 : 1,
 			fmt: FORMATS[fmt] ? fmt : "11",
 			level: prev && LEVELS[prev.level] ? prev.level : LEVELS[levelSel.value] ? levelSel.value : "normal",
