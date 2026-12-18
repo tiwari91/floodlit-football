@@ -107,6 +107,62 @@ const pose = await page.evaluate(() => {
 });
 check("advantage on the rig: both arms out in front at shoulder height, hands apart", pose.adv.ahead.every(v => v > 9) && pose.adv.up.every(v => Math.abs(v) < 7) && pose.adv.apart > 6 && pose.rest.ahead.every(v => v < 8), JSON.stringify(pose));
 
+// P1 appeals. The flag goes up for offside: two or three defenders have an arm up, turned to the referee.
+const offs = await page.evaluate(async () => {
+	const F = window.__ff;
+	const n0 = F.appealStats.n;
+	for (let k = 0; k < 4 && F.appealStats.n === n0; k++) {   // (now and then the pass does not reach him: again)
+		F.calm(); F.appealStats.last = null;
+		F.offsideTest(30, 1);
+		for (let i = 0; i < 240 && F.appealStats.n === n0; i++) { F.step(1); }
+	}
+	const L = F.appealStats.last, men = F.players.filter(p => p.appealAt !== undefined && F.frame - p.appealAt < 5);
+	await new Promise(r => setTimeout(r, 400));   // a few drawn frames
+	const W = n => n.getWorldPosition(n.position.clone()), up = men.map(p => { const r = F.G3.fig.rigOf.get(p); return r ? +(W(r.ha[1]).y - W(r.head).y).toFixed(1) : null; });
+	return { kind: L && L.kind, team: L && L.team, men: men.length, teams: [ ...new Set(men.map(p => p.team)) ], up, set: F.setPiece && F.setPiece.kind };
+});
+check("offside given: two or three defenders appeal, an arm up above the head", offs.kind === "offside" && offs.team === 0 && offs.men >= 2 && offs.men <= 3 && offs.teams.join() === "0" && offs.up.every(v => v !== null && v > 3), JSON.stringify(offs));
+
+// Down off the bar onto the line: the attackers want the goal (the shooter's side), and "Over the line?" shows.
+const bar = await page.evaluate(() => {
+	const F = window.__ff, b = F.ball, gx = F.attackX(0), sx = gx === F.FW ? 1 : -1;
+	F.calm(); b.owner = null; F.appealStats.last = null;   // (one appeal at a time: the offside one just now would hold this back)
+	const by = F.outfield(0).find(p => p.role === "fwd"); by.x = gx - sx * 120; by.y = F.FH / 2;
+	b.lastBy = by; b.shot = true; b.kickedAt = F.frame; b.x = gx - sx * 2; b.y = F.FH / 2 + 10; b.z = 58; b.vx = sx * 6; b.vy = 0; b.vz = 0;
+	const n0 = F.appealStats.n;
+	for (let i = 0; i < 4 && F.appealStats.n === n0; i++) { F.stepBallTest(); }
+	const L = F.appealStats.last;
+	return { n: F.appealStats.n - n0, kind: L && L.kind, team: L && L.team, wood: b.wood };
+});
+check("down off the bar: the attackers appeal for a goal", bar.n === 1 && bar.kind === "line" && bar.team === 0 && bar.wood === "bar", JSON.stringify(bar));
+
+// A hot-head appealing at a stoppage runs at the referee (drawn only: where he is in the match does not change);
+// a calm man stays where he is with his arm up.
+const run = await page.evaluate(async () => {
+	const F = window.__ff, fig = F.G3.fig, ref = F.officials[0];
+	F.calm();
+	const t = 1, at = { x: ref.x + 30, y: ref.y };
+	const men = F.outfield(t).sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y));
+	const taker = F.outfield(1 - t)[0];
+	F.fkTest(1 - t, taker.x, taker.y); F.freeze = 600;   // play stopped for a free kick, held
+	const sim = men.slice(0, 3).map(p => [ p.x, p.y ]);
+	men[0].temper = 90; for (const p of men.slice(1, 3)) { p.temper = 30; }
+	await new Promise(r => setTimeout(r, 200));
+	const pos = p => { const r = fig.rigOf.get(p); return r ? [ r.root.position.x, r.root.position.z ] : null; };
+	const before = men.slice(0, 3).map(pos);
+	F.appealStats.last = null;
+	const who = F.appeal(t, "var", at);
+	await new Promise(r => setTimeout(r, 700));
+	const mid = men.slice(0, 3).map(pos), rp = fig.rigOf.get(ref), rw = rp ? [ rp.root.position.x, rp.root.position.z ] : null;
+	const moved = mid.map((m, i) => (m && before[i] ? +Math.hypot(m[0] - before[i][0], m[1] - before[i][1]).toFixed(1) : null));
+	const toRef = [ before[0], mid[0] ].map(m => (m && rw ? +Math.hypot(m[0] - rw[0], m[1] - rw[1]).toFixed(1) : null));
+	const still = men.slice(0, 3).every((p, i) => p.x === sim[i][0] && p.y === sim[i][1]);
+	for (const p of men.slice(0, 3)) { delete p.temper; }
+	F.freeze = 0; F.calm();
+	return { n: who.length, run: who.map(p => !!p.apRun), moved, toRef, still };
+});
+check("a hot-head runs at the referee at a stoppage; the calm ones stay put; nobody moves in the match itself", run.n >= 2 && run.run[0] && !run.run[1] && run.moved[0] > 20 && run.moved[1] < 3 && run.toRef[1] < run.toRef[0] - 20 && run.still, JSON.stringify(run));
+
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close(); server.stop();
 process.exit(done() ? 1 : 0);

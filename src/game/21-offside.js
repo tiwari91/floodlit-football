@@ -157,6 +157,7 @@
 		for (const q of players) { q.lunge = 0; }
 		awardFreeKick(taker.team, taker, { taker, spot, indirect: true, quiet: true });
 		freeze = 60;
+		if (typeof appeal === "function") { appeal(taker.team, "offside", spot); }   // the defenders' arms go up (42b)
 		banner.textContent = "Offside";
 		banner.className = "banner call " + (p.team === 0 ? "away" : "home");
 		banner.hidden = false;

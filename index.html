@@ -11899,6 +11899,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		for (const q of players) { q.lunge = 0; }
 		awardFreeKick(taker.team, taker, { taker, spot, indirect: true, quiet: true });
 		freeze = 60;
+		if (typeof appeal === "function") { appeal(taker.team, "offside", spot); }   // the defenders' arms go up (42b)
 		banner.textContent = "Offside";
 		banner.className = "banner call " + (p.team === 0 ? "away" : "home");
 		banner.hidden = false;
@@ -12171,6 +12172,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			caption("VAR", "review", V.kind === "offside" ? "Checking for offside" : "Checking the build-up", `${who} · ${minuteNow()}'`, V.scorer);
 			$("announce").textContent = "The video referee is checking the goal.";
 			if (typeof crowdHush !== "undefined") { crowdHush = Math.max(crowdHush, VAR_LEN); }
+			if (typeof appeal === "function") { appeal(1 - V.scorer, "var", V.spot); }   // the defenders on at the referee to rule it out (42b)
 		}
 		if (!V.started) { return false; }
 		if (T < V.at + VAR_LEN) {
@@ -15376,6 +15378,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			ooh(); slowMotion(40);
 			crowdReact("near", by.team); benchReact("near", { team: by.team });
 			moment("woodwork", by, { bar: h.kind === "bar" });
+			if (h.kind === "bar" && !over && typeof appeal === "function") { appeal(by.team, "line", { x: left ? 0 : FW, y: h.y }); }   // down off the bar: over the line? (42b)
 		}
 		if (over) { outOfPlay(left); }
 		return true;
@@ -16640,7 +16643,10 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			q.beatKey = key;
 			const danger = clamp(1.4 - rel(q.team, o.x) / (FW * 0.5), 0.4, 1.4);
 			const chance = (kind === "back" ? BACK_FOUL : BEATEN_FOUL * danger) * (1.5 - 0.5 * staOf(q)) * (1 + 0.5 * edge(1 - q.team)) * TACKLE_FX[tackling[q.team]].foul * (inOwnBox(q) ? 0.3 : 1);
-			if (Math.random() < chance) { commitFoul(q, o, false, { yellow: kind === "beaten" ? 0.45 * danger : 0.1, hurt: 0.02 }); return true; }
+			const r = Math.random();
+			if (r < chance) { commitFoul(q, o, false, { yellow: kind === "beaten" ? 0.45 * danger : 0.1, hurt: 0.02 }); return true; }
+			// Leant on in the box and nothing given: a close one, and the attackers want a penalty (42b; the same draw).
+			if (r < chance * 3 && inOwnBox(q) && typeof appeal === "function") { appeal(o.team, "box", { x: o.x, y: o.y }); }
 		}
 		return false;
 	}
@@ -27892,8 +27898,9 @@ function blockTry3 (p, dir, m) {
 		// In an action (a kick, a slide, a header, a dive, a fall, a throw) the body faces where the play goes.
 		const acting = p.kickA > 0 || p.slideAI > 0 || (p.lunge > 0 && players.indexOf(p) === ctrl) || p.dive > 0 || diveOn3(p) || p.fall > 0 || p.throwA > 0 || jumpAmt(p) > 0;
 		const jumped = Math.hypot(p.x - ys.x, p.y - ys.y) > 40;   // moved, not run there
-		if (reduceMotion || replayOn() || acting || jumped) { ys.yaw = p.dir; }
-		else { const mine = players.indexOf(p) === ctrl, wind = p.windUp > 0, cap = (mine ? 0.016 : wind ? 0.015 : 0.0095) * frameDt; ys.yaw = wrapA(ys.yaw + clamp(wrapA(p.dir - ys.yaw) * (1 - Math.exp(-frameDt / (mine || wind ? 40 : 65))), -cap, cap)); }   // yours a touch quicker, so control stays crisp; winding up, he squares up to the ball as quick as yours (still a turn, never a snap)
+		const aim = acting ? null : appealAim3(p), want = aim ?? p.dir;   // appealing: turned to the referee (42b)
+		if (reduceMotion || replayOn() || acting || jumped) { ys.yaw = want; }
+		else { const mine = players.indexOf(p) === ctrl, wind = p.windUp > 0, cap = (mine ? 0.016 : wind ? 0.015 : 0.0095) * frameDt; ys.yaw = wrapA(ys.yaw + clamp(wrapA(want - ys.yaw) * (1 - Math.exp(-frameDt / (mine || wind ? 40 : 65))), -cap, cap)); }   // yours a touch quicker, so control stays crisp; winding up, he squares up to the ball as quick as yours (still a turn, never a snap)
 		ys.x = p.x; ys.y = p.y;
 		// Acceleration along his facing, smoothed, for the lean (none in a replay).
 		// (Against the drawing's own clock, animNow3: the same at any frame rate, in slow motion and in a replay.)
@@ -27904,7 +27911,7 @@ function blockTry3 (p, dir, m) {
 			ys.ax += (((p.vx || 0) - ys.pvx) / dts - ys.ax) * k; ys.ay += (((p.vy || 0) - ys.pvy) / dts - ys.ay) * k;
 			ys.pvx = p.vx || 0; ys.pvy = p.vy || 0; ys.t = now;
 		}
-		const face = ys.yaw, lead = -clamp(wrapA(p.dir - face), -1.2, 1.2), mirS = WX(1) < WX(0) ? -1 : 1;
+		const face = ys.yaw, lead = -clamp(wrapA(want - face), -1.2, 1.2), mirS = WX(1) < WX(0) ? -1 : 1;
 		rig.lockF = true; rig.acc = ys.ax * Math.cos(face) + ys.ay * Math.sin(face); rig.lat = mirS * (-ys.ax * Math.sin(face) + ys.ay * Math.cos(face));
 		const turn = pd === undefined ? 0 : wrapA(face - pd) / dt;
 		F.prevDir.set(p, face);
@@ -27936,7 +27943,14 @@ function blockTry3 (p, dir, m) {
 		rig.mir = mir;   // the pose needs it to tell his left from his right
 		const ride = st3 && st3.man && stretcher.p === p ? st3.man : null;   // on the stretcher: lying along it
 		if (ride) { pose3D(rig, p, WX(ride.x), ride.y - st3.ax * 12.5, WD(st3.ax > 0 ? Math.PI / 2 : -Math.PI / 2), 0, 0); rig.root.position.y += ride.h; }   // the figure's root is at his feet: set back half his length so he lies within it
-		else { const ho = huddleOff3(p); pose3D(rig, p, WX(p.x + (ho ? ho[0] : 0)), p.y + (ho ? ho[1] : 0), WD(face), mir * turn, near, mir * yaw, mir * lead); }   // (ho: drawn apart in the goal huddle)
+		else {
+			const ho = huddleOff3(p), ao = appealOff3(p);   // (ho: drawn apart in the goal huddle; ao: a hot-head's run at the referee, 42b)
+			const st0 = p.stride, ra0 = p.runAmt;
+			if (ao) { p.stride = p.apStr; p.runAmt = ao[2]; }   // his drawn legs run with the drawn run (put back below)
+			pose3D(rig, p, WX(p.x + (ho ? ho[0] : 0) + (ao ? ao[0] : 0)), p.y + (ho ? ho[1] : 0) + (ao ? ao[1] : 0), WD(face), mir * turn, near, mir * yaw, mir * lead);
+			if (ao) { p.stride = st0; p.runAmt = ra0; }
+			appealPose3D(rig, p);
+		}
 		if (p.stageY) { rig.root.position.y += p.stageY; }   // up on the trophy stage or the bus (44a)
 		blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100 || !!p.cerP);   // (a ceremony's poses ease themselves)
 		// Tall and short, broad and slight: his height scales all of him, his breadth only a little of his width (or a
@@ -28161,6 +28175,55 @@ function blockTry3 (p, dir, m) {
 	function refPose3D (r) {
 		const s = refSigOn();
 		if (s) { refArms3D(r, s.kind, (frame - s.at) / s.n); }
+	}
+
+	// Appeals. After a close call, two or three of the side that wanted it put an arm up and turn to the referee: the
+	// defenders when the flag goes up for offside or a goal against them goes to VAR, the attackers when a shot comes
+	// down off the bar onto the line or a man is leant on in the box and nothing is given. A hot-head among them
+	// (temperOf 75 or more, as 29a counts it) runs at the referee, while play is stopped. Drawn only (the figures'
+	// arms, facing and a drawn offset): nothing in the match moves, so no result changes.
+	const APPEAL_T = 80;
+	const appealStats = { n: 0, runs: 0, last: null };   // (for the tests)
+	function appeal (t, kind, at) {
+		if (bulkSim || tut || shoot || !(t === 0 || t === 1) || !at) { return []; }
+		const L = appealStats.last;
+		if (L && frame >= L.at && frame - L.at < 120) { return []; }   // one at a time: not a forest of arms every duel
+		const stopped = freeze > 0 || state === "goal" || !!setPiece;
+		const who = outfield(t).filter(p => p !== ball.owner && !isDown(p) && !(p.flare > 0)).sort((a, b) => dist(a, at) - dist(b, at)).slice(0, 2 + (frame % 2));
+		for (const p of who) { p.appealAt = frame; p.apRun = stopped && temperOf(p) >= 75; p.apStr = p.stride || 0; if (p.apRun) { appealStats.runs++; } }
+		appealStats.n++; appealStats.last = { kind, team: t, men: who.length, at: frame };
+		const word = { line: "Over the line?", box: "Penalty?" }[kind];
+		if (word) { burst(at.x, at.y, word); }
+		return who;
+	}
+	const appealU = p => (p.appealAt === undefined || replayOn() ? -1 : (frame - p.appealAt) / APPEAL_T);
+	// Where he looks while he appeals: at the referee (not while he is running on in open play).
+	function appealAim3 (p) {
+		const u = appealU(p);
+		if (u < 0 || u >= 1 || (state === "play" && freeze <= 0 && Math.hypot(p.vx || 0, p.vy || 0) > 1.2)) { return null; }
+		const o = officials3[0];
+		return Math.atan2(o.y - p.y, o.x - p.x);
+	}
+	// The hot-head's run at the referee, drawn: out to a yard from him in half a second, a moment there, then back.
+	// [ dx, dy, runAmt ] (one array, reused), or null. Up to 160 units: a man across the pitch just shouts.
+	const APO3 = [ 0, 0, 0 ];
+	function appealOff3 (p) {
+		const u = appealU(p);
+		if (!p.apRun || u < 0 || u >= 1 || reduceMotion) { return null; }
+		const o = officials3[0], dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy) || 1, reach = clamp(d - 28, 0, 160);
+		const e = u < 0.35 ? smooth3(u / 0.35) : u < 0.7 ? 1 : 1 - smooth3((u - 0.7) / 0.3);
+		const spd = u < 0.35 ? reach * 1.5 / (0.35 * APPEAL_T) * Math.sin(Math.PI * u / 0.35) : u >= 0.7 ? reach * 1.5 / (0.3 * APPEAL_T) * Math.sin(Math.PI * (u - 0.7) / 0.3) * 0.6 : 0;
+		p.apStr = (p.apStr || 0) + Math.PI * 2 * (0.95 + 0.5 * spd) / 60 * clamp(spd / 0.4, 0, 1) * (frameDt / 16.7);
+		APO3[0] = dx / d * reach * e; APO3[1] = dy / d * reach * e; APO3[2] = clamp(spd / 2.6, 0, 1);
+		return APO3;
+	}
+	// The arm: up straight (the right), the other a little out; the hot-head throws the other one out wide as well.
+	function appealPose3D (r, p) {
+		const u = appealU(p);
+		if (u < 0 || u >= 1 || p.fall > 0 || p.slideAI > 0 || p.kickA > 0 || p.dive > 0) { return; }
+		const k = clamp(Math.min(u / 0.1, (1 - u) / 0.15), 0, 1), O = OUT3, b = reduceMotion ? 0 : Math.sin(u * 30) * 0.08;
+		r.sh[1].rotation.x = lerp3(r.sh[1].rotation.x, O(1) * 0.25, k); r.sh[1].rotation.z = lerp3(r.sh[1].rotation.z, 2.85 + b, k); r.el[1].rotation.z = lerp3(r.el[1].rotation.z, 0.15, k);
+		if (p.apRun) { r.sh[0].rotation.x = lerp3(r.sh[0].rotation.x, O(0) * 1.1, k); r.sh[0].rotation.z = lerp3(r.sh[0].rotation.z, 0.7, k); r.el[0].rotation.z = lerp3(r.el[0].rotation.z, 0.5, k); }
 	}
 	/* ---------- the crowd in 3D ----------
 	   Every seat a fan, as instances of one shape per level of detail whose vertices are tagged by
@@ -32980,7 +33043,7 @@ function blockTry3 (p, dir, m) {
 	}
 	// The referee (42b): advantage and the late booking, and his signals on a spare figure (role "ref", facing +x).
 	if (window.__ff) {
-		Object.assign(window.__ff, { refSignal, refBook, refArms3D, refTick,
+		Object.assign(window.__ff, { refSignal, refBook, refArms3D, refTick, appeal, appealStats,
 			refProbe (kind, u = 0.5) { const F3 = G3.fig; if (!F3) { return null; } const r = F3.rigs[F3.rigs.length - 1], m = { x: FW / 2, y: FH / 2, vx: 0, vy: 0, dir: 0, stride: 0, runAmt: 0, idlePh: 0, role: "ref", team: -1 }; r.mir = 1; resetRig3D(r); pose3D(r, m, m.x, m.y, 0, 0, 0); refArms3D(r, kind, u); r.root.updateMatrixWorld(true); return r; } });
 		Object.defineProperties(window.__ff, { refLive: { get: () => refLive, set: v => { refLive = !!v; } }, refStats: { get: () => refStats }, advNow: { get: () => advNow, set: v => { advNow = v; } }, refSig: { get: () => refSigOn() } });
 	}

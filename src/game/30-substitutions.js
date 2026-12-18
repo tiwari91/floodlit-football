@@ -796,7 +796,10 @@
 			q.beatKey = key;
 			const danger = clamp(1.4 - rel(q.team, o.x) / (FW * 0.5), 0.4, 1.4);
 			const chance = (kind === "back" ? BACK_FOUL : BEATEN_FOUL * danger) * (1.5 - 0.5 * staOf(q)) * (1 + 0.5 * edge(1 - q.team)) * TACKLE_FX[tackling[q.team]].foul * (inOwnBox(q) ? 0.3 : 1);
-			if (Math.random() < chance) { commitFoul(q, o, false, { yellow: kind === "beaten" ? 0.45 * danger : 0.1, hurt: 0.02 }); return true; }
+			const r = Math.random();
+			if (r < chance) { commitFoul(q, o, false, { yellow: kind === "beaten" ? 0.45 * danger : 0.1, hurt: 0.02 }); return true; }
+			// Leant on in the box and nothing given: a close one, and the attackers want a penalty (42b; the same draw).
+			if (r < chance * 3 && inOwnBox(q) && typeof appeal === "function") { appeal(o.team, "box", { x: o.x, y: o.y }); }
 		}
 		return false;
 	}

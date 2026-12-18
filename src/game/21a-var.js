@@ -34,6 +34,7 @@
 			caption("VAR", "review", V.kind === "offside" ? "Checking for offside" : "Checking the build-up", `${who} · ${minuteNow()}'`, V.scorer);
 			$("announce").textContent = "The video referee is checking the goal.";
 			if (typeof crowdHush !== "undefined") { crowdHush = Math.max(crowdHush, VAR_LEN); }
+			if (typeof appeal === "function") { appeal(1 - V.scorer, "var", V.spot); }   // the defenders on at the referee to rule it out (42b)
 		}
 		if (!V.started) { return false; }
 		if (T < V.at + VAR_LEN) {

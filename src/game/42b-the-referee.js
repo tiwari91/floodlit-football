@@ -101,3 +101,52 @@
 		const s = refSigOn();
 		if (s) { refArms3D(r, s.kind, (frame - s.at) / s.n); }
 	}
+
+	// Appeals. After a close call, two or three of the side that wanted it put an arm up and turn to the referee: the
+	// defenders when the flag goes up for offside or a goal against them goes to VAR, the attackers when a shot comes
+	// down off the bar onto the line or a man is leant on in the box and nothing is given. A hot-head among them
+	// (temperOf 75 or more, as 29a counts it) runs at the referee, while play is stopped. Drawn only (the figures'
+	// arms, facing and a drawn offset): nothing in the match moves, so no result changes.
+	const APPEAL_T = 80;
+	const appealStats = { n: 0, runs: 0, last: null };   // (for the tests)
+	function appeal (t, kind, at) {
+		if (bulkSim || tut || shoot || !(t === 0 || t === 1) || !at) { return []; }
+		const L = appealStats.last;
+		if (L && frame >= L.at && frame - L.at < 120) { return []; }   // one at a time: not a forest of arms every duel
+		const stopped = freeze > 0 || state === "goal" || !!setPiece;
+		const who = outfield(t).filter(p => p !== ball.owner && !isDown(p) && !(p.flare > 0)).sort((a, b) => dist(a, at) - dist(b, at)).slice(0, 2 + (frame % 2));
+		for (const p of who) { p.appealAt = frame; p.apRun = stopped && temperOf(p) >= 75; p.apStr = p.stride || 0; if (p.apRun) { appealStats.runs++; } }
+		appealStats.n++; appealStats.last = { kind, team: t, men: who.length, at: frame };
+		const word = { line: "Over the line?", box: "Penalty?" }[kind];
+		if (word) { burst(at.x, at.y, word); }
+		return who;
+	}
+	const appealU = p => (p.appealAt === undefined || replayOn() ? -1 : (frame - p.appealAt) / APPEAL_T);
+	// Where he looks while he appeals: at the referee (not while he is running on in open play).
+	function appealAim3 (p) {
+		const u = appealU(p);
+		if (u < 0 || u >= 1 || (state === "play" && freeze <= 0 && Math.hypot(p.vx || 0, p.vy || 0) > 1.2)) { return null; }
+		const o = officials3[0];
+		return Math.atan2(o.y - p.y, o.x - p.x);
+	}
+	// The hot-head's run at the referee, drawn: out to a yard from him in half a second, a moment there, then back.
+	// [ dx, dy, runAmt ] (one array, reused), or null. Up to 160 units: a man across the pitch just shouts.
+	const APO3 = [ 0, 0, 0 ];
+	function appealOff3 (p) {
+		const u = appealU(p);
+		if (!p.apRun || u < 0 || u >= 1 || reduceMotion) { return null; }
+		const o = officials3[0], dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy) || 1, reach = clamp(d - 28, 0, 160);
+		const e = u < 0.35 ? smooth3(u / 0.35) : u < 0.7 ? 1 : 1 - smooth3((u - 0.7) / 0.3);
+		const spd = u < 0.35 ? reach * 1.5 / (0.35 * APPEAL_T) * Math.sin(Math.PI * u / 0.35) : u >= 0.7 ? reach * 1.5 / (0.3 * APPEAL_T) * Math.sin(Math.PI * (u - 0.7) / 0.3) * 0.6 : 0;
+		p.apStr = (p.apStr || 0) + Math.PI * 2 * (0.95 + 0.5 * spd) / 60 * clamp(spd / 0.4, 0, 1) * (frameDt / 16.7);
+		APO3[0] = dx / d * reach * e; APO3[1] = dy / d * reach * e; APO3[2] = clamp(spd / 2.6, 0, 1);
+		return APO3;
+	}
+	// The arm: up straight (the right), the other a little out; the hot-head throws the other one out wide as well.
+	function appealPose3D (r, p) {
+		const u = appealU(p);
+		if (u < 0 || u >= 1 || p.fall > 0 || p.slideAI > 0 || p.kickA > 0 || p.dive > 0) { return; }
+		const k = clamp(Math.min(u / 0.1, (1 - u) / 0.15), 0, 1), O = OUT3, b = reduceMotion ? 0 : Math.sin(u * 30) * 0.08;
+		r.sh[1].rotation.x = lerp3(r.sh[1].rotation.x, O(1) * 0.25, k); r.sh[1].rotation.z = lerp3(r.sh[1].rotation.z, 2.85 + b, k); r.el[1].rotation.z = lerp3(r.el[1].rotation.z, 0.15, k);
+		if (p.apRun) { r.sh[0].rotation.x = lerp3(r.sh[0].rotation.x, O(0) * 1.1, k); r.sh[0].rotation.z = lerp3(r.sh[0].rotation.z, 0.7, k); r.el[0].rotation.z = lerp3(r.el[0].rotation.z, 0.5, k); }
+	}

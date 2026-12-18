@@ -169,8 +169,9 @@
 		// In an action (a kick, a slide, a header, a dive, a fall, a throw) the body faces where the play goes.
 		const acting = p.kickA > 0 || p.slideAI > 0 || (p.lunge > 0 && players.indexOf(p) === ctrl) || p.dive > 0 || diveOn3(p) || p.fall > 0 || p.throwA > 0 || jumpAmt(p) > 0;
 		const jumped = Math.hypot(p.x - ys.x, p.y - ys.y) > 40;   // moved, not run there
-		if (reduceMotion || replayOn() || acting || jumped) { ys.yaw = p.dir; }
-		else { const mine = players.indexOf(p) === ctrl, wind = p.windUp > 0, cap = (mine ? 0.016 : wind ? 0.015 : 0.0095) * frameDt; ys.yaw = wrapA(ys.yaw + clamp(wrapA(p.dir - ys.yaw) * (1 - Math.exp(-frameDt / (mine || wind ? 40 : 65))), -cap, cap)); }   // yours a touch quicker, so control stays crisp; winding up, he squares up to the ball as quick as yours (still a turn, never a snap)
+		const aim = acting ? null : appealAim3(p), want = aim ?? p.dir;   // appealing: turned to the referee (42b)
+		if (reduceMotion || replayOn() || acting || jumped) { ys.yaw = want; }
+		else { const mine = players.indexOf(p) === ctrl, wind = p.windUp > 0, cap = (mine ? 0.016 : wind ? 0.015 : 0.0095) * frameDt; ys.yaw = wrapA(ys.yaw + clamp(wrapA(want - ys.yaw) * (1 - Math.exp(-frameDt / (mine || wind ? 40 : 65))), -cap, cap)); }   // yours a touch quicker, so control stays crisp; winding up, he squares up to the ball as quick as yours (still a turn, never a snap)
 		ys.x = p.x; ys.y = p.y;
 		// Acceleration along his facing, smoothed, for the lean (none in a replay).
 		// (Against the drawing's own clock, animNow3: the same at any frame rate, in slow motion and in a replay.)
@@ -181,7 +182,7 @@
 			ys.ax += (((p.vx || 0) - ys.pvx) / dts - ys.ax) * k; ys.ay += (((p.vy || 0) - ys.pvy) / dts - ys.ay) * k;
 			ys.pvx = p.vx || 0; ys.pvy = p.vy || 0; ys.t = now;
 		}
-		const face = ys.yaw, lead = -clamp(wrapA(p.dir - face), -1.2, 1.2), mirS = WX(1) < WX(0) ? -1 : 1;
+		const face = ys.yaw, lead = -clamp(wrapA(want - face), -1.2, 1.2), mirS = WX(1) < WX(0) ? -1 : 1;
 		rig.lockF = true; rig.acc = ys.ax * Math.cos(face) + ys.ay * Math.sin(face); rig.lat = mirS * (-ys.ax * Math.sin(face) + ys.ay * Math.cos(face));
 		const turn = pd === undefined ? 0 : wrapA(face - pd) / dt;
 		F.prevDir.set(p, face);
@@ -213,7 +214,14 @@
 		rig.mir = mir;   // the pose needs it to tell his left from his right
 		const ride = st3 && st3.man && stretcher.p === p ? st3.man : null;   // on the stretcher: lying along it
 		if (ride) { pose3D(rig, p, WX(ride.x), ride.y - st3.ax * 12.5, WD(st3.ax > 0 ? Math.PI / 2 : -Math.PI / 2), 0, 0); rig.root.position.y += ride.h; }   // the figure's root is at his feet: set back half his length so he lies within it
-		else { const ho = huddleOff3(p); pose3D(rig, p, WX(p.x + (ho ? ho[0] : 0)), p.y + (ho ? ho[1] : 0), WD(face), mir * turn, near, mir * yaw, mir * lead); }   // (ho: drawn apart in the goal huddle)
+		else {
+			const ho = huddleOff3(p), ao = appealOff3(p);   // (ho: drawn apart in the goal huddle; ao: a hot-head's run at the referee, 42b)
+			const st0 = p.stride, ra0 = p.runAmt;
+			if (ao) { p.stride = p.apStr; p.runAmt = ao[2]; }   // his drawn legs run with the drawn run (put back below)
+			pose3D(rig, p, WX(p.x + (ho ? ho[0] : 0) + (ao ? ao[0] : 0)), p.y + (ho ? ho[1] : 0) + (ao ? ao[1] : 0), WD(face), mir * turn, near, mir * yaw, mir * lead);
+			if (ao) { p.stride = st0; p.runAmt = ra0; }
+			appealPose3D(rig, p);
+		}
 		if (p.stageY) { rig.root.position.y += p.stageY; }   // up on the trophy stage or the bus (44a)
 		blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100 || !!p.cerP);   // (a ceremony's poses ease themselves)
 		// Tall and short, broad and slight: his height scales all of him, his breadth only a little of his width (or a

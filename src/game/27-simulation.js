@@ -1391,6 +1391,7 @@
 			ooh(); slowMotion(40);
 			crowdReact("near", by.team); benchReact("near", { team: by.team });
 			moment("woodwork", by, { bar: h.kind === "bar" });
+			if (h.kind === "bar" && !over && typeof appeal === "function") { appeal(by.team, "line", { x: left ? 0 : FW, y: h.y }); }   // down off the bar: over the line? (42b)
 		}
 		if (over) { outOfPlay(left); }
 		return true;
