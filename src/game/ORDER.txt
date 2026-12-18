@@ -3,6 +3,7 @@
 02-clubs.js
 03-grounds-and-weather.js
 04-your-club-squad-transfers-upgrades.js
+04a-names.js
 05-players-as-people-age-nationality-morale.js
 05a-league-styles.js
 06-player-traits.js
