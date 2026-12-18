@@ -174,8 +174,8 @@
 		Object.defineProperties(window.__ff, { refLive: { get: () => refLive, set: v => { refLive = !!v; } }, refStats: { get: () => refStats }, advNow: { get: () => advNow, set: v => { advNow = v; } }, refSig: { get: () => refSigOn() }, refSigNext: { get: () => refSigNext }, refCrowdNow: { get: () => refCrowdNow, set: v => { refCrowdNow = v; } }, freezeKind: { get: () => freezeKind }, stall: { get: () => stall, set: v => { stall = v; } }, addedReact: { get: () => addedReact }, add3: { get: () => add3 } });
 	}
 
-	// Your man (45d): his marker, the pass hint, his warnings; a switch to leave it all out.
-	if (window.__ff) { Object.assign(window.__ff, { ux6, drawTest: () => draw(1), passPick, passHint, passTarget, throughTarget, strikerTarget, crossMan }); Object.defineProperty(window.__ff, "uxOff", { get: () => uxOff, set: v => { uxOff = !!v; } }); }
+	// Your man (45d): his marker, the pass hint, his warnings, the subs screen; a switch to leave it all out.
+	if (window.__ff) { Object.assign(window.__ff, { ux6, drawTest: () => draw(1), ratingNow, openSubs, closeSubs, passPick, passHint, passTarget, throughTarget, strikerTarget, crossMan }); Object.defineProperty(window.__ff, "uxOff", { get: () => uxOff, set: v => { uxOff = !!v; } }); }
 
 	const hot = window.claude && window.claude.hot;
 	if (hot && typeof hot.snapshot === "function") {

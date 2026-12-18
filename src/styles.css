@@ -464,6 +464,15 @@
 	.subcol button small { color: var(--muted); white-space: nowrap; }
 	.subcol .hurt { color: #ef5b66; font-weight: 700; }
 	.subcol .tired { color: #f2b52e; font-weight: 700; }
+	.subcol button.ux { flex-wrap: wrap; row-gap: 1px; align-items: center; }
+	.subcol button.ux small { flex-basis: 100%; white-space: normal; }
+	.subcol .subux { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+	.subcol .subux .legs { width: 34px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+	.subcol .subux .legs i { display: block; height: 100%; }
+	.subcol .subux .rate { min-width: 28px; padding: 0 4px; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 3px; font-size: 12px; font-weight: 700; text-align: center; color: #e8ece6; }
+	.subcol .subux .rate.good { color: #5fe08f; border-color: rgba(95, 224, 143, 0.6); }
+	.subcol .subux .rate.poor { color: #ff7a6e; border-color: rgba(255, 122, 110, 0.6); }
+	.subcol .subux .ycard { width: 9px; height: 12px; border-radius: 1px; background: #ffd21f; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
 	.sq-table .formarrow { display: inline-block; width: 14px; margin-right: 3px; font-size: 10px; text-align: center; }
 	.sq-table .formarrow.up { color: #6fd08f; } .sq-table .formarrow.down { color: #ef5b66; } .sq-table .formarrow.flat { color: #8a978f; }
 	.sq-table .trait { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 3px; font-size: 10px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; background: rgba(126, 200, 227, 0.16); color: #9fd6ea; vertical-align: 1px; }

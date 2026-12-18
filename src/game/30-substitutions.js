@@ -254,6 +254,7 @@
 			const tired = p.role !== "gk" && staOf(p) < TIRED_STA;
 			const left = el("span", p.injured ? "hurt" : tired ? "tired" : "", `${p.injured ? "✚ " : tired ? "▽ " : ""}${p.name || "Player"}`);
 			b.append(left, el("small", "", `${POS_LABEL[p.role] || ""}${p.trait ? ` · ${traitName(p.trait)}` : ""} · ${Math.round(staOf(p) * 100)}% legs${p.yellow ? " · booked" : ""}${p.injured ? " · injured" : tired ? " · tired" : ""}`));
+			subInfo(b, p);   // legs bar, rating so far, card (45d)
 			b.addEventListener("click", () => { subPick.off = subPick.off === p ? null : p; renderSubs(); });
 			offCol.append(b);
 		}

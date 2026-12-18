@@ -1,6 +1,7 @@
 // Run: node tests/yourman.mjs   The player you control (45d): a clearer marker under him, with an arrow at the
 // screen's edge when he is out of the picture; while you hold a pass, a glow under the man it will reach (the pass's
-// own choice); warnings on his plate when he is tired or booked; and none of it changes a match (the same seed gives the same score and events with it all on or left out).
+// own choice); warnings on his plate when he is tired or booked; on the subs screen each man's legs, rating so
+// far and card; and none of it changes a match (the same seed gives the same score and events with it all on or left out).
 import { launch, serve, tally, kickedOff, hostNoise, OUT } from "./_env.mjs";
 const server = serve(8913), URL = server.url;
 process.on("exit", () => server.stop());
@@ -125,6 +126,31 @@ for (const [ cam, name ] of [ [ "3d", true ], [ "3d", false ], [ "top", true ], 
 	check(`${what}: booked, a yellow card, flashing as you take him over, then steady; again as he goes into a tackle`, w.card && w.flashNew && w.flashGone && w.flashTackle, JSON.stringify(w));
 }
 await page.evaluate(() => { const F = window.__ff; for (const p of F.players) { if (p.team === 0 && p.nameWas !== undefined) { p.name = p.nameWas; delete p.nameWas; } } F.setCam("3d"); F.hold = false; });
+
+// U4. The subs screen: each man on the pitch shows a legs bar, his rating so far (the stands' running mark, 37c) and
+// his card; a tired man's bar is red, a man who scored rates well. (His legs, booking and knock in words stay.)
+await page.evaluate(() => { const F = window.__ff; F.hold = false; F.calm(); });
+const subs = await page.evaluate(async () => {
+	const F = window.__ff, out = {}, mine = F.players.filter(p => p.team === 0 && p.role !== "gk");
+	for (const p of F.players) { if (p.team === 0) { p.nameWas = p.name; p.name = p.name || `Sub Test${p.num}`; } }   // (a friendly's men may have no names)
+	const tired = mine[1], booked = mine[2], scorer = mine[mine.length - 1];
+	tired.sta = 0.3; booked.yellow = 1; F.feelNote(scorer, "goals");
+	F.openSubs(); await new Promise(r => setTimeout(r, 300));
+	const rows = [ ...document.querySelectorAll("#subPanel .subcol:first-child button") ];
+	const row = p => rows.find(b => b.querySelector("span").textContent.replace(/^[^A-Za-z]+/, "") === (p.name || "Player"));
+	const info = p => { const b = row(p); if (!b) { return null; } const u = b.querySelector(".subux"); return u && { rate: u.querySelector(".rate").textContent, cls: u.querySelector(".rate").className, legs: u.querySelector(".legs i").style.background, card: !!u.querySelector(".ycard"), words: b.querySelector("small").textContent }; };
+	out.n = rows.length; out.withInfo = rows.filter(b => b.querySelector(".subux .legs") && b.querySelector(".subux .rate")).length;
+	out.tired = info(tired); out.booked = info(booked); out.scorer = info(scorer); out.want = F.ratingNow(scorer).toFixed(1);
+	out.plain = info(mine[0]);
+	return out;
+});
+await shot("ux-u4", await page.locator("#overlay .card").boundingBox().catch(() => null) || undefined);
+check("the subs screen: every man on the pitch has a legs bar and his rating so far", subs.n >= 7 && subs.withInfo === subs.n, JSON.stringify(subs));
+check("a tired man: his legs bar is red (and his words still say tired)", subs.tired && /255, 90, 74|ff5a4a/i.test(subs.tired.legs) && /tired/.test(subs.tired.words), JSON.stringify(subs.tired));
+check("a booked man: his card shows", subs.booked && subs.booked.card && !subs.plain.card, JSON.stringify([ subs.booked, subs.plain ]));
+check("a man who scored: a good rating, the same as the running mark", subs.scorer && subs.scorer.rate === subs.want && /good/.test(subs.scorer.cls) && Number(subs.plain.rate) < Number(subs.want), JSON.stringify([ subs.scorer, subs.plain ]));
+await page.evaluate(() => { const F = window.__ff; F.closeSubs(); for (const p of F.players) { if (p.team === 0) { p.yellow = 0; p.sta = 1; p.name = p.nameWas; delete p.nameWas; } } F.resetFeel(); document.getElementById("ovButton").click(); });
+await kickedOff(page);
 
 // None of it changes a match: the same seed, the same match (score, ball, events) with it all on or left out. A
 // held clock and a seeded Math.random (as crowd.mjs does); the match runs on autopilot, drawn every few steps on

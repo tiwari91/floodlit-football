@@ -136,3 +136,24 @@
 		ctx.fillStyle = staOf(p) < TIRED_STA ? "#ff5a4a" : s < 0.6 ? "#f2b52e" : "#5fe08f"; ctx.fillRect(x0 + 5, y0, (w - 8) * s, 5);
 		plateWarn(p, x0, y0, w, 0);
 	}
+
+	/* The subs screen: each man on the pitch already shows his legs (as a %), a booking and a knock in words; this
+	   adds, at a glance, a small legs bar, his rating so far (out of 10: feelRating, the running mark the stands
+	   go by, 37c) and his card, so the man to take off stands out. */
+	const RATE0 = [ 0, 1 ].map(team => ({ team, goals: 0, tack: 0, mis: 0, miss: 0, big: 0, err: 0, red: 0, yel: 0 }));
+	function ratingNow (p) {
+		const r = feel && feel.by.get(feelKeyOf(p));
+		return Math.round(clamp(feelRating(r || RATE0[p.team === 1 ? 1 : 0]), 3.5, 9.8) * 10) / 10;
+	}
+	function subInfo (b, p) {
+		if (uxOff) { return; }
+		const box = el("span", "subux"), sta = staOf(p), s = clamp((sta - 0.25) / 0.75, 0, 1), legs = el("span", "legs"), fill = el("i");
+		fill.style.width = `${Math.round(s * 100)}%`;
+		fill.style.background = p.role !== "gk" && sta < TIRED_STA ? "#ff5a4a" : s < 0.6 ? "#f2b52e" : "#5fe08f";
+		legs.append(fill); legs.setAttribute("aria-hidden", "true");
+		const r = ratingNow(p), rate = el("span", `rate${r >= 7.5 ? " good" : r < 6 ? " poor" : ""}`, r.toFixed(1));
+		rate.title = "Rating so far"; rate.setAttribute("aria-label", `rating so far ${r.toFixed(1)}`);
+		if (p.yellow) { const c = el("span", "ycard"); c.title = "Booked"; c.setAttribute("aria-hidden", "true"); box.append(c); }
+		box.append(legs, rate);   // (the bar and the rating at the right edge, in line down the list)
+		b.insertBefore(box, b.lastChild); b.classList.add("ux");   // his words go on a line of their own under them
+	}
