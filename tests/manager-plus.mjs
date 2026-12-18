@@ -82,6 +82,36 @@ try {
 	check("International duty refusal removes player from national pool and applies fresh/morale trade-off",
 		!intl.empty && intl.inPoolBefore && intl.refused && !intl.inPoolAfter && intl.dropped && intl.notes > 0, JSON.stringify(intl));
 
+	// 4b. The duty list: sorted by country then rating, one click sets everyone, an injured man has no buttons,
+	// the per-row buttons work, and the kit designer's pickers sit on their own line.
+	const duty = await page.evaluate(() => {
+		const ff = window.__ff, lg = ff.league;
+		const calls = ff.clubIntlCallups(lg);
+		if (calls.length < 2) { return { few: calls.length }; }
+		const sorted = calls.every((c, i) => !i || calls[i - 1].nation < c.nation || (calls[i - 1].nation === c.nation && ff.ovrOf(calls[i - 1].pl) >= ff.ovrOf(c.pl)));
+		const keys = calls.map(c => ff.keyOf(c.pl));
+		const n = ff.setIntlDutyAll(keys, "refuse");
+		const allKept = ff.clubIntlCallups(lg).every(c => c.decision === "refuse");
+		ff.setIntlDutyAll(keys, "release");
+		const hurt = calls[calls.length - 1].pl, injWas = hurt.inj;
+		hurt.inj = 2;
+		ff.renderLeague(); ff.renderManagerPlus && ff.renderManagerPlus();
+		const rows = [ ...document.querySelectorAll(".intl-duty-list li") ];
+		const hurtRow = rows.find(li => li.querySelector("b")?.textContent === hurt.name);
+		const hurtNoBtn = !!hurtRow && !hurtRow.querySelector("button") && /Injured/.test(hurtRow.textContent);
+		const allBtns = document.querySelector(".intl-duty-all").querySelectorAll("button").length;
+		const first = rows.find(li => li.querySelector("button"));
+		first.querySelectorAll(".mp-seg button")[1].click();
+		const firstName = first.querySelector("b").textContent;
+		const rowClick = ff.clubIntlCallups(lg).find(c => c.pl.name === firstName).decision === "cap45";
+		hurt.inj = injWas;
+		const kit = document.querySelector(".upgrades li.kit-designer");
+		const kitFlex = kit ? getComputedStyle(kit).flexDirection === "column" : null;
+		return { count: calls.length, sorted, n, allKept, hurtNoBtn, allBtns, rowClick, kitFlex };
+	});
+	check("International duty list: by country then rating, set-all buttons, injured man shown without choices, row buttons work; kit row laid out on its own lines",
+		!duty.few && duty.sorted && duty.n === duty.count && duty.allKept && duty.hurtNoBtn && duty.allBtns === 3 && duty.rowClick && duty.kitFlex !== false, JSON.stringify(duty));
+
 	// 5. Let assistant manage a match cleanly
 	const deleg = await page.evaluate(() => {
 		const ff = window.__ff;

@@ -1682,3 +1682,15 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 .mp-key dt { font-weight: 700; }
 .mp-key dd { margin: 0; color: var(--muted); }
 .mp-more summary { cursor: pointer; font-size: 13px; padding: 4px 0; }
+
+/* The kit designer is not an upgrade row (no level dots, no buy button): its title, its pickers and its note
+   each take a full line, and the pickers sit apart so a label never runs into the next swatch. */
+.upgrades li.kit-designer { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.upgrades li.kit-designer .who { font-weight: 600; }
+.upgrades li.kit-designer .bids { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.upgrades li.kit-designer .kit-pick { display: inline-flex; align-items: center; gap: 6px; }
+.upgrades li.kit-designer .eff { grid-column: auto; }
+/* International duty: one row of buttons to set every player at once, above the list. */
+.intl-duty-all { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; }
+.intl-duty-all .mp-meta { margin-right: 4px; }
+.intl-duty-all button.on { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }

@@ -284,11 +284,24 @@
 			for (const e of [ ...s.xi, ...s.bench ]) {
 				if (e && e.own && myIds.has(keyOf(e.pl))) {
 					const pl = findPl([ ...lg.club.squad, ...lg.club.bench ], keyOf(e.pl));
-					if (pl) { out.push({ pl, nat: s.nat, nation: s.ident.name, decision: duty[keyOf(pl)] || "release" }); }
+					if (pl && !out.some(o => o.pl === pl)) { out.push({ pl, nat: s.nat, nation: s.ident.name, decision: duty[keyOf(pl)] || "release" }); }
 				}
 			}
 		}
-		return out;
+		// By country, then the best player first, so a country's men sit together and the list reads down.
+		return out.sort((a, b) => a.nation.localeCompare(b.nation) || ovrOf(b.pl) - ovrOf(a.pl));
+	}
+	// The same choice for several men at once, with one note and one redraw.
+	function setIntlDutyAll (keys, decision) {
+		const c = league && league.club;
+		if (!c || ![ "release", "cap45", "refuse" ].includes(decision)) { return 0; }
+		const duty = ensureIntlDuty(c), all = [ ...c.squad, ...c.bench ];
+		let n = 0;
+		for (const k of keys) { const pl = findPl(all, k); if (pl) { duty[keyOf(pl)] = decision; n++; } }
+		if (typeof intlCache !== "undefined") { intlCache = null; }
+		lastDeal = `${n} player${n === 1 ? "" : "s"} ${{ release: "released for international duty", cap45: "released with a 45-minute cap request", refuse: "withdrawn from international duty" }[decision]}.`;
+		afterClubChange();
+		return n;
 	}
 	function setIntlDuty (who, decision) {
 		const c = league && league.club;
@@ -318,11 +331,12 @@
 		for (const { pl, nation, decision } of calls) {
 			if (pl.inj > 0) { continue; }
 			if (decision === "refuse") {
+				// Competitive refusal without a fatigue/medical excuse risks a 1-match FIFA club ban. The excuse is
+				// judged on how tired he was when he was called, before the rest he gets by staying.
+				const medicalExcuse = fitOf(pl) < 72 || manMgr;
 				pl.fit = clamp(fitOf(pl) + 4, 40, 100);
 				const drop = Math.round((competitive ? 12 : 5) * (manMgr ? 0.55 : 1));
 				pl.morale = clamp((pl.morale || 70) - drop, 5, 100);
-				// Competitive refusal without a fatigue/medical excuse risks a 1-match FIFA club ban.
-				const medicalExcuse = fitOf(pl) < 72 || manMgr;
 				if (competitive && !medicalExcuse && Math.random() < 0.25) {
 					pl.ban = Math.max(pl.ban || 0, 1);
 					notes.push(`${pl.name} withdrawn from ${nation}: fresh, but FIFA issued a 1-match club ban.`);
@@ -456,22 +470,40 @@
 			for (const [ t, d ] of [ [ "Let him go", "He plays for his country. He comes back a little tired." ], [ "Half game", "You ask his country to play him for 45 minutes at most." ], [ "Keep him", "He stays and rests, but his morale drops. In a qualifier, the club can get a 1-match ban." ] ]) { key.append(el("dt", "", t), el("dd", "", d)); }
 			iCard.append(key);
 			const counts = { release: 0, cap45: 0, refuse: 0 };
+			const fitCalls = calls.filter(cl => !(cl.pl.inj > 0));
+			// One click for the whole list: most managers treat a break the same way for everyone.
+			if (fitCalls.length > 1) {
+				const all = el("div", "intl-duty-all");
+				all.append(el("span", "mp-meta", "Everyone:"));
+				for (const [ val, lbl ] of [ [ "release", "Let all go" ], [ "cap45", "Half game for all" ], [ "refuse", "Keep all" ] ]) {
+					const on = fitCalls.every(cl => cl.decision === val), b = el("button", on ? "on" : "", lbl); b.type = "button"; b.setAttribute("aria-pressed", String(on));
+					b.addEventListener("click", () => setIntlDutyAll(fitCalls.map(cl => keyOf(cl.pl)), val));
+					all.append(b);
+				}
+				iCard.append(all);
+			}
 			const iul = el("ul", "mp-list intl-duty-list");
 			for (const { pl, nation, decision } of calls) {
+				// An injured man does not travel (applyClubIntlDuty skips him), so there is no choice to make.
+				if (pl.inj > 0) {
+					iul.append(mpRow(pl.nat, pl.name, `${nation} · ${POS_LABEL[pl.pos] || pl.pos} · OVR ${ovrOf(pl)}`, [], `Injured: stays with the club (${pl.inj} more game${pl.inj === 1 ? "" : "s"})`));
+					continue;
+				}
 				counts[decision] = (counts[decision] || 0) + 1;
 				const seg = el("span", "mp-seg");
 				for (const [ val, lbl ] of [ [ "release", "Let him go" ], [ "cap45", "Half game" ], [ "refuse", "Keep him" ] ]) {
 					const b = el("button", decision === val ? "on" : "", lbl);
 					b.type = "button";
 					b.setAttribute("aria-pressed", String(decision === val));
-					b.addEventListener("click", () => setIntlDuty(pl.id, val));
+					b.addEventListener("click", () => setIntlDuty(keyOf(pl), val));
 					seg.append(b);
 				}
-				iul.append(mpRow(pl.nat, pl.name, `${nation} · OVR ${ovrOf(pl)} · Fitness ${fitOf(pl)}%`, [ seg ]));
+				iul.append(mpRow(pl.nat, pl.name, `${nation} · ${POS_LABEL[pl.pos] || pl.pos} · OVR ${ovrOf(pl)} · Fitness ${fitOf(pl)}%`, [ seg ]));
 			}
 			if (calls.length > 6) {
 				const det = el("details", "mp-more");
-				det.append(el("summary", "", `Show all ${calls.length} players (${counts.release} going, ${counts.cap45} half game, ${counts.refuse} kept)`), iul);
+				const hurt = calls.length - fitCalls.length;
+				det.append(el("summary", "", `Show all ${calls.length} players (${counts.release} going, ${counts.cap45} half game, ${counts.refuse} kept${hurt ? `, ${hurt} injured` : ""})`), iul);
 				iCard.append(det);
 			} else {
 				iCard.append(iul);
@@ -487,7 +519,7 @@
 				hireStaff, ASSIST_STYLES, assistStyleOf, clubAssistStyle, refreshAssistPool, letAssistantManage,
 				ensureBTeam, simBTeamWeek, scoutBTeam, signBTeamFind, callUpBTeam, returnBTeamCallups, promoteBTeam,
 				pickYouthXI, setYouthPhilosophy,
-				clubIntlCallups, setIntlDuty, isIntlRefused, applyClubIntlDuty, renderManagerPlus
+				clubIntlCallups, setIntlDuty, setIntlDutyAll, isIntlRefused, applyClubIntlDuty, renderManagerPlus
 			});
 		}
 	});
