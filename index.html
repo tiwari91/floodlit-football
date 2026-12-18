@@ -7353,8 +7353,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	   - life: something away from football (a night out in the papers, an ill relative, a new baby, a rant
 	     on social media) that puts him off his game unless you handle it.
 	   In matches, a hostile crowd boos at full time and when a favourite is taken off. */
-	const PRESSURE_KINDS = { fans: 1, press: 1, confront: 1, training: 1, faith: 1, life: 1 };
-	const PRESSURE_NOBODY = { fans: 1, press: 1, faith: 1 };   // not about one player: they stay when anyone leaves
+	const PRESSURE_KINDS = { fans: 1, press: 1, confront: 1, training: 1, faith: 1, life: 1, owner: 1 };   // (owner: the owner wants to see you, 18l)
+	const PRESSURE_NOBODY = { fans: 1, press: 1, faith: 1, owner: 1 };   // not about one player: they stay when anyone leaves
 	Object.assign(DRAMA_KINDS, PRESSURE_KINDS);
 	const fansWord = f => (f >= 75 ? "Adoring" : f >= 55 ? "Behind you" : f >= 35 ? "Restless" : "Hostile");
 	const boardWord = b => (b >= 70 ? "Fully behind you" : b >= 50 ? "Supportive" : b >= 30 ? "Concerned" : "Losing patience");
@@ -7439,6 +7439,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		if (d.board < 25 && !d.warned) { d.warned = true; dramaLog("The board have warned you: results must improve, and soon."); }
 		if (d.board < 20 && !d.voted) { d.voted = true; dramaLog("The chairman has given you a public vote of confidence. In football, that rarely ends well."); league.news = `${league.news || ""} The chairman says you have the board's full backing.`.trim(); }
 		if (d.board >= 40) { d.warned = false; d.voted = false; }
+		{ const ow = typeof ownerAfterMatch === "function" ? ownerAfterMatch(d, res, gf, ga, derby) : null; if (ow) { made.push(ow); } }   // the owner's word (18l)
 		writePaper(d, made, gf, ga, home, derby);
 		return made;
 	}
@@ -7454,6 +7455,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			baby: [ [ "leave", "Give him a few days off" ], [ "congrats", "Congratulate him" ] ],
 			social: [ [ "fine", "Fine him" ], [ "talk", "Talk to him" ], [ "backhim", "Say he has a point" ] ]
 		}[i.ev] || [ [ "talk", "Talk to him" ] ]),
+		owner: () => [ [ "promise", "Promise him results" ], [ "time", "Ask for time" ], [ "squad", "Say the squad needs work" ] ],
 		faith: () => [ [ "meeting", "Clear-the-air meeting" ], [ "leaders", "Come down on the ringleaders" ], [ "board", "Ask the board for time" ] ]
 	};
 	// What each choice does (from 18e's resolveIssue). Returns the line for the log.
@@ -7471,6 +7473,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			if (choice === "self") { mood("room", 3); mood("fans", 2); mood("board", -3); return "You took the blame yourself. The players and fans respected it; the board took note."; }
 			mood("fans", -1); return "You gave the press nothing new. The story moves on.";
 		}
+		if (issue.kind === "owner") { return ownerResolve(issue, choice, mood); }
 		if (issue.kind === "faith") {
 			if (choice === "meeting") { mood("room", 12); mood("board", -4); return "A long clear-the-air meeting. Some home truths on both sides, and the squad are listening again."; }
 			if (choice === "leaders") {
@@ -7540,7 +7543,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	function freshStart (lg) {
 		const d = lg && ensureDrama(lg);
 		if (!d) { return; }
-		d.fans = 65; d.board = 65; d.room = 70; d.form = []; d.lowRoom = 0; d.warned = false; d.voted = false;
+		d.fans = 65; d.board = 65; d.room = 70; d.form = []; d.lowRoom = 0; d.warned = false; d.voted = false; d.ownerPromise = false; d.ownerAt = null;
 		d.issues = d.issues.filter(i => i.kind === "contract" || i.kind === "signing");
 		lg.sacked = null;
 	}
@@ -7557,6 +7560,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		let head;
 		if (d.voted && d.board < 20) { head = "CHAIRMAN BACKS UNDER-FIRE BOSS"; }
 		else if (kinds.has("faith")) { head = "PLAYERS GO TO THE BOARD"; }
+		else if (kinds.has("owner")) { head = "OWNER SUMMONS THE BOSS"; }
 		else if (derby && gf > ga) { head = gf - ga >= 2 ? "DERBY DAY DELIGHT" : `${scorer ? sur(scorer) : me.toUpperCase()} WINS THE DERBY`; }
 		else if (derby && gf < ga) { head = "DERBY DAY DISASTER"; }
 		else if (ga - gf >= 3) { head = `${me.toUpperCase()} HUMILIATED`; }
@@ -7633,6 +7637,12 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	}
 	function ownerDecline () { league.ownerOffer = 0; lastDeal = "You turned down the owner's money this summer."; saveLeague(); renderClub(); }
 
+	// His stake this season: the owner's money you took this summer (the ledger's owner line, in the game's unit), and k, 0
+	// to 1, how much it weighs on him (full at £50m).
+	function ownerStake () {
+		const c = league && league.club, L = c && c.psr, amt = L && Number.isFinite(L.owner) ? Math.max(0, L.owner) : 0;
+		return { amt, k: clamp(amt / 2.5, 0, 1) };
+	}
 	// The box under the transfer window's note: the owner's offer (summer only) and where you stand.
 	function renderOwnerBox (c, open) {
 		let box = $("ownerBox");
@@ -7650,6 +7660,51 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			const row = el("div", "owner-acts"); row.append(take, no);
 			box.append(p, row);
 		}
+	}
+
+	/* ---------- the owner's word after a match ----------
+	   Beside the board's own warnings (18k: under 25 a warning, under 20 the chairman's vote of confidence), the
+	   owner speaks for himself. After a bad run (three defeats and no win in four) he wants to see you: a problem in
+	   the League panel with three answers, each moving the board's mood. After a big win (by three, or over a side a
+	   star or more stronger) he sends his thanks, and the board warm to you a little. The more of his money went in
+	   this summer (45c's ownerStake), the harder he takes a bad run. At most one word every third match, and none in
+	   a simulated run of matches: he speaks after the games he sees. Results under autopilot are your club's
+	   results, so they count as any other. */
+	const OWNER_GAP = 3;
+	function ownerAfterMatch (d, res, gf, ga, derby = false) {
+		if (bulkSim || !league || !league.club || (typeof watching === "function" && watching())) { return null; }
+		const rnd = league.round, { amt, k } = ownerStake(), mood = v => { d.board = clamp(Math.round(d.board + v), 0, 100); };
+		// A promise made in his office: the next result keeps it or breaks it.
+		if (d.ownerPromise && res !== "D") {
+			d.ownerPromise = false;
+			if (res === "L") { mood(-6); dramaLog("You promised the owner results, and lost the next game. He has not forgotten."); }
+			else { mood(2); dramaLog("You promised the owner results, and won the next game. He noticed."); }
+		}
+		if (Number.isFinite(d.ownerAt) && d.ownerAt <= rnd && rnd - d.ownerAt < OWNER_GAP) { return null; }
+		const last = d.form.slice(-4), lost = last.filter(x => x === "L").length;
+		if (res === "L" && last.length >= 4 && lost >= 3 && !last.includes("W")) {
+			const text = amt > 0
+				? `The owner wants to see you. He put ${money(amt)} into the club this summer, and he has watched ${lost} defeats in your last ${last.length} games.`
+				: `The owner wants to see you. That's ${lost} defeats in your last ${last.length} games, and he wants to hear what you will do about it.`;
+			const x = addIssue("owner", { name: "The owner" }, text, { stake: k });
+			if (x) { d.ownerAt = rnd; mood(-(2 + 3 * k)); }
+			return x;
+		}
+		const lm = leagueMatch || {}, giant = Number.isInteger(lm.opp) && getStr(lm.opp) >= yourStr() + 1;
+		if (res === "W" && (gf - ga >= 3 || giant)) {
+			d.ownerAt = rnd; mood(2 + 2 * k);
+			const why = gf - ga >= 3 ? `the ${gf}-${ga}` : `beating ${TEAMS[lm.opp] ? TEAMS[lm.opp].name : "them"}`;
+			dramaLog(`The owner sends his thanks for ${why}${amt > 0 ? `. Money well spent, he says` : ""}.`);
+		}
+		return null;
+	}
+	// What you tell him (18k's resolvePressure hands the choice here; mood moves a pressure mood).
+	function ownerResolve (issue, choice, mood) {
+		const k = Number.isFinite(issue.stake) ? issue.stake : 0, d = ensureDrama(league);
+		if (choice === "promise") { mood("board", 6); d.ownerPromise = true; return "You promised the owner results. He'll judge you on the next game."; }
+		if (choice === "time") { mood("board", -2); mood("room", 2); return "You asked the owner for time. He gave it, coldly."; }
+		if (k >= 0.3) { mood("board", -5); return "You said the squad needs work. The owner reminded you he paid for it this summer."; }
+		mood("board", 1); mood("room", -3); return "You told the owner the squad needs work. He agreed, but the players heard about it.";
 	}
 	/* ---------- the Challenge Cup ----------
 	   The second domestic cup, the oldest and the one with the giant-killings: the twenty clubs of the
@@ -30974,12 +31029,6 @@ function blockTry3 (p, dir, m) {
 		Object.assign(ownerFx, { k: "", t0: 0, until: 0, cut: "", left: false, leaveAt: 0, gone: false, big: false, mild: false });
 		owner3.x = 0; owner3.vx = 0; owner3.runAmt = 0; owner3.st = 0;
 	}
-	// His stake this season: the owner's money you took this summer (psrLedger's owner, in the game's unit), and k, 0
-	// to 1, how much it weighs on him (full at £50m).
-	function ownerStake () {
-		const c = league && league.club, L = c && c.psr, amt = L && Number.isFinite(L.owner) ? Math.max(0, L.owner) : 0;
-		return { amt, k: clamp(amt / 2.5, 0, 1) };
-	}
 	// With money in, the caption says how much ({m}).
 	const OWNER_PAID = {
 		goal: [ "The owner, who put {m} in this summer, is on his feet", "{m} of his own money in this summer, and the owner is loving this" ],
@@ -32212,10 +32261,11 @@ function blockTry3 (p, dir, m) {
 	}
 	// The owner in the directors' box (45c): his reactions, the cut to him, his pose on a spare figure.
 	if (window.__ff) {
-		Object.assign(window.__ff, { owner3, ownerFx, ownerGoal, ownerCutDue, ownerCut, ownerTick, ownerLive, ownerReset, OWNER_LINES, ownerStake, ownerLine,
+		Object.assign(window.__ff, { owner3, ownerFx, ownerGoal, ownerCutDue, ownerCut, ownerTick, ownerLive, ownerReset, OWNER_LINES, ownerStake, ownerLine, ownerAfterMatch, ownerResolve, psrOpen, ownerTake,
 			ownerRig: () => ownerRig3, ownerSeat: () => G3.ownerSeat,
 			ownerProbe (st, k, big = false) { const F3 = G3.fig; if (!F3) { return null; } const r = F3.rigs[F3.rigs.length - 1], q = { x: FW / 2, y: FH + 40, vx: 0, vy: 0, dir: -Math.PI / 2, stride: 0, runAmt: 0, idlePh: 0.3, role: "staff", team: -1 }; r.mir = 1; resetRig3D(r); pose3D(r, q, q.x, q.y, q.dir, 0, 0); ownerPose3D(r, st, k, 0.3, big); r.root.updateMatrixWorld(true); return r; } });
 		Object.defineProperty(window.__ff, "tlcNow", { get: () => tlc });
+		Object.defineProperty(window.__ff, "bulkSimTest", { get: () => bulkSim, set: v => { bulkSim = !!v; } });
 	}
 	if (window.__ff) { Object.assign(window.__ff, { loftTo, crossMen, crossLive, crossAim, gkCrossCall, claimOdds, punchClear, gkPlan, gkCarry, gkRelease, gkDistribute, spill, keeperClaim, ballFlight, cornerSpots, aiOwnerAct, gkTarget, crossPace, get lastTouch () { return lastTouch; }, set lastTouch (v) { lastTouch = v; } }); }   // crosses and the keeper (30a)
 	if (window.__ff) { Object.assign(window.__ff, { trophyCeremony, ceremonySeek, ceremonyInfo, ceremonyPlan, ceremonySpots, ceremonyCam, endCeremony, queueTrophy, trophyDue, lastCeremony: () => lastCeremony }); }

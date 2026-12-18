@@ -18,12 +18,6 @@
 		Object.assign(ownerFx, { k: "", t0: 0, until: 0, cut: "", left: false, leaveAt: 0, gone: false, big: false, mild: false });
 		owner3.x = 0; owner3.vx = 0; owner3.runAmt = 0; owner3.st = 0;
 	}
-	// His stake this season: the owner's money you took this summer (psrLedger's owner, in the game's unit), and k, 0
-	// to 1, how much it weighs on him (full at £50m).
-	function ownerStake () {
-		const c = league && league.club, L = c && c.psr, amt = L && Number.isFinite(L.owner) ? Math.max(0, L.owner) : 0;
-		return { amt, k: clamp(amt / 2.5, 0, 1) };
-	}
 	// With money in, the caption says how much ({m}).
 	const OWNER_PAID = {
 		goal: [ "The owner, who put {m} in this summer, is on his feet", "{m} of his own money in this summer, and the owner is loving this" ],

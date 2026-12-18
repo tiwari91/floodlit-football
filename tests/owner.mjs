@@ -100,6 +100,39 @@ check("on the rig: both hands up over his head", big.every(v => v > 4), JSON.str
 // Not in a friendly or a watched fixture, and nothing in the match itself changes.
 const fr = await page.evaluate(() => { const F = window.__ff; F.ownerReset(); const sc = F.score.slice(); F.ownerGoal(0); F.ownerTick(); return { sc, after: F.score.slice() }; });
 check("his reactions leave the score alone", JSON.stringify(fr.sc) === JSON.stringify(fr.after), JSON.stringify(fr));
+// After the match (O3): a bad run and the owner wants to see you (a problem with answers, through the board's mood);
+// a big win and he sends his thanks. Not in a simulated run of matches, and not twice in three games.
+const ow = await page.evaluate(() => {
+	const F = window.__ff, lg = F.league, c = lg.club, d = F.ensureDrama(lg), L = c.psr, was = L.owner, out = {};
+	const played = new Set([ ...c.squad, ...c.bench ].map(p => p.name)), quiet = () => 0.99;
+	const fresh = (form, amt) => { d.issues = []; d.log = []; d.fans = 70; d.board = 60; d.room = 70; d.lowRoom = 0; d.form = form; d.ownerAt = null; d.ownerPromise = false; L.owner = amt; };
+	const own = () => d.issues.find(i => i.kind === "owner");
+	fresh([ "L", "D", "L" ], 0); F.pressureAfterMatch(played, 0, 2, quiet);
+	out.plain = { text: own() && own().text, board: d.board, head: d.paper && d.paper.head };
+	F.pressureAfterMatch(played, 0, 1, quiet); out.again = d.issues.filter(i => i.kind === "owner").length;
+	fresh([ "L", "D", "L" ], 2.5); F.pressureAfterMatch(played, 0, 2, quiet); out.paid = { text: own() && own().text, board: d.board };
+	fresh([ "W", "D", "L" ], 0); F.pressureAfterMatch(played, 0, 2, quiet); out.notRun = !!own();
+	// The answers: a promise lifts the board now and costs it if the next game is lost.
+	fresh([ "L", "D", "L" ], 0); F.pressureAfterMatch(played, 0, 2, quiet);
+	const b0 = d.board; out.note = F.resolveIssue(own().id, "promise"); out.promise = d.board - b0; out.gone = !own();
+	const b1 = d.board; d.ownerAt = -10; F.pressureAfterMatch(played, 0, 1, quiet); out.broken = { fell: b1 - d.board, log: d.log.slice(-2).join(" | ") };
+	fresh([ "L", "D", "L" ], 2.5); F.pressureAfterMatch(played, 0, 2, quiet);
+	const b2 = d.board; F.resolveIssue(own().id, "squad"); out.squadPaid = d.board - b2;
+	// A big win: his thanks.
+	fresh([ "D", "W" ], 2.5); const b3 = d.board; F.pressureAfterMatch(played, 4, 0, quiet); out.thanks = { log: d.log.join(" | "), up: d.board > b3 - 1 && d.log.some(s => /sends his thanks/.test(s)) };
+	// In bulk simulation: nothing from him.
+	fresh([ "L", "D", "L" ], 0); F.bulkSimTest = true; F.pressureAfterMatch(played, 0, 2, quiet); F.pressureAfterMatch(played, 5, 0, quiet); F.bulkSimTest = false;
+	out.bulk = { issue: !!own(), log: d.log.filter(s => /owner/i.test(s)).length };
+	L.owner = was; fresh([], was); d.board = 65;
+	return out;
+});
+check("a bad run: the owner wants to see you, in the League panel, and the board cool", /owner wants to see you/.test(ow.plain.text || "") && ow.plain.board < 60 && ow.plain.head === "OWNER SUMMONS THE BOSS", JSON.stringify(ow.plain));
+check("with his money in, he says how much, and it costs more", /£[\d.]+m/.test(ow.paid.text || "") && ow.paid.board < ow.plain.board, JSON.stringify(ow.paid));
+check("not again within three games; not without a real bad run", ow.again === 1 && !ow.notRun, JSON.stringify(ow));
+check("promise him results: the board warm now, the problem is settled, and losing the next game costs it back", ow.promise > 0 && ow.gone && ow.broken.fell >= 5 && /promised the owner/.test(ow.broken.log), JSON.stringify(ow));
+check("blame the squad he paid for: the board cool", ow.squadPaid < 0, JSON.stringify(ow.squadPaid));
+check("a big win: the owner sends his thanks", ow.thanks.up, JSON.stringify(ow.thanks));
+check("in a simulated run of matches he says nothing", !ow.bulk.issue && ow.bulk.log === 0, JSON.stringify(ow.bulk));
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close(); server.stop();
 process.exit(done() ? 1 : 0);

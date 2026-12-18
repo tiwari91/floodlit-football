@@ -10,8 +10,8 @@
 	   - life: something away from football (a night out in the papers, an ill relative, a new baby, a rant
 	     on social media) that puts him off his game unless you handle it.
 	   In matches, a hostile crowd boos at full time and when a favourite is taken off. */
-	const PRESSURE_KINDS = { fans: 1, press: 1, confront: 1, training: 1, faith: 1, life: 1 };
-	const PRESSURE_NOBODY = { fans: 1, press: 1, faith: 1 };   // not about one player: they stay when anyone leaves
+	const PRESSURE_KINDS = { fans: 1, press: 1, confront: 1, training: 1, faith: 1, life: 1, owner: 1 };   // (owner: the owner wants to see you, 18l)
+	const PRESSURE_NOBODY = { fans: 1, press: 1, faith: 1, owner: 1 };   // not about one player: they stay when anyone leaves
 	Object.assign(DRAMA_KINDS, PRESSURE_KINDS);
 	const fansWord = f => (f >= 75 ? "Adoring" : f >= 55 ? "Behind you" : f >= 35 ? "Restless" : "Hostile");
 	const boardWord = b => (b >= 70 ? "Fully behind you" : b >= 50 ? "Supportive" : b >= 30 ? "Concerned" : "Losing patience");
@@ -96,6 +96,7 @@
 		if (d.board < 25 && !d.warned) { d.warned = true; dramaLog("The board have warned you: results must improve, and soon."); }
 		if (d.board < 20 && !d.voted) { d.voted = true; dramaLog("The chairman has given you a public vote of confidence. In football, that rarely ends well."); league.news = `${league.news || ""} The chairman says you have the board's full backing.`.trim(); }
 		if (d.board >= 40) { d.warned = false; d.voted = false; }
+		{ const ow = typeof ownerAfterMatch === "function" ? ownerAfterMatch(d, res, gf, ga, derby) : null; if (ow) { made.push(ow); } }   // the owner's word (18l)
 		writePaper(d, made, gf, ga, home, derby);
 		return made;
 	}
@@ -111,6 +112,7 @@
 			baby: [ [ "leave", "Give him a few days off" ], [ "congrats", "Congratulate him" ] ],
 			social: [ [ "fine", "Fine him" ], [ "talk", "Talk to him" ], [ "backhim", "Say he has a point" ] ]
 		}[i.ev] || [ [ "talk", "Talk to him" ] ]),
+		owner: () => [ [ "promise", "Promise him results" ], [ "time", "Ask for time" ], [ "squad", "Say the squad needs work" ] ],
 		faith: () => [ [ "meeting", "Clear-the-air meeting" ], [ "leaders", "Come down on the ringleaders" ], [ "board", "Ask the board for time" ] ]
 	};
 	// What each choice does (from 18e's resolveIssue). Returns the line for the log.
@@ -128,6 +130,7 @@
 			if (choice === "self") { mood("room", 3); mood("fans", 2); mood("board", -3); return "You took the blame yourself. The players and fans respected it; the board took note."; }
 			mood("fans", -1); return "You gave the press nothing new. The story moves on.";
 		}
+		if (issue.kind === "owner") { return ownerResolve(issue, choice, mood); }
 		if (issue.kind === "faith") {
 			if (choice === "meeting") { mood("room", 12); mood("board", -4); return "A long clear-the-air meeting. Some home truths on both sides, and the squad are listening again."; }
 			if (choice === "leaders") {
@@ -197,7 +200,7 @@
 	function freshStart (lg) {
 		const d = lg && ensureDrama(lg);
 		if (!d) { return; }
-		d.fans = 65; d.board = 65; d.room = 70; d.form = []; d.lowRoom = 0; d.warned = false; d.voted = false;
+		d.fans = 65; d.board = 65; d.room = 70; d.form = []; d.lowRoom = 0; d.warned = false; d.voted = false; d.ownerPromise = false; d.ownerAt = null;
 		d.issues = d.issues.filter(i => i.kind === "contract" || i.kind === "signing");
 		lg.sacked = null;
 	}
@@ -214,6 +217,7 @@
 		let head;
 		if (d.voted && d.board < 20) { head = "CHAIRMAN BACKS UNDER-FIRE BOSS"; }
 		else if (kinds.has("faith")) { head = "PLAYERS GO TO THE BOARD"; }
+		else if (kinds.has("owner")) { head = "OWNER SUMMONS THE BOSS"; }
 		else if (derby && gf > ga) { head = gf - ga >= 2 ? "DERBY DAY DELIGHT" : `${scorer ? sur(scorer) : me.toUpperCase()} WINS THE DERBY`; }
 		else if (derby && gf < ga) { head = "DERBY DAY DISASTER"; }
 		else if (ga - gf >= 3) { head = `${me.toUpperCase()} HUMILIATED`; }

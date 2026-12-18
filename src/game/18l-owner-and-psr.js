@@ -44,6 +44,12 @@
 	}
 	function ownerDecline () { league.ownerOffer = 0; lastDeal = "You turned down the owner's money this summer."; saveLeague(); renderClub(); }
 
+	// His stake this season: the owner's money you took this summer (the ledger's owner line, in the game's unit), and k, 0
+	// to 1, how much it weighs on him (full at £50m).
+	function ownerStake () {
+		const c = league && league.club, L = c && c.psr, amt = L && Number.isFinite(L.owner) ? Math.max(0, L.owner) : 0;
+		return { amt, k: clamp(amt / 2.5, 0, 1) };
+	}
 	// The box under the transfer window's note: the owner's offer (summer only) and where you stand.
 	function renderOwnerBox (c, open) {
 		let box = $("ownerBox");
@@ -61,4 +67,49 @@
 			const row = el("div", "owner-acts"); row.append(take, no);
 			box.append(p, row);
 		}
+	}
+
+	/* ---------- the owner's word after a match ----------
+	   Beside the board's own warnings (18k: under 25 a warning, under 20 the chairman's vote of confidence), the
+	   owner speaks for himself. After a bad run (three defeats and no win in four) he wants to see you: a problem in
+	   the League panel with three answers, each moving the board's mood. After a big win (by three, or over a side a
+	   star or more stronger) he sends his thanks, and the board warm to you a little. The more of his money went in
+	   this summer (45c's ownerStake), the harder he takes a bad run. At most one word every third match, and none in
+	   a simulated run of matches: he speaks after the games he sees. Results under autopilot are your club's
+	   results, so they count as any other. */
+	const OWNER_GAP = 3;
+	function ownerAfterMatch (d, res, gf, ga, derby = false) {
+		if (bulkSim || !league || !league.club || (typeof watching === "function" && watching())) { return null; }
+		const rnd = league.round, { amt, k } = ownerStake(), mood = v => { d.board = clamp(Math.round(d.board + v), 0, 100); };
+		// A promise made in his office: the next result keeps it or breaks it.
+		if (d.ownerPromise && res !== "D") {
+			d.ownerPromise = false;
+			if (res === "L") { mood(-6); dramaLog("You promised the owner results, and lost the next game. He has not forgotten."); }
+			else { mood(2); dramaLog("You promised the owner results, and won the next game. He noticed."); }
+		}
+		if (Number.isFinite(d.ownerAt) && d.ownerAt <= rnd && rnd - d.ownerAt < OWNER_GAP) { return null; }
+		const last = d.form.slice(-4), lost = last.filter(x => x === "L").length;
+		if (res === "L" && last.length >= 4 && lost >= 3 && !last.includes("W")) {
+			const text = amt > 0
+				? `The owner wants to see you. He put ${money(amt)} into the club this summer, and he has watched ${lost} defeats in your last ${last.length} games.`
+				: `The owner wants to see you. That's ${lost} defeats in your last ${last.length} games, and he wants to hear what you will do about it.`;
+			const x = addIssue("owner", { name: "The owner" }, text, { stake: k });
+			if (x) { d.ownerAt = rnd; mood(-(2 + 3 * k)); }
+			return x;
+		}
+		const lm = leagueMatch || {}, giant = Number.isInteger(lm.opp) && getStr(lm.opp) >= yourStr() + 1;
+		if (res === "W" && (gf - ga >= 3 || giant)) {
+			d.ownerAt = rnd; mood(2 + 2 * k);
+			const why = gf - ga >= 3 ? `the ${gf}-${ga}` : `beating ${TEAMS[lm.opp] ? TEAMS[lm.opp].name : "them"}`;
+			dramaLog(`The owner sends his thanks for ${why}${amt > 0 ? `. Money well spent, he says` : ""}.`);
+		}
+		return null;
+	}
+	// What you tell him (18k's resolvePressure hands the choice here; mood moves a pressure mood).
+	function ownerResolve (issue, choice, mood) {
+		const k = Number.isFinite(issue.stake) ? issue.stake : 0, d = ensureDrama(league);
+		if (choice === "promise") { mood("board", 6); d.ownerPromise = true; return "You promised the owner results. He'll judge you on the next game."; }
+		if (choice === "time") { mood("board", -2); mood("room", 2); return "You asked the owner for time. He gave it, coldly."; }
+		if (k >= 0.3) { mood("board", -5); return "You said the squad needs work. The owner reminded you he paid for it this summer."; }
+		mood("board", 1); mood("room", -3); return "You told the owner the squad needs work. He agreed, but the players heard about it.";
 	}
