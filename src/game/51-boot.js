@@ -181,6 +181,13 @@
 	// Names that fit the country (04a): the lists, the pick, the hidden key and an old save's renaming.
 	if (window.__ff) { Object.assign(window.__ff, { NAME_NAT, nameBook, manName, nameByNat, fitsNat, surnameOf, seedOf, clubSurnames, fitNamesOnLoad, natNamesNow, ensureClub, staffCands: () => league.staffPool }); }
 
+	// Players on the pitch (45e): a miss, a goal, the end; time-wasting and diving (plLive); a switch to leave the drawing out.
+	if (window.__ff) {
+		Object.assign(window.__ff, { pl5, missReact, plPose3D, CLAP3,
+			plProbe (o = {}) { const F3 = G3.fig; if (!F3) { return null; } const r = F3.rigs[F3.rigs.length - 1], m = Object.assign({ x: FW / 2, y: FH / 2, vx: 0, vy: 0, dir: 0, stride: 0, runAmt: 0, idlePh: 0, role: "mid", team: 0 }, o); r.mir = 1; resetRig3D(r); pose3D(r, m, m.x, m.y, 0, 0, 0); plPose3D(r, m); r.root.updateMatrixWorld(true); return r; } });
+		Object.defineProperty(window.__ff, "plOff", { get: () => plOff, set: v => { plOff = !!v; } });
+	}
+
 	const hot = window.claude && window.claude.hot;
 	if (hot && typeof hot.snapshot === "function") {
 		hot.snapshot(() => (state === "play" || state === "paused" || state === "goal"

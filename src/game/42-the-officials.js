@@ -222,6 +222,7 @@
 			pose3D(rig, p, WX(p.x + (ho ? ho[0] : 0) + (ao ? ao[0] : 0)), p.y + (ho ? ho[1] : 0) + (ao ? ao[1] : 0), WD(face), mir * turn, near, mir * yaw, mir * lead);
 			if (ao) { p.stride = st0; p.runAmt = ra0; }
 			appealPose3D(rig, p);
+			if (typeof plPose3D === "function") { plPose3D(rig, p); }   // a miss, a goal, the end (45e)
 		}
 		if (p.stageY) { rig.root.position.y += p.stageY; }   // up on the trophy stage or the bus (44a)
 		blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100 || !!p.cerP);   // (a ceremony's poses ease themselves)
