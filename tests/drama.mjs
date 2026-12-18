@@ -107,7 +107,7 @@ const market = await page.evaluate(() => {
 	d.issues = []; lg.round = 0; c.budget = 30;
 	let m = null;
 	for (let k = 0; k < 400 && !m; k++) { const name = `Test Player ${k}`; if (F.signRefusal({ name, region: "samerica", age: 29, pos: "mid", pac: 70, sho: 70, pas: 70, def: 70, ask: 1 }, c, 1)) { m = name; } }
-	const pl = c.market[0]; pl.name = m; pl.region = "samerica"; pl.age = 29; pl.ask = 1; pl.pac = pl.sho = pl.pas = pl.def = 72;
+	const pl = c.market[0]; pl.name = m; delete pl.seedName; pl.region = "samerica"; pl.age = 29; pl.ask = 1; pl.pac = pl.sho = pl.pas = pl.def = 72;
 	F.signPlayer(0, 1);
 	const refused = c.market.some(p => p.name === m), why = F.lastDeal, is = d.issues.find(i => i.kind === "signing" && i.name === m);
 	F.resolveIssue(is.id, "offer");

@@ -505,12 +505,12 @@ const leg = await page.evaluate(() => {
 });
 check("an old save holding both jobs shows the choice card; keeping the club ends the national job, keeping the country leaves the club", leg.club.seen && leg.club.nat === null && !leg.club.only && leg.club.cardGone && leg.country.seen && leg.country.nat === "NED" && leg.country.only && leg.country.cardGone, JSON.stringify(leg));
 
-// No real names: every national manager's name comes from the game's own name tables.
+// No real names: every national manager's name comes from the game's own name tables, his own country's (04a).
 const mg = await page.evaluate(() => {
-	const F = window.__ff, { FIRST, SURNAMES } = F.nameTables;
-	return Object.keys(F.NATIONS).map(n => F.intlManager(n)).filter(m => { const [ a, ...b ] = m.split(" "); return !FIRST.includes(a) || !SURNAMES.includes(b.join(" ")); });
+	const F = window.__ff;
+	return Object.keys(F.NATIONS).map(n => [ n, F.intlManager(n) ]).filter(([ n, m ]) => { const b = F.nameBook(n), [ a, ...s ] = m.split(" "); return !b.first.includes(a) || !b.sur.includes(s.join(" ")); });
 });
-check("every national manager's name is generated from the name tables", mg.length === 0, JSON.stringify(mg));
+check("every national manager's name is generated from his country's name tables", mg.length === 0, JSON.stringify(mg));
 
 // An option file's nations section: checked like a club's fields, then the country wears it.
 const of = await page.evaluate(() => {
