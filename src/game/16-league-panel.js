@@ -54,6 +54,7 @@
 			const wn = league.wind[f.round];
 			const cc = typeof ensureCont === "function" ? ensureCont(league) : null, path = cc && cc.none ? ccPath(league) : "";
 			if (path && !(league.club.contQual && league.club.contQual.season === league.season + 1)) { next.append(el("span", "detail", path)); }
+			{ const ot = typeof ownerTargetLine === "function" ? ownerTargetLine() : ""; if (ot) { next.append(el("span", "detail owner-target", ot)); } }   // the owner's target (18l)
 			next.append(el("span", "detail", `${host.ground} · ${SURFACES[host.surface].label} · ${league.ko[f.round] === "day" ? "Afternoon" : "Night"} kick-off, ${koLabel(league.ko[f.round])} · Forecast: ${WEATHER[league.weather[f.round]].label.toLowerCase()}, ${wn.s >= 6 ? `${windWord(wn.s)} of ${wn.s} km/h` : "still air"}`));
 			const tired = tiredStarters();
 			if (tired.length) { next.append(el("span", "detail tiredwarn", `⚠ ${tiredText(tired)}`)); }

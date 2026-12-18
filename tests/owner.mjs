@@ -133,6 +133,38 @@ check("promise him results: the board warm now, the problem is settled, and losi
 check("blame the squad he paid for: the board cool", ow.squadPaid < 0, JSON.stringify(ow.squadPaid));
 check("a big win: the owner sends his thanks", ow.thanks.up, JSON.stringify(ow.thanks));
 check("in a simulated run of matches he says nothing", !ow.bulk.issue && ow.bulk.log === 0, JSON.stringify(ow.bulk));
+// His target (O4): set each summer from the squad's strength in the division, a step higher with his money in, shown
+// in the Overview; at the halfway point, well below it, a warning (once), with the board cooling.
+const tg = await page.evaluate(() => {
+	const F = window.__ff, lg = F.league, d = F.ensureDrama(lg), keep = lg.clubStr.slice(), out = {};
+	const me = F.yourStr();
+	lg.clubStr = keep.map((v, i) => (i === 0 ? v : Math.min(5, Math.ceil(me) + 1))); out.weak = F.ownerSetTarget().key;
+	lg.clubStr = keep.map((v, i) => (i === 0 ? v : 1)); out.strong = F.ownerSetTarget().key;
+	lg.clubStr = keep.slice(); out.real = F.ownerSetTarget().key;
+	// His money in: a step higher.
+	lg.ownerTarget.key = "top6"; lg.ownerTarget.raised = false; lg.ownerOffer = 2; const budget = lg.club.budget, owned = lg.club.psr.owner;
+	F.ownerTake(); out.raised = lg.ownerTarget.key; out.deal = F.lastDeal;
+	lg.club.budget = budget; lg.club.psr.owner = owned;
+	F.renderLeague(); const el = document.querySelector(".owner-target"); out.shown = el ? el.textContent : "";
+	// The halfway point: the table as it stands (no games: you are where the names put you).
+	const pos = F.standings().findIndex(r => r.id === 0) + 1, round = lg.round, mood = () => 0; out.pos = pos;
+	d.log = []; d.board = 60; d.ownerAt = null;
+	lg.ownerTarget = { season: lg.season, key: pos >= 5 ? "win" : "stay", raised: false, checked: false };
+	F.ownerAfterMatch(d, "D", 1, 1); out.early = d.log.length;
+	lg.round = lg.fixtures.length / 2;
+	F.bulkSimTest = true; F.ownerAfterMatch(d, "D", 1, 1); F.bulkSimTest = false; out.bulk = d.log.length;
+	F.ownerAfterMatch(d, "D", 1, 1); out.warn = d.log.join(" | "); out.board = d.board;
+	F.ownerAfterMatch(d, "D", 1, 1); out.once = d.log.length;
+	// On course: no warning.
+	d.log = []; lg.ownerTarget = { season: lg.season, key: "stay", raised: false, checked: false }; F.ownerAfterMatch(d, "D", 1, 1); out.fine = d.log.length;
+	lg.round = round; F.ownerSetTarget(); d.board = 65; F.renderLeague();
+	return out;
+});
+check("the target follows the squad's strength: safety for the weakest, the title for the strongest", tg.weak === "stay" && tg.strong === "win" && !!tg.real, JSON.stringify(tg));
+check("taking his money raises it a step, and you are told", tg.raised === "top4" && /now expects a top-four finish/.test(tg.deal), JSON.stringify(tg));
+check("the target is shown in the Overview's next-match card", /The owner's target this season/.test(tg.shown), JSON.stringify(tg.shown));
+check("at the halfway point, well below it: one warning, the board cool; none before halfway or in a simulated run", tg.pos >= 5 && tg.early === 0 && tg.bulk === 0 && /sent a warning/.test(tg.warn) && tg.board < 60 && tg.once === 1, JSON.stringify(tg));
+check("on course at halfway: no warning", tg.fine === 0, JSON.stringify(tg));
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close(); server.stop();
 process.exit(done() ? 1 : 0);

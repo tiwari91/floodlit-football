@@ -32,6 +32,7 @@
 		const L = psrLedger(c);
 		L.start = c.budget; L.owner = 0;
 		league.ownerOffer = ownerOfferFor();
+		ownerSetTarget();   // and his target for the season
 	}
 	function ownerTake () {
 		const c = league.club, amt = league.ownerOffer || 0;
@@ -39,7 +40,9 @@
 		psrLedger(c).owner = round1(psrLedger(c).owner + amt);
 		c.budget = round1(c.budget + amt);
 		league.ownerOffer = 0;
-		lastDeal = `The owner put in ${money(amt)}. Remember the spending rules: losses over three seasons are capped at ${money(PSR_LIMIT)}.`;
+		const T = ownerTarget(), i = T ? OWNER_TARGETS.indexOf(T.key) : -1;
+		if (T && !T.raised && i > 0) { T.key = OWNER_TARGETS[i - 1]; T.raised = true; }   // his money in: a step higher
+		lastDeal = `The owner put in ${money(amt)}.${T ? ` He now expects ${TARGET_TXT[T.key]}.` : ""} Remember the spending rules: losses over three seasons are capped at ${money(PSR_LIMIT)}.`;
 		saveLeague(); renderClub();
 	}
 	function ownerDecline () { league.ownerOffer = 0; lastDeal = "You turned down the owner's money this summer."; saveLeague(); renderClub(); }
@@ -60,8 +63,10 @@
 		line.textContent = `Spending rules: ${loss > 0 ? `losses of ${money(loss)}` : "no losses"} over this season and the last two, of the ${money(PSR_LIMIT)} allowed.`
 			+ (loss > PSR_LIMIT ? " Over the limit: unless the club earns it back before the season ends, the league takes points off you next season." : loss > PSR_LIMIT * 0.75 ? " Close to the limit." : "");
 		box.append(line);
+		{ const t = ownerTargetLine(); if (t) { box.append(el("p", "win-note owner-target", t)); } }
 		if (open && league.round === 0 && league.ownerOffer > 0 && !seasonDone()) {
-			const p = el("p", "win-note", `The owner offers ${money(league.ownerOffer)} for signings this summer.`);
+			const T = ownerTarget(), up = T && !T.raised && OWNER_TARGETS.indexOf(T.key) > 0 ? OWNER_TARGETS[OWNER_TARGETS.indexOf(T.key) - 1] : "";
+			const p = el("p", "win-note", `The owner offers ${money(league.ownerOffer)} for signings this summer.${up ? ` Take it and he will expect ${TARGET_TXT[up]}.` : ""}`);
 			const take = el("button", "", `Take ${money(league.ownerOffer)}`); take.type = "button"; take.addEventListener("click", ownerTake);
 			const no = el("button", "", "No thanks"); no.type = "button"; no.addEventListener("click", ownerDecline);
 			const row = el("div", "owner-acts"); row.append(take, no);
@@ -87,6 +92,7 @@
 			if (res === "L") { mood(-6); dramaLog("You promised the owner results, and lost the next game. He has not forgotten."); }
 			else { mood(2); dramaLog("You promised the owner results, and won the next game. He noticed."); }
 		}
+		ownerHalfway(d, k, mood);
 		if (Number.isFinite(d.ownerAt) && d.ownerAt <= rnd && rnd - d.ownerAt < OWNER_GAP) { return null; }
 		const last = d.form.slice(-4), lost = last.filter(x => x === "L").length;
 		if (res === "L" && last.length >= 4 && lost >= 3 && !last.includes("W")) {
@@ -112,4 +118,44 @@
 		if (choice === "time") { mood("board", -2); mood("room", 2); return "You asked the owner for time. He gave it, coldly."; }
 		if (k >= 0.3) { mood("board", -5); return "You said the squad needs work. The owner reminded you he paid for it this summer."; }
 		mood("board", 1); mood("room", -3); return "You told the owner the squad needs work. He agreed, but the players heard about it.";
+	}
+
+	/* ---------- the owner's target ----------
+	   Each summer (psrOpen) he sets a target for the league, sized to where the squad's strength ranks among the
+	   division's clubs: the favourites must win it, then a top four, a top six, the top half, or simply stay up.
+	   Taking his money raises it a step. At the halfway point of the league season (the first match he sees from
+	   there: none in a simulated run) he looks at the table once; well below the target (four places or more under
+	   it, or in the bottom three when the target is to stay up) he sends a warning, and the board cool, the more so
+	   the more he put in. The target is shown in the Overview's next-match card and in the transfer window. */
+	const OWNER_TARGETS = [ "win", "top4", "top6", "half", "stay" ];
+	const TARGET_TXT = { win: "the league title", top4: "a top-four finish", top6: "a top-six finish", half: "a top-half finish", stay: "safety from relegation" };
+	const targetPos = (key, n) => ({ win: 1, top4: 4, top6: 6, half: Math.floor(n / 2), stay: n - 3 }[key] || n);
+	function ownerSetTarget (lg = league) {
+		if (!lg || !lg.club || !Array.isArray(lg.members)) { return null; }
+		const n = lg.members.length, me = getStr(0), rank = lg.members.filter(id => id !== 0 && getStr(id) > me + 1e-9).length + 1;
+		const key = OWNER_TARGETS.find(k => rank <= targetPos(k, n)) || "stay";
+		return (lg.ownerTarget = { season: lg.season, key, raised: false, checked: false });
+	}
+	// This season's target (set now for a save from before targets).
+	function ownerTarget (lg = league) {
+		if (!lg || !lg.club || (lg.intl && lg.intl.only)) { return null; }
+		const T = lg.ownerTarget;
+		return T && T.season === lg.season && TARGET_TXT[T.key] ? T : ownerSetTarget(lg);
+	}
+	function ownerTargetLine () {
+		const T = ownerTarget();
+		if (!T || seasonDone()) { return ""; }
+		const pos = standings().findIndex(r => r.id === 0) + 1, want = targetPos(T.key, league.members.length);
+		return `The owner's target this season: ${TARGET_TXT[T.key]}. You are ${ordinal(pos)}${league.round === 0 ? "" : pos <= want ? ", on course" : `, ${pos - want} place${pos - want === 1 ? "" : "s"} short`}.`;
+	}
+	function ownerHalfway (d, k, mood) {
+		const T = ownerTarget();
+		if (!T || T.checked || league.round < league.fixtures.length / 2) { return; }
+		T.checked = true;
+		const pos = standings().findIndex(r => r.id === 0) + 1, n = league.members.length, want = targetPos(T.key, n);
+		if (T.key === "stay" ? pos <= want : pos < want + 4) { return; }
+		mood(-(4 + 3 * k));
+		const text = `The owner has sent a warning: he wants ${TARGET_TXT[T.key]}, and at the halfway point you are ${ordinal(pos)}.`;
+		dramaLog(text);
+		league.news = `${league.news || ""} ${text}`.trim();
 	}
