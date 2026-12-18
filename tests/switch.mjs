@@ -116,7 +116,9 @@ const handsOff = (arrow) => page.evaluate((arrow) => {
 	F.ctrl = F.players.indexOf(m); F.possTeam = 1;
 	if (arrow) { F.key(arrow, true); }
 	const x0 = m.x, y0 = m.y; let early = 0;
-	for (let i = 0; i < 150; i++) {
+	// Three seconds (180 frames): he walks round the carrier a touch under jogging pace. 3edecd3 made every man calmer
+	// (BASE_SPD 2.5 to 2.32, jog 0.94 to 0.92), and the 150 this was written for no longer got him round in time.
+	for (let i = 0; i < 180; i++) {
 		F.ball.owner = q; q.x = FW * 0.5; q.y = FH / 2; q.vx = q.vy = 0; F.ball.x = q.x - 18; F.ball.y = q.y;
 		F.step(1);
 		if (i === 14) { early = Math.hypot(m.x - x0, m.y - y0); }
