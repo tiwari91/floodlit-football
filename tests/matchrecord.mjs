@@ -79,6 +79,26 @@ try {
 	await showTab(page, "club");
 	const after = await card();
 	check("the record is still there after a reload", back.n === 3 && back.first && back.first.join() === r.g.join() && after.rows === 3 && after.chips === 3, JSON.stringify({ back, after }));
+	// Cup ties are played off screen: the score only, a cup label, and a tie settled on penalties counts as won or lost.
+	const cup = await page.evaluate(() => {
+		const F = window.__ff, opp = F.league.members.find(id => id !== 0);
+		const away = F.keepCupRecord({ h: opp, a: 0, hg: 1, ag: 1, pens: [ 3, 4 ], win: 0 }, "League Cup, quarter-final");
+		const home = F.keepCupRecord({ h: 0, a: opp, hg: 0, ag: 2, pens: null, win: opp }, "League Cup, semi-final");
+		const none = F.keepCupRecord({ h: opp, a: opp + 1, hg: 1, ag: 0, pens: null, win: opp }, "League Cup, final");
+		F.renderMatchRecord();
+		return { away, home, none, n: F.league.club.mrec.length, form: F.recordSummary(F.league.club.mrec).form.join(""), text: document.getElementById("clubRecord").textContent };
+	});
+	check("a cup tie of yours is kept with the score only, a penalty win counts as a win", cup.n === 5 && cup.away.cup === 1 && cup.away.sim === 1 && !cup.away.st && cup.away.g.join() === "1,1" && cup.away.x === "W" && cup.away.h === 0 && cup.home.g.join() === "0,2" && !cup.home.x && cup.none === null && cup.form.endsWith("WL"), JSON.stringify(cup));
+	check("the Club tab names the cup and the penalties", /League Cup, quarter-final/.test(cup.text) && /W 1–1 \(pens\)/.test(cup.text), cup.text.slice(0, 400));
+	// A real cup run: every cup night you play in adds one entry, with the cup's name.
+	const run = await page.evaluate(() => {
+		const F = window.__ff, lg = F.league, n0 = lg.club.mrec.length;
+		lg.cup = null; lg.round = 0;
+		for (const r of F.CUP_NIGHTS) { lg.round = r; F.cupNight(); }
+		const mine = lg.cup.rounds.filter(x => x.ties.some(t => t.h === 0 || t.a === 0)).length, added = lg.club.mrec.slice(n0);
+		return { mine, added: added.length, cups: added.filter(x => x.cup && x.sim && /^League Cup|Cup/.test(x.c)).length };
+	});
+	check("each cup night you play in adds one entry", run.mine >= 1 && run.added === run.mine && run.cups === run.mine, JSON.stringify(run));
 	if (SHOTS) { await page.locator("#clubRecord").screenshot({ path: `${SHOTS}/record-club.png` }); }
 	check("no page errors", errs.length === 0, errs.join(" | "));
 } catch (e) {

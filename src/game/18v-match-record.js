@@ -20,7 +20,8 @@
 		if (list.length > max) { list.splice(0, list.length - max); }
 		return list;
 	}
-	const resOf = r => (r.g[0] > r.g[1] ? "W" : r.g[0] < r.g[1] ? "L" : "D");
+	// r.x: a cup tie level after extra time and settled on penalties (W or L).
+	const resOf = r => (r.x || (r.g[0] > r.g[1] ? "W" : r.g[0] < r.g[1] ? "L" : "D"));
 
 	// The numbers for the club page. Results count every match; the averages only matches played to the end
 	// (a simulated match has no full stats).
@@ -74,6 +75,19 @@
 		return r;
 	}
 
+	// A cup tie of yours, played off screen between matchdays (the cups: 18d, 18m): the score only.
+	// t: { h, a, hg, ag, pens, win } as the cups keep it; label: the cup and the round.
+	function keepCupRecord (t, label) {
+		if (!league || !league.club || !t || (t.h !== 0 && t.a !== 0)) { return null; }
+		const home = t.h === 0, us = home ? t.hg : t.ag, them = home ? t.ag : t.hg;
+		const r = recordOf({ season: league.season, round: league.round, label, opp: TEAMS[home ? t.a : t.h].name, home, score: [ us, them ], sim: true });
+		r.cup = 1;
+		if (us === them && t.pens) { r.x = t.win === 0 ? "W" : "L"; }
+		if (!Array.isArray(league.club.mrec)) { league.club.mrec = []; }
+		pushRecord(league.club.mrec, r);
+		return r;
+	}
+
 	// The Club tab's card.
 	function renderMatchRecord () {
 		const host = $("clubRecord");
@@ -109,9 +123,9 @@
 		for (const r of list.slice(-10).reverse()) {
 			const tr = el("tr", `mrec-${resOf(r)}`);
 			const who = el("td", "club");
-			who.append(el("span", "", `${r.o} (${r.h ? "H" : "A"})`));
+			who.append(el("span", "", `${r.o} (${r.h ? "H" : "A"})${r.cup ? ` · ${r.c}` : ""}`));
 			who.title = `Season ${r.s} · ${r.c}${r.sc ? ` · Scorers: ${r.sc.join(", ")}` : ""}${r.sim ? " · Simulated" : ""}`;
-			tr.append(who, el("td", "", `${resOf(r)} ${r.g[0]}–${r.g[1]}`),
+			tr.append(who, el("td", "", `${resOf(r)} ${r.g[0]}–${r.g[1]}${r.x ? " (pens)" : ""}`),
 				el("td", "", r.st ? `${r.p}%` : "–"), el("td", "", r.st ? `${r.st[0][0]}–${r.st[1][0]}` : "–"), el("td", "", r.st ? `${r.st[0][3]}–${r.st[1][3]}` : "–"));
 			body.append(tr);
 		}

@@ -50,6 +50,11 @@
 		const mine = played.find(youInTie), last = k === CH_ROUNDS.length - 1;
 		let note = "";
 		if (mine) {
+			if (typeof keepCupRecord === "function") {   // the match record (18v): a drawn tie and its replay are two matches
+				const label = `${CH_NAME}, ${CH_ROUNDS[k].toLowerCase()}`;
+				keepCupRecord(mine, label);
+				if (mine.replay) { keepCupRecord(mine.replay, `${label} replay`); }
+			}
 			const won = mine.win === 0, opp = mine.h === 0 ? mine.a : mine.h;
 			const prize = won ? (last ? CH_PRIZE.winner : CH_PRIZE.win) : last ? CH_PRIZE.final : 0;
 			if (prize) { lg.club.budget = round1(lg.club.budget + prize); }

@@ -71,6 +71,7 @@
 		const mine = played.find(youInTie);
 		let note = "";
 		if (mine) {
+			if (typeof keepCupRecord === "function") { keepCupRecord(mine, `${cupName()}, ${CUP_ROUNDS[k].toLowerCase()}`); }   // the match record (18v)
 			const won = mine.win === 0, opp = mine.h === 0 ? mine.a : mine.h;
 			const prize = won ? (k === CUP_ROUNDS.length - 1 ? CUP_PRIZE.winner : CUP_PRIZE.win) : k === CUP_ROUNDS.length - 1 ? CUP_PRIZE.final : 0;
 			if (prize) { lg.club.budget = round1(lg.club.budget + prize); }

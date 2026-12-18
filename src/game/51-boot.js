@@ -179,7 +179,7 @@
 	// Young prospects (18t): the assistant's list.
 	if (window.__ff) { Object.assign(window.__ff, { prospectList, potRange, yearGain, scoutProspects, prospectTip, tipText, tipEntry, signProspect, prospectPremium, assistBuyProspect, recentGain, ratingRange, genMarket, setMkTab (k) { mkTab = k; renderClub(); } }); }
 	// The match record (18v): one entry per match, the summary and the Club tab card.
-	if (window.__ff) { Object.assign(window.__ff, { recordOf, pushRecord, recordSummary, recordNotes, keepMatchRecord, renderMatchRecord, MREC_MAX }); }
+	if (window.__ff) { Object.assign(window.__ff, { recordOf, pushRecord, recordSummary, recordNotes, keepMatchRecord, keepCupRecord, renderMatchRecord, MREC_MAX }); }
 	// Names that fit the country (04a): the lists, the pick, the hidden key and an old save's renaming.
 	if (window.__ff) { Object.assign(window.__ff, { NAME_NAT, nameBook, manName, nameByNat, fitsNat, surnameOf, seedOf, clubSurnames, fitNamesOnLoad, natNamesNow, ensureClub, staffCands: () => league.staffPool }); }
 
