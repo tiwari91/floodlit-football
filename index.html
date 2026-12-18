@@ -12313,6 +12313,19 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		return best;
 	}
 
+	// What Q does for a man on the ball in open play: central and in range, it chips the keeper; out wide in the
+	// final third, it crosses to the best-placed teammate in the box (crossMan); otherwise a long ball to strikerTarget.
+	const chipOn = p => shotInRange(p) && !isWide(p.y, 0.2) && Math.hypot(FW - p.x, FH / 2 - p.y) < 480 * Math.sqrt(S);
+	const crossOn = p => rel(0, p.x) > FW * 0.68 && isWide(p.y);
+	function crossMan (p) { return outfield(0).filter(q => q !== p && inAttackBox(q)).sort((a, b) => openness(b) - openness(a))[0] || null; }
+	// Who a pass of this kind (S pass, W through, Q long) from p in open play goes to: the same choice each makes
+	// when it is played (the hint shows it while you hold the key). null: nobody (Q chips the keeper).
+	function passPick (p, kind) {
+		if (kind === "through") { return throughTarget(p); }
+		if (kind === "long") { return p.role === "gk" ? strikerTarget(p) : chipOn(p) ? null : (crossOn(p) && crossMan(p)) || strikerTarget(p); }
+		return passTarget(p);
+	}
+
 	// Long ball into the striker's run: along the ground when the lane is open,
 	// over the top when a red shirt is in the way or it is a very long way.
 	function humanLong () {
@@ -12328,11 +12341,11 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		}
 		if (setPiece && setPiece.taker === p) { takeSetPiece(p, true); return; }
 		// Central and in range of goal, Q chips the keeper.
-		if (shotInRange(p) && !isWide(p.y, 0.2) && Math.hypot(FW - p.x, FH / 2 - p.y) < 480 * Math.sqrt(S)) { charging = false; aimY = null; chipShot(p); return; }
+		if (chipOn(p)) { charging = false; aimY = null; chipShot(p); return; }
 		// From out wide in the final third, Q whips a cross to the best-placed teammate in the box.
-		if (rel(0, p.x) > FW * 0.68 && isWide(p.y)) {
-			const box = outfield(0).filter(q => q !== p && inAttackBox(q)).sort((a, b) => openness(b) - openness(a));
-			if (box.length) { loftTo(p, box[0].x - 8, box[0].y, (p.y < FH / 2 ? 1 : -1) * 18 * GH); handOff(box[0], 170); return; }
+		if (crossOn(p)) {
+			const c = crossMan(p);
+			if (c) { loftTo(p, c.x - 8, c.y, (p.y < FH / 2 ? 1 : -1) * 18 * GH); handOff(c, 170); return; }
 		}
 		const m = strikerTarget(p);
 		if (!m) { return; }
@@ -12361,7 +12374,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			if (face < -0.3) { continue; }
 			const [ lx, ly ] = leadPoint(p, m), d = Math.hypot(m.x - p.x, m.y - p.y);
 			if (d > 480 * Math.sqrt(S)) { continue; }   // further than that is a long ball (Q)
-			const space = Math.min(...players.filter(q => q.team === 1).map(q => Math.hypot(q.x - lx, q.y - ly)));
+			let space = Infinity;
+			for (const q of players) { if (q.team === 1) { space = Math.min(space, Math.hypot(q.x - lx, q.y - ly)); } }
 			const s = (m.run ? (m.run.kind === "behind" ? (m.run.burst ? 1.8 : 1.1) : 0.8) : 0) + (m.role === "fwd" ? 0.5 : m.role === "mid" ? 0.2 : -0.4)
 				+ clamp(space / 140, 0, 1.2) - laneBlockers(p, { x: lx, y: ly }) * 1.5 - laneBlockers(p, m) * 0.5 + face * 0.6 + (m.x - p.x) / 900 + clamp(Math.hypot(m.vx, m.vy) / 3, 0, 0.4);
 			if (s > bs) { bs = s; best = m; }
@@ -12372,7 +12386,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	// A direct free kick with a wall to beat (set up in range of goal, 30): W lifts it over the wall.
 	const fkOverWall = () => !!(setPiece && setPiece.kind === "free" && !setPiece.indirect && setPiece.wall && setPiece.wall.length);
 	// What Q does for a man on the ball in open play (humanLong below): the label for the hints.
-	const longLabel = p => (shotInRange(p) && !isWide(p.y, 0.2) && Math.hypot(FW - p.x, FH / 2 - p.y) < 480 * Math.sqrt(S) ? "Chip the keeper" : rel(0, p.x) > FW * 0.68 && isWide(p.y) ? "Cross" : "Long ball");
+	const longLabel = p => (chipOn(p) ? "Chip the keeper" : crossOn(p) ? "Cross" : "Long ball");
 	let queuedPass = null;
 	function humanThrough () {
 		const p = human();
@@ -18764,10 +18778,11 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		if (state !== "play" || freeze > 0) { return; }
 		const p = human();
 		if (!p || ball.owner !== p) { return; }
-		const m = passTarget(p);
+		const m = passHint(p);   // (held: whoever that pass goes to, 45d)
 		if (!m) { return; }
 		const X = MX + m.x, Y = MY + m.y;
 		ctx.save();
+		passGlow2D(p, m);
 		ctx.strokeStyle = "rgba(242, 181, 46, 0.95)";
 		ctx.lineWidth = 2.5;
 		ctx.setLineDash([ 6, 5 ]);
@@ -19181,7 +19196,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	// and a power bar just under him. (fx, fy) is the foot on screen, (ax, ay) the arrow's tip.
 	function chargeAim (me) {
 		if (charging) { return aimY !== null && shotInRange(me) ? [ FW, aimY ] : [ me.x + Math.cos(me.dir) * 60, me.y + Math.sin(me.dir) * 60 ]; }
-		const m = passCharge.kind === "long" ? strikerTarget(me) : passTarget(me);
+		const m = heldPick(me);   // the man that pass goes to (45d): a through ball was aimed at the S pass's man
 		if (!m) { return [ me.x + Math.cos(me.dir) * 60, me.y + Math.sin(me.dir) * 60 ]; }
 		return passCharge.kind === "through" ? [ m.x + 80 + chargeOf(passCharge.start) * 100, m.y ] : [ m.x, m.y ];
 	}
@@ -29438,7 +29453,8 @@ function blockTry3 (p, dir, m) {
 			}
 		}
 		if (playing && me && ball.owner === me) {
-			const t = passTarget(me);
+			const t = passHint(me);   // (held: whoever that pass goes to, 45d)
+			passGlow3D(mk, me, t);
 			if (t) {
 				const pulse = reduceMotion ? 19.5 : 19 + Math.sin(frame * 0.14) * 1.4;
 				mk.pass.visible = true; mk.pass.position.set(WX(t.x), 0.52, t.y); mk.pass.scale.set(pulse, 1, pulse); mk.pass.rotation.y = reduceMotion ? 0 : frame * 0.025;
@@ -32272,6 +32288,31 @@ function blockTry3 (p, dir, m) {
 		const q = tvProj(me.x, me.y, 16);
 		drawEdgeArrow(q ? (endsSwapped() ? VW - q.x : q.x) : VW / 2, q ? q.y : VH + 100, VW, VH, me);
 	}
+
+	/* The pass hint. While you hold a pass (S, W or Q) a soft glow lies under the teammate it will reach, and the
+	   ring moves to him: passPick (22), the very choice the pass makes when you let go (a through ball and a long
+	   ball often go to someone other than the man the S ring was on). With the ball and no key held, the ring
+	   stays on the S pass's man, as before. */
+	function heldPick (me) {   // (worked out once a picture)
+		const k = passCharge.kind;
+		if (ux6.pickD !== drawn || ux6.pickK !== k) { ux6.pickD = drawn; ux6.pickK = k; ux6.pick = passPick(me, k); }
+		return ux6.pick;
+	}
+	const passHint = me => (passCharge && !uxOff ? heldPick(me) : passTarget(me));
+	const holdingPass = me => !uxOff && !!passCharge && !!me && ball.owner === me && state === "play" && freeze <= 0;
+	function passGlow3D (mk, me, t) {
+		if (!t || !holdingPass(me)) { return; }
+		if (!mk.pickGlow) { mk.pickGlow = flat3D(G3.geo.disc, 0xffffff, 0.22); G3.scene.add(mk.pickGlow); }
+		mk.pickGlow.visible = true; mk.pickGlow.position.set(endsSwapped() ? FW - t.x : t.x, 0.42, t.y); mk.pickGlow.scale.set(19, 1, 19);
+		mk.pickGlow.material.opacity = reduceMotion ? 0.22 : 0.18 + 0.08 * Math.sin(frame * 0.14);
+		ux6.glow = drawn; ux6.glowAt = t;
+	}
+	function passGlow2D (me, m) {
+		if (!m || !holdingPass(me)) { return; }
+		ctx.globalAlpha = reduceMotion ? 0.22 : 0.18 + 0.08 * Math.sin(frame * 0.14); ctx.fillStyle = "#ffffff";
+		ctx.beginPath(); ctx.arc(MX + m.x, MY + m.y, 21, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+		ux6.glow = drawn; ux6.glowAt = m;
+	}
 	/* ---------- replay on demand, and slow motion ----------
 	   R (or the Replay pad) shows the last six seconds again from the same recording, a touch slower
 	   than life, in whichever view is on. Nothing moves on meanwhile and the clock stands still. Any
@@ -33281,8 +33322,8 @@ function blockTry3 (p, dir, m) {
 		Object.defineProperties(window.__ff, { refLive: { get: () => refLive, set: v => { refLive = !!v; } }, refStats: { get: () => refStats }, advNow: { get: () => advNow, set: v => { advNow = v; } }, refSig: { get: () => refSigOn() }, refSigNext: { get: () => refSigNext }, refCrowdNow: { get: () => refCrowdNow, set: v => { refCrowdNow = v; } }, freezeKind: { get: () => freezeKind }, stall: { get: () => stall, set: v => { stall = v; } }, addedReact: { get: () => addedReact }, add3: { get: () => add3 } });
 	}
 
-	// Your man (45d): his marker; a switch to leave it all out.
-	if (window.__ff) { Object.assign(window.__ff, { ux6, drawTest: () => draw(1) }); Object.defineProperty(window.__ff, "uxOff", { get: () => uxOff, set: v => { uxOff = !!v; } }); }
+	// Your man (45d): his marker, the pass hint; a switch to leave it all out.
+	if (window.__ff) { Object.assign(window.__ff, { ux6, drawTest: () => draw(1), passPick, passHint, passTarget, throughTarget, strikerTarget, crossMan }); Object.defineProperty(window.__ff, "uxOff", { get: () => uxOff, set: v => { uxOff = !!v; } }); }
 
 	const hot = window.claude && window.claude.hot;
 	if (hot && typeof hot.snapshot === "function") {

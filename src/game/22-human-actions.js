@@ -94,6 +94,19 @@
 		return best;
 	}
 
+	// What Q does for a man on the ball in open play: central and in range, it chips the keeper; out wide in the
+	// final third, it crosses to the best-placed teammate in the box (crossMan); otherwise a long ball to strikerTarget.
+	const chipOn = p => shotInRange(p) && !isWide(p.y, 0.2) && Math.hypot(FW - p.x, FH / 2 - p.y) < 480 * Math.sqrt(S);
+	const crossOn = p => rel(0, p.x) > FW * 0.68 && isWide(p.y);
+	function crossMan (p) { return outfield(0).filter(q => q !== p && inAttackBox(q)).sort((a, b) => openness(b) - openness(a))[0] || null; }
+	// Who a pass of this kind (S pass, W through, Q long) from p in open play goes to: the same choice each makes
+	// when it is played (the hint shows it while you hold the key). null: nobody (Q chips the keeper).
+	function passPick (p, kind) {
+		if (kind === "through") { return throughTarget(p); }
+		if (kind === "long") { return p.role === "gk" ? strikerTarget(p) : chipOn(p) ? null : (crossOn(p) && crossMan(p)) || strikerTarget(p); }
+		return passTarget(p);
+	}
+
 	// Long ball into the striker's run: along the ground when the lane is open,
 	// over the top when a red shirt is in the way or it is a very long way.
 	function humanLong () {
@@ -109,11 +122,11 @@
 		}
 		if (setPiece && setPiece.taker === p) { takeSetPiece(p, true); return; }
 		// Central and in range of goal, Q chips the keeper.
-		if (shotInRange(p) && !isWide(p.y, 0.2) && Math.hypot(FW - p.x, FH / 2 - p.y) < 480 * Math.sqrt(S)) { charging = false; aimY = null; chipShot(p); return; }
+		if (chipOn(p)) { charging = false; aimY = null; chipShot(p); return; }
 		// From out wide in the final third, Q whips a cross to the best-placed teammate in the box.
-		if (rel(0, p.x) > FW * 0.68 && isWide(p.y)) {
-			const box = outfield(0).filter(q => q !== p && inAttackBox(q)).sort((a, b) => openness(b) - openness(a));
-			if (box.length) { loftTo(p, box[0].x - 8, box[0].y, (p.y < FH / 2 ? 1 : -1) * 18 * GH); handOff(box[0], 170); return; }
+		if (crossOn(p)) {
+			const c = crossMan(p);
+			if (c) { loftTo(p, c.x - 8, c.y, (p.y < FH / 2 ? 1 : -1) * 18 * GH); handOff(c, 170); return; }
 		}
 		const m = strikerTarget(p);
 		if (!m) { return; }
@@ -142,7 +155,8 @@
 			if (face < -0.3) { continue; }
 			const [ lx, ly ] = leadPoint(p, m), d = Math.hypot(m.x - p.x, m.y - p.y);
 			if (d > 480 * Math.sqrt(S)) { continue; }   // further than that is a long ball (Q)
-			const space = Math.min(...players.filter(q => q.team === 1).map(q => Math.hypot(q.x - lx, q.y - ly)));
+			let space = Infinity;
+			for (const q of players) { if (q.team === 1) { space = Math.min(space, Math.hypot(q.x - lx, q.y - ly)); } }
 			const s = (m.run ? (m.run.kind === "behind" ? (m.run.burst ? 1.8 : 1.1) : 0.8) : 0) + (m.role === "fwd" ? 0.5 : m.role === "mid" ? 0.2 : -0.4)
 				+ clamp(space / 140, 0, 1.2) - laneBlockers(p, { x: lx, y: ly }) * 1.5 - laneBlockers(p, m) * 0.5 + face * 0.6 + (m.x - p.x) / 900 + clamp(Math.hypot(m.vx, m.vy) / 3, 0, 0.4);
 			if (s > bs) { bs = s; best = m; }
@@ -153,7 +167,7 @@
 	// A direct free kick with a wall to beat (set up in range of goal, 30): W lifts it over the wall.
 	const fkOverWall = () => !!(setPiece && setPiece.kind === "free" && !setPiece.indirect && setPiece.wall && setPiece.wall.length);
 	// What Q does for a man on the ball in open play (humanLong below): the label for the hints.
-	const longLabel = p => (shotInRange(p) && !isWide(p.y, 0.2) && Math.hypot(FW - p.x, FH / 2 - p.y) < 480 * Math.sqrt(S) ? "Chip the keeper" : rel(0, p.x) > FW * 0.68 && isWide(p.y) ? "Cross" : "Long ball");
+	const longLabel = p => (chipOn(p) ? "Chip the keeper" : crossOn(p) ? "Cross" : "Long ball");
 	let queuedPass = null;
 	function humanThrough () {
 		const p = human();

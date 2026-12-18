@@ -1044,7 +1044,8 @@
 			}
 		}
 		if (playing && me && ball.owner === me) {
-			const t = passTarget(me);
+			const t = passHint(me);   // (held: whoever that pass goes to, 45d)
+			passGlow3D(mk, me, t);
 			if (t) {
 				const pulse = reduceMotion ? 19.5 : 19 + Math.sin(frame * 0.14) * 1.4;
 				mk.pass.visible = true; mk.pass.position.set(WX(t.x), 0.52, t.y); mk.pass.scale.set(pulse, 1, pulse); mk.pass.rotation.y = reduceMotion ? 0 : frame * 0.025;

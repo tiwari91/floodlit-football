@@ -687,10 +687,11 @@
 		if (state !== "play" || freeze > 0) { return; }
 		const p = human();
 		if (!p || ball.owner !== p) { return; }
-		const m = passTarget(p);
+		const m = passHint(p);   // (held: whoever that pass goes to, 45d)
 		if (!m) { return; }
 		const X = MX + m.x, Y = MY + m.y;
 		ctx.save();
+		passGlow2D(p, m);
 		ctx.strokeStyle = "rgba(242, 181, 46, 0.95)";
 		ctx.lineWidth = 2.5;
 		ctx.setLineDash([ 6, 5 ]);
@@ -1104,7 +1105,7 @@
 	// and a power bar just under him. (fx, fy) is the foot on screen, (ax, ay) the arrow's tip.
 	function chargeAim (me) {
 		if (charging) { return aimY !== null && shotInRange(me) ? [ FW, aimY ] : [ me.x + Math.cos(me.dir) * 60, me.y + Math.sin(me.dir) * 60 ]; }
-		const m = passCharge.kind === "long" ? strikerTarget(me) : passTarget(me);
+		const m = heldPick(me);   // the man that pass goes to (45d): a through ball was aimed at the S pass's man
 		if (!m) { return [ me.x + Math.cos(me.dir) * 60, me.y + Math.sin(me.dir) * 60 ]; }
 		return passCharge.kind === "through" ? [ m.x + 80 + chargeOf(passCharge.start) * 100, m.y ] : [ m.x, m.y ];
 	}

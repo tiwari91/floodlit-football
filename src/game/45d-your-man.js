@@ -68,3 +68,28 @@
 		const q = tvProj(me.x, me.y, 16);
 		drawEdgeArrow(q ? (endsSwapped() ? VW - q.x : q.x) : VW / 2, q ? q.y : VH + 100, VW, VH, me);
 	}
+
+	/* The pass hint. While you hold a pass (S, W or Q) a soft glow lies under the teammate it will reach, and the
+	   ring moves to him: passPick (22), the very choice the pass makes when you let go (a through ball and a long
+	   ball often go to someone other than the man the S ring was on). With the ball and no key held, the ring
+	   stays on the S pass's man, as before. */
+	function heldPick (me) {   // (worked out once a picture)
+		const k = passCharge.kind;
+		if (ux6.pickD !== drawn || ux6.pickK !== k) { ux6.pickD = drawn; ux6.pickK = k; ux6.pick = passPick(me, k); }
+		return ux6.pick;
+	}
+	const passHint = me => (passCharge && !uxOff ? heldPick(me) : passTarget(me));
+	const holdingPass = me => !uxOff && !!passCharge && !!me && ball.owner === me && state === "play" && freeze <= 0;
+	function passGlow3D (mk, me, t) {
+		if (!t || !holdingPass(me)) { return; }
+		if (!mk.pickGlow) { mk.pickGlow = flat3D(G3.geo.disc, 0xffffff, 0.22); G3.scene.add(mk.pickGlow); }
+		mk.pickGlow.visible = true; mk.pickGlow.position.set(endsSwapped() ? FW - t.x : t.x, 0.42, t.y); mk.pickGlow.scale.set(19, 1, 19);
+		mk.pickGlow.material.opacity = reduceMotion ? 0.22 : 0.18 + 0.08 * Math.sin(frame * 0.14);
+		ux6.glow = drawn; ux6.glowAt = t;
+	}
+	function passGlow2D (me, m) {
+		if (!m || !holdingPass(me)) { return; }
+		ctx.globalAlpha = reduceMotion ? 0.22 : 0.18 + 0.08 * Math.sin(frame * 0.14); ctx.fillStyle = "#ffffff";
+		ctx.beginPath(); ctx.arc(MX + m.x, MY + m.y, 21, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+		ux6.glow = drawn; ux6.glowAt = m;
+	}

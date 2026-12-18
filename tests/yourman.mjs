@@ -1,6 +1,6 @@
 // Run: node tests/yourman.mjs   The player you control (45d): a clearer marker under him, with an arrow at the
-// screen's edge when he is out of the picture; and none of it changes a match (the same seed gives the same
-// score and events with it all on or left out).
+// screen's edge when he is out of the picture; while you hold a pass, a glow under the man it will reach (the pass's
+// own choice); and none of it changes a match (the same seed gives the same score and events with it all on or left out).
 import { launch, serve, tally, kickedOff, hostNoise, OUT } from "./_env.mjs";
 const server = serve(8913), URL = server.url;
 process.on("exit", () => server.stop());
@@ -62,6 +62,68 @@ for (const cam of [ "3d", "top", "tv" ]) {
 	}
 }
 await page.evaluate(() => { const F = window.__ff; F.setCam("3d"); F.hold = false; });
+
+// U2. The pass hint: with the ball, hold S, W or Q: a glow under the man that pass will reach and the ring on him
+// (passPick, the choice the pass itself makes), and on letting go the ball goes to him. Just aiming, the ring is
+// on the S pass's man.
+const hint = async (key, kind, cam, name) => {
+	await page.evaluate(cam => {
+		const F = window.__ff, me = F.human(); F.setCam(cam); F.hold = true; F.calm();
+		me.x = F.FW * 0.42; me.y = F.FH * 0.42; me.dir = 0; F.ball.owner = me; F.ball.x = me.x + 8; F.ball.y = me.y; F.ball.z = 0; F.ball.vx = F.ball.vy = 0;
+	}, cam);
+	await page.waitForTimeout(600);
+	const aim = await page.evaluate(() => { const F = window.__ff, me = F.human(), d0 = F.drawn, s = F.passTarget(me); return { ring: F.passHint(me) === s, glow: F.ux6.glow >= d0 - 1 }; });
+	await page.keyboard.down(key); await page.waitForTimeout(450);
+	const held = await page.evaluate(kind => {
+		const F = window.__ff, me = F.human(), want = F.passPick(me, kind);
+		return { kind: F.passCharge && F.passCharge.kind, want: want && want.num, ring: F.passHint(me) === want, glow: F.ux6.glow >= F.drawn - 3 && F.ux6.glowAt === want, s: F.passTarget(me).num, vis3: !!(F.G3.marks.pickGlow && F.G3.marks.pickGlow.visible) };
+	}, kind);
+	if (name) { await shot(name); }
+	await page.keyboard.up(key); await page.waitForTimeout(100);
+	const to = await page.evaluate(() => { const F = window.__ff; return F.receiver && F.receiver.num; });
+	return { aim, held, to };
+};
+for (const [ key, kind, cam ] of [ [ "KeyW", "through", "3d" ], [ "KeyS", "pass", "3d" ], [ "KeyQ", "long", "3d" ], [ "KeyW", "through", "top" ], [ "KeyW", "through", "tv" ] ]) {
+	const h = await hint(key, kind, cam, kind === "through" && cam === "3d" ? "ux-u2" : null);
+	check(`${cam}: just aiming, the ring is on the S pass's man, no glow`, h.aim.ring && !h.aim.glow, JSON.stringify(h));
+	check(`${cam}: holding ${key.slice(3)} (${kind}), the glow and the ring are on the man that pass goes to, and it goes to him`, h.held.kind === kind && h.held.want && h.held.ring && h.held.glow && h.to === h.held.want && (cam !== "3d" || h.held.vis3), JSON.stringify(h));
+}
+await page.evaluate(() => { const F = window.__ff; F.setCam("3d"); F.hold = false; });
+
+// None of it changes a match: the same seed, the same match (score, ball, events) with it all on or left out. A
+// held clock and a seeded Math.random (as crowd.mjs does); the match runs on autopilot, drawn every few steps on
+// each camera so every part of it is drawn along the way.
+const SEEDED = s0 => {
+	let s = s0 >>> 0; Math.random = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; window.__ffReseed = n => { s = n >>> 0; };
+	let fake = 0; performance.now = () => (fake += 0.01); Date.now = () => 1.7e12 + Math.floor(fake += 0.01);
+	const t = setInterval(() => { if (window.__ff) { window.__ff.hold = true; window.requestAnimationFrame = () => 0; clearInterval(t); } }, 5);
+};
+async function seededRun (off) {
+	const c2 = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+	await c2.addInitScript(SEEDED, 4242);
+	const p2 = await c2.newPage();
+	await p2.goto(URL + "?test"); await p2.waitForSelector("#ovButton");
+	await p2.waitForFunction(() => window.__ff && window.__ffReseed && window.__ff.league && window.__ff.league.club, null, { timeout: 90000 });
+	const r = await p2.evaluate(off => {
+		const F = window.__ff; F.hold = true; F.uxOff = off; window.__ffReseed(777); document.getElementById("ovButton").click();
+		for (let i = 0; i < 20000 && F.state !== "play"; i++) { F.step(1); }
+		window.__ffReseed(99); F.autoPilot = true;
+		const marks = [], cams = [ "3d", "top", "tv" ];
+		for (let i = 0; i < 7000 && F.state !== "full"; i++) {
+			if (F.state === "half") { document.getElementById("ovButton").click(); }
+			F.step(1);
+			if (i % 500 === 0) { F.setCam(cams[(i / 500) % 3]); }
+			if (i % 8 === 0) { F.drawTest(); }
+			if (i % 1000 === 999) { marks.push([ F.score.join("-"), Math.round(F.ball.x), Math.round(F.ball.y) ].join(" ")); }
+		}
+		return { score: F.score.slice(), marks, log: F.matchLog.length, frame: F.frame, edge: F.ux6.edge };
+	}, off);
+	await c2.close();
+	return r;
+}
+const on = await seededRun(false), offR = await seededRun(true);
+check("in the seeded match, with it on it is drawn; left out, not", on.edge > 0 && offR.edge < 0, `${on.edge} / ${offR.edge}`);
+check("the same seed, the same match with it on or left out (score, ball, events)", JSON.stringify([ on.score, on.marks, on.log, on.frame ]) === JSON.stringify([ offR.score, offR.marks, offR.log, offR.frame ]), `on ${JSON.stringify(on.marks)} off ${JSON.stringify(offR.marks)}`);
 
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close(); server.stop();
