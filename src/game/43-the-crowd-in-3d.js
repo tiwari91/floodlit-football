@@ -366,6 +366,10 @@
 		const lists = { full: [], lite: [], near: [], hi: [], nearHi: [] };
 		const fill = clamp(gs.fill * GQ.fill, 0.2, 1), terrace = gs.seats === "terrace";   // on a bare terrace they stand
 		const endRows = [ [], [] ];
+		// The directors' box: the seat nearest the halfway line in the first row above the dugouts is the owner's (45c),
+		// left free of a fan so his own figure can sit in it.
+		const ownRow = B.rows.findIndex(r => r.h >= 20);
+		G3.ownerSeat = null;
 		const vis = (leagueMatch ? (leagueMatch.home ? TEAMS[leagueMatch.opp] : YOU) : null) || {}, awayFill = clamp(0.45 + (vis.str || 3) * 0.1, 0.5, 0.95);   // a big club brings a full end
 		B.rows.forEach((row, i) => {
 			const dS = row.d + row.rd * 0.66, ring = B.ring(dS), y = row.h + 1.5;
@@ -375,6 +379,7 @@
 					const u = s / L;
 					if (ai.some(v => Math.abs(v - u) * L < 5.5)) { continue; }   // the aisle
 					const uj = u + (rnd() - 0.5) * SEAT * 0.22 / L, x = a.x + (b.x - a.x) * uj, z = a.z + (b.z - a.z) * uj;   // not all sat dead centre on the seat: the rows read less like a grid
+					if (nearSide && i === ownRow && !G3.ownerSeat && Math.abs(x - FW / 2) <= SEAT * 0.6) { G3.ownerSeat = { x, y: row.h, z, dir: Math.atan2(-(a.nz + b.nz) / 2, -(a.nx + b.nx) / 2) }; continue; }
 					if (nearSide && row.h < 20 && Math.abs(x - FW / 2) < 190 * Math.sqrt(S) * 1.24 + 26 && Math.abs(x - FW / 2) > 14) { continue; }   // the dugouts
 					const away = !nearSide && x > FW + 10 && z > FH * 0.06 && z < FH * 0.94;   // the visitors: the end behind the right-hand goal, in their colours
 					const nx = a.nx + (b.nx - a.nx) * u, nz = a.nz + (b.nz - a.nz) * u;

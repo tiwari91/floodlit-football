@@ -318,6 +318,7 @@
 		warmups3D();
 		offs3D();
 		ballKids3D();
+		owner3D();   // last: the main picture may leave him out (45c)
 		for (const k in F.parts) {
 			const m = F.parts[k];
 			m.count = F.cnt[k]; m.instanceMatrix.needsUpdate = true;
@@ -325,6 +326,7 @@
 			if (m.geometry.attributes.aLo0) { const ga = m.geometry.attributes; for (const a of [ ga.aLo0, ga.aLo1, ga.aLo2, ga.aLo3, ga.aCol2 ]) { if (a) { a.needsUpdate = true; } } }
 		}
 		{ const ha = F.parts.head.geometry.attributes, hr = F.parts.hair.geometry.attributes; ha.aFace.needsUpdate = true; ha.aJaw.needsUpdate = true; hr.aHairA.needsUpdate = true; hr.aHairB.needsUpdate = true; hr.aJaw.needsUpdate = true; hr.aSkin.needsUpdate = true; }
+		ownerShow3D(false);
 		const tg = F.parts.torso.geometry;
 		tg.attributes.aPat.needsUpdate = true; tg.attributes.aCol2.needsUpdate = true;
 		for (const m of [ F.nums, F.rings, F.blobs, F.longs, F.contacts ]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) { m.instanceColor.needsUpdate = true; } }

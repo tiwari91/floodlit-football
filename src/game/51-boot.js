@@ -144,6 +144,13 @@
 			warmProbe (kind, ph = 0) { const F3 = G3.fig; if (!F3) { return null; } const r = F3.rigs[F3.rigs.length - 1], m = { x: FW / 2, y: FH + 14, vx: 0, vy: 0, dir: 0, stride: 0, runAmt: 0, idlePh: ph, role: "staff", team: 0 }; r.mir = 1; resetRig3D(r); pose3D(r, m, m.x, m.y, 0, 0, 0); if (kind >= 0) { warmStretch3D(r, kind, ph); } r.root.updateMatrixWorld(true); return r; } });
 		Object.defineProperties(window.__ff, { warm3: { get: () => warm3 }, offs3: { get: () => offs3 }, subNudge: { get: () => subNudge }, bottles3: { get: () => bottles3 }, halfDone: { get: () => halfDone, set: v => { halfDone = !!v; } }, subsLeft: { get: () => subsLeft, set: v => { subsLeft = v; }, configurable: true } });
 	}
+	// The owner in the directors' box (45c): his reactions, the cut to him, his pose on a spare figure.
+	if (window.__ff) {
+		Object.assign(window.__ff, { owner3, ownerFx, ownerGoal, ownerCutDue, ownerCut, ownerTick, ownerLive, ownerReset, OWNER_LINES,
+			ownerRig: () => ownerRig3, ownerSeat: () => G3.ownerSeat,
+			ownerProbe (st, k) { const F3 = G3.fig; if (!F3) { return null; } const r = F3.rigs[F3.rigs.length - 1], q = { x: FW / 2, y: FH + 40, vx: 0, vy: 0, dir: -Math.PI / 2, stride: 0, runAmt: 0, idlePh: 0.3, role: "staff", team: -1 }; r.mir = 1; resetRig3D(r); pose3D(r, q, q.x, q.y, q.dir, 0, 0); ownerPose3D(r, st, k, 0.3); r.root.updateMatrixWorld(true); return r; } });
+		Object.defineProperty(window.__ff, "tlcNow", { get: () => tlc });
+	}
 	if (window.__ff) { Object.assign(window.__ff, { loftTo, crossMen, crossLive, crossAim, gkCrossCall, claimOdds, punchClear, gkPlan, gkCarry, gkRelease, gkDistribute, spill, keeperClaim, ballFlight, cornerSpots, aiOwnerAct, gkTarget, crossPace, get lastTouch () { return lastTouch; }, set lastTouch (v) { lastTouch = v; } }); }   // crosses and the keeper (30a)
 	if (window.__ff) { Object.assign(window.__ff, { trophyCeremony, ceremonySeek, ceremonyInfo, ceremonyPlan, ceremonySpots, ceremonyCam, endCeremony, queueTrophy, trophyDue, lastCeremony: () => lastCeremony }); }
 	if (window.__ff) { Object.assign(window.__ff, { setOpponent, yourKit, matchGround, welcomeCall, openMatchCentre, closeMatchCentre, formOf, makeSub, subPool, startSubWalk, applause, subPerf, youStrTest (v) { YOU.str = v; }, logGoalTest (t, n) { const p = t === 0 ? team(0).find(q => q.name === n) : null; (t === 0 ? matchGoals : matchGoalsOpp).push(p ? keyOf(p) : n); } }); Object.defineProperties(window.__ff, { subWalks: { get: () => subWalks }, lastApplause: { get: () => lastApplause } }); }

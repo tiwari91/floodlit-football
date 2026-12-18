@@ -73,16 +73,19 @@
 		const el = performance.now() - tlc.t0;
 		if (el > TLC_MS) { return false; }
 		const sf = staff3[tlc.team], m = sf && sf.mgr;
-		if (!m || !m.x) { return false; }
+		if (!tlc.owner && (!m || !m.x)) { return false; }
 		const T = THREE;
 		if (!G3.tlcCam) { G3.tlcCam = new T.PerspectiveCamera(TLC_FOV3, 300 / 170, 4, 9000); }
 		const c = G3.tlcCam, sw = endsSwapped(), bx = ball ? (sw ? FW - ball.x : ball.x) : FW / 2;
+		if (tlc.owner) { if (!ownerCam3D(c, el)) { return false; } }   // the directors' box (45c)
+		else {
 		// Out on the grass, a little to the side the play is on (he faces the ball), at chest height;
 		// a slow push in over the cut, as a handheld operator would.
 		const push = reduceMotion ? 0 : Math.min(1, el / TLC_MS) * 14, side = clamp((bx - m.x) * 0.12, -34, 34);
 		const sway = reduceMotion ? 0 : Math.sin(el / 700) * 1.2;
 		c.position.set(m.x + side + sway, 23, m.y - 104 + push);
 		c.lookAt(m.x + side * 0.15, 18 + sway * 0.3, m.y);
+		}
 		// The box, in the 3D canvas's pixels: the 2D overlay is drawn in SW x SH units times its scale.
 		const R = G3.renderer, sz = R.getSize(new T.Vector2()), kx = sz.x / (canvas.width / scale), ky = sz.y / (canvas.height / scale);
 		const w = 300, h = 170, fadeIn = Math.min(1, el / 180), x0 = SW - w - 16 + (1 - fadeIn) * 24, y0 = SH - h - 16 - tickerUp();
@@ -92,10 +95,12 @@
 		const near = [ G3.nearStand, ...(G3.nearRoof || []), G3.crowd && G3.crowd.near, G3.crowd && G3.crowd.nearHi ].filter(Boolean);
 		const was = near.map(o => o.visible);
 		for (const o of near) { o.visible = true; }
+		if (tlc.owner) { ownerShow3D(true); }
 		R.setScissorTest(true); R.setScissor(vx, vy, vw, vh); R.setViewport(vx, vy, vw, vh);
 		try { R.render(G3.scene, c); } finally {
 			R.setScissorTest(false); R.setViewport(0, 0, sz.x, sz.y);
 			near.forEach((o, i) => { o.visible = was[i]; });
+			if (tlc.owner) { ownerShow3D(false); }
 		}
 		G3.tlcReal = true;
 		return true;
@@ -116,7 +121,8 @@
 		ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
 		if (real) { ctx.fillRect(w, 5, 4, h); ctx.fillRect(4, h, w - 4, 5); } else { ctx.fillRect(4, 5, w, h); }
 		ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
-		if (!real) {
+		if (!real && tlc.owner) { drawOwner2D(w, h, el, t, mo, col); }
+		else if (!real) {
 		// The stand behind: rows of fans in the home colours, out of focus.
 		const sky = ctx.createLinearGradient(0, 0, 0, h * 0.55);
 		sky.addColorStop(0, "#0b1016"); sky.addColorStop(1, "#1a2028");
@@ -215,15 +221,15 @@
 		}
 		// What he's shouting, as a broadcast subtitle across the foot of the picture (above the name strip).
 		ctx.font = "italic 700 12px Barlow, Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-		const quote = `\u201C${tlc.line}\u201D`;
+		const quote = tlc.owner ? tlc.line : `\u201C${tlc.line}\u201D`;   // (the owner's is the director's caption, not a shout)
 		ctx.fillStyle = "rgba(0, 0, 0, 0.62)"; ctx.fillRect(0, h - 42, w, 22);
 		ctx.fillStyle = "#ffffff"; ctx.fillText(quote, w / 2, h - 30.5, w - 16);
 		// The lower third: who this is.
-		const name = tlc.team === 0 ? "YOUR MANAGER" : `${(opp && opp.short ? opp.short : "THEIR").toUpperCase()} MANAGER`;
+		const name = tlc.owner ? "DIRECTORS' BOX · THE OWNER" : tlc.team === 0 ? "YOUR MANAGER" : `${(opp && opp.short ? opp.short : "THEIR").toUpperCase()} MANAGER`;
 		ctx.fillStyle = "rgba(8, 13, 11, 0.86)"; ctx.fillRect(0, h - 20, w, 20);
 		ctx.fillStyle = col; ctx.fillRect(0, h - 20, 5, 20);
 		ctx.font = "700 11px Barlow, Arial, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = "#eef6ea";
-		ctx.fillText(`TOUCHLINE CAM · ${name}`, 12, h - 9.5);
+		ctx.fillText(tlc.owner ? name : `TOUCHLINE CAM · ${name}`, 12, h - 9.5);
 		ctx.restore();
 		ctx.save(); ctx.globalAlpha = a; ctx.strokeStyle = "rgba(238, 246, 234, 0.5)"; ctx.lineWidth = 1; ctx.strokeRect(x0 + (1 - fadeIn) * 24 + 0.5, y0 + 0.5, w - 1, h - 1); ctx.restore();
 	}
@@ -367,6 +373,7 @@
 	}
 	// A new match: the whole group warming up again.
 	function touchlineReset3 () {
+		if (typeof ownerReset === "function") { ownerReset(); }   // the owner back in his seat (45c)
 		offs3[0].length = 0; offs3[1].length = 0;
 		for (const B of bottles3) { if (B) { B.live = false; if (B.mesh) { B.mesh.visible = false; } } }
 		for (const side of warm3) { side.forEach((q, i) => Object.assign(q, { on: false, call: null, gone: false, vx: 0, vy: 0, to: i % 2, wait: i * 0.9, n: 0 })); }

@@ -347,8 +347,10 @@
 				if (timeLeft <= 0 && stall <= 0) { endMatch(); return; }
 				state = "play";
 				kickoff(lastConceded);
-				// The side that conceded is behind: the touchline camera finds their bench, frustrated (45a).
-				if (score[lastConceded] < score[1 - lastConceded] && typeof benchReact === "function") { benchReact("behind", { team: lastConceded }); }
+				// The director cuts to the owner in the directors' box (45c); failing that, the side that conceded is
+				// behind: the touchline camera finds their bench, frustrated (45a).
+				if (typeof ownerCutDue === "function" && ownerCutDue()) { /* the owner's moment */ }
+				else if (score[lastConceded] < score[1 - lastConceded] && typeof benchReact === "function") { benchReact("behind", { team: lastConceded }); }
 			}
 			return;
 		}
@@ -417,6 +419,7 @@
 			moodZone = 0;
 		}
 		crowdLift();
+		ownerTick();   // the owner walks out of a heavy defeat (45c)
 		feelTick();   // name chants, and fans leaving a heavy defeat (37c)
 		if (timeLeft <= 0 && !shoot) { if (!addedDone[1] && !tut) { startAdded(1); } else if (stall <= 0) { endMatch(); return; } }
 
@@ -1325,6 +1328,7 @@
 		buzz(scorer === 0 ? [ 70, 50, 70 ] : 120);
 		const cm = celeb ? celeb.mood : "standard";
 		if (scorer === homeSide) { roar(cm === "muted" ? 0.5 : 1); if (cm !== "muted") { playGoalSong(clubIdOfTeam(homeSide)); } } else { groan(); if (cm !== "muted") { awayCornerCheer(); } }
+		if (typeof ownerGoal === "function") { ownerGoal(scorer); }   // the directors' box (45c)
 		ev3d("goal", { scorer, wild: cm === "wild", muted: cm === "muted", mgr: celeb ? celeb.mgr : undefined });
 		renderHud();
 	}
