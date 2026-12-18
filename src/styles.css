@@ -1599,10 +1599,10 @@ td, th { font-variant-numeric: tabular-nums; }
 	.owner-box { margin: var(--sp-2) 0; }
 .prospect-tip { margin: var(--sp-2) 0; padding: 10px 12px; border-left: 3px solid var(--amber); border-radius: var(--r-sm); background: var(--row-hover); font-size: 13px; }
 .prospect-tip p { margin: 4px 0 0; }
-/* The assistant on the cards: his half-time tips (34a). */
-.coach-tips { display: block; padding: 8px 10px; border-left: 3px solid var(--amber); border-radius: var(--r-sm); background: rgba(242, 181, 46, 0.08); text-align: left; color: var(--fg, #eef6ea); }
+/* The assistant on the cards: his half-time tips (34a) and his warnings about your side before kick-off (18u). */
+.coach-tips, .card p.lines .team-warn { display: block; padding: 8px 10px; border-left: 3px solid var(--amber); border-radius: var(--r-sm); background: rgba(242, 181, 46, 0.08); text-align: left; color: var(--fg, #eef6ea); }
 .coach-tips { margin-top: 8px; }
-.coach-tips .tip { display: block; margin-top: 3px; }
+.coach-tips .tip, .team-warn .tw { display: block; margin-top: 3px; }
 	.owner-acts { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-1); }
 	/* the Challenge Cup (18m-challenge-cup.js): giant-killings stand out in the round's list */
 	.cup-ties li.shock { color: var(--amber); }

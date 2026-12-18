@@ -298,6 +298,7 @@
 				box.append(el("p", "lu-warn capt-note", `${named.name} ${why}: ${now ? `${now.name} wears the armband` : "the best form in the side wears the armband"}.`));
 			}
 		}
+		if (state === "intro" && typeof renderTeamWarnings === "function") { renderTeamWarnings(); }   // the matchday card is up: its warnings follow the change (18u)
 	}
 	// Dragging, with mouse or finger: a ghost follows the pointer and whatever token it is dropped on swaps.
 	let luDrag = null;
@@ -801,6 +802,7 @@
 				b.squad ? `Your eleven: ${b.squad}.` : "",
 				`Conditions: ${conditionsText()}. You kick off, attacking the goal on the right.`
 			]);
+			if (typeof renderTeamWarnings === "function") { renderTeamWarnings(); }   // the assistant's warnings about your side (18u)
 			$("ovLearn").hidden = !first;
 			$("ovSim").textContent = "Simulate match";
 			$("ovSim").hidden = false;
