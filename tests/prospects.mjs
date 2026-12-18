@@ -115,6 +115,57 @@ const tone = await page.evaluate(() => {
 });
 check("a Deal-Maker assistant thinks the price can come down; a Youth Developer is keener", /would take £/.test(tone.dealer) && /build the side around/.test(tone.youth), JSON.stringify(tone));
 
+// Y3: sign him, sign and loan him out, sign him for the B-team; a little more for a young man coming on fast.
+await seed();
+const signs = await page.evaluate(() => {
+	const F = window.__ff, L = F.league, c = L.club, out = {};
+	c.squad.forEach(p => { p.morale = 80; }); c.bench.forEach(p => { p.morale = 80; });
+	for (const pl of c.market) { pl.scouted = true; }
+	const bt = F.ensureBTeam ? F.ensureBTeam(c) : c.bTeam; while (bt.length > 6) { bt.pop(); }
+	F.setMkTab("prospects");
+	const click = (who, label) => { const li = [ ...document.querySelectorAll("#winMarket li") ].find(x => x.textContent.includes(who)); const b = li && [ ...li.querySelectorAll("button") ].find(x => x.textContent.startsWith(label)); if (!b) { return "no button"; } if (b.disabled) { return "disabled: " + b.title; } b.click(); return "ok"; };
+	const b0 = c.budget;
+	out.a = click("P. Scouted", "Sign £");
+	out.onBench = c.bench.some(p => p.name === "P. Scouted"); out.paid = Math.round((b0 - c.budget) * 100) / 100;
+	out.b = click("Q. Unseen", "Sign, loan out");
+	out.loaned = (c.loanedOut || []).some(L2 => L2.pl.name === "Q. Unseen") && ![ ...c.squad, ...c.bench ].some(p => p.name === "Q. Unseen");
+	out.note1 = document.getElementById("winNote").textContent.slice(0, 200);
+	// a third young man, for the B-team
+	const z = c.market.find(p => !/Scouted|Unseen|Veteran/.test(p.name)); Object.assign(z, { name: "S. Reserve", age: 18, ask: 0.3, bids: 0 }); z.pot = F.ovrOf(z) + 15;
+	F.setMkTab("prospects");
+	out.c = click("S. Reserve", "Sign for B-team");
+	out.inB = c.bTeam.some(p => p.name === "S. Reserve") && !c.bench.some(p => p.name === "S. Reserve");
+	out.note2 = document.getElementById("winNote").textContent.slice(0, 120);
+	return out;
+});
+check("Sign joins the bench at the asking price", signs.a === "ok" && signs.onBench && signs.paid === 1, JSON.stringify(signs));
+check("Sign and loan out signs him and sends him straight out on loan", signs.b === "ok" && signs.loaned && /loaned him straight out/.test(signs.note1), JSON.stringify(signs));
+check("Sign for the B-team puts him in the reserves", signs.c === "ok" && signs.inB && /into your B-team/.test(signs.note2), JSON.stringify(signs));
+await seed();
+const tipBtns = await page.evaluate(() => {
+	const F = window.__ff, L = F.league, c = L.club;
+	L.prospectTip = null; F.setMkTab("all");
+	return [ ...document.querySelectorAll("#prospectTip button") ].map(b => b.textContent);
+});
+check("the tip has the same three ways to sign him", tipBtns.some(t => /^Sign him \(£/.test(t)) && tipBtns.includes("Sign and loan him out") && tipBtns.includes("Sign for the B-team"), tipBtns.join(", "));
+const price = await page.evaluate(() => {
+	const F = window.__ff, out = { fast: 0, slow: 0, old: 0, bad: [] };
+	for (let k = 0; k < 40; k++) {
+		for (const pl of F.genMarket()) {
+			const pr = F.prospectPremium(pl);
+			if (pl.age > 21) { if (pr !== 1) { out.bad.push("old " + pr); } out.old++; continue; }
+			if (F.yearGain(pl) >= 4) { out.fast++; if (!(pr > 1 && pr <= 1.12)) { out.bad.push("fast " + pr); } } else { out.slow++; if (pr !== 1) { out.bad.push("slow " + pr); } }
+		}
+	}
+	return out;
+});
+check("a young man coming on fast is priced up to 12% higher; nobody else is", price.fast > 0 && price.bad.length === 0, JSON.stringify(price).slice(0, 300));
+if (shot) {
+	await seed();
+	await page.evaluate(() => { const F = window.__ff; F.league.prospectTip = null; F.setMkTab("prospects"); document.getElementById("prospectTip").scrollIntoView({ block: "start" }); });
+	await page.screenshot({ path: `${shot}/prospects-sign.png` });
+}
+
 check("prospects: no console errors", errs.length === 0, errs.join(" | "));
 await browser.close(); server.stop();
 process.exit(done() ? 1 : 0);

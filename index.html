@@ -3187,7 +3187,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				pl.age = styleAge(18 + Math.floor(Math.random() * 15), lg);
 				pl.pot = clamp(ovrOf(pl) + Math.max(0, 27 - pl.age) * 1.5 + Math.floor(Math.random() * 6), ovrOf(pl), 94);
 				pl.region = region; pl.from = from;
-				pl.ask = Math.max(0.2, round1(valueOf(pl) * m.mult * (0.9 + Math.random() * 0.25)));
+				pl.ask = Math.max(0.2, round1(valueOf(pl) * m.mult * (0.9 + Math.random() * 0.25) * (typeof prospectPremium === "function" ? prospectPremium(pl) : 1)));   // a young man coming on fast costs a little more (18t)
 				pl.contract = 3; pl.morale = 75; pl.bids = 0;
 				out.push(pl);
 			}
@@ -9170,6 +9170,12 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const room = Math.max(0, (pl.pot || 0) - ovrOf(pl)), f = 0.1 + (hashStr(String(pl.name) + "grew") % 100) / 400;
 		return Math.round(room * f * (pl.age <= 19 ? 1.2 : 1));
 	}
+	// The asking price of a young player coming on fast: a little over his value (which already counts his
+	// potential, 06), 3% for each point of last year's gain over 3, at most 12%. Set when the market is made (07).
+	function prospectPremium (pl) {
+		const g = (pl.age || 99) <= PROSPECT_AGE ? yearGain(pl) : 0;
+		return g >= 4 ? 1 + Math.min(0.12, 0.03 * (g - 3)) : 1;
+	}
 	// January is half a season: what he has done so far this season. In the summer: all of last season.
 	const recentGain = pl => (league && league.round === JANUARY ? { n: Math.round(yearGain(pl) / 2), when: "this season" } : { n: yearGain(pl), when: "last season" });
 	const gainText = g => (g.n > 0 ? `+${g.n} ${g.when}` : `no change ${g.when}`);
@@ -9192,7 +9198,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const ovr = rr ? midOf(rr) : ovrOf(pl), pot = pr ? midOf(pr) : Math.round(pl.pot || ovrOf(pl)), room = Math.max(0, pot - ovr), g = recentGain(pl);
 		const score = room + yearGain(pl) * 1.5 + (PROSPECT_AGE - pl.age) - Math.min(8, (x.ask / Math.max(0.5, c.budget)) * 4);
 		const why = `Room to grow: about +${room}${rr ? " by the estimate" : ""}; ${g.n > 0 ? `improved ${g.n} point${g.n === 1 ? "" : "s"} ${g.when}` : `no change ${g.when}`}.`;
-		return { ...x, pl, rr, pr, ovr, pot, room, gain: g, fast: yearGain(pl) >= 4, score, why };
+		const dear = Number.isInteger(x.i) && prospectPremium(pl) > 1 ? " His price is a little higher because he is coming on fast." : "";
+		return { ...x, pl, rr, pr, ovr, pot, room, gain: g, fast: yearGain(pl) >= 4, score, why: why + dear };
 	}
 	const marketFrom = pl => pl.from || (MARKETS[pl.region] ? MARKETS[pl.region].label : "abroad");
 	function prospectList (c = league && league.club) {
@@ -9221,22 +9228,58 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		sc.disabled = !(c.scoutLeft > 0) || !prospectList(c).some(x => x.rr); sc.addEventListener("click", () => scoutProspects());
 		return [ sc ];
 	}
+	// Sign a prospect from the market the usual way (bidFor: the asking price, the work permit, the money, the
+	// squad limit, a player who won't come), then, if asked, loan him straight out (18o) or put him in the
+	// B-team (18s). Returns whether he signed.
+	function signProspect (i, how = "") {
+		const c = league && league.club, pl = c && c.market[i];
+		if (!pl || !windowOpen()) { return false; }
+		if (how === "b" && ensureBTeam(c).length >= BTEAM_MAX) { lastDeal = `Your B-team is full (${BTEAM_MAX}/${BTEAM_MAX}). Promote or release someone first.`; afterClubChange(); return false; }
+		const before = c.budget, was = assistBatch;
+		assistBatch = true;
+		try { bidFor(i, false); } finally { assistBatch = was; }
+		if (!c.bench.includes(pl)) { afterClubChange(); return false; }   // too dear, the squad full, or he won't come: bidFor has said why
+		const price = money(round1(before - c.budget));
+		if (how === "loan") {
+			assistBatch = true;
+			try { loanOut(pl.id); } finally { assistBatch = was; }
+			const L = loanedOut(c).find(x => x.pl === pl);
+			lastDeal = `Signed ${pl.name} for ${price} and loaned him straight out to ${L && TEAMS[L.to] ? TEAMS[L.to].name : "another club"} for the season. They pay his wages; he's back next summer, better for the football.`;
+		} else if (how === "b") {
+			c.bench.splice(c.bench.indexOf(pl), 1);
+			Object.assign(pl, { role: "prospect", bApps: 0, bGoals: 0, bRsum: 0, bScouted: true });
+			ensureBTeam(c).push(pl);
+			if (lastSignedId === pl.id) { lastSignedId = null; }
+			lastDeal = `Signed ${pl.name} for ${price} into your B-team. He plays for the reserves every week.`;
+		}
+		afterClubChange();
+		return true;
+	}
+	// The three ways to sign him, as buttons: on a Prospects row and under the tip.
+	function signButtons (c, x, long = false) {
+		const mk = (text, fn, off, title) => { const b = el("button", "", text); b.type = "button"; b.disabled = off; b.title = title; b.addEventListener("click", fn); return b; };
+		const poor = c.budget < 0 || c.budget + 1e-9 < x.ask, btFull = ensureBTeam(c).length >= BTEAM_MAX;
+		if (Number.isInteger(x.find)) { return [ mk(`Sign for the B-team (${money(x.ask)})`, () => signBTeamFind(x.find), poor || btFull, btFull ? "Your B-team is full: promote someone first" : "He joins your B-team") ]; }
+		const full = c.bench.length >= BENCH_MAX, few = c.squad.length + c.bench.length < LOAN_MIN_SQUAD;
+		const out = [
+			mk(long ? `Sign him (${money(x.ask)})` : `Sign ${money(x.ask)}`, () => signProspect(x.i), poor || full, full ? "Your squad is full: sell or release someone first" : "He joins your bench"),
+			mk(long ? "Sign and loan him out" : "Sign, loan out", () => signProspect(x.i, "loan"), poor || full || few, few ? `Keep at least ${LOAN_MIN_SQUAD} players` : "Another club pays his wages for the season; he comes back next summer improved"),
+			mk(long ? "Sign for the B-team" : "Sign for B-team", () => signProspect(x.i, "b"), poor || full || btFull, btFull ? "Your B-team is full: promote someone first" : "He plays for your reserves every week")
+		];
+		if (long && typeof clubAssistStyle === "function" && clubAssistStyle(c) === "dealer") {
+			const low = round1(x.ask * 0.8);
+			out.push(mk(`Offer ${money(low)}`, () => bidFor(x.i, true), full || c.budget < 0 || c.budget + 1e-9 < low, "A cheeky bid: they may accept, or turn it down and raise the price"));
+		}
+		return out;
+	}
 	// The Prospects view in the Transfers tab: one row a player, in the market list's own layout.
 	function renderProspects (mk, c) {
-		const list = prospectList(c), sqFull = c.bench.length >= BENCH_MAX;
+		const list = prospectList(c);
 		for (const x of list) {
 			const pl = x.pl, li = el("li");
 			li.append(el("span", "pos", POS_LABEL[pl.pos]), el("span", "who", `${pl.name} · ${pl.age} · ${pl.nat}${pl.trait ? ` · ${traitName(pl.trait)}` : ""}`));
 			const btns = el("span", "bids");
-			const b = el("button", "", Number.isInteger(x.find) ? `Sign for ${money(x.ask)}` : `Bid ${money(x.ask)}`); b.type = "button";
-			if (Number.isInteger(x.find)) {
-				b.title = "He joins your B-team"; b.disabled = c.budget + 1e-9 < x.ask || ensureBTeam(c).length >= BTEAM_MAX;
-				b.addEventListener("click", () => signBTeamFind(x.find));
-			} else {
-				b.disabled = sqFull || c.budget + 1e-9 < x.ask || c.budget < 0;
-				b.addEventListener("click", () => bidFor(x.i, false));
-			}
-			btns.append(b);
+			btns.append(...signButtons(c, x));
 			if (x.rr) { const sc = el("button", "", "Scout"); sc.type = "button"; sc.disabled = !(c.scoutLeft > 0); sc.addEventListener("click", () => scoutPlayer(x.i)); btns.append(sc); }
 			li.append(btns);
 			li.append(el("span", "ratings", `${x.rr ? `OVR about ${x.rr[0]}–${x.rr[1]}` : `OVR ${ovrOf(pl)}`} · potential ${x.pr ? `? (about ${x.pr[0]}–${x.pr[1]})` : Math.round(pl.pot)} · ${gainText(x.gain)} · asking ${money(x.ask)}`));
@@ -9300,6 +9343,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const ask = el("div", "assist-ask");
 		const btn = (text, fn, off = false, title = "") => { const b = el("button", "", text); b.type = "button"; b.disabled = off; if (title) { b.title = title; } b.addEventListener("click", fn); ask.append(b); return b; };
 		if (x.rr) { btn("Scout him first", () => scoutPlayer(x.i), !(c.scoutLeft > 0), c.scoutLeft > 0 ? "Spends one of this window's scouting reports" : "No scouting reports left this window"); }
+		ask.append(...signButtons(c, x, true));
 		btn("See all the prospects", () => { mkTab = "prospects"; renderClub(); });
 		btn("Not now", () => { t.dismissed = true; saveLeague(); renderClub(); });
 		box.append(ask);
@@ -33625,7 +33669,7 @@ function blockTry3 (p, dir, m) {
 	// Your man (45d): his marker, the pass hint, his warnings, the subs screen, action notes; a switch to leave it all out.
 	if (window.__ff) { Object.assign(window.__ff, { ux6, drawTest: () => draw(1), un, actionNote, passTest: (p, m) => startPass(p, m, false), NOTE, notesOn: () => notesOn, ratingNow, openSubs, closeSubs, passPick, passHint, passTarget, throughTarget, strikerTarget, crossMan }); Object.defineProperty(window.__ff, "uxOff", { get: () => uxOff, set: v => { uxOff = !!v; } }); }
 	// Young prospects (18t): the assistant's list.
-	if (window.__ff) { Object.assign(window.__ff, { prospectList, potRange, yearGain, scoutProspects, prospectTip, tipText, tipEntry, recentGain, ratingRange, genMarket, setMkTab (k) { mkTab = k; renderClub(); } }); }
+	if (window.__ff) { Object.assign(window.__ff, { prospectList, potRange, yearGain, scoutProspects, prospectTip, tipText, tipEntry, signProspect, prospectPremium, recentGain, ratingRange, genMarket, setMkTab (k) { mkTab = k; renderClub(); } }); }
 
 	const hot = window.claude && window.claude.hot;
 	if (hot && typeof hot.snapshot === "function") {

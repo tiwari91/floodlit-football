@@ -21,7 +21,7 @@
 				pl.age = styleAge(18 + Math.floor(Math.random() * 15), lg);
 				pl.pot = clamp(ovrOf(pl) + Math.max(0, 27 - pl.age) * 1.5 + Math.floor(Math.random() * 6), ovrOf(pl), 94);
 				pl.region = region; pl.from = from;
-				pl.ask = Math.max(0.2, round1(valueOf(pl) * m.mult * (0.9 + Math.random() * 0.25)));
+				pl.ask = Math.max(0.2, round1(valueOf(pl) * m.mult * (0.9 + Math.random() * 0.25) * (typeof prospectPremium === "function" ? prospectPremium(pl) : 1)));   // a young man coming on fast costs a little more (18t)
 				pl.contract = 3; pl.morale = 75; pl.bids = 0;
 				out.push(pl);
 			}
