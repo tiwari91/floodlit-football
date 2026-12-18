@@ -2917,6 +2917,9 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	// The key a match keeps your men's goals, cards, knocks, minutes and ratings under: his id (a man without one, his name).
 	const keyOf = x => pidOf(x) || (x && x.name) || "";
 	// Was he on (a set of keys)? A set of names, from a caller of old, still reads.
+	// What his name-derived traits are worked out from: the name he was first given (pl.seedName, kept when 04a gave
+	// him his country's name), else his name. So a man's age, trait, temper, looks and foot never follow a rename.
+	const seedOf = pl => String(pl && pl.seedName ? pl.seedName : pl && pl.name);
 	const playedIn = (set, pl) => !!pl && (set.has(keyOf(pl)) || set.has(pl.name));
 	// One player of a list, by id (or the player himself). A name is still read, for a record from before players had
 	// ids, but only when nobody else in the list has it.
@@ -2930,9 +2933,14 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		return same.length === 1 ? same[0] : null;
 	}
 	const OVR_W = { gk: [ 0, 0, 0, 1 ], def: [ 0.25, 0.05, 0.2, 0.5 ], mid: [ 0.2, 0.2, 0.4, 0.2 ], fwd: [ 0.3, 0.35, 0.2, 0.15 ] };
-	// st: the style to generate in (05a): { lg: the league's country, nat: his own }. Left out, the current
-	// league's; false, none at all.
-	function genPlayer (pos, ovr, name, rnd = Math.random, st) {
+	// st: the style to generate in (05a): { lg: the league's country, nat: his own, regen: a squad made up again each
+	// time (04a) }. Left out, the current league's; false, none at all. Without a name he is named from his country's
+	// list (04a), after the two draws the old name took; taken: surnames already in his squad (a Set).
+	function genPlayer (pos, ovr, name, rnd = Math.random, st, taken) {
+		const pl = genPlayerRaw(pos, ovr, name, rnd, st);
+		return name || !natNamesNow(st) ? pl : nameByNat(pl, taken);
+	}
+	function genPlayerRaw (pos, ovr, name, rnd, st) {
 		const lg = st === false ? null : (st && NAT_STYLE[st.lg] ? st.lg : leagueNat()), sty = lg ? styleOf(lg) : null, sp = sty ? sty.sp : 1;
 		const j = () => Math.round((rnd() * 2 - 1) * 5 * sp), c = v => clamp(Math.round(v), 30, 96);
 		const b = { def: [ 0, -12, -2, 10 ], mid: [ 0, -2, 8, -2 ], fwd: [ 4, 8, 0, -12 ] }[pos];
@@ -3065,7 +3073,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	const surnameOf = name => { const s = String(name || "").trim(); const m = /^\S+\.\s+(.+)$/u.exec(s); return m ? m[1] : s.includes(" ") ? s.slice(s.indexOf(" ") + 1) : s; };
 	// A name for a man of nat, from his hidden key (no random draw). full: "Pablo García" (coaches, managers); else
 	// "P. García". taken: surnames already in his squad (a Set); the pick moves on past them, and adds his.
-	function natName (nat, key, taken, full) {
+	function manName (nat, key, taken, full) {
 		const b = nameBook(nat), h = hashStr(`${key}|natname`), n = b.sur.length;
 		let i = (h >>> 3) % n;
 		if (taken) { for (let k = 0; k < n && taken.has(b.sur[i]); k++) { i = (i + 1) % n; } }
@@ -3079,7 +3087,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	// was worked out from his name (age, trait, temper, look, foot) still is, so nothing but the name changes.
 	function nameByNat (pl, taken) {
 		if (!pl || typeof pl !== "object") { return pl; }
-		const key = seedOf(pl), shown = natName(pl.nat, key, taken, false);
+		const key = seedOf(pl), shown = manName(pl.nat, key, taken, false);
 		if (shown !== key) { pl.seedName = key; } else { delete pl.seedName; }
 		pl.name = shown;
 		return pl;
@@ -3231,7 +3239,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	const TRAIT_ODDS = { gk: [ [ "sweeper", 30 ] ], def: [ [ "winner", 24 ], [ "pace", 8 ] ], mid: [ [ "playmaker", 20 ], [ "winner", 14 ], [ "pace", 7 ] ], fwd: [ [ "poacher", 24 ], [ "target", 20 ], [ "pace", 20 ] ] };
 	// From the name, so the same player always has the same trait (old saves, the computer's squads).
 	function traitFor (pl) {
-		const h = hashStr(String(pl.name) + "|trait|" + pl.pos) % 100;
+		const h = hashStr(seedOf(pl) + "|trait|" + pl.pos) % 100;
 		let acc = 0;
 		for (const [ k, w ] of TRAIT_ODDS[pl.pos] || []) { acc += w; if (h < acc) { return k; } }
 		return "";
@@ -3241,7 +3249,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	// Fill in whatever a player is missing (old saves, generated players). Never changes a set field.
 	function ensurePlayer (pl) {
 		if (!pl || typeof pl !== "object") { return pl; }
-		const h = hashStr(String(pl.name) + "|" + pl.pos);
+		const h = hashStr(seedOf(pl) + "|" + pl.pos);
 		if (!Number.isFinite(pl.age)) { pl.age = 18 + (h % 15); }
 		if (!NATIONS[pl.nat]) { const r = (h >>> 8) % 100, pool = r < 62 ? natsOf("home") : r < 82 ? natsOf("europe") : r < 90 ? natsOf("samerica") : r < 96 ? natsOf("africa") : natsOf("asia"); pl.nat = pool[(h >>> 4) % pool.length]; }
 		if (!Number.isFinite(pl.morale)) { pl.morale = 70; }
@@ -3257,7 +3265,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	// them out, a generated player) gets them from his other ratings, position, age, trait and his country's
 	// style, so they follow him as he develops. Neither counts toward overall.
 	function dpBase (pl, k) {
-		const h = hashStr(String(pl.name) + "|" + k + "|" + pl.pos), j = ((h >>> 3) % 7) - 3, t = pl.trait || "";
+		const h = hashStr(seedOf(pl) + "|" + k + "|" + pl.pos), j = ((h >>> 3) % 7) - 3, t = pl.trait || "";
 		const s = pl.nat && NAT_STYLE[pl.nat] ? styleOf(pl.nat) : null, sx = s ? s.dp[k === "dri" ? 0 : 1] : 0;
 		const r = q => (Number.isFinite(pl[q]) ? pl[q] : 65);
 		const v = k === "dri"
@@ -3329,10 +3337,11 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	function newClub () {
 		const names = SURNAMES.slice().sort(() => Math.random() - 0.5);
 		const nm = i => `${String.fromCharCode(65 + Math.floor(Math.random() * 26))}. ${names[i % names.length]}`;
+		const taken = new Set(), named = pl => nameByNat(pl, taken);   // (the old name drawn above stays his hidden key: 04a)
 		return {
 			budget: 2.5,
-			squad: POS_OF_SLOT.map((pos, i) => genPlayer(pos, 57 + Math.floor(Math.random() * 9), nm(i))),
-			bench: BENCH_POS.map((pos, i) => genPlayer(pos, 53 + Math.floor(Math.random() * 9), nm(i + POS_OF_SLOT.length))),
+			squad: POS_OF_SLOT.map((pos, i) => named(genPlayer(pos, 57 + Math.floor(Math.random() * 9), nm(i)))),
+			bench: BENCH_POS.map((pos, i) => named(genPlayer(pos, 53 + Math.floor(Math.random() * 9), nm(i + POS_OF_SLOT.length)))),
 			upgrades: { training: 0, coaching: 0, defence: 0 },
 			market: genMarket(),
 			scoutLeft: 2
@@ -4629,7 +4638,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	}
 	// A youngster from the academy, for when a position would otherwise be empty.
 	function youthPlayer (pos) {
-		const pl = genPlayer(pos, 50 + Math.floor(Math.random() * 6), null, Math.random, { nat: localNat() });
+		const pl = genPlayer(pos, 50 + Math.floor(Math.random() * 6), null, Math.random, { nat: localNat() }, clubSurnames());
 		pl.age = 17 + Math.floor(Math.random() * 2); pl.pot = 66 + Math.floor(Math.random() * 18); pl.contract = 3; pl.role = "prospect"; pl.academy = true;
 		return pl;
 	}
@@ -4745,7 +4754,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			const count = job === "assistant" ? 4 : 2;
 			for (let k = 0; k < count; k++) {
 				const lvl = clamp(1 + Math.floor(Math.random() * 5), 1, 5), nat = Object.keys(NATIONS)[Math.floor(Math.random() * Object.keys(NATIONS).length)];
-				const cand = { job, lvl, nat, name: `${FIRST[Math.floor(Math.random() * FIRST.length)]} ${SURNAMES[Math.floor(Math.random() * SURNAMES.length)]}`, wage: Math.round((0.02 + lvl * 0.025) * 1000) / 1000 };
+				const key = `${FIRST[Math.floor(Math.random() * FIRST.length)]} ${SURNAMES[Math.floor(Math.random() * SURNAMES.length)]}`, cand = { job, lvl, nat, name: manName(nat, key, null, true), seedName: key, wage: Math.round((0.02 + lvl * 0.025) * 1000) / 1000 };
 				if (job === "assistant") { cand.style = styles[k % styles.length]; }
 				pool.push(cand);
 			}
@@ -4784,7 +4793,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		if (c.budget + 1e-9 < fee) { lastDeal = `${cand.name} wants a ${money(fee)} fee to join.`; afterClubChange(); return; }
 		c.budget = round1(c.budget - fee);
 		const old = c.staff[cand.job];
-		c.staff[cand.job] = { name: cand.name, lvl: cand.lvl, nat: cand.nat, wage: cand.wage, ...(cand.style ? { style: cand.style } : {}) };
+		c.staff[cand.job] = { name: cand.name, ...(cand.seedName ? { seedName: cand.seedName } : {}), lvl: cand.lvl, nat: cand.nat, wage: cand.wage, ...(cand.style ? { style: cand.style } : {}) };
 		league.staffPool.splice(i, 1);
 		staffArmed = null;
 		staffNote(c, `hired ${cand.name} (${"★".repeat(cand.lvl)}) as ${STAFF[cand.job][0].toLowerCase()} for ${money(fee)}${old ? `, replacing ${old.name}` : ""}`);
@@ -5171,7 +5180,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	// His club fills the gap with a younger man of a similar level, and keeps him all season.
 	function backfillCpu (id, slot) {
 		const lg = league, old = cpuSquad(id, getStr(id))[slot], nat = clubNat(id);
-		const pl = genPlayer(old.pos, clamp(ovrOf(old) - 3, 50, 92), null, Math.random, { lg: nat }), keep = { name: pl.name, pos: pl.pos, pac: pl.pac, sho: pl.sho, pas: pl.pas, def: pl.def, age: pl.age, nat: pl.nat };
+		const pl = genPlayer(old.pos, clamp(ovrOf(old) - 3, 50, 92), null, Math.random, { lg: nat }), keep = { name: pl.name, ...(pl.seedName ? { seedName: pl.seedName } : {}), pos: pl.pos, pac: pl.pac, sho: pl.sho, pas: pl.pas, def: pl.def, age: pl.age, nat: pl.nat };
 		for (const k of [ "dri", "phy" ]) { if (Number.isFinite(pl[k])) { keep[k] = pl[k]; } }
 		lg.cpuIn = lg.cpuIn || {};
 		lg.cpuIn[id] = [ ...(lg.cpuIn[id] || []).filter(d => d.slot !== slot), { slot, pl: keep, fixed: true } ];
@@ -5188,7 +5197,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	function ratingRange (pl) {
 		const c = league.club, w = pl.scouted ? 0 : Math.max(0, ((pl.region || "home") === "home" ? 6 : 12) - staffLvl(c, "scout") * 2), o = ovrOf(pl);
 		if (!w) { return null; }
-		const off = (hashStr(pl.name + "rng") % (w + 1)) - Math.floor(w / 2);
+		const off = (hashStr(seedOf(pl) + "rng") % (w + 1)) - Math.floor(w / 2);
 		return [ clamp(o - Math.floor(w / 2) + off, 30, 99 - w), clamp(o + Math.ceil(w / 2) + off, 30 + w, 99) ];
 	}
 	function signPlayer (i, offer) {
@@ -5390,8 +5399,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				const pool = subPool().filter(pl => pl.pos === p.role).concat(subPool());
 				if (subsLeft > 0 && pool.length) { const saved = timeLeft; timeLeft = matchLen * (1 - m / 90); makeSub(p, pool[0], true); timeLeft = saved; } else { p.injured = true; }
 			} else if (cpuSubs > 0) {
-				const was = p.name, np = genPlayer(p.role, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 3);
-				p.name = np.name; p.pid = np.id; p.attr = ratingsOf(np);
+				const was = p.name, np = genPlayer(p.role, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 3, null, Math.random, undefined, oppSurnames());
+				p.name = np.name; p.seedName = np.seedName; p.pid = np.id; p.attr = ratingsOf(np);
 				cpuSubs--;
 				logEvent(1, "sub", `${np.name} on for ${was || "the injured man"}`, m);
 			}
@@ -5587,13 +5596,13 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		let h = (clubId * 7919 + (league ? league.season : 1) * 104729) % 2147483647 || 1;
 		const rnd = () => { h = (h * 48271) % 2147483647; return h / 2147483647; };
 		const base = cpuOvr(str), nat = clubNat(clubId), sp = styleOf(nat).sp;   // the club plays its country's game (05a)
-		const sq = POS_OF_SLOT.map((pos, i) => genPlayer(pos, base + Math.round((rnd() * 2 - 1) * 4 * sp) + (i === 9 || i === 2 ? 3 : 0), null, rnd, { lg: nat }));
+		const taken = new Set(), sq = POS_OF_SLOT.map((pos, i) => genPlayer(pos, base + Math.round((rnd() * 2 - 1) * 4 * sp) + (i === 9 || i === 2 ? 3 : 0), null, rnd, { lg: nat, regen: true }, taken));
 		// (Their ids are by club, season and slot, so the same man has the same id every time his squad is made up.)
 		sq.forEach((pl, i) => { pl.id = `c${league ? league.season : 1}.${clubId}.${i}`; });
 		if (typeof editCpuSquad === "function") { editCpuSquad(clubId, sq); }   // names edited by slot (18g)
 		// This season's signings, from the transfer windows, take their places.
 		const ins = league && league.cpuIn && league.cpuIn[clubId];
-		if (Array.isArray(ins)) { for (const d of ins) { if (d && d.pl && Number.isInteger(d.slot) && (d.slot > 0 || d.fixed) && d.slot < sq.length) { sq[d.slot] = { ...d.pl }; if (!sq[d.slot].id) { sq[d.slot].id = `c${league ? league.season : 1}.${clubId}.${d.slot}.${hashStr(`${d.pl.name}|${d.pl.pos}`)}`; } } } }
+		if (Array.isArray(ins)) { for (const d of ins) { if (d && d.pl && Number.isInteger(d.slot) && (d.slot > 0 || d.fixed) && d.slot < sq.length) { sq[d.slot] = { ...d.pl }; if (!sq[d.slot].id) { sq[d.slot].id = `c${league ? league.season : 1}.${clubId}.${d.slot}.${hashStr(`${seedOf(d.pl)}|${d.pl.pos}`)}`; } } } }
 		return sq;
 	}
 	// Is the computer's man in a slot still the one listed (m: a market entry copied from him)? By id; an entry
@@ -5682,7 +5691,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	}
 	function sellButton (pl) {
 		if (!windowOpen()) { return null; }
-		const lg = league, others = lg.members.filter(id => id !== 0), club = others[hashStr(pl.name + lg.round + lg.season) % others.length];
+		const lg = league, others = lg.members.filter(id => id !== 0), club = others[hashStr(seedOf(pl) + lg.round + lg.season) % others.length];
 		const fee = round1(Math.max(0.1, valueOf(pl) * 0.85));
 		const b = el("button", "", `Sell to ${TEAMS[club].short || TEAMS[club].name} (${money(fee)})`);
 		b.type = "button";
@@ -5724,6 +5733,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			p.name = p.team === 0 && club ? club.squad[slots[p.idx]].name : cpu && p.team === 1 ? cpu.name : "";   // (your friendly side stays nameless)
 			const pl = p.team === 0 && club ? club.squad[slots[p.idx]] : cpu;
 			p.pid = pl && pl.id ? pl.id : null;   // who he is (his name is only what is shown)
+			p.seedName = pl && p.name ? pl.seedName : undefined;   // what his build, reactions and looks come from (04a)
 			ensureTraitP(p, pl || (p.team === 0 && !club ? { name: `you${p.idx}`, pos: FMT.roles[p.idx] } : null));
 			p.sta = p.team === 0 && club ? clamp(fitOf(pl) / 100, 0.45, 1) : 0.96 + Math.random() * 0.04;
 			p.endure = pl ? endureOf(pl) : 1; p.nudged = false;
@@ -5741,6 +5751,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	}
 	const A = (p, k) => (p && p.attr && Number.isFinite(p.attr[k]) ? p.attr[k] : 65);
 	const tr = (p, k) => !!p && p.trait === k;
+	// The surnames on the other side's team sheet, so a man they bring on is not a second of one name (04a).
+	const oppSurnames = () => new Set((players || []).filter(q => q.team === 1 && q.name).map(q => surnameOf(q.name)));
 	function ensureTraitP (p, pl) { p.trait = pl ? traitOf(pl) : ""; }
 	// Young legs last longer; a good fitness coach helps yours a little more.
 	const endureOf = pl => { const a = Number.isFinite(pl.age) ? pl.age : 26; const fc = league && league.club && [ ...league.club.squad, ...league.club.bench ].includes(pl) ? staffLvl(league.club, "fitness") * 0.025 : 0; return (a <= 23 ? 0.9 : a <= 29 ? 1 : a <= 32 ? 1.1 : 1.2) - fc; };
@@ -5916,7 +5928,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		for (const pl of pool) {
 			if (got >= need - 1e-9) { break; }
 			const fee = round1(Math.max(0.1, valueOf(pl) * 0.85));
-			out.push({ pl, name: pl.name, fee, club: others[hashStr(pl.name + lg.round + lg.season) % others.length] });
+			out.push({ pl, name: pl.name, fee, club: others[hashStr(seedOf(pl) + lg.round + lg.season) % others.length] });
 			got = round1(got + fee);
 		}
 		return out;
@@ -6397,7 +6409,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		Object.assign(YOU, { name: offer.name, short: offer.name.split(" ")[0], color, color2, ground: `${offer.name} Stadium`, surface: offer.abroad === "europe" ? "grass" : "turf" });
 		const nats = natsOf(offer.abroad), base = cpuOvr(offer.str), c = inheritSetup(newClub(), lg.club, offer.str);
 		const lgNat = NAT_STYLE[offer.nat] ? offer.nat : HOME_NAT;   // the new league's game (05a); its country is set only below
-		const pick = (pos, i) => { const pl = genPlayer(pos, base + ((i * 7) % 5) - 2, null, Math.random, { lg: lgNat, nat: i % 3 ? offer.nat : nats[(i * 3 + 1) % nats.length] }); pl.contract = 2 + (i % 2); return pl; };   // mostly locals
+		const taken = new Set(), pick = (pos, i) => { const pl = genPlayer(pos, base + ((i * 7) % 5) - 2, null, Math.random, { lg: lgNat, nat: i % 3 ? offer.nat : nats[(i * 3 + 1) % nats.length] }, taken); pl.contract = 2 + (i % 2); return pl; };   // mostly locals
 		c.squad = POS_OF_SLOT.map((pos, i) => pick(pos, i)); c.bench = BENCH_POS.map((pos, i) => pick(pos, i + POS_OF_SLOT.length));
 		c.budget = offer.budget; c.autoRotate = lg.club.autoRotate; c.scoutLeft = 2;
 		c.log = [ `You moved abroad: ${offer.name}, ${country}, from ${from} (budget ${money(offer.budget)})` ];
@@ -6446,7 +6458,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		rememberIdentity(lg);
 		const c = inheritSetup(newClub(), lg.club, offer.str), base = cpuOvr(offer.str);
 		c.squad = theirs;
-		c.bench = BENCH_POS.map((pos, i) => genPlayer(pos, base - 5 + (i % 3)));
+		const taken = new Set(theirs.map(p => surnameOf(p.name)));
+		c.bench = BENCH_POS.map((pos, i) => genPlayer(pos, base - 5 + (i % 3), null, Math.random, undefined, taken));
 		c.budget = offer.budget; c.autoRotate = lg.club.autoRotate; c.market = genMarket(); c.scoutLeft = 2;
 		c.log = [ `You took the ${YOU.name} job, from ${from.name} (budget ${money(offer.budget)})` ];
 		if (typeof ensureCoaching === "function") { ensureCoaching(c, lg); }
@@ -6822,7 +6835,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	function academyProspect () {
 		const pos = [ "gk", "def", "def", "mid", "mid", "fwd" ][Math.floor(Math.random() * 6)];
 		const coach = typeof staffLvl === "function" && league ? staffLvl(league.club, "youth") || 0 : 0;
-		const pl = genPlayer(pos, 46 + Math.floor(Math.random() * 10), null, Math.random, { nat: localNat() });
+		const pl = genPlayer(pos, 46 + Math.floor(Math.random() * 10), null, Math.random, { nat: localNat() }, clubSurnames());
 		pl.age = 16 + Math.floor(Math.random() * 2); pl.pot = Math.min(92, 64 + Math.floor(Math.random() * 20) + coach * 2); pl.contract = 3; pl.role = "prospect";
 		pl.morale = 75;
 		return ensurePlayer(pl);
@@ -7111,7 +7124,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	   choice there changes his morale, the mood in the dressing room and his form. Players can also
 	   say no: to a new contract, to a move to a smaller club, or to a move a long way from home.
 	   Everything lives in league.drama and on the players, and old saves are filled in on load. */
-	const temperOf = pl => (pl && Number.isFinite(pl.temper) ? pl.temper : 20 + (hashStr(String(pl && pl.name) + "|temper") % 70));   // 20 to 89
+	const temperOf = pl => (pl && Number.isFinite(pl.temper) ? pl.temper : 20 + (hashStr(seedOf(pl) + "|temper") % 70));   // 20 to 89
 	const temperWord = t => (t >= 75 ? "Hot-headed" : t >= 55 ? "Fiery" : t >= 35 ? "Level-headed" : "Calm");
 	const DRAMA_KINDS = { dropped: 1, oop: 1, request: 1, row: 1, contract: 1, signing: 1 };
 	const ISSUE_CAP = 6;
@@ -7370,7 +7383,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		if (league.round >= 4 && pos > rows.length / 2 && ovrOf(pl) >= best + 6) {
 			return { offer, why: `${pl.name} won't join a side in the bottom half. He sees it as a step down. Offer ${money(offer)} to change his mind, or try again when you're higher up the table.` };
 		}
-		const far = pl.region && pl.region !== "home" && pl.region !== "europe", h = hashStr(pl.name + "|home");
+		const far = pl.region && pl.region !== "home" && pl.region !== "europe", h = hashStr(seedOf(pl) + "|home");
 		if (far && pl.age >= 27 && h % 3 === 0) {
 			const cold = pl.region === "samerica" || pl.region === "africa";
 			return { offer, why: `${pl.name} doesn't want to move ${cold ? "to the cold" : "so far from home"} with his family settled where they are. Offer ${money(offer)} and he might think again.` };
@@ -8052,7 +8065,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	function loanOut (who) {   // (his id, or the player himself)
 		const c = league.club, pl = findPl([ ...c.squad, ...c.bench ], who);
 		if (!pl || !windowOpen()) { return; }
-		const others = league.members.filter(id => id !== 0), to = others[hashStr(pl.name + league.season) % others.length];
+		const others = league.members.filter(id => id !== 0), to = others[hashStr(seedOf(pl) + league.season) % others.length];
 		c.squad = c.squad.filter(p => p !== pl); c.bench = c.bench.filter(p => p !== pl);
 		loanedOut(c).push({ pl, to, back: league.season + 1 });
 		refillSquad(c);
@@ -8266,12 +8279,13 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		let h = (hashStr(club.key) + (league ? league.season : 1) * 104729) % 2147483647 || 1;
 		const rnd = () => { h = (h * 48271) % 2147483647; return h / 2147483647; };
 		const str = clamp(natTop(club.nat) - (club.slot - 1) * 0.12, 1.5, 5), base = cpuOvr(str), sp = styleOf(club.nat).sp;
-		const sq = POS_OF_SLOT.map((pos, i) => genPlayer(pos, base + Math.round((rnd() * 2 - 1) * 4 * sp) + (i === 9 || i === 2 ? 3 : 0), null, rnd, { lg: club.nat }));
+		const taken = new Set(), sq = POS_OF_SLOT.map((pos, i) => genPlayer(pos, base + Math.round((rnd() * 2 - 1) * 4 * sp) + (i === 9 || i === 2 ? 3 : 0), null, rnd, { lg: club.nat, regen: true }, taken));
 		sq.forEach((pl, i) => { pl.id = `a${league ? league.season : 1}.${club.key}.${i}`; });   // the same man, the same id, every time
 		for (const fp of club.players || []) {
 			const i = fp.slot, pl = sq[i];
 			if (!pl) { continue; }
 			for (const f of PLAYER_EDIT_KEYS) { if (Object.prototype.hasOwnProperty.call(fp, f)) { pl[f] = f === "lk" ? { ...fp.lk } : fp[f]; } }
+			if (Object.prototype.hasOwnProperty.call(fp, "name")) { delete pl.seedName; }   // the file's own name is the one his looks come from, as before
 			if (fp.name && !Object.prototype.hasOwnProperty.call(fp, "trait")) { pl.trait = traitFor(pl); }
 		}
 		return sq;
@@ -8376,7 +8390,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	function assistStyleOf (st) {
 		if (!st) { return null; }
 		if (st.style && ASSIST_STYLES[st.style]) { return st.style; }
-		return ASSIST_STYLE_KEYS[hashStr(st.name || "asst") % ASSIST_STYLE_KEYS.length];
+		return ASSIST_STYLE_KEYS[hashStr(st.seedName || st.name || "asst") % ASSIST_STYLE_KEYS.length];
 	}
 	function clubAssistStyle (c = league && league.club) {
 		const st = c && c.staff && c.staff.assistant;
@@ -8391,7 +8405,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			const nat = Object.keys(NATIONS)[Math.floor(Math.random() * Object.keys(NATIONS).length)];
 			fresh.push({
 				job: "assistant", lvl, nat, style,
-				name: `${FIRST[Math.floor(Math.random() * FIRST.length)]} ${SURNAMES[Math.floor(Math.random() * SURNAMES.length)]}`,
+				...(k => ({ name: manName(nat, k, null, true), seedName: k }))(`${FIRST[Math.floor(Math.random() * FIRST.length)]} ${SURNAMES[Math.floor(Math.random() * SURNAMES.length)]}`),
 				wage: Math.round((0.02 + lvl * 0.025) * 1000) / 1000
 			});
 		}
@@ -8421,7 +8435,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	function makeBTeamPlayer (fromRival = false) {
 		const pos = [ "gk", "def", "def", "mid", "mid", "fwd" ][Math.floor(Math.random() * 6)];
 		const base = fromRival ? 54 + Math.floor(Math.random() * 11) : 50 + Math.floor(Math.random() * 10);
-		const pl = genPlayer(pos, base, null, Math.random, { nat: localNat() });
+		const pl = genPlayer(pos, base, null, Math.random, { nat: localNat() }, clubSurnames());
 		pl.age = 17 + Math.floor(Math.random() * 4);
 		pl.pot = Math.min(93, Math.max(ovrOf(pl) + 6, 68 + Math.floor(Math.random() * 20)));
 		pl.contract = 3;
@@ -9512,8 +9526,9 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		if (state === "play" || state === "paused" || state === "half" || state === "goal") { toast("Finish your match first", "#f2b52e"); return false; }
 		const you = {}; for (const k of WATCH_KEYS) { you[k] = YOU[k]; }
 		const str = getStr(h), base = cpuOvr(str);
+		const sq = cpuSquad(h, str), taken = new Set(sq.map(p => surnameOf(p.name)));
 		watchFix = { h, a, you, auto: autoPilot, done: false,
-			club: { squad: cpuSquad(h, str), bench: BENCH_POS.map((pos, i) => genPlayer(pos, base - 5 + (i % 3))), upgrades: { training: 0, coaching: 0, defence: 0 }, staff: {}, drill: 30 } };
+			club: { squad: sq, bench: BENCH_POS.map((pos, i) => genPlayer(pos, base - 5 + (i % 3), null, Math.random, undefined, taken)), upgrades: { training: 0, coaching: 0, defence: 0 }, staff: {}, drill: 30 } };
 		autoPilot = true;
 		clearLive();
 		state = "intro"; newMatch(); showIntro(); renderLeague();
@@ -10198,17 +10213,20 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			if (own(fs, k)) {
 				const fp = fs[k];
 				for (const f of PLAYER_EDIT_KEYS) { if (own(fp, f)) { sq[i][f] = f === "lk" ? { ...fp.lk } : fp[f]; } }
+				if (own(fp, "name")) { delete sq[i].seedName; }   // (the file's name is the one his looks come from, as before: 04a)
 				if (fp.name && !own(fp, "trait")) { sq[i].trait = traitFor(sq[i]); }   // his own trait, from his own name
 			}   // a league file's player (18h): its ratings were kept only if wanted
 			if (!own(e.slots, k)) { continue; }
 			const ed = e.slots[k];
 			for (const f of PLAYER_EDIT_KEYS) { if (own(ed, f) && (!RATING_KEYS.includes(f) || e.custom)) { sq[i][f] = f === "lk" ? { ...ed.lk } : ed[f]; } }
+			if (own(ed, "name")) { delete sq[i].seedName; }
 		}
 		return sq;
 	}
 	// What a sold player takes with him (hook from 18's two transfer copies).
 	function carryEdits (pl, keep) {
 		if (pl && typeof pl.id === "string") { keep.id = pl.id; }
+		if (pl && pl.seedName) { keep.seedName = pl.seedName; }   // his hidden key (04a): his trait, looks and temper go with him
 		for (const k of [ "shirt", "foot" ]) { if (pl && pl[k] !== undefined) { keep[k] = pl[k]; } }
 		if (pl && pl.lk) { keep.lk = { ...pl.lk }; }
 		if (pl && pl.orig) { keep.orig = { ...pl.orig }; }
@@ -10218,7 +10236,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	function editMatchPlayer (p, pl) {
 		p.lookEd = pl && pl.lk ? pl.lk : null;
 		if (pl && Number.isInteger(pl.shirt)) { p.num = pl.shirt; }
-		if (pl && pl.foot) { build(p).left = pl.foot === "left"; p.footEd = true; } else if (p.footEd) { build(p).left = footFromName(p.name || `${p.team}-${p.idx}-${p.num}`) === "left"; p.footEd = false; }
+		if (pl && pl.foot) { build(p).left = pl.foot === "left"; p.footEd = true; } else if (p.footEd) { build(p).left = footFromName(p.seedName || p.name || `${p.team}-${p.idx}-${p.num}`) === "left"; p.footEd = false; }
 	}
 	// Set fields on one of your players, remembering what they were for Revert. A new name keeps his face and foot.
 	function setPlayerFields (pl, out) {
@@ -10226,8 +10244,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const was = k => { if (!own(pl.orig, k)) { pl.orig[k] = pl[k] === undefined ? null : (k === "lk" && pl.lk ? { ...pl.lk } : pl[k]); } };
 		if (out.name && out.name !== pl.name) {
 			const old = pl.name;
-			if (!pl.lk) { was("lk"); const l = lookFromName(old); pl.lk = { skin: l.skin, hair: l.hair, style: l.style, face: l.face }; }
-			if (!pl.foot) { was("foot"); pl.foot = footFromName(old); }
+			if (!pl.lk) { was("lk"); const l = lookFromName(seedOf(pl)); pl.lk = { skin: l.skin, hair: l.hair, style: l.style, face: l.face }; }
+			if (!pl.foot) { was("foot"); pl.foot = footFromName(seedOf(pl)); }
 			if (league) {
 				// (They know him by id; the name they show is his.)
 				const him = (id, name) => (id ? id === pl.id : name === old);
@@ -10553,11 +10571,11 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		body.append(field("Squad", wsel), field("Player", psel));
 		const pl = pool[editor.idx];
 		if (!pl) { body.append(note("", "Nobody here.")); return; }
-		const lk = pl.lk || lookFromName(pl.name);
+		const lk = pl.lk || lookFromName(seedOf(pl));
 		const name = input("text", pl.name, { id: "edPName", maxLength: EDIT_LEN.player[1] });
 		const nat = select(Object.entries(NATIONS).map(([ k, v ]) => [ k, v[0] ]).sort((a, b) => a[1].localeCompare(b[1])), pl.nat); nat.id = "edPNat";
 		const shirt = input("number", pl.shirt || "", { id: "edPShirt", min: 1, max: 99, placeholder: "by position" });
-		const foot = select([ [ "right", "Right" ], [ "left", "Left" ] ], pl.foot || footFromName(pl.name)); foot.id = "edPFoot";
+		const foot = select([ [ "right", "Right" ], [ "left", "Left" ] ], pl.foot || footFromName(seedOf(pl))); foot.id = "edPFoot";
 		const pos = select(Object.entries(POS_LABEL), pl.pos); pos.id = "edPPos";
 		const skin = select(SKIN_TONES.map((c, i) => [ c, `Tone ${i + 1}` ]), lk.skin); skin.id = "edPSkin";
 		const hair = select(HAIR_SHADES.map((c, i) => [ c, HAIR_NAMES[i] ]), lk.hair); hair.id = "edPHair";
@@ -10840,7 +10858,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			swap(YOU, TEAMS[pickSlot]);
 			if (pickSlot < DIVISION && TEAMS[DIVISION]) { swap(TEAMS[pickSlot], TEAMS[DIVISION]); const s = league.clubStr; [ s[pickSlot], s[DIVISION] ] = [ s[DIVISION], s[pickSlot] ]; }
 			league.club.squad = sq.map(p => ({ ...p }));
-			league.club.bench = BENCH_POS.map((pos, i) => genPlayer(pos, base - 5 + (i % 3)));
+			const taken = new Set(sq.map(p => surnameOf(p.name)));
+			league.club.bench = BENCH_POS.map((pos, i) => genPlayer(pos, base - 5 + (i % 3), null, Math.random, undefined, taken));
 			league.club.budget = round1(1 + str * 0.9);
 			ensureIds(league.club);
 			rememberIdentity(league);
@@ -11082,11 +11101,11 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const used = new Set(), xi = [];
 		let h = (hashStr(`${nat}|${lg.season}`) % 2147483646) + 1, filled = 0;
 		const rnd = () => { h = (h * 48271) % 2147483647; return h / 2147483647; };
-		const st = { lg: NAT_STYLE[nat] ? nat : leagueNat(), nat };
+		const st = { lg: NAT_STYLE[nat] ? nat : leagueNat(), nat, regen: true }, taken = new Set(mine.map(e => surnameOf(e.pl.name)));
 		for (const pos of POS_OF_SLOT) {
 			const e = mine.find(x => !used.has(x) && x.pl.pos === pos);
 			if (e) { used.add(e); xi.push(e); continue; }
-			const pl = genPlayer(pos, Math.round(avg - INTL_FILL_DROP + (rnd() * 2 - 1) * 2), null, rnd, st);
+			const pl = genPlayer(pos, Math.round(avg - INTL_FILL_DROP + (rnd() * 2 - 1) * 2), null, rnd, st, taken);
 			pl.nat = nat; pl.id = `g.${nat}.${lg.season}.${xi.length}`; filled++;   // (the same stand-in, the same id, every time)
 			xi.push({ pl, club: "Uncapped", own: false, gen: true });
 		}
@@ -11163,7 +11182,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	const natName = nat => (NATIONS[nat] ? NATIONS[nat][0] : nat);
 	const intlStr = (nat, lg = league) => { const s = nationSquad(nat, lg); return s ? s.str : 2; };
 	// A national manager's name: invented, from the same tables as club staff (17) and players (04).
-	const intlManager = nat => { const h = hashStr(`${nat}|manager`); return `${FIRST[h % FIRST.length]} ${SURNAMES[(h >>> 7) % SURNAMES.length]}`; };
+	const intlManager = nat => manName(nat, `${nat}|manager`, null, true);   // from his country's names (04a)
 	const intlNone = season => ({ v: 1, season, none: true });
 	// The qualifying draw: pots by strength, one from each pot into each group.
 	function drawQualifiers (lg) {
@@ -11457,13 +11476,14 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			const real = side.xi.filter(e => !e.gen), avg = real.length ? real.reduce((t, e) => t + ovrOf(e.pl), 0) / real.length : INTL_EMPTY_OVR + INTL_FILL_DROP;
 			let h = (hashStr(`${I.nat}|${lg.season}|bench`) % 2147483646) + 1;
 			const rnd = () => { h = (h * 48271) % 2147483647; return h / 2147483647; };
-			const st = { lg: NAT_STYLE[I.nat] ? I.nat : leagueNat(), nat: I.nat }, taken = new Set([ ...side.xi, ...side.bench ].map(e => e.pl.name));
+			const st = { lg: NAT_STYLE[I.nat] ? I.nat : leagueNat(), nat: I.nat, regen: true }, all = [ ...side.xi, ...side.bench ], taken = new Set(all.map(e => seedOf(e.pl))), names = new Set(all.map(e => surnameOf(e.pl.name)));   // (taken: by the hidden key, as the draws were)
 			const cycle = [ "def", "mid", "fwd" ], need = side.bench.some(e => e.pl.pos === "gk") ? [] : [ "gk" ];
 			for (let k = 0; need.length + side.bench.length < INTL_BENCH_MIN; k++) { need.push(cycle[k % 3]); }
 			for (const pos of need) {
 				let pl = null;
-				for (let t = 0; t < 5 && (!pl || taken.has(pl.name)); t++) { pl = genPlayer(pos, Math.round(avg - INTL_FILL_DROP + (rnd() * 2 - 1) * 2), null, rnd, st); }
-				pl.nat = I.nat; pl.id = `gb.${I.nat}.${lg.season}.${side.bench.length}`; taken.add(pl.name);
+				for (let t = 0; t < 5 && (!pl || taken.has(seedOf(pl))); t++) { pl = genPlayer(pos, Math.round(avg - INTL_FILL_DROP + (rnd() * 2 - 1) * 2), null, rnd, st); }
+				pl.nat = I.nat; pl.id = `gb.${I.nat}.${lg.season}.${side.bench.length}`; taken.add(seedOf(pl));
+				if (natNamesNow(st)) { nameByNat(pl, names); }
 				side.bench.push({ pl, club: "Uncapped", own: false, gen: true });
 			}
 		}
@@ -14389,16 +14409,16 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	function hashStr (t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h = Math.imul(h ^ t.charCodeAt(i), 16777619); } return h >>> 0; }
 	function build (p) {
 		if (!p.build) {
-			const h = hashStr(p.name || `${p.team}-${p.idx}-${p.num}`);
+			const h = hashStr(p.seedName || p.name || `${p.team}-${p.idx}-${p.num}`);   // (seedName: his hidden key, 04a)
 			p.build = { seed: (h % 1000) / 1000, agil: 0.9 + ((h >> 4) % 21) / 100, stride: 0.93 + ((h >> 9) % 15) / 100, left: (h >> 13) % 5 === 0 };
 		}
 		// His running style: how high and wide he carries his arms, how much he bounces, leans and twists.
 		if (p.build.arm === undefined) {
-			const g = hashStr(`${p.name || `${p.team}-${p.idx}-${p.num}`}|gait`), u = k => ((g >>> (k * 5)) % 31) / 30;
+			const g = hashStr(`${p.seedName || p.name || `${p.team}-${p.idx}-${p.num}`}|gait`), u = k => ((g >>> (k * 5)) % 31) / 30;
 			Object.assign(p.build, { arm: 0.85 + 0.3 * u(0), elbow: -0.12 + 0.3 * u(1), lean: -0.03 + 0.1 * u(2), bounce: 0.8 + 0.4 * u(3), twist: 0.8 + 0.45 * u(4) });
 		}
 		// His frame: broad or slight.
-		if (p.build.girth === undefined) { p.build.girth = 0.95 + 0.1 * (hashStr(`${p.name || `${p.team}-${p.idx}-${p.num}`}|frame`) % 101) / 100; }
+		if (p.build.girth === undefined) { p.build.girth = 0.95 + 0.1 * (hashStr(`${p.seedName || p.name || `${p.team}-${p.idx}-${p.num}`}|frame`) % 101) / 100; }
 		return p.build;
 	}
 
@@ -14549,7 +14569,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const by = kicked ? lastTouch : side;
 		for (const p of players) {
 			if (p === ball.owner || p.role === "gk" || (p.team === 0 && players.indexOf(p) === ctrl)) { continue; }
-			const own = hashStr(`${p.name || `${p.team}-${p.idx}`}|react`) % 5;   // his own speed of mind, 0 to 4 frames
+			const own = hashStr(`${p.seedName || p.name || `${p.team}-${p.idx}`}|react`) % 5;   // his own speed of mind, 0 to 4 frames
 			let rt = 5 + own + Math.min(5, dist(p, ball) / 260) + Math.random() * 3;
 			if (kicked && p.team === by) { rt -= 4; }    // his own side's pass: he was expecting it
 			if (turned && p.team !== side) { rt += 3; }  // just lost it: a beat to switch on
@@ -16020,8 +16040,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const who = off.name ? ` by ${off.name}` : "";
 		let hurtText = hurt ? (serious ? `${vic.name || "He"} is badly hurt (${vic.injInfo.type}).` : `${vic.name || "He"} is hurt and limping (${vic.injInfo.type}).${t === 0 && subsLeft > 0 ? " Press Subs to bring someone on." : ""}`) : "";
 		if (hurt && !serious && t === 1 && cpuSubs > 0) {
-			const was = vic.name, np = genPlayer(vic.role, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 3);
-			vic.name = np.name; vic.pid = np.id; vic.attr = ratingsOf(np); vic.injured = false; vic.yellow = 0;
+			const was = vic.name, np = genPlayer(vic.role, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 3, null, Math.random, undefined, oppSurnames());
+			vic.name = np.name; vic.seedName = np.seedName; vic.pid = np.id; vic.attr = ratingsOf(np); vic.injured = false; vic.yellow = 0;
 			cpuSubs--;
 			hurtText = `${was || "Their man"} is hurt: ${opp.short} bring on ${np.name}.`;
 			setTimeout(() => { caption("Substitution", "sub", np.name, `${opp.short} · off: ${was || "injured"}`, 1); subBoard(1, vic); }, 2600);
@@ -16235,7 +16255,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			const start = new Set(slotsFor(fmtKey));
 			pool = [ ...c.squad.filter((pl, i) => !start.has(i)), ...c.bench ];
 		} else {
-			genericBench = genericBench || BENCH_POS.map(pos => genPlayer(pos, youSquad ? cpuOvr(friendlyYouStr()) - 2 : 64));   // a friendly bench as good as theirs
+			genericBench = genericBench || (taken => BENCH_POS.map(pos => genPlayer(pos, youSquad ? cpuOvr(friendlyYouStr()) - 2 : 64, null, Math.random, undefined, taken)))(new Set());   // a friendly bench as good as theirs
 			pool = genericBench;
 		}
 		return pool.filter(pl => !onNow.has(keyOf(pl)) && !wentOff.includes(keyOf(pl)) && !subQueue.some(q => q.on === pl) && !(pl.inj > 0) && !(pl.ban > 0));
@@ -16282,7 +16302,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		pl.morale = clamp(pl.morale - k, 5, 100);
 		return k;
 	}
-	function startSubWalk (p, offName, onName, offKey = offName, offNum = p.num) {
+	// offSeed: the hidden key (04a) of the man going off; the new man's is on p already.
+	function startSubWalk (p, offName, onName, offKey = offName, offNum = p.num, offSeed) {
 		if (bulkSim || mode === "tutorial" || shoot || !players.includes(p)) { return false; }
 		if (freeze > 0 && freezeKind !== "sub") { return false; }   // another stoppage is on: the change is made in place
 		// Off to his own bench, on the near touchline by the dugout, where the new man is waiting to come on.
@@ -16291,8 +16312,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const far = Math.hypot(edge.x - p.x, edge.y - p.y);
 		// A walk off (about 0.7 of a jog) and a jog back on, each a few seconds at most.
 		const a = Math.round(Math.max(clamp(far / (BASE_SPD * 0.8), 45, 330), far / 3.2)), c = Math.round(Math.max(clamp(far / (BASE_SPD * 1.15), 40, 240), far / 3.2));   // (the bench can be across the pitch: a brisk walk, never a dash)
-		subWalks.push({ p, off: offName, on: onName, key: offKey, num: offNum, at: { x: p.x, y: p.y }, edge, n: 0, perf, far, a, c, end: a + SUB_HAND + c });
-		p.name = offName;   // he walks off under his own name; the new man's comes on at the line
+		subWalks.push({ p, off: offName, on: onName, offSeed, onSeed: p.seedName, key: offKey, num: offNum, at: { x: p.x, y: p.y }, edge, n: 0, perf, far, a, c, end: a + SUB_HAND + c });
+		p.name = offName; p.seedName = offSeed;   // he walks off under his own name; the new man's comes on at the line
 		freeze = 1; freezeKind = "sub"; charging = false;
 		if (!feelSubOff(p, offKey) && typeof applause === "function") { applause(perf, p.team); }   // a bad game: boos and ironic cheers instead (37c)
 		if (typeof crowdOvation === "function") { crowdOvation(p, offKey); }   // a hero: on top, a standing ovation (37d)
@@ -16314,7 +16335,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				p.vx = p.vy = 0;
 				if (w.n === a + 1) {
 					if (typeof subSwap3D === "function") { subSwap3D(w); }   // the man going off, drawn on from here (45a)
-					p.name = w.on;
+					p.name = w.on; p.seedName = w.onSeed;
 					const lt = $("lowerThird");
 					if (lt && !lt.hidden) { lt.hidden = true; }   // the board and caption have had their moment
 					if (typeof commentary === "function") { commentary("sub", { n: w.on, m: w.off }, p.team, true); }
@@ -16323,7 +16344,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		}
 		for (const q of players) { if (!subWalks.some(w => w.p === q)) { q.vx *= 0.8; q.vy *= 0.8; } }
 		const done = subWalks.filter(w => w.n >= w.end);
-		for (const w of done) { if (players.includes(w.p)) { w.p.x = w.at.x; w.p.y = w.at.y; w.p.vx = w.p.vy = 0; w.p.name = w.on; } }
+		for (const w of done) { if (players.includes(w.p)) { w.p.x = w.at.x; w.p.y = w.at.y; w.p.vx = w.p.vy = 0; w.p.name = w.on; w.p.seedName = w.onSeed; } }
 		subWalks = subWalks.filter(w => w.n < w.end);
 		if (!subWalks.length) { freeze = 0; }
 	}
@@ -16360,12 +16381,12 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		wentOff.push(outKey);
 		cameOn.push(keyOf(pl));
 		subLog.push([ p.idx, keyOf(pl) ]);
-		const out = p.name, hurt = p.injured, outNum = p.num;
+		const out = p.name, outSeed = p.seedName, hurt = p.injured, outNum = p.num;
 		logEvent(0, "sub", `${pl.name} on for ${out}`);
 		if (!quiet && typeof fansAtSub === "function") { fansAtSub(out, outKey); }
 		if (!quiet && typeof crowdAtSub === "function") { crowdAtSub(out, outKey, pl, hurt); }   // your fans on your change (37d)
 		if (!quiet && !hurt && !extra && offMoraleHit(outKey, out, subPerf(0, outKey)) > 0) { toast(`${out} isn't happy to come off so early`, "#f2b52e"); }
-		p.name = pl.name; p.pid = pl.id || null;
+		p.name = pl.name; p.seedName = pl.seedName; p.pid = pl.id || null;
 		// His own shirt, not the one of the man going off: the number he has (an edit, or from his old club) if nobody
 		// on the pitch wears it, else the first free one from 12, as a substitute's numbers run.
 		{ const worn = new Set(players.filter(q => q.team === 0 && q !== p).map(q => q.num)); let n = Number.isInteger(pl.shirt) && !worn.has(pl.shirt) ? pl.shirt : 12; while (worn.has(n)) { n++; } p.num = n; }
@@ -16380,7 +16401,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			subBoard(0, p);
 			if (typeof subCalled === "function") { subCalled(0, { pos: pl.pos || p.role, diff: score[0] - score[1], min: minuteNow() }); }   // one warming up runs back to the manager for his instructions (45a)
 			$("announce").textContent = `Substitution: ${pl.name} on for ${out}.`;
-			if (!hurt) { startSubWalk(p, out, pl.name, outKey, outNum); }
+			if (!hurt) { startSubWalk(p, out, pl.name, outKey, outNum, outSeed); }
 		}
 		updateSubsBtn();
 		saveLive();
@@ -16418,8 +16439,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		}
 	}
 	function cpuSub (p, kind, why, extra = false) {
-		const was = p.name, np = genPlayer(kind, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 2);
-		p.name = np.name; p.pid = np.id; p.attr = ratingsOf(np);
+		const was = p.name, wasSeed = p.seedName, np = genPlayer(kind, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 2, null, Math.random, undefined, oppSurnames());
+		p.name = np.name; p.seedName = np.seedName; p.pid = np.id; p.attr = ratingsOf(np);
 		p.sta = 1; p.injured = false; p.yellow = 0; p.nudged = false;
 		if (typeof ensureTraitP === "function") { ensureTraitP(p, np); }
 		if (!extra) { cpuSubs--; nudgeBench(0); }
@@ -16427,7 +16448,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		caption("Substitution", "sub", np.name, `${opp.short} · off: ${was || "?"} (${why})`, 1);
 		subBoard(1, p);
 		if (typeof subCalled === "function") { subCalled(1, { pos: kind, diff: score[1] - score[0], min: minuteNow() }); }
-		if (why !== "injured" && why !== "concussion" && was) { startSubWalk(p, was, np.name); }
+		if (why !== "injured" && why !== "concussion" && was) { startSubWalk(p, was, np.name, was, p.num, wasSeed); }
 	}
 	// When one of yours is running on empty (or limping), say so once and point at the pause card.
 	function tiredNudge () {
@@ -19337,7 +19358,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	}
 	function look (p) {
 		if (!p.look) {
-			p.look = lookFromName(p.name || `${p.team}-${p.idx}-${p.num}`);
+			p.look = lookFromName(p.seedName || p.name || `${p.team}-${p.idx}-${p.num}`);
 			// A look set in the editor (18g): skin, hair and style, frozen when he was renamed.
 			if (p.lookEd) { for (const k of [ "skin", "hair", "style", "face" ]) { if (p.lookEd[k] !== undefined) { p.look[k] = p.lookEd[k]; } } p.look.shaved = p.look.style === "shaved"; }
 		}
@@ -26505,7 +26526,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		if (!(p.team >= 0) || p.role === "staff") { return { bulk: 0, tape: 0 }; }
 		const b = build(p);
 		if (b.kit3 === undefined || b.kit3For !== socks) {
-			const br = bodyType3(p)[1], h = hashStr(`${p.name || p.idx}|tape`) % 100;
+			const br = bodyType3(p)[1], h = hashStr(`${p.seedName || p.name || p.idx}|tape`) % 100;
 			b.kit3 = { bulk: clamp((br - 1) / 0.13, -1, 1), tape: h < 40 ? (h < 6 ? 2 : 1) : 0, tapeCol: lum(socks) > 0.75 ? "#1d2228" : "#f2f2ee" };
 			b.kit3For = socks;
 		}
@@ -27431,7 +27452,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		if (!g || g.arm === undefined || !(p.team >= 0) || p.role === "staff") { return RUN_PLAIN3; }
 		if (!g.styled) {
 			g.styled = 1;
-			const h = hashStr(`${p.name || p.idx}~run`), r = k => ((h >>> k) % 97) / 96;
+			const h = hashStr(`${p.seedName || p.name || p.idx}~run`), r = k => ((h >>> k) % 97) / 96;
 			const pace = clamp(((A(p, "pac") || 65) - 66) / 18, -1, 1), bw = clamp((bodyType3(p)[1] - 1) / 0.15, -1, 1);
 			g.arm = clamp(g.arm + 0.14 * pace - 0.06 * bw, 0.7, 1.35);
 			g.elbow += 0.06 * bw;

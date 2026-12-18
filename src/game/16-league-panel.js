@@ -521,7 +521,7 @@
 	}
 	// A youngster from the academy, for when a position would otherwise be empty.
 	function youthPlayer (pos) {
-		const pl = genPlayer(pos, 50 + Math.floor(Math.random() * 6), null, Math.random, { nat: localNat() });
+		const pl = genPlayer(pos, 50 + Math.floor(Math.random() * 6), null, Math.random, { nat: localNat() }, clubSurnames());
 		pl.age = 17 + Math.floor(Math.random() * 2); pl.pot = 66 + Math.floor(Math.random() * 18); pl.contract = 3; pl.role = "prospect"; pl.academy = true;
 		return pl;
 	}

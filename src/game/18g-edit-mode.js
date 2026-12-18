@@ -197,17 +197,20 @@
 			if (own(fs, k)) {
 				const fp = fs[k];
 				for (const f of PLAYER_EDIT_KEYS) { if (own(fp, f)) { sq[i][f] = f === "lk" ? { ...fp.lk } : fp[f]; } }
+				if (own(fp, "name")) { delete sq[i].seedName; }   // (the file's name is the one his looks come from, as before: 04a)
 				if (fp.name && !own(fp, "trait")) { sq[i].trait = traitFor(sq[i]); }   // his own trait, from his own name
 			}   // a league file's player (18h): its ratings were kept only if wanted
 			if (!own(e.slots, k)) { continue; }
 			const ed = e.slots[k];
 			for (const f of PLAYER_EDIT_KEYS) { if (own(ed, f) && (!RATING_KEYS.includes(f) || e.custom)) { sq[i][f] = f === "lk" ? { ...ed.lk } : ed[f]; } }
+			if (own(ed, "name")) { delete sq[i].seedName; }
 		}
 		return sq;
 	}
 	// What a sold player takes with him (hook from 18's two transfer copies).
 	function carryEdits (pl, keep) {
 		if (pl && typeof pl.id === "string") { keep.id = pl.id; }
+		if (pl && pl.seedName) { keep.seedName = pl.seedName; }   // his hidden key (04a): his trait, looks and temper go with him
 		for (const k of [ "shirt", "foot" ]) { if (pl && pl[k] !== undefined) { keep[k] = pl[k]; } }
 		if (pl && pl.lk) { keep.lk = { ...pl.lk }; }
 		if (pl && pl.orig) { keep.orig = { ...pl.orig }; }
@@ -217,7 +220,7 @@
 	function editMatchPlayer (p, pl) {
 		p.lookEd = pl && pl.lk ? pl.lk : null;
 		if (pl && Number.isInteger(pl.shirt)) { p.num = pl.shirt; }
-		if (pl && pl.foot) { build(p).left = pl.foot === "left"; p.footEd = true; } else if (p.footEd) { build(p).left = footFromName(p.name || `${p.team}-${p.idx}-${p.num}`) === "left"; p.footEd = false; }
+		if (pl && pl.foot) { build(p).left = pl.foot === "left"; p.footEd = true; } else if (p.footEd) { build(p).left = footFromName(p.seedName || p.name || `${p.team}-${p.idx}-${p.num}`) === "left"; p.footEd = false; }
 	}
 	// Set fields on one of your players, remembering what they were for Revert. A new name keeps his face and foot.
 	function setPlayerFields (pl, out) {
@@ -225,8 +228,8 @@
 		const was = k => { if (!own(pl.orig, k)) { pl.orig[k] = pl[k] === undefined ? null : (k === "lk" && pl.lk ? { ...pl.lk } : pl[k]); } };
 		if (out.name && out.name !== pl.name) {
 			const old = pl.name;
-			if (!pl.lk) { was("lk"); const l = lookFromName(old); pl.lk = { skin: l.skin, hair: l.hair, style: l.style, face: l.face }; }
-			if (!pl.foot) { was("foot"); pl.foot = footFromName(old); }
+			if (!pl.lk) { was("lk"); const l = lookFromName(seedOf(pl)); pl.lk = { skin: l.skin, hair: l.hair, style: l.style, face: l.face }; }
+			if (!pl.foot) { was("foot"); pl.foot = footFromName(seedOf(pl)); }
 			if (league) {
 				// (They know him by id; the name they show is his.)
 				const him = (id, name) => (id ? id === pl.id : name === old);
@@ -552,11 +555,11 @@
 		body.append(field("Squad", wsel), field("Player", psel));
 		const pl = pool[editor.idx];
 		if (!pl) { body.append(note("", "Nobody here.")); return; }
-		const lk = pl.lk || lookFromName(pl.name);
+		const lk = pl.lk || lookFromName(seedOf(pl));
 		const name = input("text", pl.name, { id: "edPName", maxLength: EDIT_LEN.player[1] });
 		const nat = select(Object.entries(NATIONS).map(([ k, v ]) => [ k, v[0] ]).sort((a, b) => a[1].localeCompare(b[1])), pl.nat); nat.id = "edPNat";
 		const shirt = input("number", pl.shirt || "", { id: "edPShirt", min: 1, max: 99, placeholder: "by position" });
-		const foot = select([ [ "right", "Right" ], [ "left", "Left" ] ], pl.foot || footFromName(pl.name)); foot.id = "edPFoot";
+		const foot = select([ [ "right", "Right" ], [ "left", "Left" ] ], pl.foot || footFromName(seedOf(pl))); foot.id = "edPFoot";
 		const pos = select(Object.entries(POS_LABEL), pl.pos); pos.id = "edPPos";
 		const skin = select(SKIN_TONES.map((c, i) => [ c, `Tone ${i + 1}` ]), lk.skin); skin.id = "edPSkin";
 		const hair = select(HAIR_SHADES.map((c, i) => [ c, HAIR_NAMES[i] ]), lk.hair); hair.id = "edPHair";

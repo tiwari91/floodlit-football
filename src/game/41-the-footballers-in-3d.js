@@ -1937,7 +1937,7 @@
 		if (!(p.team >= 0) || p.role === "staff") { return { bulk: 0, tape: 0 }; }
 		const b = build(p);
 		if (b.kit3 === undefined || b.kit3For !== socks) {
-			const br = bodyType3(p)[1], h = hashStr(`${p.name || p.idx}|tape`) % 100;
+			const br = bodyType3(p)[1], h = hashStr(`${p.seedName || p.name || p.idx}|tape`) % 100;
 			b.kit3 = { bulk: clamp((br - 1) / 0.13, -1, 1), tape: h < 40 ? (h < 6 ? 2 : 1) : 0, tapeCol: lum(socks) > 0.75 ? "#1d2228" : "#f2f2ee" };
 			b.kit3For = socks;
 		}

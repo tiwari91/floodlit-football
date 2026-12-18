@@ -101,7 +101,7 @@
 	const surnameOf = name => { const s = String(name || "").trim(); const m = /^\S+\.\s+(.+)$/u.exec(s); return m ? m[1] : s.includes(" ") ? s.slice(s.indexOf(" ") + 1) : s; };
 	// A name for a man of nat, from his hidden key (no random draw). full: "Pablo García" (coaches, managers); else
 	// "P. García". taken: surnames already in his squad (a Set); the pick moves on past them, and adds his.
-	function natName (nat, key, taken, full) {
+	function manName (nat, key, taken, full) {
 		const b = nameBook(nat), h = hashStr(`${key}|natname`), n = b.sur.length;
 		let i = (h >>> 3) % n;
 		if (taken) { for (let k = 0; k < n && taken.has(b.sur[i]); k++) { i = (i + 1) % n; } }
@@ -115,7 +115,7 @@
 	// was worked out from his name (age, trait, temper, look, foot) still is, so nothing but the name changes.
 	function nameByNat (pl, taken) {
 		if (!pl || typeof pl !== "object") { return pl; }
-		const key = seedOf(pl), shown = natName(pl.nat, key, taken, false);
+		const key = seedOf(pl), shown = manName(pl.nat, key, taken, false);
 		if (shown !== key) { pl.seedName = key; } else { delete pl.seedName; }
 		pl.name = shown;
 		return pl;

@@ -81,7 +81,7 @@
 	}
 	function sellButton (pl) {
 		if (!windowOpen()) { return null; }
-		const lg = league, others = lg.members.filter(id => id !== 0), club = others[hashStr(pl.name + lg.round + lg.season) % others.length];
+		const lg = league, others = lg.members.filter(id => id !== 0), club = others[hashStr(seedOf(pl) + lg.round + lg.season) % others.length];
 		const fee = round1(Math.max(0.1, valueOf(pl) * 0.85));
 		const b = el("button", "", `Sell to ${TEAMS[club].short || TEAMS[club].name} (${money(fee)})`);
 		b.type = "button";
@@ -123,6 +123,7 @@
 			p.name = p.team === 0 && club ? club.squad[slots[p.idx]].name : cpu && p.team === 1 ? cpu.name : "";   // (your friendly side stays nameless)
 			const pl = p.team === 0 && club ? club.squad[slots[p.idx]] : cpu;
 			p.pid = pl && pl.id ? pl.id : null;   // who he is (his name is only what is shown)
+			p.seedName = pl && p.name ? pl.seedName : undefined;   // what his build, reactions and looks come from (04a)
 			ensureTraitP(p, pl || (p.team === 0 && !club ? { name: `you${p.idx}`, pos: FMT.roles[p.idx] } : null));
 			p.sta = p.team === 0 && club ? clamp(fitOf(pl) / 100, 0.45, 1) : 0.96 + Math.random() * 0.04;
 			p.endure = pl ? endureOf(pl) : 1; p.nudged = false;
@@ -140,6 +141,8 @@
 	}
 	const A = (p, k) => (p && p.attr && Number.isFinite(p.attr[k]) ? p.attr[k] : 65);
 	const tr = (p, k) => !!p && p.trait === k;
+	// The surnames on the other side's team sheet, so a man they bring on is not a second of one name (04a).
+	const oppSurnames = () => new Set((players || []).filter(q => q.team === 1 && q.name).map(q => surnameOf(q.name)));
 	function ensureTraitP (p, pl) { p.trait = pl ? traitOf(pl) : ""; }
 	// Young legs last longer; a good fitness coach helps yours a little more.
 	const endureOf = pl => { const a = Number.isFinite(pl.age) ? pl.age : 26; const fc = league && league.club && [ ...league.club.squad, ...league.club.bench ].includes(pl) ? staffLvl(league.club, "fitness") * 0.025 : 0; return (a <= 23 ? 0.9 : a <= 29 ? 1 : a <= 32 ? 1.1 : 1.2) - fc; };

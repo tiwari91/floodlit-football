@@ -51,11 +51,11 @@
 		const used = new Set(), xi = [];
 		let h = (hashStr(`${nat}|${lg.season}`) % 2147483646) + 1, filled = 0;
 		const rnd = () => { h = (h * 48271) % 2147483647; return h / 2147483647; };
-		const st = { lg: NAT_STYLE[nat] ? nat : leagueNat(), nat };
+		const st = { lg: NAT_STYLE[nat] ? nat : leagueNat(), nat, regen: true }, taken = new Set(mine.map(e => surnameOf(e.pl.name)));
 		for (const pos of POS_OF_SLOT) {
 			const e = mine.find(x => !used.has(x) && x.pl.pos === pos);
 			if (e) { used.add(e); xi.push(e); continue; }
-			const pl = genPlayer(pos, Math.round(avg - INTL_FILL_DROP + (rnd() * 2 - 1) * 2), null, rnd, st);
+			const pl = genPlayer(pos, Math.round(avg - INTL_FILL_DROP + (rnd() * 2 - 1) * 2), null, rnd, st, taken);
 			pl.nat = nat; pl.id = `g.${nat}.${lg.season}.${xi.length}`; filled++;   // (the same stand-in, the same id, every time)
 			xi.push({ pl, club: "Uncapped", own: false, gen: true });
 		}
@@ -132,7 +132,7 @@
 	const natName = nat => (NATIONS[nat] ? NATIONS[nat][0] : nat);
 	const intlStr = (nat, lg = league) => { const s = nationSquad(nat, lg); return s ? s.str : 2; };
 	// A national manager's name: invented, from the same tables as club staff (17) and players (04).
-	const intlManager = nat => { const h = hashStr(`${nat}|manager`); return `${FIRST[h % FIRST.length]} ${SURNAMES[(h >>> 7) % SURNAMES.length]}`; };
+	const intlManager = nat => manName(nat, `${nat}|manager`, null, true);   // from his country's names (04a)
 	const intlNone = season => ({ v: 1, season, none: true });
 	// The qualifying draw: pots by strength, one from each pot into each group.
 	function drawQualifiers (lg) {
@@ -426,13 +426,14 @@
 			const real = side.xi.filter(e => !e.gen), avg = real.length ? real.reduce((t, e) => t + ovrOf(e.pl), 0) / real.length : INTL_EMPTY_OVR + INTL_FILL_DROP;
 			let h = (hashStr(`${I.nat}|${lg.season}|bench`) % 2147483646) + 1;
 			const rnd = () => { h = (h * 48271) % 2147483647; return h / 2147483647; };
-			const st = { lg: NAT_STYLE[I.nat] ? I.nat : leagueNat(), nat: I.nat }, taken = new Set([ ...side.xi, ...side.bench ].map(e => e.pl.name));
+			const st = { lg: NAT_STYLE[I.nat] ? I.nat : leagueNat(), nat: I.nat, regen: true }, all = [ ...side.xi, ...side.bench ], taken = new Set(all.map(e => seedOf(e.pl))), names = new Set(all.map(e => surnameOf(e.pl.name)));   // (taken: by the hidden key, as the draws were)
 			const cycle = [ "def", "mid", "fwd" ], need = side.bench.some(e => e.pl.pos === "gk") ? [] : [ "gk" ];
 			for (let k = 0; need.length + side.bench.length < INTL_BENCH_MIN; k++) { need.push(cycle[k % 3]); }
 			for (const pos of need) {
 				let pl = null;
-				for (let t = 0; t < 5 && (!pl || taken.has(pl.name)); t++) { pl = genPlayer(pos, Math.round(avg - INTL_FILL_DROP + (rnd() * 2 - 1) * 2), null, rnd, st); }
-				pl.nat = I.nat; pl.id = `gb.${I.nat}.${lg.season}.${side.bench.length}`; taken.add(pl.name);
+				for (let t = 0; t < 5 && (!pl || taken.has(seedOf(pl))); t++) { pl = genPlayer(pos, Math.round(avg - INTL_FILL_DROP + (rnd() * 2 - 1) * 2), null, rnd, st); }
+				pl.nat = I.nat; pl.id = `gb.${I.nat}.${lg.season}.${side.bench.length}`; taken.add(seedOf(pl));
+				if (natNamesNow(st)) { nameByNat(pl, names); }
 				side.bench.push({ pl, club: "Uncapped", own: false, gen: true });
 			}
 		}

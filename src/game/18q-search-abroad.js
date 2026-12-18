@@ -24,12 +24,13 @@
 		let h = (hashStr(club.key) + (league ? league.season : 1) * 104729) % 2147483647 || 1;
 		const rnd = () => { h = (h * 48271) % 2147483647; return h / 2147483647; };
 		const str = clamp(natTop(club.nat) - (club.slot - 1) * 0.12, 1.5, 5), base = cpuOvr(str), sp = styleOf(club.nat).sp;
-		const sq = POS_OF_SLOT.map((pos, i) => genPlayer(pos, base + Math.round((rnd() * 2 - 1) * 4 * sp) + (i === 9 || i === 2 ? 3 : 0), null, rnd, { lg: club.nat }));
+		const taken = new Set(), sq = POS_OF_SLOT.map((pos, i) => genPlayer(pos, base + Math.round((rnd() * 2 - 1) * 4 * sp) + (i === 9 || i === 2 ? 3 : 0), null, rnd, { lg: club.nat, regen: true }, taken));
 		sq.forEach((pl, i) => { pl.id = `a${league ? league.season : 1}.${club.key}.${i}`; });   // the same man, the same id, every time
 		for (const fp of club.players || []) {
 			const i = fp.slot, pl = sq[i];
 			if (!pl) { continue; }
 			for (const f of PLAYER_EDIT_KEYS) { if (Object.prototype.hasOwnProperty.call(fp, f)) { pl[f] = f === "lk" ? { ...fp.lk } : fp[f]; } }
+			if (Object.prototype.hasOwnProperty.call(fp, "name")) { delete pl.seedName; }   // the file's own name is the one his looks come from, as before
 			if (fp.name && !Object.prototype.hasOwnProperty.call(fp, "trait")) { pl.trait = traitFor(pl); }
 		}
 		return sq;

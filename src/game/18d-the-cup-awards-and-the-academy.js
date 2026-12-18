@@ -123,7 +123,7 @@
 	function academyProspect () {
 		const pos = [ "gk", "def", "def", "mid", "mid", "fwd" ][Math.floor(Math.random() * 6)];
 		const coach = typeof staffLvl === "function" && league ? staffLvl(league.club, "youth") || 0 : 0;
-		const pl = genPlayer(pos, 46 + Math.floor(Math.random() * 10), null, Math.random, { nat: localNat() });
+		const pl = genPlayer(pos, 46 + Math.floor(Math.random() * 10), null, Math.random, { nat: localNat() }, clubSurnames());
 		pl.age = 16 + Math.floor(Math.random() * 2); pl.pot = Math.min(92, 64 + Math.floor(Math.random() * 20) + coach * 2); pl.contract = 3; pl.role = "prospect";
 		pl.morale = 75;
 		return ensurePlayer(pl);

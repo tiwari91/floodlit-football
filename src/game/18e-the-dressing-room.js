@@ -4,7 +4,7 @@
 	   choice there changes his morale, the mood in the dressing room and his form. Players can also
 	   say no: to a new contract, to a move to a smaller club, or to a move a long way from home.
 	   Everything lives in league.drama and on the players, and old saves are filled in on load. */
-	const temperOf = pl => (pl && Number.isFinite(pl.temper) ? pl.temper : 20 + (hashStr(String(pl && pl.name) + "|temper") % 70));   // 20 to 89
+	const temperOf = pl => (pl && Number.isFinite(pl.temper) ? pl.temper : 20 + (hashStr(seedOf(pl) + "|temper") % 70));   // 20 to 89
 	const temperWord = t => (t >= 75 ? "Hot-headed" : t >= 55 ? "Fiery" : t >= 35 ? "Level-headed" : "Calm");
 	const DRAMA_KINDS = { dropped: 1, oop: 1, request: 1, row: 1, contract: 1, signing: 1 };
 	const ISSUE_CAP = 6;
@@ -263,7 +263,7 @@
 		if (league.round >= 4 && pos > rows.length / 2 && ovrOf(pl) >= best + 6) {
 			return { offer, why: `${pl.name} won't join a side in the bottom half. He sees it as a step down. Offer ${money(offer)} to change his mind, or try again when you're higher up the table.` };
 		}
-		const far = pl.region && pl.region !== "home" && pl.region !== "europe", h = hashStr(pl.name + "|home");
+		const far = pl.region && pl.region !== "home" && pl.region !== "europe", h = hashStr(seedOf(pl) + "|home");
 		if (far && pl.age >= 27 && h % 3 === 0) {
 			const cold = pl.region === "samerica" || pl.region === "africa";
 			return { offer, why: `${pl.name} doesn't want to move ${cold ? "to the cold" : "so far from home"} with his family settled where they are. Offer ${money(offer)} and he might think again.` };

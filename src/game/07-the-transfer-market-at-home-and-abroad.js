@@ -35,10 +35,11 @@
 	function newClub () {
 		const names = SURNAMES.slice().sort(() => Math.random() - 0.5);
 		const nm = i => `${String.fromCharCode(65 + Math.floor(Math.random() * 26))}. ${names[i % names.length]}`;
+		const taken = new Set(), named = pl => nameByNat(pl, taken);   // (the old name drawn above stays his hidden key: 04a)
 		return {
 			budget: 2.5,
-			squad: POS_OF_SLOT.map((pos, i) => genPlayer(pos, 57 + Math.floor(Math.random() * 9), nm(i))),
-			bench: BENCH_POS.map((pos, i) => genPlayer(pos, 53 + Math.floor(Math.random() * 9), nm(i + POS_OF_SLOT.length))),
+			squad: POS_OF_SLOT.map((pos, i) => named(genPlayer(pos, 57 + Math.floor(Math.random() * 9), nm(i)))),
+			bench: BENCH_POS.map((pos, i) => named(genPlayer(pos, 53 + Math.floor(Math.random() * 9), nm(i + POS_OF_SLOT.length)))),
 			upgrades: { training: 0, coaching: 0, defence: 0 },
 			market: genMarket(),
 			scoutLeft: 2

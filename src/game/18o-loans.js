@@ -24,7 +24,7 @@
 	function loanOut (who) {   // (his id, or the player himself)
 		const c = league.club, pl = findPl([ ...c.squad, ...c.bench ], who);
 		if (!pl || !windowOpen()) { return; }
-		const others = league.members.filter(id => id !== 0), to = others[hashStr(pl.name + league.season) % others.length];
+		const others = league.members.filter(id => id !== 0), to = others[hashStr(seedOf(pl) + league.season) % others.length];
 		c.squad = c.squad.filter(p => p !== pl); c.bench = c.bench.filter(p => p !== pl);
 		loanedOut(c).push({ pl, to, back: league.season + 1 });
 		refillSquad(c);

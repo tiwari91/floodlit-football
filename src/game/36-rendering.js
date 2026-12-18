@@ -891,7 +891,7 @@
 	}
 	function look (p) {
 		if (!p.look) {
-			p.look = lookFromName(p.name || `${p.team}-${p.idx}-${p.num}`);
+			p.look = lookFromName(p.seedName || p.name || `${p.team}-${p.idx}-${p.num}`);
 			// A look set in the editor (18g): skin, hair and style, frozen when he was renamed.
 			if (p.lookEd) { for (const k of [ "skin", "hair", "style", "face" ]) { if (p.lookEd[k] !== undefined) { p.look[k] = p.lookEd[k]; } } p.look.shaved = p.look.style === "shaved"; }
 		}

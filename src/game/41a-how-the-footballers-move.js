@@ -42,7 +42,7 @@
 		if (!g || g.arm === undefined || !(p.team >= 0) || p.role === "staff") { return RUN_PLAIN3; }
 		if (!g.styled) {
 			g.styled = 1;
-			const h = hashStr(`${p.name || p.idx}~run`), r = k => ((h >>> k) % 97) / 96;
+			const h = hashStr(`${p.seedName || p.name || p.idx}~run`), r = k => ((h >>> k) % 97) / 96;
 			const pace = clamp(((A(p, "pac") || 65) - 66) / 18, -1, 1), bw = clamp((bodyType3(p)[1] - 1) / 0.15, -1, 1);
 			g.arm = clamp(g.arm + 0.14 * pace - 0.06 * bw, 0.7, 1.35);
 			g.elbow += 0.06 * bw;

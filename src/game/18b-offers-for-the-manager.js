@@ -163,7 +163,7 @@
 		Object.assign(YOU, { name: offer.name, short: offer.name.split(" ")[0], color, color2, ground: `${offer.name} Stadium`, surface: offer.abroad === "europe" ? "grass" : "turf" });
 		const nats = natsOf(offer.abroad), base = cpuOvr(offer.str), c = inheritSetup(newClub(), lg.club, offer.str);
 		const lgNat = NAT_STYLE[offer.nat] ? offer.nat : HOME_NAT;   // the new league's game (05a); its country is set only below
-		const pick = (pos, i) => { const pl = genPlayer(pos, base + ((i * 7) % 5) - 2, null, Math.random, { lg: lgNat, nat: i % 3 ? offer.nat : nats[(i * 3 + 1) % nats.length] }); pl.contract = 2 + (i % 2); return pl; };   // mostly locals
+		const taken = new Set(), pick = (pos, i) => { const pl = genPlayer(pos, base + ((i * 7) % 5) - 2, null, Math.random, { lg: lgNat, nat: i % 3 ? offer.nat : nats[(i * 3 + 1) % nats.length] }, taken); pl.contract = 2 + (i % 2); return pl; };   // mostly locals
 		c.squad = POS_OF_SLOT.map((pos, i) => pick(pos, i)); c.bench = BENCH_POS.map((pos, i) => pick(pos, i + POS_OF_SLOT.length));
 		c.budget = offer.budget; c.autoRotate = lg.club.autoRotate; c.scoutLeft = 2;
 		c.log = [ `You moved abroad: ${offer.name}, ${country}, from ${from} (budget ${money(offer.budget)})` ];
@@ -212,7 +212,8 @@
 		rememberIdentity(lg);
 		const c = inheritSetup(newClub(), lg.club, offer.str), base = cpuOvr(offer.str);
 		c.squad = theirs;
-		c.bench = BENCH_POS.map((pos, i) => genPlayer(pos, base - 5 + (i % 3)));
+		const taken = new Set(theirs.map(p => surnameOf(p.name)));
+		c.bench = BENCH_POS.map((pos, i) => genPlayer(pos, base - 5 + (i % 3), null, Math.random, undefined, taken));
 		c.budget = offer.budget; c.autoRotate = lg.club.autoRotate; c.market = genMarket(); c.scoutLeft = 2;
 		c.log = [ `You took the ${YOU.name} job, from ${from.name} (budget ${money(offer.budget)})` ];
 		if (typeof ensureCoaching === "function") { ensureCoaching(c, lg); }

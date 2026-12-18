@@ -69,7 +69,7 @@
 		for (const pl of pool) {
 			if (got >= need - 1e-9) { break; }
 			const fee = round1(Math.max(0.1, valueOf(pl) * 0.85));
-			out.push({ pl, name: pl.name, fee, club: others[hashStr(pl.name + lg.round + lg.season) % others.length] });
+			out.push({ pl, name: pl.name, fee, club: others[hashStr(seedOf(pl) + lg.round + lg.season) % others.length] });
 			got = round1(got + fee);
 		}
 		return out;

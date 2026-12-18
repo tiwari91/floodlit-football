@@ -176,7 +176,8 @@
 			swap(YOU, TEAMS[pickSlot]);
 			if (pickSlot < DIVISION && TEAMS[DIVISION]) { swap(TEAMS[pickSlot], TEAMS[DIVISION]); const s = league.clubStr; [ s[pickSlot], s[DIVISION] ] = [ s[DIVISION], s[pickSlot] ]; }
 			league.club.squad = sq.map(p => ({ ...p }));
-			league.club.bench = BENCH_POS.map((pos, i) => genPlayer(pos, base - 5 + (i % 3)));
+			const taken = new Set(sq.map(p => surnameOf(p.name)));
+			league.club.bench = BENCH_POS.map((pos, i) => genPlayer(pos, base - 5 + (i % 3), null, Math.random, undefined, taken));
 			league.club.budget = round1(1 + str * 0.9);
 			ensureIds(league.club);
 			rememberIdentity(league);

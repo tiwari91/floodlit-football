@@ -20,7 +20,7 @@
 			const count = job === "assistant" ? 4 : 2;
 			for (let k = 0; k < count; k++) {
 				const lvl = clamp(1 + Math.floor(Math.random() * 5), 1, 5), nat = Object.keys(NATIONS)[Math.floor(Math.random() * Object.keys(NATIONS).length)];
-				const cand = { job, lvl, nat, name: `${FIRST[Math.floor(Math.random() * FIRST.length)]} ${SURNAMES[Math.floor(Math.random() * SURNAMES.length)]}`, wage: Math.round((0.02 + lvl * 0.025) * 1000) / 1000 };
+				const key = `${FIRST[Math.floor(Math.random() * FIRST.length)]} ${SURNAMES[Math.floor(Math.random() * SURNAMES.length)]}`, cand = { job, lvl, nat, name: manName(nat, key, null, true), seedName: key, wage: Math.round((0.02 + lvl * 0.025) * 1000) / 1000 };
 				if (job === "assistant") { cand.style = styles[k % styles.length]; }
 				pool.push(cand);
 			}
@@ -59,7 +59,7 @@
 		if (c.budget + 1e-9 < fee) { lastDeal = `${cand.name} wants a ${money(fee)} fee to join.`; afterClubChange(); return; }
 		c.budget = round1(c.budget - fee);
 		const old = c.staff[cand.job];
-		c.staff[cand.job] = { name: cand.name, lvl: cand.lvl, nat: cand.nat, wage: cand.wage, ...(cand.style ? { style: cand.style } : {}) };
+		c.staff[cand.job] = { name: cand.name, ...(cand.seedName ? { seedName: cand.seedName } : {}), lvl: cand.lvl, nat: cand.nat, wage: cand.wage, ...(cand.style ? { style: cand.style } : {}) };
 		league.staffPool.splice(i, 1);
 		staffArmed = null;
 		staffNote(c, `hired ${cand.name} (${"★".repeat(cand.lvl)}) as ${STAFF[cand.job][0].toLowerCase()} for ${money(fee)}${old ? `, replacing ${old.name}` : ""}`);
@@ -446,7 +446,7 @@
 	// His club fills the gap with a younger man of a similar level, and keeps him all season.
 	function backfillCpu (id, slot) {
 		const lg = league, old = cpuSquad(id, getStr(id))[slot], nat = clubNat(id);
-		const pl = genPlayer(old.pos, clamp(ovrOf(old) - 3, 50, 92), null, Math.random, { lg: nat }), keep = { name: pl.name, pos: pl.pos, pac: pl.pac, sho: pl.sho, pas: pl.pas, def: pl.def, age: pl.age, nat: pl.nat };
+		const pl = genPlayer(old.pos, clamp(ovrOf(old) - 3, 50, 92), null, Math.random, { lg: nat }), keep = { name: pl.name, ...(pl.seedName ? { seedName: pl.seedName } : {}), pos: pl.pos, pac: pl.pac, sho: pl.sho, pas: pl.pas, def: pl.def, age: pl.age, nat: pl.nat };
 		for (const k of [ "dri", "phy" ]) { if (Number.isFinite(pl[k])) { keep[k] = pl[k]; } }
 		lg.cpuIn = lg.cpuIn || {};
 		lg.cpuIn[id] = [ ...(lg.cpuIn[id] || []).filter(d => d.slot !== slot), { slot, pl: keep, fixed: true } ];
@@ -463,7 +463,7 @@
 	function ratingRange (pl) {
 		const c = league.club, w = pl.scouted ? 0 : Math.max(0, ((pl.region || "home") === "home" ? 6 : 12) - staffLvl(c, "scout") * 2), o = ovrOf(pl);
 		if (!w) { return null; }
-		const off = (hashStr(pl.name + "rng") % (w + 1)) - Math.floor(w / 2);
+		const off = (hashStr(seedOf(pl) + "rng") % (w + 1)) - Math.floor(w / 2);
 		return [ clamp(o - Math.floor(w / 2) + off, 30, 99 - w), clamp(o + Math.ceil(w / 2) + off, 30 + w, 99) ];
 	}
 	function signPlayer (i, offer) {
@@ -665,8 +665,8 @@
 				const pool = subPool().filter(pl => pl.pos === p.role).concat(subPool());
 				if (subsLeft > 0 && pool.length) { const saved = timeLeft; timeLeft = matchLen * (1 - m / 90); makeSub(p, pool[0], true); timeLeft = saved; } else { p.injured = true; }
 			} else if (cpuSubs > 0) {
-				const was = p.name, np = genPlayer(p.role, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 3);
-				p.name = np.name; p.pid = np.id; p.attr = ratingsOf(np);
+				const was = p.name, np = genPlayer(p.role, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 3, null, Math.random, undefined, oppSurnames());
+				p.name = np.name; p.seedName = np.seedName; p.pid = np.id; p.attr = ratingsOf(np);
 				cpuSubs--;
 				logEvent(1, "sub", `${np.name} on for ${was || "the injured man"}`, m);
 			}
@@ -862,13 +862,13 @@
 		let h = (clubId * 7919 + (league ? league.season : 1) * 104729) % 2147483647 || 1;
 		const rnd = () => { h = (h * 48271) % 2147483647; return h / 2147483647; };
 		const base = cpuOvr(str), nat = clubNat(clubId), sp = styleOf(nat).sp;   // the club plays its country's game (05a)
-		const sq = POS_OF_SLOT.map((pos, i) => genPlayer(pos, base + Math.round((rnd() * 2 - 1) * 4 * sp) + (i === 9 || i === 2 ? 3 : 0), null, rnd, { lg: nat }));
+		const taken = new Set(), sq = POS_OF_SLOT.map((pos, i) => genPlayer(pos, base + Math.round((rnd() * 2 - 1) * 4 * sp) + (i === 9 || i === 2 ? 3 : 0), null, rnd, { lg: nat, regen: true }, taken));
 		// (Their ids are by club, season and slot, so the same man has the same id every time his squad is made up.)
 		sq.forEach((pl, i) => { pl.id = `c${league ? league.season : 1}.${clubId}.${i}`; });
 		if (typeof editCpuSquad === "function") { editCpuSquad(clubId, sq); }   // names edited by slot (18g)
 		// This season's signings, from the transfer windows, take their places.
 		const ins = league && league.cpuIn && league.cpuIn[clubId];
-		if (Array.isArray(ins)) { for (const d of ins) { if (d && d.pl && Number.isInteger(d.slot) && (d.slot > 0 || d.fixed) && d.slot < sq.length) { sq[d.slot] = { ...d.pl }; if (!sq[d.slot].id) { sq[d.slot].id = `c${league ? league.season : 1}.${clubId}.${d.slot}.${hashStr(`${d.pl.name}|${d.pl.pos}`)}`; } } } }
+		if (Array.isArray(ins)) { for (const d of ins) { if (d && d.pl && Number.isInteger(d.slot) && (d.slot > 0 || d.fixed) && d.slot < sq.length) { sq[d.slot] = { ...d.pl }; if (!sq[d.slot].id) { sq[d.slot].id = `c${league ? league.season : 1}.${clubId}.${d.slot}.${hashStr(`${seedOf(d.pl)}|${d.pl.pos}`)}`; } } } }
 		return sq;
 	}
 	// Is the computer's man in a slot still the one listed (m: a market entry copied from him)? By id; an entry

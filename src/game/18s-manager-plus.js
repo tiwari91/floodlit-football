@@ -13,7 +13,7 @@
 	function assistStyleOf (st) {
 		if (!st) { return null; }
 		if (st.style && ASSIST_STYLES[st.style]) { return st.style; }
-		return ASSIST_STYLE_KEYS[hashStr(st.name || "asst") % ASSIST_STYLE_KEYS.length];
+		return ASSIST_STYLE_KEYS[hashStr(st.seedName || st.name || "asst") % ASSIST_STYLE_KEYS.length];
 	}
 	function clubAssistStyle (c = league && league.club) {
 		const st = c && c.staff && c.staff.assistant;
@@ -28,7 +28,7 @@
 			const nat = Object.keys(NATIONS)[Math.floor(Math.random() * Object.keys(NATIONS).length)];
 			fresh.push({
 				job: "assistant", lvl, nat, style,
-				name: `${FIRST[Math.floor(Math.random() * FIRST.length)]} ${SURNAMES[Math.floor(Math.random() * SURNAMES.length)]}`,
+				...(k => ({ name: manName(nat, k, null, true), seedName: k }))(`${FIRST[Math.floor(Math.random() * FIRST.length)]} ${SURNAMES[Math.floor(Math.random() * SURNAMES.length)]}`),
 				wage: Math.round((0.02 + lvl * 0.025) * 1000) / 1000
 			});
 		}
@@ -58,7 +58,7 @@
 	function makeBTeamPlayer (fromRival = false) {
 		const pos = [ "gk", "def", "def", "mid", "mid", "fwd" ][Math.floor(Math.random() * 6)];
 		const base = fromRival ? 54 + Math.floor(Math.random() * 11) : 50 + Math.floor(Math.random() * 10);
-		const pl = genPlayer(pos, base, null, Math.random, { nat: localNat() });
+		const pl = genPlayer(pos, base, null, Math.random, { nat: localNat() }, clubSurnames());
 		pl.age = 17 + Math.floor(Math.random() * 4);
 		pl.pot = Math.min(93, Math.max(ovrOf(pl) + 6, 68 + Math.floor(Math.random() * 20)));
 		pl.contract = 3;

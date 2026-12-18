@@ -9,7 +9,7 @@
 			const start = new Set(slotsFor(fmtKey));
 			pool = [ ...c.squad.filter((pl, i) => !start.has(i)), ...c.bench ];
 		} else {
-			genericBench = genericBench || BENCH_POS.map(pos => genPlayer(pos, youSquad ? cpuOvr(friendlyYouStr()) - 2 : 64));   // a friendly bench as good as theirs
+			genericBench = genericBench || (taken => BENCH_POS.map(pos => genPlayer(pos, youSquad ? cpuOvr(friendlyYouStr()) - 2 : 64, null, Math.random, undefined, taken)))(new Set());   // a friendly bench as good as theirs
 			pool = genericBench;
 		}
 		return pool.filter(pl => !onNow.has(keyOf(pl)) && !wentOff.includes(keyOf(pl)) && !subQueue.some(q => q.on === pl) && !(pl.inj > 0) && !(pl.ban > 0));
@@ -56,7 +56,8 @@
 		pl.morale = clamp(pl.morale - k, 5, 100);
 		return k;
 	}
-	function startSubWalk (p, offName, onName, offKey = offName, offNum = p.num) {
+	// offSeed: the hidden key (04a) of the man going off; the new man's is on p already.
+	function startSubWalk (p, offName, onName, offKey = offName, offNum = p.num, offSeed) {
 		if (bulkSim || mode === "tutorial" || shoot || !players.includes(p)) { return false; }
 		if (freeze > 0 && freezeKind !== "sub") { return false; }   // another stoppage is on: the change is made in place
 		// Off to his own bench, on the near touchline by the dugout, where the new man is waiting to come on.
@@ -65,8 +66,8 @@
 		const far = Math.hypot(edge.x - p.x, edge.y - p.y);
 		// A walk off (about 0.7 of a jog) and a jog back on, each a few seconds at most.
 		const a = Math.round(Math.max(clamp(far / (BASE_SPD * 0.8), 45, 330), far / 3.2)), c = Math.round(Math.max(clamp(far / (BASE_SPD * 1.15), 40, 240), far / 3.2));   // (the bench can be across the pitch: a brisk walk, never a dash)
-		subWalks.push({ p, off: offName, on: onName, key: offKey, num: offNum, at: { x: p.x, y: p.y }, edge, n: 0, perf, far, a, c, end: a + SUB_HAND + c });
-		p.name = offName;   // he walks off under his own name; the new man's comes on at the line
+		subWalks.push({ p, off: offName, on: onName, offSeed, onSeed: p.seedName, key: offKey, num: offNum, at: { x: p.x, y: p.y }, edge, n: 0, perf, far, a, c, end: a + SUB_HAND + c });
+		p.name = offName; p.seedName = offSeed;   // he walks off under his own name; the new man's comes on at the line
 		freeze = 1; freezeKind = "sub"; charging = false;
 		if (!feelSubOff(p, offKey) && typeof applause === "function") { applause(perf, p.team); }   // a bad game: boos and ironic cheers instead (37c)
 		if (typeof crowdOvation === "function") { crowdOvation(p, offKey); }   // a hero: on top, a standing ovation (37d)
@@ -88,7 +89,7 @@
 				p.vx = p.vy = 0;
 				if (w.n === a + 1) {
 					if (typeof subSwap3D === "function") { subSwap3D(w); }   // the man going off, drawn on from here (45a)
-					p.name = w.on;
+					p.name = w.on; p.seedName = w.onSeed;
 					const lt = $("lowerThird");
 					if (lt && !lt.hidden) { lt.hidden = true; }   // the board and caption have had their moment
 					if (typeof commentary === "function") { commentary("sub", { n: w.on, m: w.off }, p.team, true); }
@@ -97,7 +98,7 @@
 		}
 		for (const q of players) { if (!subWalks.some(w => w.p === q)) { q.vx *= 0.8; q.vy *= 0.8; } }
 		const done = subWalks.filter(w => w.n >= w.end);
-		for (const w of done) { if (players.includes(w.p)) { w.p.x = w.at.x; w.p.y = w.at.y; w.p.vx = w.p.vy = 0; w.p.name = w.on; } }
+		for (const w of done) { if (players.includes(w.p)) { w.p.x = w.at.x; w.p.y = w.at.y; w.p.vx = w.p.vy = 0; w.p.name = w.on; w.p.seedName = w.onSeed; } }
 		subWalks = subWalks.filter(w => w.n < w.end);
 		if (!subWalks.length) { freeze = 0; }
 	}
@@ -134,12 +135,12 @@
 		wentOff.push(outKey);
 		cameOn.push(keyOf(pl));
 		subLog.push([ p.idx, keyOf(pl) ]);
-		const out = p.name, hurt = p.injured, outNum = p.num;
+		const out = p.name, outSeed = p.seedName, hurt = p.injured, outNum = p.num;
 		logEvent(0, "sub", `${pl.name} on for ${out}`);
 		if (!quiet && typeof fansAtSub === "function") { fansAtSub(out, outKey); }
 		if (!quiet && typeof crowdAtSub === "function") { crowdAtSub(out, outKey, pl, hurt); }   // your fans on your change (37d)
 		if (!quiet && !hurt && !extra && offMoraleHit(outKey, out, subPerf(0, outKey)) > 0) { toast(`${out} isn't happy to come off so early`, "#f2b52e"); }
-		p.name = pl.name; p.pid = pl.id || null;
+		p.name = pl.name; p.seedName = pl.seedName; p.pid = pl.id || null;
 		// His own shirt, not the one of the man going off: the number he has (an edit, or from his old club) if nobody
 		// on the pitch wears it, else the first free one from 12, as a substitute's numbers run.
 		{ const worn = new Set(players.filter(q => q.team === 0 && q !== p).map(q => q.num)); let n = Number.isInteger(pl.shirt) && !worn.has(pl.shirt) ? pl.shirt : 12; while (worn.has(n)) { n++; } p.num = n; }
@@ -154,7 +155,7 @@
 			subBoard(0, p);
 			if (typeof subCalled === "function") { subCalled(0, { pos: pl.pos || p.role, diff: score[0] - score[1], min: minuteNow() }); }   // one warming up runs back to the manager for his instructions (45a)
 			$("announce").textContent = `Substitution: ${pl.name} on for ${out}.`;
-			if (!hurt) { startSubWalk(p, out, pl.name, outKey, outNum); }
+			if (!hurt) { startSubWalk(p, out, pl.name, outKey, outNum, outSeed); }
 		}
 		updateSubsBtn();
 		saveLive();
@@ -192,8 +193,8 @@
 		}
 	}
 	function cpuSub (p, kind, why, extra = false) {
-		const was = p.name, np = genPlayer(kind, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 2);
-		p.name = np.name; p.pid = np.id; p.attr = ratingsOf(np);
+		const was = p.name, wasSeed = p.seedName, np = genPlayer(kind, cpuOvr(clamp(Math.round(oppStrength), 1, 5)) - 2, null, Math.random, undefined, oppSurnames());
+		p.name = np.name; p.seedName = np.seedName; p.pid = np.id; p.attr = ratingsOf(np);
 		p.sta = 1; p.injured = false; p.yellow = 0; p.nudged = false;
 		if (typeof ensureTraitP === "function") { ensureTraitP(p, np); }
 		if (!extra) { cpuSubs--; nudgeBench(0); }
@@ -201,7 +202,7 @@
 		caption("Substitution", "sub", np.name, `${opp.short} · off: ${was || "?"} (${why})`, 1);
 		subBoard(1, p);
 		if (typeof subCalled === "function") { subCalled(1, { pos: kind, diff: score[1] - score[0], min: minuteNow() }); }
-		if (why !== "injured" && why !== "concussion" && was) { startSubWalk(p, was, np.name); }
+		if (why !== "injured" && why !== "concussion" && was) { startSubWalk(p, was, np.name, was, p.num, wasSeed); }
 	}
 	// When one of yours is running on empty (or limping), say so once and point at the pause card.
 	function tiredNudge () {

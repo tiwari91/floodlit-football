@@ -35,16 +35,16 @@
 	function hashStr (t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h = Math.imul(h ^ t.charCodeAt(i), 16777619); } return h >>> 0; }
 	function build (p) {
 		if (!p.build) {
-			const h = hashStr(p.name || `${p.team}-${p.idx}-${p.num}`);
+			const h = hashStr(p.seedName || p.name || `${p.team}-${p.idx}-${p.num}`);   // (seedName: his hidden key, 04a)
 			p.build = { seed: (h % 1000) / 1000, agil: 0.9 + ((h >> 4) % 21) / 100, stride: 0.93 + ((h >> 9) % 15) / 100, left: (h >> 13) % 5 === 0 };
 		}
 		// His running style: how high and wide he carries his arms, how much he bounces, leans and twists.
 		if (p.build.arm === undefined) {
-			const g = hashStr(`${p.name || `${p.team}-${p.idx}-${p.num}`}|gait`), u = k => ((g >>> (k * 5)) % 31) / 30;
+			const g = hashStr(`${p.seedName || p.name || `${p.team}-${p.idx}-${p.num}`}|gait`), u = k => ((g >>> (k * 5)) % 31) / 30;
 			Object.assign(p.build, { arm: 0.85 + 0.3 * u(0), elbow: -0.12 + 0.3 * u(1), lean: -0.03 + 0.1 * u(2), bounce: 0.8 + 0.4 * u(3), twist: 0.8 + 0.45 * u(4) });
 		}
 		// His frame: broad or slight.
-		if (p.build.girth === undefined) { p.build.girth = 0.95 + 0.1 * (hashStr(`${p.name || `${p.team}-${p.idx}-${p.num}`}|frame`) % 101) / 100; }
+		if (p.build.girth === undefined) { p.build.girth = 0.95 + 0.1 * (hashStr(`${p.seedName || p.name || `${p.team}-${p.idx}-${p.num}`}|frame`) % 101) / 100; }
 		return p.build;
 	}
 
@@ -195,7 +195,7 @@
 		const by = kicked ? lastTouch : side;
 		for (const p of players) {
 			if (p === ball.owner || p.role === "gk" || (p.team === 0 && players.indexOf(p) === ctrl)) { continue; }
-			const own = hashStr(`${p.name || `${p.team}-${p.idx}`}|react`) % 5;   // his own speed of mind, 0 to 4 frames
+			const own = hashStr(`${p.seedName || p.name || `${p.team}-${p.idx}`}|react`) % 5;   // his own speed of mind, 0 to 4 frames
 			let rt = 5 + own + Math.min(5, dist(p, ball) / 260) + Math.random() * 3;
 			if (kicked && p.team === by) { rt -= 4; }    // his own side's pass: he was expecting it
 			if (turned && p.team !== side) { rt += 3; }  // just lost it: a beat to switch on

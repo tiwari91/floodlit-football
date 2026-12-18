@@ -16,8 +16,9 @@
 		if (state === "play" || state === "paused" || state === "half" || state === "goal") { toast("Finish your match first", "#f2b52e"); return false; }
 		const you = {}; for (const k of WATCH_KEYS) { you[k] = YOU[k]; }
 		const str = getStr(h), base = cpuOvr(str);
+		const sq = cpuSquad(h, str), taken = new Set(sq.map(p => surnameOf(p.name)));
 		watchFix = { h, a, you, auto: autoPilot, done: false,
-			club: { squad: cpuSquad(h, str), bench: BENCH_POS.map((pos, i) => genPlayer(pos, base - 5 + (i % 3))), upgrades: { training: 0, coaching: 0, defence: 0 }, staff: {}, drill: 30 } };
+			club: { squad: sq, bench: BENCH_POS.map((pos, i) => genPlayer(pos, base - 5 + (i % 3), null, Math.random, undefined, taken)), upgrades: { training: 0, coaching: 0, defence: 0 }, staff: {}, drill: 30 } };
 		autoPilot = true;
 		clearLive();
 		state = "intro"; newMatch(); showIntro(); renderLeague();

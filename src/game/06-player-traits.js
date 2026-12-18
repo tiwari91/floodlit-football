@@ -12,7 +12,7 @@
 	const TRAIT_ODDS = { gk: [ [ "sweeper", 30 ] ], def: [ [ "winner", 24 ], [ "pace", 8 ] ], mid: [ [ "playmaker", 20 ], [ "winner", 14 ], [ "pace", 7 ] ], fwd: [ [ "poacher", 24 ], [ "target", 20 ], [ "pace", 20 ] ] };
 	// From the name, so the same player always has the same trait (old saves, the computer's squads).
 	function traitFor (pl) {
-		const h = hashStr(String(pl.name) + "|trait|" + pl.pos) % 100;
+		const h = hashStr(seedOf(pl) + "|trait|" + pl.pos) % 100;
 		let acc = 0;
 		for (const [ k, w ] of TRAIT_ODDS[pl.pos] || []) { acc += w; if (h < acc) { return k; } }
 		return "";
@@ -22,7 +22,7 @@
 	// Fill in whatever a player is missing (old saves, generated players). Never changes a set field.
 	function ensurePlayer (pl) {
 		if (!pl || typeof pl !== "object") { return pl; }
-		const h = hashStr(String(pl.name) + "|" + pl.pos);
+		const h = hashStr(seedOf(pl) + "|" + pl.pos);
 		if (!Number.isFinite(pl.age)) { pl.age = 18 + (h % 15); }
 		if (!NATIONS[pl.nat]) { const r = (h >>> 8) % 100, pool = r < 62 ? natsOf("home") : r < 82 ? natsOf("europe") : r < 90 ? natsOf("samerica") : r < 96 ? natsOf("africa") : natsOf("asia"); pl.nat = pool[(h >>> 4) % pool.length]; }
 		if (!Number.isFinite(pl.morale)) { pl.morale = 70; }
@@ -38,7 +38,7 @@
 	// them out, a generated player) gets them from his other ratings, position, age, trait and his country's
 	// style, so they follow him as he develops. Neither counts toward overall.
 	function dpBase (pl, k) {
-		const h = hashStr(String(pl.name) + "|" + k + "|" + pl.pos), j = ((h >>> 3) % 7) - 3, t = pl.trait || "";
+		const h = hashStr(seedOf(pl) + "|" + k + "|" + pl.pos), j = ((h >>> 3) % 7) - 3, t = pl.trait || "";
 		const s = pl.nat && NAT_STYLE[pl.nat] ? styleOf(pl.nat) : null, sx = s ? s.dp[k === "dri" ? 0 : 1] : 0;
 		const r = q => (Number.isFinite(pl[q]) ? pl[q] : 65);
 		const v = k === "dri"

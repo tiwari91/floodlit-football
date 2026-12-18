@@ -30,6 +30,9 @@
 	// The key a match keeps your men's goals, cards, knocks, minutes and ratings under: his id (a man without one, his name).
 	const keyOf = x => pidOf(x) || (x && x.name) || "";
 	// Was he on (a set of keys)? A set of names, from a caller of old, still reads.
+	// What his name-derived traits are worked out from: the name he was first given (pl.seedName, kept when 04a gave
+	// him his country's name), else his name. So a man's age, trait, temper, looks and foot never follow a rename.
+	const seedOf = pl => String(pl && pl.seedName ? pl.seedName : pl && pl.name);
 	const playedIn = (set, pl) => !!pl && (set.has(keyOf(pl)) || set.has(pl.name));
 	// One player of a list, by id (or the player himself). A name is still read, for a record from before players had
 	// ids, but only when nobody else in the list has it.
@@ -43,9 +46,14 @@
 		return same.length === 1 ? same[0] : null;
 	}
 	const OVR_W = { gk: [ 0, 0, 0, 1 ], def: [ 0.25, 0.05, 0.2, 0.5 ], mid: [ 0.2, 0.2, 0.4, 0.2 ], fwd: [ 0.3, 0.35, 0.2, 0.15 ] };
-	// st: the style to generate in (05a): { lg: the league's country, nat: his own }. Left out, the current
-	// league's; false, none at all.
-	function genPlayer (pos, ovr, name, rnd = Math.random, st) {
+	// st: the style to generate in (05a): { lg: the league's country, nat: his own, regen: a squad made up again each
+	// time (04a) }. Left out, the current league's; false, none at all. Without a name he is named from his country's
+	// list (04a), after the two draws the old name took; taken: surnames already in his squad (a Set).
+	function genPlayer (pos, ovr, name, rnd = Math.random, st, taken) {
+		const pl = genPlayerRaw(pos, ovr, name, rnd, st);
+		return name || !natNamesNow(st) ? pl : nameByNat(pl, taken);
+	}
+	function genPlayerRaw (pos, ovr, name, rnd, st) {
 		const lg = st === false ? null : (st && NAT_STYLE[st.lg] ? st.lg : leagueNat()), sty = lg ? styleOf(lg) : null, sp = sty ? sty.sp : 1;
 		const j = () => Math.round((rnd() * 2 - 1) * 5 * sp), c = v => clamp(Math.round(v), 30, 96);
 		const b = { def: [ 0, -12, -2, 10 ], mid: [ 0, -2, 8, -2 ], fwd: [ 4, 8, 0, -12 ] }[pos];
