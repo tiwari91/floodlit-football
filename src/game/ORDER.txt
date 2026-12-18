@@ -35,6 +35,7 @@
 18s-manager-plus.js
 18t-prospects.js
 18u-team-warnings.js
+18v-match-record.js
 18l-watch.js
 18f-continental-cup.js
 18g-edit-mode.js

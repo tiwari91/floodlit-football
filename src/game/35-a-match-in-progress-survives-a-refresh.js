@@ -159,6 +159,7 @@
 		let btn = "Play again";
 		if (watchFix) { watchFix.done = true; btn = "Back to your club"; line = `Full time: ${YOU.name} ${h}-${a} ${TEAMS[watchFix.a].name}.`; nudge = "You watched it live; the league plays this fixture out on its own."; }
 		if (leagueMatch) {
+			if (typeof keepMatchRecord === "function") { keepMatchRecord(leagueMatch, h, a); }   // the match record on the Club tab (18v)
 			recordLeagueResult(leagueMatch, h, a);
 			const rows = standings(), pos = rows.findIndex(r => r.id === 0) + 1, pts = rows[pos - 1].pts;
 			if (seasonDone() && !leagueMatch.intl) {

@@ -405,4 +405,5 @@
 		ac.append(ul);
 		(acHome || box).append(ac);
 		if (typeof renderManagerPlus === "function") { renderManagerPlus(); }
+		if (typeof renderMatchRecord === "function") { renderMatchRecord(); }   // the match record (18v)
 	}

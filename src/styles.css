@@ -1709,3 +1709,13 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 .intl-duty-all { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; }
 .intl-duty-all .mp-meta { margin-right: 4px; }
 .intl-duty-all button.on { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }
+/* The match record (18v): averages, the last results as chips, the last ten matches. */
+.mrec .mp-stats { margin-top: 6px; }
+.mrec .mrec-note { color: var(--amber); margin: 4px 0; }
+.mrec-form { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.mrec-form .eyebrow { margin: 0; }
+.mrec-table { font-size: 13px; }
+.mrec-table td, .mrec-table th { padding: 5px 6px; white-space: nowrap; }
+.mrec-table tr.mrec-W td:nth-child(2) { color: #7fd49b; }
+.mrec-table tr.mrec-L td:nth-child(2) { color: #e58a92; }
+.mrec-table td.club { white-space: normal; }
