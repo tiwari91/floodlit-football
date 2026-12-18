@@ -61,6 +61,7 @@
 32-corner-shootout.js
 33-tutorial.js
 34-half-time.js
+34a-coach-tips.js
 35-a-match-in-progress-survives-a-refresh.js
 36-rendering.js
 37-crowd-and-music-all-synthesised.js

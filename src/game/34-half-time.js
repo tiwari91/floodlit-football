@@ -37,6 +37,7 @@
 		pauseBtn.textContent = "Pause";
 		if (!tut) { $("ovSubs").hidden = false; renderQuick(); }
 		if (typeof renderHalfTimeTalk === "function") { renderHalfTimeTalk(); }
+		if (typeof renderCoachTips === "function") { renderCoachTips(); }   // the assistant's tips (34a)
 		if (typeof halfTimeRow === "function") { halfTimeRow(); }   // now and then, a row in the dressing room
 		// The stats on the left, your team (tactic, line, the team talk) on the right: in one column the card stood
 		// taller than the pitch, the stats squeezed to their first row and the title off the top.
