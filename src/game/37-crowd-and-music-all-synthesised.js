@@ -401,6 +401,7 @@
 	}
 	function crowdReactImpl (kind, t) {
 		if (bulkSim || (state !== "play" && state !== "goal") || !(t === 0 || t === 1)) { return; }
+		if (typeof crowdMoment === "function") { crowdMoment(kind, t); }   // the big ooooh (37d)
 		const key = kind + t, now = frame;
 		if (now - (reactAt[key] ?? -999) < (kind === "late" ? 420 : kind === "tackle" || kind === "clear" ? 150 : 50)) { return; }
 		reactAt[key] = now;

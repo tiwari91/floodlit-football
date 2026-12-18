@@ -1,0 +1,168 @@
+	/* ---------- the crowd at its moments ----------
+	   What the stands do at the match's moments, on top of the crowd bed (37) and the crowd and the players (37c):
+	   a big "ooooh" round the ground for a near miss; a swell that rises as the home side carries the ball into the
+	   final third and on into the box; whistles at the referee for a decision against the home side (a card, a
+	   penalty to the visitors, an offside flag, a goal taken away by VAR); and "You don't know what you're doing"
+	   from your own fans when you take off a favourite, or a man having a good game, while level or behind.
+	   All of it is sound, the mood line under the score and the 3D fans: nothing here touches the match. Its own
+	   random numbers (c4rnd) are used for its sounds, so the game's own sequence, which the match draws on, is the
+	   same with all this on or off (the crowd test checks it: the same seed gives the same score). */
+	const C4 = { OOH_GAP: 60 * 5, BUILD_GAP: 60 * 10, REF_GAP: 60 * 9, SUB_GAP: 60 * 8 };
+	let c4 = null, crowd4Off = false;   // crowd4Off: a test switch (the same match with all of this left out)
+	function resetCrowd4 () {
+		c4 = { log: [], oohAt: -1e9, buildAt: -1e9, buildStage: 0, build: 0, refAt: -1e9, seenLog: 0, seenOff: [ 0, 0 ], subAt: -1e9, angry: 0 };
+		if (typeof tally === "object" && tally && tally.offsides) { c4.seenOff = tally.offsides.slice(); }
+	}
+	resetCrowd4();
+	// Its own random numbers (mulberry32), and its sounds made with them: the shared sound helpers (voices, sing,
+	// noiseBurst) draw on Math.random, which the match draws on too.
+	let c4seed = 0x2545f491;
+	const c4rnd = () => { c4seed = (c4seed + 0x6D2B79F5) >>> 0; let t = c4seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+	// The noise buffers (37, noise) are made once each with Math.random and kept: one made here first would leave the
+	// game's own first use of it (and the numbers it draws) out. So the ones made here are kept apart, lent to the
+	// shared cache only while these sounds are made.
+	const C4BUFS = {};
+	function c4quiet (fn) {
+		const r = Math.random, lent = [];
+		for (const k in C4BUFS) { if (!bufs[k]) { bufs[k] = C4BUFS[k]; lent.push(k); } }
+		const had = new Set(Object.keys(bufs));
+		Math.random = c4rnd;
+		try { return fn(); } finally {
+			Math.random = r;
+			for (const k of Object.keys(bufs)) { if (!had.has(k)) { C4BUFS[k] = bufs[k]; delete bufs[k]; } }
+			for (const k of lent) { if (bufs[k] === C4BUFS[k]) { delete bufs[k]; } }
+		}
+	}
+	const c4Live = () => !!c4 && !crowd4Off && !bulkSim && !tut && !shoot && mode !== "tutorial";
+	const c4Sound = () => soundOn && !!audio && !bulkSim;
+	const c4Note = (kind, o = {}) => { c4.log = [ ...c4.log, { kind, at: frame, min: minuteNow(), ...o } ].slice(-30); };
+	// A line on the mood strip under the score for a few seconds (the strip 37c's boos use): the crowd, in words.
+	// team: whose side it is about (0 yours: the strip's own colour; 1 theirs).
+	function c4Say (text, team, secs = 4) { if (feel) { feel.call = { text, team, until: frame + 60 * secs }; } }
+	const c4Loud = () => (typeof crowdGateLoud === "function" ? crowdGateLoud() : 1);   // how full the ground is (C5)
+
+	// The ooooh: the whole ground draws breath as it goes wide or over, rising and falling away; loudest from the end
+	// of the side that nearly scored. kind "near" from the crowd's reactions (37).
+	function crowdMoment (kind, t) {
+		if (!c4Live() || !(t === 0 || t === 1)) { return; }
+		if (kind === "near" && frame - c4.oohAt > C4.OOH_GAP) {
+			c4.oohAt = frame; c4Note("ooh", { team: t, snd: c4Sound() });
+			crowdMood.ooh = 1; crowdMood.excite = Math.min(1, crowdMood.excite + 0.3);
+			if (c4Sound()) { c4quiet(() => bigOoh(t === homeSide)); }
+		}
+	}
+	function bigOoh (home) {
+		const at = audio.currentTime + 0.04, pan = home ? -0.25 : 0.4, k = c4Loud() * (home ? 1 : 0.7);
+		voices(at, 7, 180, 285, 1.1, 0.022 * k, 760, pan);           // "ooo..." up
+		voices(at + 0.95, 7, 285, 195, 1.4, 0.019 * k, 700, pan);    // "...ooh" and away
+		voices(at + 0.1, 5, 120, 160, 2.1, 0.012 * k, 520, -pan);    // the rest of the ground, lower
+		noiseBurst("brown", at, 2.4, 0.09 * k, "bandpass", 280, 620, 1.1, pan);
+		noiseBurst("pink", at + 0.2, 1.8, 0.035 * k, "bandpass", 500, 900, 1.2, pan);
+	}
+	// The build-up: the home side with the ball in the final third (stage 1), then in or by the box (stage 2): a swell
+	// from the stands, louder in the box; the 3D fans come up on their seats with it (build, eased, for 43).
+	function buildStage4 () {
+		const o = ball && ball.owner;
+		if (!o || o.team !== homeSide || state !== "play" || freeze > 0) { return 0; }
+		const inBox = Math.abs(ball.x - attackX(o.team)) < FMT.box + 30 && Math.abs(ball.y - FH / 2) < FH * 0.32;
+		return inBox ? 2 : rel(o.team, ball.x) > FW * 0.67 ? 1 : 0;
+	}
+	function buildSwell (stage) {
+		const at = audio.currentTime + 0.03, pan = -0.25, k = c4Loud() * (stage === 2 ? 1.35 : 0.85);
+		voices(at, 6, 200, stage === 2 ? 360 : 300, stage === 2 ? 1.5 : 2.2, 0.014 * k, 950, pan);
+		noiseBurst("pink", at, stage === 2 ? 1.8 : 2.4, 0.05 * k, "bandpass", 520, stage === 2 ? 1500 : 1100, 0.6, pan);
+	}
+	// A decision against the home side: shrill whistles from all round the ground, and boos from the home end.
+	function refWhistles (why) {
+		const at = audio.currentTime + 0.05, k = c4Loud() * (why === "pen" || why === "var" || why === "red" ? 1.3 : 1);
+		for (let i = 0; i < 14; i++) {
+			const o = audio.createOscillator(), wg = audio.createGain(), s0 = at + Math.random() * 1.6, f = 2100 + Math.random() * 1300, len = 0.5 + Math.random() * 0.6;
+			o.type = "sine"; o.frequency.setValueAtTime(f, s0); o.frequency.linearRampToValueAtTime(f * (1.08 + Math.random() * 0.1), s0 + len * 0.4); o.frequency.linearRampToValueAtTime(f * 0.94, s0 + len);
+			wg.gain.setValueAtTime(0.0001, s0); wg.gain.linearRampToValueAtTime(0.007 * k, s0 + 0.05); wg.gain.exponentialRampToValueAtTime(0.0001, s0 + len);
+			o.connect(wg); connectPan(wg, (Math.random() - 0.5) * 1.2); o.start(s0); o.stop(s0 + len + 0.05);
+		}
+		voices(at + 0.2, 6, 150, 126, 1.7, 0.016 * k, 520, -0.25);
+		noiseBurst("brown", at + 0.2, 1.8, 0.05 * k, "lowpass", 420, 260, 0.7, -0.25);
+	}
+	const REF_WORDS = { card: "Whistles at the referee for that card", red: "The home fans can't believe it: whistles all round", pen: "Whistles and boos as the penalty is given", offside: "Whistles at the flag", var: "Fury in the stands: VAR takes the goal away" };
+	// Each simulation step: the build-up, and the referee's decisions read off the match log and the offside count.
+	function crowd4Tick () {
+		if (!c4) { return; }
+		if (matchLog.length < c4.seenLog) { c4.seenLog = 0; }
+		if (!c4Live() || !score) { c4.seenLog = matchLog.length; if (tally && tally.offsides) { c4.seenOff = tally.offsides.slice(); } return; }
+		const st = buildStage4();
+		if (st === 0) { c4.buildStage = 0; } else if (st > c4.buildStage) {
+			const fresh = c4.buildStage === 0;
+			c4.buildStage = st;
+			if (!fresh || frame - c4.buildAt > C4.BUILD_GAP) { c4.buildAt = frame; c4Note("build", { stage: st, snd: c4Sound() && crowdHush <= 0 }); if (c4Sound() && crowdHush <= 0) { c4quiet(() => buildSwell(st)); } }
+		}
+		c4.build += ((c4.buildStage ? 0.35 + 0.25 * c4.buildStage : 0) - c4.build) * (c4.buildStage ? 0.03 : 0.015);
+		if (c4.angry > 0) { c4.angry--; }
+		// The referee: what went against the home side since the last step.
+		let why = null;
+		for (let i = c4.seenLog; i < matchLog.length; i++) {
+			const e = matchLog[i];
+			if ((e.kind === "yellow" || e.kind === "red") && e.team === homeSide) { why = e.kind === "red" ? "red" : why || "card"; }
+			else if (e.kind === "pen" && e.team === 1 - homeSide) { why = "pen"; }
+			else if (e.kind === "var" && e.team === homeSide) { why = "var"; }
+		}
+		c4.seenLog = matchLog.length;
+		if (tally && tally.offsides) {
+			if (tally.offsides[homeSide] > c4.seenOff[homeSide]) { why = why || "offside"; }
+			c4.seenOff = tally.offsides.slice();
+		}
+		if (why && frame - c4.refAt > C4.REF_GAP) {
+			c4.refAt = frame; c4.angry = 60 * 3; c4Note("ref", { why, snd: c4Sound() });
+			c4Say(REF_WORDS[why], homeSide, 4);
+			crowdMood.excite = Math.min(1, crowdMood.excite + 0.4);
+			if (c4Sound()) { c4quiet(() => refWhistles(why)); }
+		}
+	}
+	// For the 3D stands (43): how far up they come for the moment, 0 to 1 (an attack building, anger at the referee).
+	const crowd4Excite = () => (c4 && !crowd4Off ? Math.max(c4.build, c4.angry > 0 ? 0.7 : 0) : 0);
+
+	// Your change, as your own fans see it. A crowd favourite: the captain, a lad from the academy in the first team,
+	// the club's top scorer this season (four or more), or a man whose name they sang today. Taking off a favourite,
+	// or a man having a good game (scored, or rated 7.2 or more by the stands), while level or behind and before the
+	// last few minutes: "You don't know what you're doing" from your end.
+	function crowdFav (key) {
+		const pl = typeof clubPlayer === "function" ? clubPlayer(key) : null;
+		if (!pl || !league || !league.club || (leagueMatch && leagueMatch.intl)) { return null; }
+		const c = league.club, all = [ ...c.squad, ...c.bench ];
+		if (typeof clubCaptain === "function" && clubCaptain(c) === pl) { return "captain"; }
+		const r = feel && feel.by.get(`0|${key}`);
+		if (r && r.named > 0) { return "sung"; }
+		if (pl.academy && c.squad.includes(pl) && typeof roleOf === "function" && /key|first/.test(roleOf(pl, c))) { return "academy"; }
+		const top = all.reduce((a, b) => ((b.goals || 0) > (a ? a.goals || 0 : -1) ? b : a), null);
+		if (top === pl && (pl.goals || 0) >= 4) { return "scorer"; }
+		return null;
+	}
+	function crowdGoodGame (t, key) {
+		const r = feel && feel.by.get(`${t}|${key}`);
+		return !!r && !feelPoor(r) && (r.goals > 0 || feelRating(r) >= 7.2);
+	}
+	// "You don't know what you're doing": a few voices start it, the whole end takes it up, twice over.
+	const DKWYD = { notes: [ 7, 7, 7, 9, 7, 5, 4, 2, 0 ], rhythm: [ 1, 1, 1, 1, 1, 1, 1, 1, 2 ] };
+	function dkwydChant (end) {
+		const at = audio.currentTime + 0.4, pan = endPan(end), g = 0.034 * c4Loud() * (end ? 0.8 : 1) * fansIn(end);
+		const tune = { root: 57 + (end ? 2 : 0), notes: DKWYD.notes, rhythm: DKWYD.rhythm, beat: 0.24, wave: "sawtooth" };
+		let t = at;
+		t += sing(t, tune, 0, tune.notes.length, 3, g * 0.7, pan) + 0.25;
+		t += sing(t, tune, 0, tune.notes.length, 7, g, pan) + 0.2;
+		for (let c = 0; c < 4; c++) { clap1(t + c * 0.3, g * 1.4, pan); }
+	}
+	// Called for each of your changes (30, makeSub), with the man going off and the man coming on.
+	function crowdAtSub (outName, outKey, inPl, hurt) {
+		if (!c4Live() || hurt || !score) { return null; }
+		return c4quiet(() => {
+			const end = feelEnd(0), diff = score[0] - score[1], min = minuteNow();
+			const fav = crowdFav(outKey), good = crowdGoodGame(0, outKey);
+			if ((fav || good) && diff <= 0 && min < 85 && frame - c4.subAt > C4.SUB_GAP) {
+				c4.subAt = frame; c4Note("dkwyd", { name: outName, why: fav || "good", end, snd: c4Sound() });
+				c4Say("♪ \"You don't know what you're doing\"", 0, 5);
+				if (c4Sound()) { dkwydChant(end); }
+				return "dkwyd";
+			}
+			return null;
+		});
+	}

@@ -136,6 +136,7 @@
 		const out = p.name, hurt = p.injured, outNum = p.num;
 		logEvent(0, "sub", `${pl.name} on for ${out}`);
 		if (!quiet && typeof fansAtSub === "function") { fansAtSub(out, outKey); }
+		if (!quiet && typeof crowdAtSub === "function") { crowdAtSub(out, outKey, pl, hurt); }   // your fans on your change (37d)
 		if (!quiet && !hurt && !extra && offMoraleHit(outKey, out, subPerf(0, outKey)) > 0) { toast(`${out} isn't happy to come off so early`, "#f2b52e"); }
 		p.name = pl.name; p.pid = pl.id || null;
 		// His own shirt, not the one of the man going off: the number he has (an edit, or from his old club) if nobody

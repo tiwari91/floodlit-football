@@ -314,6 +314,7 @@
 			if (state === "play" && lead >= 0 && minuteNow() >= 80 && att === lead) { if (++lateHold > 240) { crowdReact("late", lead); } } else if (att >= 0 && att !== lead) { lateHold = 0; }
 			crowdTense += ((state === "play" ? Math.min(1, nearHome * nearHome + tightLate) : 0) - crowdTense) * 0.03;
 			stepCrowdMood(1 / 60);
+			crowd4Tick();   // the crowd at its moments: the build-up, whistles at the referee (37d)
 			// Broadcast match-stats lower-third popups at 30', 60', and 80'.
 			if (frame <= 5) { statsPop.clear(); }
 			if (state === "play" && !tut && !shoot && !bulkSim && freeze <= 0) {

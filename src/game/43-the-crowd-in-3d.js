@@ -637,6 +637,7 @@
 		if (typeof screen3D === "function" && G3.screen) { screen3D(); }
 		const k = frameDt / 1000, m = crowdMood;
 		m.excite += ((state === "play" || state === "goal" ? crowdHeat : 0.15) - m.excite) * Math.min(1, k * 2.5);
+		if (typeof crowd4Excite === "function") { m.excite = Math.max(m.excite, crowd4Excite()); }   // up for an attack building, or at the referee (37d)
 		CROWD_U.uTime.value = reduceMotion ? 0 : performance.now() / 1000;
 		CROWD_U.uExcite.value = reduceMotion ? 0.2 : m.excite;
 		CROWD_U.uHome.value = m.home; CROWD_U.uAway.value = m.away; CROWD_U.uOoh.value = m.ooh; CROWD_U.uWave.value = m.wave;
