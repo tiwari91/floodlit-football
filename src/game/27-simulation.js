@@ -296,6 +296,7 @@
 		for (const p of players) { if (p.fall > 0) { p.fall--; } if (p.dive > 0) { p.dive--; } if (p.diveCd > 0) { p.diveCd--; diveTick(p); } if (p.throwA > 0) { p.throwA--; } if (p.prepKind && frame - p.prepF > 1) { p.prepKind = null; p.prepT = 0; } if (stopped) { downTick(p); } }
 		if (flagCall && --flagCall.t <= 0) { flagCall = null; }
 		if (typeof refTick === "function") { refTick(); }   // advantage, and a booking at the next stoppage (42b)
+		if (typeof plTick === "function") { plTick(); }   // diving (45e)
 		if (typeof stepRedWalkers === "function" && (state === "play" || state === "goal")) { stepRedWalkers(); }
 		// The crowd gets louder as the ball nears either goal, and goes up for goals.
 		if (ball) {

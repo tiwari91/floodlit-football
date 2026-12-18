@@ -6,7 +6,7 @@
 	   reaches any of it. */
 	let plOff = false;
 	let plLive = !/[?&]test\b/.test(location.search);
-	const pl5 = { miss: 0, big: 0, clap: 0, celeb: [], point: 0, waste: [ 0, 0 ], watch: 0, wasteBook: 0, wasted: 0, addMore: 0 };   // counted for the tests
+	const pl5 = { miss: 0, big: 0, clap: 0, celeb: [], point: 0, waste: [ 0, 0 ], watch: 0, wasteBook: 0, wasted: 0, addMore: 0, diveChances: 0, dives: 0, diveBook: 0 };   // counted for the tests
 	// What a man's own ways hang on: his hidden seed name where he has one (main's seedOf, 04), not the name shown.
 	const plSeed = p => String((p && (p.seedName || (typeof seedOf === "function" ? seedOf(p) : null) || p.name)) || "");
 	const PL_MISS_N = 110, PL_BIG_N = 300, PL_CLAP_N = 90;
@@ -207,3 +207,40 @@
 			W.extra--; wasteClock(1);
 		}
 	}
+
+	// Diving. Some men are theatrical (about one forward or midfielder in seven: from his seed, as his temper is, so the
+	// same man always is; no trait of its own, so the traits and the squads stay as they were). With the ball at the
+	// other side's box and a defender on him, now and then such a man goes down without being touched. The
+	// referee either waves play on (arms out, the advantage signal, 42b: the ball runs loose) or books him for simulation
+	// and gives the defenders an indirect free kick. Rare: tests/ref-rate.mjs counts them. Not your own man while you
+	// steer him. Only with plLive.
+	const DIVE_ODDS = 0.4, DIVE_BOOK = 0.4, DIVE_GAP = 600;   // (the ball is seldom carried in the box: a chance or two a match, measured)
+	const theatrical = p => !!p && (p.role === "fwd" || p.role === "mid") && hashStr(plSeed(p) + "|theatre") % 100 < 15;
+	function diveCheck () {
+		const o = ball.owner;
+		if (!plLive || bulkSim || tut || shoot || state !== "play" || freeze > 0 || setPiece || !o || o.role === "gk" || steered(o) || isDown(o)) { return; }
+		if (Math.abs(o.x - attackX(o.team)) > FMT.box + 70 || Math.abs(o.y - FH / 2) > FMT.goal / 2 + FMT.box || frame - (o.diveAt ?? -1e9) < DIVE_GAP || !theatrical(o)) { return; }
+		let q = null, qd = 45;
+		for (const m of players) { if (m.team !== o.team && m.role !== "gk" && !isDown(m)) { const d = dist(m, o); if (d < qd) { qd = d; q = m; } } }
+		if (!q) { return; }
+		o.diveAt = frame; pl5.diveChances++;
+		if (Math.random() >= DIVE_ODDS) { return; }
+		pl5.dives++;
+		o.fall = FALL_T; o.vx *= 0.3; o.vy *= 0.3;
+		ball.owner = null; ball.vx = o.vx * 1.6; ball.vy = o.vy * 1.6;
+		if (typeof appeal === "function") { appeal(o.team, "box", { x: o.x, y: o.y }); }
+		if (Math.random() < DIVE_BOOK) {
+			pl5.diveBook++;
+			sfx("whistle");
+			const spot = { x: clamp(o.x, 20, FW - 20), y: clamp(o.y, 20, FH - 20) };
+			refBook(o, "simulation");
+			if (state === "play") { awardFreeKick(q.team, q, { indirect: true, spot }); }
+			$("announce").textContent = `${o.name || "He"} is booked for diving. Indirect free kick to ${q.team === 0 ? "you" : opp.name}.`;
+		} else {
+			refSignal("adv", { n: 90, x: attackX(o.team), y: o.y });
+			burst(o.x, o.y, "Play on");
+			$("announce").textContent = `${o.name || "He"} goes down in the box. Play on.`;
+		}
+	}
+	// Each frame (update, 27).
+	function plTick () { diveCheck(); }

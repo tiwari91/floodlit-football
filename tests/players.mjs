@@ -130,6 +130,37 @@ check("late on, a goal up: the restart takes longer and the clock runs while he 
 check("the second and third time the referee taps his watch; the fourth man is booked for time-wasting", tw.sig2 >= 1 && tw.book.length === 1 && /time-wasting/.test(tw.book[0]), JSON.stringify(tw));
 check("not before the last ten minutes", tw.early.used === 0, JSON.stringify(tw.early));
 
+// P6. Diving: about one forward or midfielder in seven is theatrical (never a keeper or a defender). Off in the test
+// mode. On: with the ball in their box and a defender closing in, he goes down; the referee waves play on, or books
+// him for simulation and gives the defenders an indirect free kick.
+const dv = await page.evaluate(() => {
+	const F = window.__ff, out = {};
+	const fake = (role, i) => ({ role, name: `Man ${i}`, seedName: `Seed ${role} ${i}` });
+	out.share = +([ ...Array(400).keys() ].filter(i => F.theatrical(fake(i % 2 ? "fwd" : "mid", i))).length / 400).toFixed(3);
+	out.defs = [ ...Array(200).keys() ].filter(i => F.theatrical(fake(i % 2 ? "def" : "gk", i))).length;
+	const setUp = () => {
+		F.calm(); const t = 1, p = F.players.find(q => q.team === t && q.role === "fwd"), d = F.players.find(q => q.team === 0 && q.role === "def");
+		for (let i = 0; !F.theatrical(p) && i < 500; i++) { p.seedName = `Diver ${i}`; }
+		p.diveAt = -1e9; p.x = 120; p.y = F.FH / 2 + 30; p.vx = -1.5; p.vy = 0; p.fall = 0;
+		d.x = p.x - 16; d.y = p.y; d.vx = 1.5; d.vy = 0; F.ball.owner = p; F.ball.x = p.x; F.ball.y = p.y;
+		return { p, d };
+	};
+	const R = Math.random, seq = a => { let i = 0; Math.random = () => a[Math.min(i++, a.length - 1)]; };
+	let u = setUp(); F.diveCheck(); out.off = u.p.fall;
+	F.plLive = true; const y0 = F.matchLog.filter(e => e.kind === "yellow").length;
+	u = setUp(); seq([ 0.01, 0.99, 0.5 ]); F.diveCheck(); Math.random = R;
+	out.wave = { fall: u.p.fall > 0, loose: F.ball.owner === null, sig: F.refSig && F.refSig.kind, sp: !!F.setPiece, dives: F.pl5.dives };
+	u = setUp(); seq([ 0.01, 0.01, 0.5 ]); F.diveCheck(); Math.random = R;
+	out.book = { log: F.matchLog.filter(e => e.kind === "yellow").slice(y0).map(e => e.text), sp: F.setPiece && { kind: F.setPiece.kind, team: F.setPiece.team, ind: F.setPiece.indirect } };
+	u = setUp(); seq([ 0.5 ]); F.diveCheck(); Math.random = R; out.mostly = u.p.fall;
+	F.plLive = false; F.calm();
+	return out;
+});
+check("about one forward or midfielder in seven is theatrical; no keeper or defender", dv.share > 0.09 && dv.share < 0.21 && dv.defs === 0, JSON.stringify(dv));
+check("diving is off in the test mode until a check turns it on; mostly even a theatrical man stays up", dv.off === 0 && dv.mostly === 0, JSON.stringify(dv));
+check("he goes down without a touch: the referee waves play on, the ball runs loose", dv.wave.fall && dv.wave.loose && dv.wave.sig === "adv" && !dv.wave.sp, JSON.stringify(dv.wave));
+check("or books him for simulation: an indirect free kick to the defenders", dv.book.log.length === 1 && /simulation/.test(dv.book.log[0]) && dv.book.sp && dv.book.sp.kind === "free" && dv.book.sp.team === 0 && dv.book.sp.ind, JSON.stringify(dv.book));
+
 // None of the drawing changes a match: the same seed, the same match (score, ball, log), with it on or left out. A
 // held clock and a seeded Math.random (as crowd.mjs does); the match runs on autopilot.
 const SEEDED = s0 => {

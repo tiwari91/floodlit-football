@@ -183,7 +183,7 @@
 
 	// Players on the pitch (45e): a miss, a goal, the end; time-wasting and diving (plLive); a switch to leave the drawing out.
 	if (window.__ff) {
-		Object.assign(window.__ff, { pl5, missReact, plPose3D, CLAP3, celebByMan, CELEB_W, wasteTick, wasteReset, WASTE,
+		Object.assign(window.__ff, { pl5, missReact, plPose3D, CLAP3, celebByMan, CELEB_W, wasteTick, wasteReset, WASTE, diveCheck, theatrical,
 			plProbe (o = {}) { const F3 = G3.fig; if (!F3) { return null; } const r = F3.rigs[F3.rigs.length - 1], m = Object.assign({ x: FW / 2, y: FH / 2, vx: 0, vy: 0, dir: 0, stride: 0, runAmt: 0, idlePh: 0, role: "mid", team: 0 }, o); r.mir = 1; resetRig3D(r); pose3D(r, m, m.x, m.y, 0, 0, 0); plPose3D(r, m); r.root.updateMatrixWorld(true); return r; },
 			plProbeOn (p) { const F3 = G3.fig; if (!F3 || !p) { return null; } const r = F3.rigs[F3.rigs.length - 1]; r.mir = 1; resetRig3D(r); pose3D(r, p, p.x, p.y, p.dir || 0, 0, 0); plPose3D(r, p); r.root.updateMatrixWorld(true); return r; } });
 		Object.defineProperties(window.__ff, { plOff: { get: () => plOff, set: v => { plOff = !!v; } }, plLive: { get: () => plLive, set: v => { plLive = !!v; } }, celebNow: { get: () => celeb } });

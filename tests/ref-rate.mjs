@@ -32,7 +32,7 @@ for (let m = 0; m < N; m++) {
 			F.step(1);
 		}
 		const L = F.matchLog;
-		return { y: L.filter(e => e.kind === "yellow").length, r: L.filter(e => e.kind === "red").length, fouls: (F.stats.fouls || 0) + (F.oppStats.fouls || 0), goals: F.score[0] + F.score[1], late: L.filter(e => e.kind === "goal" && e.min >= 80).length, pens: L.filter(e => e.kind === "pen").length, ref: F.refStats ? { ...F.refStats } : null, pl: F.pl5 ? JSON.parse(JSON.stringify(F.pl5)) : null };
+		return { y: L.filter(e => e.kind === "yellow").length, r: L.filter(e => e.kind === "red").length, fouls: (F.stats.fouls || 0) + (F.oppStats.fouls || 0), goals: F.score[0] + F.score[1], sc: F.score.join("-"), late: L.filter(e => e.kind === "goal" && e.min >= 80).length, pens: L.filter(e => e.kind === "pen").length, ref: F.refStats ? { ...F.refStats } : null, pl: F.pl5 ? JSON.parse(JSON.stringify(F.pl5)) : null };
 	});
 	per.push(r);
 	if (process.env.FF_VERBOSE) { console.log(m, JSON.stringify(r), `${Math.round((Date.now() - t0) / 1000)} s`); }
