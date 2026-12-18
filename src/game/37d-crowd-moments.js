@@ -10,7 +10,7 @@
 	const C4 = { OOH_GAP: 60 * 5, BUILD_GAP: 60 * 10, REF_GAP: 60 * 9, SUB_GAP: 60 * 8 };
 	let c4 = null, crowd4Off = false;   // crowd4Off: a test switch (the same match with all of this left out)
 	function resetCrowd4 () {
-		c4 = { log: [], oohAt: -1e9, buildAt: -1e9, buildStage: 0, build: 0, refAt: -1e9, seenLog: 0, seenOff: [ 0, 0 ], subAt: -1e9, angry: 0, verdict: null, ovation: null };
+		c4 = { log: [], oohAt: -1e9, buildAt: -1e9, buildStage: 0, build: 0, refAt: -1e9, seenLog: 0, seenOff: [ 0, 0 ], subAt: -1e9, angry: 0, verdict: null, ovation: null, big: undefined, tifoForce: null };
 		if (typeof tally === "object" && tally && tally.offsides) { c4.seenOff = tally.offsides.slice(); }
 	}
 	resetCrowd4();
@@ -226,3 +226,28 @@
 			return true;
 		});
 	}
+
+	// A big match, as the stands see it: a derby, a final (a continental or international final), or a title decider
+	// (a league game in the last five rounds between two of the top three, both within three points of the top).
+	// For the tifo (43b) and how full and loud the ground is (C5). Worked out once a match; bigMatchTest (a test hook)
+	// can set it.
+	let bigMatchOverride;
+	function bigMatch () {
+		if (bigMatchOverride !== undefined) { return bigMatchOverride; }
+		if (c4 && c4.big !== undefined) { return c4.big; }
+		let big = null;
+		const lm = mode === "league" ? leagueMatch : null;
+		if (lm && league) {
+			if (lm.label && /\bFinal\b/.test(lm.label)) { big = "final"; }
+			else if (!lm.intl && derbyOf(0, lm.opp)) { big = "derby"; }
+			else if (!lm.cont && !lm.intl && Array.isArray(league.fixtures) && league.fixtures.length - league.round <= 5 && typeof standings === "function") {
+				const rows = standings(), at = id => rows.findIndex(r => r.id === id), me = at(0), them = at(lm.opp), top = rows[0] ? rows[0].pts : 0;
+				if (me >= 0 && them >= 0 && me < 3 && them < 3 && top - rows[me].pts <= 3 && top - rows[them].pts <= 3) { big = "title"; }
+			}
+		}
+		if (c4) { c4.big = big; }
+		return big;
+	}
+	const BIG_WORDS = { derby: "Derby day", final: "Cup final", title: "Title decider" };
+	// What the 3D stands are built for (40 rebuilds the stadium when it changes): the size of the match.
+	const crowdBuildKey = () => `${bigMatch() || ""}`;

@@ -73,6 +73,7 @@
 41a-how-the-footballers-move.js
 42-the-officials.js
 43-the-crowd-in-3d.js
+43b-crowd-banners-3d.js
 44-the-replay.js
 44a-trophy-ceremony.js
 45-broadcast-overlays.js

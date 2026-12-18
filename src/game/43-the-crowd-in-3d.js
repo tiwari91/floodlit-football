@@ -427,6 +427,7 @@
 		// (Light graphics: every fan the light shape, the near stand too.)
 		G3.crowd = { full: make(lists.full, "full"), lite: make(lists.lite, "lite"), near: make(lists.near, GQ.liteRow ? "full" : "lite"), hi: make(lists.hi, "hi"), nearHi: make(lists.nearHi, "hi") };
 		G3.crowd.count = Object.values(lists).reduce((n, l) => n + l.length, 0);
+		if (typeof crowdBanners3D === "function") { crowdBanners3D(st, lists, { homeC, homeC2, awayC }); }   // banners held up, and a big match's tifo (43b)
 		const U = (k, hex) => { C.set(hex); CROWD_U[k].value = [ C.r, C.g, C.b ]; };
 		U("uC1", homeC); U("uC2", homeC2); U("uCa", awayC);
 		{ const sc = typeof seatColOf === "function" ? seatColOf(gs, 0.5, 1) : null; if (sc) { U("uSeatC", sc); } else { CROWD_U.uSeatC.value = [ -1, -1, -1 ]; } }   // an empty seat's colour (none on a terrace)
@@ -655,6 +656,7 @@
 		CROWD_U.uTense.value = reduceMotion ? 0 : m.tense;
 		if (G3.tape2 > 0) { G3.tape2 -= k; if (G3.tape2 <= 0 && state === "goal") { throwTape3D(true); } }
 		animateEnds3D(k); animateFlares3D(k); animateTifo3D(k);
+		if (typeof animateBanners3D === "function") { animateBanners3D(k); }   // (43b)
 		CROWD_U.uOlaA.value = m.olaA || 0;
 		// The ends' chants and the fans gone home (37c).
 		const fs = feelStands3D(k), ch = CROWD_U.uChant.value;

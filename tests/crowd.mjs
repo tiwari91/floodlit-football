@@ -1,7 +1,7 @@
 // Run: node tests/crowd.mjs   (the crowd: chants and noise by the match's moments, your changes as the fans see them,
 // banners and tifos, the away end, and how full and loud the ground is by the size of the match; and none of it
 // changes a match: the same seed gives the same score with all of it on or off)
-import { launch, serve, tally, loaded, kickedOff, hostNoise } from "./_env.mjs";
+import { launch, serve, tally, loaded, kickedOff, hostNoise, OUT } from "./_env.mjs";
 const server = serve(8887), URL = server.url;
 process.on("exit", () => server.stop());
 const { check, done } = tally();
@@ -151,6 +151,33 @@ const rov = await page.evaluate(() => {
 	return out;
 });
 if (!rov.skip) { check("a real change of a man who scored: he walks off to a standing ovation", rov.log.includes("ovation"), JSON.stringify(rov)); }
+
+// C3. Banners: held up all round the stands, the home club's and (over the away fans) the visitors'; waved harder when
+// that side is up; fewer on Light. A big match (a derby here): a tifo across the far stand before kick-off, pulled away
+// as the match starts; an ordinary match has none.
+const bn = await page.evaluate(async () => {
+	const F = window.__ff, G = F.G3, out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+	out.big0 = F.bigMatchTest;
+	out.n = G.banners && G.banners.n; out.away = G.banners && G.banners.away; out.gfx = F.gfxLevel;
+	out.inScene = !!(G.banners && G.banners.mesh.parent);
+	F.crowdMood.home = 0; F.crowdMood.excite = 0; await wait(300); out.calm = +F.BAN3_U.uBanH.value.toFixed(2);
+	F.crowdMood.home = 1; F.crowdMood.excite = 1; await wait(60); out.up = +F.BAN3_U.uBanH.value.toFixed(2); out.awayCalm = +F.BAN3_U.uBanA.value.toFixed(2);
+	F.bigMatchTest = null; await wait(1500); out.tifo0 = !!G.bigTifo;
+	F.bigMatchTest = "derby"; await wait(1500);
+	out.tifo = !!G.bigTifo; out.why = G.bigTifo && G.bigTifo.why;
+	F.tifoTest = true; await wait(400); out.shown = G.bigTifo && G.bigTifo.cloth.visible;
+	F.tifoTest = false; await wait(2200); out.gone = G.bigTifo && !G.bigTifo.cloth.visible;
+	F.tifoTest = null;
+	return out;
+});
+check("banners are held up round the stands, some over the away fans", bn.n >= 120 && bn.n <= 320 && bn.away >= 10 && bn.inScene, JSON.stringify(bn));
+check("waved harder when the home fans are up", bn.up > bn.calm + 0.5 && bn.awayCalm < bn.up, JSON.stringify(bn));
+check("an ordinary match: no big tifo", !bn.tifo0, JSON.stringify(bn));
+check("a derby: the tifo across the far stand, up before kick-off and pulled away after", bn.tifo && bn.why === "derby" && bn.shown && bn.gone, JSON.stringify(bn));
+await page.screenshot({ path: `${OUT}/crowd-banners.png` });
+// Light graphics: fewer banners.
+const lite = await page.evaluate(async () => { const F = window.__ff, was = F.gfxLevel; F.setGfx("light"); await new Promise(r => setTimeout(r, 2500)); const n = F.G3.banners && F.G3.banners.n; F.setGfx(was); await new Promise(r => setTimeout(r, 2500)); return { n, back: F.G3.banners && F.G3.banners.n, was }; });
+check("on Light, fewer banners", lite.n > 20 && lite.n < 110 && lite.back > lite.n, JSON.stringify(lite));
 
 // None of it changes a match: the same seed, the same match (score, ball, log), with all of it on or left out. A held
 // clock and a seeded Math.random (as matchstats does); the match runs on autopilot with your captain changed, a near
