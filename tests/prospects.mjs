@@ -49,9 +49,9 @@ check("a scouted prospect shows his potential, recent change, price and a reason
 check("an unscouted one shows '?' and a range for potential, never the hidden figure", /potential \? \(about \d+–\d+\)/.test(unseen) && !/potential 83\b/.test(unseen) && /by the estimate/.test(unseen) && /Scout/.test(unseen), unseen);
 const rng = await page.evaluate(() => {
 	const F = window.__ff, c = F.league.club, pl = c.market.find(p => p.name === "Q. Unseen"), pr = F.potRange(pl), rr = F.ratingRange(pl);
-	return { pr, rr, pot: pl.pot, inside: pr[0] <= pl.pot && pl.pot <= pr[1], wider: pr[1] - pr[0] === Math.min((rr[1] - rr[0]) * 2, 99 - rr[0]) && pr[1] <= 99 };
+	return { pr, rr, pot: pl.pot, inside: pr[0] <= pl.pot && pl.pot <= pr[1], wider: pr[1] - pr[0] === Math.min(Math.round((rr[1] - rr[0]) * 1.5), 99 - rr[0]) && pr[1] <= 99 };
 });
-check("the potential range holds the truth and is twice as wide as the rating range", rng.inside && rng.wider, JSON.stringify(rng));
+check("the potential range holds the truth and is half as wide again as the rating range", rng.inside && rng.wider, JSON.stringify(rng));
 const order = await page.evaluate(() => window.__ff.prospectList().map(x => x.score));
 check("the list is ranked best first", order.every((s, k) => k === 0 || order[k - 1] >= s), JSON.stringify(order));
 // Reading the list throws no dice: the matches and the other clubs' business see the same random numbers.
@@ -61,6 +61,59 @@ const scoutAll = await page.evaluate(() => { const F = window.__ff, c = F.league
 check("Scout the prospects spends a report on the unseen one and then shows his potential", scoutAll.used === 1 && scoutAll.seen && /potential 83/.test(scoutAll.row), JSON.stringify(scoutAll).slice(0, 300));
 await page.evaluate(() => { const q = window.__ff.league.club.market.find(p => p.name === "Q. Unseen"); delete q.scouted; window.__ff.league.club.scoutLeft = 2; window.__ff.setMkTab("prospects"); });
 if (shot) { const box = await page.$("#mkTabs"); await box.scrollIntoViewIfNeeded(); await page.evaluate(() => document.getElementById("mkTabs").scrollIntoView({ block: "start" })); await page.screenshot({ path: `${shot}/prospects-view.png` }); }
+
+// Y2: the assistant's tip, once a window.
+await seed();
+const tip1 = await page.evaluate(() => {
+	const F = window.__ff, L = F.league, c = L.club;
+	L.prospectTip = null; c.market.find(p => p.name === "P. Scouted").ask = 50;   // too dear: the tip goes to the unseen one
+	F.setMkTab("all");
+	const box = document.getElementById("prospectTip");
+	return { tip: L.prospectTip, hidden: box.hidden, text: box.textContent, btns: [ ...box.querySelectorAll("button") ].map(b => b.textContent), log: (c.log || []).slice(-1)[0] };
+});
+check("when the window opens the assistant names one young player, in plain words", !tip1.hidden && tip1.tip && tip1.tip.name === "Q. Unseen" && /There is an 18-year-old \w+ at Ribera CF, rated about \d+–\d+ (but improving fast|and still improving|with room to grow)\./.test(tip1.text) && /Asking price £/.test(tip1.text), JSON.stringify(tip1).slice(0, 400));
+check("unscouted, he says so and offers to scout him first", /scout him first/.test(tip1.text) && tip1.btns.includes("Scout him first") && !/reach about 83/.test(tip1.text), tip1.text);
+check("the tip goes in the club log once", /Assistant's tip: Q\. Unseen/.test(tip1.log || ""), tip1.log);
+if (shot) { await page.evaluate(() => document.getElementById("prospectTip").scrollIntoView({ block: "center" })); await page.screenshot({ path: `${shot}/prospects-tip.png` }); }
+const tip2 = await page.evaluate(() => {
+	const F = window.__ff, L = F.league, c = L.club, before = c.scoutLeft;
+	[ ...document.querySelectorAll("#prospectTip button") ].find(b => b.textContent === "Scout him first").click();
+	const box = document.getElementById("prospectTip");
+	return { used: before - c.scoutLeft, text: box.textContent };
+});
+check("Scout him first spends one report and the tip then gives his real potential", tip2.used === 1 && /He could reach about 83\./.test(tip2.text), JSON.stringify(tip2));
+const tip3 = await page.evaluate(() => {
+	const F = window.__ff, L = F.league, c = L.club, was = L.prospectTip.id;
+	c.market.find(p => p.name === "P. Scouted").ask = 0.3;   // now a better buy: still the same tip this window
+	F.renderLeagueTest();
+	const same = L.prospectTip.id === was;
+	L.round = 19; F.renderLeagueTest();   // January: a new window, a new tip
+	const jan = L.prospectTip;
+	L.round = 0;
+	return { same, janKey: jan && jan.key, janName: jan && jan.name };
+});
+check("at most one tip a window; January brings a new one", tip3.same && /-jan$/.test(tip3.janKey || "") && !!tip3.janName, JSON.stringify(tip3));
+const none = await page.evaluate(() => {
+	const F = window.__ff, L = F.league, c = L.club, out = {};
+	L.prospectTip = null; const b0 = c.budget; c.budget = 0.05; F.renderLeagueTest();
+	out.poor = { hidden: document.getElementById("prospectTip").hidden, none: !!(L.prospectTip && L.prospectTip.none) };
+	c.budget = b0; L.prospectTip = null; const bench = c.bench.slice(); while (c.bench.length < 14) { c.bench.push({ ...bench[0], id: "x" + c.bench.length, name: "Filler " + c.bench.length }); }
+	F.renderLeagueTest();
+	out.full = { hidden: document.getElementById("prospectTip").hidden };
+	c.bench = bench; L.prospectTip = null; F.renderLeagueTest();
+	out.back = !document.getElementById("prospectTip").hidden;
+	return out;
+});
+check("no tip when there is no money for any of them, or no room in the squad", none.poor.hidden && none.poor.none && none.full.hidden && none.back, JSON.stringify(none));
+const tone = await page.evaluate(() => {
+	const F = window.__ff, c = F.league.club, staff = c.staff = c.staff || {}, was = staff.assistant, out = {};
+	const x = F.tipEntry(c, F.league.prospectTip);
+	staff.assistant = { name: "Test Dealer", style: "dealer", lvl: 3, wage: 0.1 }; out.dealer = F.tipText(c, x);
+	staff.assistant = { name: "Test Youth", style: "youth", lvl: 3, wage: 0.1 }; out.youth = F.tipText(c, x);
+	staff.assistant = was; if (!was) { delete staff.assistant; }
+	return out;
+});
+check("a Deal-Maker assistant thinks the price can come down; a Youth Developer is keener", /would take £/.test(tone.dealer) && /build the side around/.test(tone.youth), JSON.stringify(tone));
 
 check("prospects: no console errors", errs.length === 0, errs.join(" | "));
 await browser.close(); server.stop();

@@ -349,6 +349,7 @@
 		if (typeof loanLine === "function" && loanLine(c)) { notes.push(loanLine(c)); }
 		$("winNote").textContent = notes.join(" ");
 		if (typeof renderOwnerBox === "function") { renderOwnerBox(c, open); }
+		if (typeof renderProspectTip === "function") { renderProspectTip(c, open); }   // the assistant's young player (18t)
 
 		const mk = $("winMarket");
 		mk.replaceChildren();

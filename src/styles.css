@@ -1597,6 +1597,8 @@ td, th { font-variant-numeric: tabular-nums; }
 .apply-list li button { padding: 3px 10px; font-size: 12px; }
 	/* Owner investment and the spending rules (18l-owner-and-psr.js) */
 	.owner-box { margin: var(--sp-2) 0; }
+.prospect-tip { margin: var(--sp-2) 0; padding: 10px 12px; border-left: 3px solid var(--amber); border-radius: var(--r-sm); background: var(--row-hover); font-size: 13px; }
+.prospect-tip p { margin: 4px 0 0; }
 	.owner-acts { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-1); }
 	/* the Challenge Cup (18m-challenge-cup.js): giant-killings stand out in the round's list */
 	.cup-ties li.shock { color: var(--amber); }

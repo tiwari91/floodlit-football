@@ -15,36 +15,36 @@
 	// January is half a season: what he has done so far this season. In the summer: all of last season.
 	const recentGain = pl => (league && league.round === JANUARY ? { n: Math.round(yearGain(pl) / 2), when: "this season" } : { n: yearGain(pl), when: "last season" });
 	const gainText = g => (g.n > 0 ? `+${g.n} ${g.when}` : `no change ${g.when}`);
-	// His potential as your scouts see it: null once scouted (or read exactly), else a range twice as wide
+	// His potential as your scouts see it: null once scouted (or read exactly), else a range half as wide again
 	// as the one for his rating, always holding the truth, never above 99.
 	function potRange (pl) {
 		const rr = ratingRange(pl);
 		if (!rr) { return null; }
-		const w = (rr[1] - rr[0]) * 2, p = Math.round(pl.pot || ovrOf(pl)), off = (hashStr(String(pl.name) + "pot") % (w + 1)) - Math.floor(w / 2);
+		const w = Math.round((rr[1] - rr[0]) * 1.5), p = Math.round(pl.pot || ovrOf(pl)), off = (hashStr(String(pl.name) + "pot") % (w + 1)) - Math.floor(w / 2);
 		const lo = Math.max(rr[0], Math.min(p - Math.floor(w / 2) + off, 99 - w));
 		return [ lo, Math.min(99, lo + w) ];
 	}
 	const midOf = r => Math.round((r[0] + r[1]) / 2);
 	// The list, best first. Each entry: i (his place on the market) or find (his place in the B-team
 	// finds), what we know of his rating and potential, his recent gain and price, and the reason line.
+	// What we know of one young player (market: i; B-team find: find, known), or null if he is too old.
+	function prospectEntry (c, pl, x) {
+		if (!pl || (pl.age || 99) > PROSPECT_AGE) { return null; }
+		const rr = x.known ? null : ratingRange(pl), pr = x.known ? null : potRange(pl);
+		const ovr = rr ? midOf(rr) : ovrOf(pl), pot = pr ? midOf(pr) : Math.round(pl.pot || ovrOf(pl)), room = Math.max(0, pot - ovr), g = recentGain(pl);
+		const score = room + yearGain(pl) * 1.5 + (PROSPECT_AGE - pl.age) - Math.min(8, (x.ask / Math.max(0.5, c.budget)) * 4);
+		const why = `Room to grow: about +${room}${rr ? " by the estimate" : ""}; ${g.n > 0 ? `improved ${g.n} point${g.n === 1 ? "" : "s"} ${g.when}` : `no change ${g.when}`}.`;
+		return { ...x, pl, rr, pr, ovr, pot, room, gain: g, fast: yearGain(pl) >= 4, score, why };
+	}
+	const marketFrom = pl => pl.from || (MARKETS[pl.region] ? MARKETS[pl.region].label : "abroad");
 	function prospectList (c = league && league.club) {
 		if (!c) { return []; }
-		const out = [], money0 = Math.max(0.5, c.budget);
-		const add = (pl, x) => {
-			const rr = x.known ? null : ratingRange(pl), pr = x.known ? null : potRange(pl);
-			const ovr = rr ? midOf(rr) : ovrOf(pl), pot = pr ? midOf(pr) : Math.round(pl.pot || ovrOf(pl)), room = Math.max(0, pot - ovr), g = recentGain(pl);
-			if (room < 3) { return; }
-			const score = room + yearGain(pl) * 1.5 + (PROSPECT_AGE - pl.age) - Math.min(8, (x.ask / money0) * 4);
-			const why = `Room to grow: about +${room}${rr ? " by the estimate" : ""}; ${g.n > 0 ? `improved ${g.n} point${g.n === 1 ? "" : "s"} ${g.when}` : `no change ${g.when}`}.`;
-			out.push({ ...x, pl, rr, pr, ovr, pot, room, gain: g, fast: yearGain(pl) >= 4, score, why });
-		};
+		const out = [], add = (pl, x) => { const e = prospectEntry(c, pl, x); if (e && e.room >= 3) { out.push(e); } };
 		c.market.forEach((pl, i) => {
-			if (!pl || (pl.age || 99) > PROSPECT_AGE || !permitOk(pl) || pl.bids < 0) { return; }
-			add(pl, { i, ask: askOf(pl), from: pl.from || (MARKETS[pl.region] ? MARKETS[pl.region].label : "abroad") });
+			if (!pl || !permitOk(pl) || pl.bids < 0) { return; }
+			add(pl, { i, ask: askOf(pl), from: marketFrom(pl) });
 		});
-		(Array.isArray(c.bFinds) ? c.bFinds : []).forEach((f, k) => {
-			if (f && f.pl && (f.pl.age || 99) <= PROSPECT_AGE) { add(f.pl, { find: k, known: true, ask: f.fee, from: f.from }); }
-		});
+		(Array.isArray(c.bFinds) ? c.bFinds : []).forEach((f, k) => { if (f && f.pl) { add(f.pl, { find: k, known: true, ask: f.fee, from: f.from }); } });
 		return out.sort((a, b) => b.score - a.score || a.ask - b.ask).slice(0, PROSPECT_SHOW);
 	}
 	// Spend the window's scouting reports on the prospects not yet seen, best first.
@@ -87,4 +87,62 @@
 			mk.append(li);
 		}
 		if (!list.length) { const li = el("li"); li.append(el("span", "swap", "No young players with room to grow on the market this window. Find players at other B-teams (Club tab), or wait for the next window.")); mk.append(li); }
+	}
+
+	/* --- the assistant's tip: once a window, the best young player he can see that you can afford and fit in --- */
+	// January is one window; the end of a season and the start of the next are one summer window.
+	const tipWindow = () => (league.round === JANUARY ? `${league.season}-jan` : league.round === 0 ? `${league.season}-summer` : `${league.season + 1}-summer`);
+	const tipRoom = (c, x) => (Number.isInteger(x.find) ? ensureBTeam(c).length < BTEAM_MAX : c.bench.length < BENCH_MAX);
+	// The tip for this window, chosen the first time the window is looked at and kept for it. With no money
+	// for any of them, or no room in the squad, there is no tip (looked at again if that changes).
+	function prospectTip (c = league && league.club) {
+		if (!c || !windowOpen()) { return null; }
+		const key = tipWindow(), t = league.prospectTip;
+		if (t && t.key === key && !t.none) { return t; }
+		const pick = c.budget >= 0 ? prospectList(c).find(x => x.ask <= c.budget + 1e-9 && tipRoom(c, x)) : null;
+		if (!pick) { league.prospectTip = { key, none: true }; return null; }
+		league.prospectTip = { key, id: pick.pl.id, name: pick.pl.name, find: Number.isInteger(pick.find) };
+		const c0 = c.log || [];
+		c.log = [ ...c0, `Assistant's tip: ${pick.pl.name} (${pick.pl.age}, ${POS_LABEL[pick.pl.pos]}) at ${pick.from}` ].slice(-10);
+		if (!bulkSim) { toast("Your assistant has a young player for you: see Transfers", "#f2b52e"); }
+		return league.prospectTip;
+	}
+	// The tipped player as he stands now (his place on the market may have moved), or null once he has gone.
+	function tipEntry (c, t) {
+		if (!t || t.none) { return null; }
+		if (t.find) {
+			const k = (c.bFinds || []).findIndex(f => f && f.pl && (f.pl.id === t.id || (!t.id && f.pl.name === t.name)));
+			return k >= 0 ? prospectEntry(c, c.bFinds[k].pl, { find: k, known: true, ask: c.bFinds[k].fee, from: c.bFinds[k].from }) : null;
+		}
+		const i = c.market.findIndex(pl => pl && (pl.id === t.id || (!t.id && pl.name === t.name)));
+		return i >= 0 ? prospectEntry(c, c.market[i], { i, ask: askOf(c.market[i]), from: marketFrom(c.market[i]) }) : null;
+	}
+	// The words, in the assistant's own voice: what he is, how good, how fast he is coming on, what he could
+	// become, the price. A Youth Developer is keener; a Deal-Maker thinks the price can come down (18s).
+	function tipText (c, x) {
+		const pl = x.pl, style = typeof clubAssistStyle === "function" ? clubAssistStyle(c) : null;
+		const a = pl.age === 18 || pl.age === 11 || pl.age === 8 ? "an" : "a";
+		const rated = x.rr ? `rated about ${x.rr[0]}–${x.rr[1]}` : `rated ${ovrOf(pl)}`;
+		const pace = x.fast ? "but improving fast" : x.gain.n > 0 ? "and still improving" : "with room to grow";
+		const reach = x.pr ? `I think he could reach ${x.pr[0]}–${x.pr[1]}, but we haven't seen him properly: scout him first.` : `He could reach about ${Math.round(pl.pot)}.`;
+		const price = Number.isInteger(x.find) ? `He'd cost ${money(x.ask)}, for the B-team.` : `Asking price ${money(x.ask)}.`;
+		const extra = style === "youth" ? " I'd build the side around a lad like him." : style === "dealer" && !Number.isInteger(x.find) ? ` I think ${x.from} would take ${money(round1(x.ask * 0.8))}.` : "";
+		return `There is ${a} ${pl.age}-year-old ${POS_WHO[pl.pos] || "player"} at ${x.from}, ${rated} ${pace}. ${reach} ${price}${extra}`;
+	}
+	// The box above the market tabs: the tip and what you can do about it.
+	function renderProspectTip (c, open) {
+		let box = $("prospectTip");
+		if (!box) { box = el("div", "prospect-tip"); box.id = "prospectTip"; $("mkTabs").before(box); }
+		box.replaceChildren();
+		const t = open ? prospectTip(c) : null, x = t && !t.dismissed ? tipEntry(c, t) : null;
+		box.hidden = !x;
+		if (!x) { return; }
+		const st = c.staff && c.staff.assistant;
+		box.append(el("b", "", st ? `Tip from your assistant, ${st.name}` : "Tip from your assistant"), el("p", "", tipText(c, x)));
+		const ask = el("div", "assist-ask");
+		const btn = (text, fn, off = false, title = "") => { const b = el("button", "", text); b.type = "button"; b.disabled = off; if (title) { b.title = title; } b.addEventListener("click", fn); ask.append(b); return b; };
+		if (x.rr) { btn("Scout him first", () => scoutPlayer(x.i), !(c.scoutLeft > 0), c.scoutLeft > 0 ? "Spends one of this window's scouting reports" : "No scouting reports left this window"); }
+		btn("See all the prospects", () => { mkTab = "prospects"; renderClub(); });
+		btn("Not now", () => { t.dismissed = true; saveLeague(); renderClub(); });
+		box.append(ask);
 	}
