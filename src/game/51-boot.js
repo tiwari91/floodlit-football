@@ -146,9 +146,9 @@
 	}
 	// The owner in the directors' box (45c): his reactions, the cut to him, his pose on a spare figure.
 	if (window.__ff) {
-		Object.assign(window.__ff, { owner3, ownerFx, ownerGoal, ownerCutDue, ownerCut, ownerTick, ownerLive, ownerReset, OWNER_LINES,
+		Object.assign(window.__ff, { owner3, ownerFx, ownerGoal, ownerCutDue, ownerCut, ownerTick, ownerLive, ownerReset, OWNER_LINES, ownerStake, ownerLine,
 			ownerRig: () => ownerRig3, ownerSeat: () => G3.ownerSeat,
-			ownerProbe (st, k) { const F3 = G3.fig; if (!F3) { return null; } const r = F3.rigs[F3.rigs.length - 1], q = { x: FW / 2, y: FH + 40, vx: 0, vy: 0, dir: -Math.PI / 2, stride: 0, runAmt: 0, idlePh: 0.3, role: "staff", team: -1 }; r.mir = 1; resetRig3D(r); pose3D(r, q, q.x, q.y, q.dir, 0, 0); ownerPose3D(r, st, k, 0.3); r.root.updateMatrixWorld(true); return r; } });
+			ownerProbe (st, k, big = false) { const F3 = G3.fig; if (!F3) { return null; } const r = F3.rigs[F3.rigs.length - 1], q = { x: FW / 2, y: FH + 40, vx: 0, vy: 0, dir: -Math.PI / 2, stride: 0, runAmt: 0, idlePh: 0.3, role: "staff", team: -1 }; r.mir = 1; resetRig3D(r); pose3D(r, q, q.x, q.y, q.dir, 0, 0); ownerPose3D(r, st, k, 0.3, big); r.root.updateMatrixWorld(true); return r; } });
 		Object.defineProperty(window.__ff, "tlcNow", { get: () => tlc });
 	}
 	if (window.__ff) { Object.assign(window.__ff, { loftTo, crossMen, crossLive, crossAim, gkCrossCall, claimOdds, punchClear, gkPlan, gkCarry, gkRelease, gkDistribute, spill, keeperClaim, ballFlight, cornerSpots, aiOwnerAct, gkTarget, crossPace, get lastTouch () { return lastTouch; }, set lastTouch (v) { lastTouch = v; } }); }   // crosses and the keeper (30a)

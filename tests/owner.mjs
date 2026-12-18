@@ -55,24 +55,48 @@ check("on the rig: hands on his head", rg.head.every(v => v > -3), JSON.stringif
 // Losing badly late on: he leaves (the cut follows him out), and his seat stays empty; not when it is close.
 const lv = await page.evaluate(async () => {
 	const F = window.__ff, out = {};
-	F.ownerReset(); F.tlcLast = -1e9;
+	F.ownerReset(); F.tlcLast = -1e9; F.halfDone = true;   // (the jumps in the clock below must not stop for half-time)
 	F.score[0] = 0; F.score[1] = 2; F.timeLeft = F.matchLen * 0.1;
 	for (let i = 0; i < 60; i++) { F.ownerTick(); F.step(1); }
 	out.close = F.ownerFx.left;
-	F.score[1] = 3; F.timeLeft = F.matchLen * 0.5;
+	F.score[1] = 3; F.timeLeft = F.matchLen * 0.7;
 	for (let i = 0; i < 60; i++) { F.ownerTick(); F.step(1); }
 	out.early = F.ownerFx.left;
 	F.timeLeft = F.matchLen * 0.1;
 	for (let i = 0; i < 60; i++) { F.ownerTick(); F.step(1); }
 	out.left = F.ownerFx.left; out.cut = F.tlcNow && F.tlcNow.owner;
+	F.score[1] = 0; F.timeLeft = F.matchLen * 0.7;   // (not run down to full time while he walks out)
 	await new Promise(r => setTimeout(r, 7000));
 	out.gone = F.ownerFx.gone; out.rig = !!F.ownerRig();
-	F.score[1] = 0; F.timeLeft = F.matchLen * 0.5;
+	F.score[1] = 0; F.timeLeft = F.matchLen * 0.7;
 	return out;
 });
 check("two down late, or three down at half-time: he stays", !lv.close && !lv.early, JSON.stringify(lv));
 check("three down late: he gets up and leaves, the cut goes to him", lv.left && lv.cut === "leave", JSON.stringify(lv));
 check("then his seat is empty", lv.gone && !lv.rig, JSON.stringify(lv));
+// His money (O2): what he put in this summer makes him take it harder, and the caption says how much.
+const mo = await page.evaluate(async () => {
+	const F = window.__ff, L = F.league.club.psr, was = L.owner, out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+	const react = async (sc, amt) => {
+		L.owner = amt; F.ownerReset(); F.tlcLast = -1e9; F.score[0] = F.score[1] = 0; F.timeLeft = F.matchLen * 0.7;
+		F.ownerGoal(sc); await wait(1200); const st = +F.owner3.st.toFixed(2); F.ownerCutDue();
+		return { st, line: F.tlcNow && F.tlcNow.line, hold: Math.round(F.ownerFx.until - performance.now()), big: F.ownerFx.big };
+	};
+	out.none = { goal: await react(0, 0), against: await react(1, 0) };
+	out.paid = { goal: await react(0, 2.5), against: await react(1, 2.5) };
+	// Walking out: two down in the last quarter is enough with money in, not without.
+	const leaves = amt => { L.owner = amt; F.ownerReset(); F.halfDone = true; F.score[0] = 0; F.score[1] = 2; F.timeLeft = F.matchLen * 0.22; for (let i = 0; i < 60; i++) { F.ownerTick(); F.step(1); } const r = F.ownerFx.left; F.score[1] = 0; F.timeLeft = F.matchLen * 0.7; return r; };
+	out.leave = [ leaves(0), leaves(2.5) ];
+	out.paidLeave = F.tlcNow && F.tlcNow.line;
+	L.owner = was; F.ownerReset();
+	return out;
+});
+check("no money in: a plain caption; their goal he takes sat down", !/£/.test(mo.none.goal.line) && mo.none.against.st < 0.2 && !mo.none.goal.big, JSON.stringify(mo.none));
+check("£50m in: the caption says what he put in this summer", /£[\d.]+m/.test(mo.paid.goal.line) && /this summer/.test(mo.paid.against.line), JSON.stringify(mo.paid));
+check("£50m in: both arms up for yours, on his feet for theirs, and on camera longer", mo.paid.goal.big && mo.paid.against.st > 0.6 && mo.paid.goal.hold > mo.none.goal.hold + 1500, JSON.stringify(mo));
+check("£50m in: two down in the last quarter and he walks out; not without the money", !mo.leave[0] && mo.leave[1] && /£[\d.]+m/.test(mo.paidLeave), JSON.stringify(mo.leave) + " " + mo.paidLeave);
+const big = await page.evaluate(() => { const F = window.__ff, W = n => n.getWorldPosition(n.position.clone()), r = F.ownerProbe(1, "up", true), inv = r.root.matrixWorld.clone().invert(), L = n => W(n).applyMatrix4(inv); return [ 0, 1 ].map(k => +(L(r.ha[k]).y - L(r.head).y).toFixed(1)); });
+check("on the rig: both hands up over his head", big.every(v => v > 4), JSON.stringify(big));
 // Not in a friendly or a watched fixture, and nothing in the match itself changes.
 const fr = await page.evaluate(() => { const F = window.__ff; F.ownerReset(); const sc = F.score.slice(); F.ownerGoal(0); F.ownerTick(); return { sc, after: F.score.slice() }; });
 check("his reactions leave the score alone", JSON.stringify(fr.sc) === JSON.stringify(fr.after), JSON.stringify(fr));
