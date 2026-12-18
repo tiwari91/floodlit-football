@@ -111,6 +111,7 @@
 			burst(p.x, p.y, "Sub on");
 			caption(extra ? "Concussion substitute" : "Substitution", "sub", pl.name, `On for ${out} · ${minuteNow()}'`, 0);
 			subBoard(0, p);
+			if (typeof warmCall === "function") { warmCall(0, { pos: pl.pos || p.role, diff: score[0] - score[1], min: minuteNow() }); }   // one warming up runs back to the manager (45a)
 			$("announce").textContent = `Substitution: ${pl.name} on for ${out}.`;
 			if (!hurt) { startSubWalk(p, out, pl.name, outKey); }
 		}
@@ -153,6 +154,7 @@
 		logEvent(1, "sub", `${np.name} on for ${was || "a tired man"}`);
 		caption("Substitution", "sub", np.name, `${opp.short} · off: ${was || "?"} (${why})`, 1);
 		subBoard(1, p);
+		if (typeof warmCall === "function") { warmCall(1, { pos: kind, diff: score[1] - score[0], min: minuteNow() }); }
 		if (why !== "injured" && why !== "concussion" && was) { startSubWalk(p, was, np.name); }
 	}
 	// When one of yours is running on empty (or limping), say so once and point at the pause card.

@@ -268,30 +268,107 @@
 		const bib = t === 0 ? "#d6f03c" : "#ff7a1f";   // the substitutes' bibs over the kit
 		return { shirt: bib, arm: kit.outfield, shorts: kit.second || "#1f2a36", socks: kit.outfield, second: bib, pattern: 0, ink: bib, gloves: null, sleeves: true, boots: BOOTS3[t % BOOTS3.length], ring: null };   // (arm: the club shirt's sleeves show under the bib)
 	}
-	// Substitutes warming up: three a side in bibs on the strip between the far touchline and the boards, the
-	// home side's by the left-hand corner and the visitors' by the right, where the TV camera sees them. They jog
-	// up and down the strip, stop at each end for a moment facing the play, and go back.
-	const warm3 = [ 0, 1 ].map(t => [ 0, 1, 2 ].map(i => ({ x: 0, y: 0, vx: 0, vy: 0, dir: 0, stride: 0, runAmt: 0, idlePh: i * 2.3 + t, role: "staff", team: t, to: i % 2, wait: i * 0.9, on: false })));
-	function warmups3D () {
-		const F = G3.fig;
-		if (!F || !ball || bulkSim || !(state === "play" || state === "paused" || state === "goal")) { return; }
-		const dt = state === "paused" ? 0 : frameDt / 16.7;
+	// Substitutes warming up, in the second half only (in the first they sit and watch): three a side in bibs on the
+	// near side, on the strip between the touchline and the boards by their own corner flag, at the dugouts' end of
+	// the ground (the home side's by the left-hand flag, the visitors' by the right). They jog a short stretch, and at
+	// each end stop and stretch, each man his own way: a quad stretch (heel pulled up to his backside), both arms up
+	// over his head, or a deep lunge. When a change is decided the man picked runs back along the touchline to his
+	// manager (warmCall); he gets his instructions there and goes to the line, and the group is a man fewer from then
+	// on. Drawing only: the man who comes on in the simulation is the same figure that walked off, at the line.
+	const WARM_N3 = 3, WARM_RUN3 = 3.2;   // the group, and the picked man's run back (units a frame: a sprint, not a jog)
+	const warm3 = [ 0, 1 ].map(t => [ 0, 1, 2 ].map(i => ({ x: 0, y: 0, vx: 0, vy: 0, dir: 0, stride: 0, runAmt: 0, idlePh: i * 2.3 + t, role: "staff", team: t, to: i % 2, wait: i * 0.9, on: false, call: null, gone: false, kind: (i + t) % 3, n: 0 })));
+	// Where a side's group warms up (world x: the stadium does not swap ends at half-time, so neither do they).
+	const warmSpan3 = t => (t === homeSide ? [ 36, FW * 0.1 ] : [ FW - FW * 0.1, FW - 36 ]);
+	const warmLive3 = () => halfDone && mode !== "tutorial" && !shoot;
+	// How many are still warming up on a side: none once it has no changes left.
+	const warmLeft3 = t => ((t === 0 ? subsLeft : cpuSubs) > 0 ? warm3[t].filter(q => !q.gone && !q.call).length : 0);
+	// A change for side t has been decided: the first man still warming up is picked and runs to the manager. False
+	// when nobody is warming up (the first half, the group used up, no 3D): the manager gives his word from the
+	// dugout instead.
+	function warmCall (t, o = {}) {
+		if ((t !== 0 && t !== 1) || !warmLive3() || bulkSim || !view3D()) { return false; }
+		const q = warm3[t].find(w => w.on && !w.gone && !w.call);
+		if (!q) { return false; }
+		q.call = { el: 0, at: -1, pos: o.pos || "mid", diff: o.diff || 0, min: o.min || 0 };
+		return true;
+	}
+	// One step of the warm-up, apart from drawing it (so a test can run it frame by frame): the jog and the stops,
+	// and the picked man's run along the touchline to his manager, his moment there, then out to the line.
+	function warmTick3 (dt) {
+		if (!warmLive3()) { return; }
 		for (let t = 0; t < 2; t++) {
-			const left = t === homeSide, xA = left ? 50 : FW - 230, xB = left ? 230 : FW - 50, sf = staff3[t];
+			const [ xA, xB ] = warmSpan3(t), m = staff3[t].mgr, side = t === homeSide ? -1 : 1;   // (he stands on his manager's corner side)
 			warm3[t].forEach((q, i) => {
-				if (!q.on) { q.on = true; q.x = xA + (xB - xA) * (0.2 + 0.3 * i); q.y = -9; }
-				const tx = q.to ? xB - i * 14 : xA + i * 14, d = tx - q.x;
-				if (q.wait > 0) { q.wait -= dt / 60; q.vx *= Math.pow(0.85, dt); }
-				else if (Math.abs(d) < 3) { q.to = 1 - q.to; q.wait = 1.4 + Math.random() * 1.6; }
-				else { q.vx += (Math.sign(d) * Math.min(1.25, Math.abs(d) / 12) - q.vx) * Math.min(1, 0.08 * dt); }
-				q.x += q.vx * dt;
-				const spd = Math.abs(q.vx);
+				if (q.gone) { return; }
+				if (!q.on) { q.on = true; q.x = xA + (xB - xA) * (0.2 + 0.3 * i); q.y = FH + 14; }
+				q.n += dt;
+				const c = q.call;
+				if (c) {
+					c.el += dt / 60;
+					// To the manager, then (after a word: WARM_TALK3 seconds) out over the line at the dugout.
+					const talk = c.at >= 0 && c.el - c.at < WARM_TALK3, out = c.at >= 0 && !talk;
+					const tx = out ? m.x + side * 6 : m.x + side * 11, ty = out ? FH - 4 : m.y, dx = tx - q.x, dy = ty - q.y, d = Math.hypot(dx, dy);
+					if (c.at < 0 && d < 4) { c.at = c.el; warmArrive3(t, q); }
+					if (out && d < 5) { q.gone = true; q.call = null; return; }
+					const v = talk || d < 2 ? 0 : Math.min(out ? 1.6 : WARM_RUN3, d / 6);
+					q.vx += ((d ? dx / d * v : 0) - q.vx) * Math.min(1, 0.15 * dt); q.vy += ((d ? dy / d * v : 0) - q.vy) * Math.min(1, 0.15 * dt);
+					q.x += q.vx * dt; q.y += q.vy * dt;
+					q.wait = 0;
+				} else {
+					const tx = q.to ? xB - i * 10 : xA + i * 10, d = tx - q.x;
+					if (q.wait > 0) { q.wait -= dt / 60; q.vx *= Math.pow(0.85, dt); }
+					else if (Math.abs(d) < 3) { q.to = 1 - q.to; q.wait = 2.2 + tlcHash(Math.floor(q.n) + i * 97 + t * 31) * 1.8; q.kind = (q.kind + 1 + (i & 1)) % 3; }   // a different stretch at the next stop
+					else { q.vx += (Math.sign(d) * Math.min(1.25, Math.abs(d) / 12) - q.vx) * Math.min(1, 0.08 * dt); }
+					q.x += q.vx * dt; q.vy = 0; q.y += (FH + 14 - q.y) * Math.min(1, 0.1 * dt);
+				}
+				const spd = Math.hypot(q.vx, q.vy);
 				q.runAmt += (Math.min(1, spd / 2.6) - q.runAmt) * Math.min(1, 0.1 * dt);
 				q.stride += Math.PI * 2 * (0.95 + 0.5 * spd) / 60 * clamp(spd / 0.4, 0, 1) * dt; q.idlePh += 0.028 * dt;
-				q.dir = spd > 0.3 ? (q.vx > 0 ? 0 : Math.PI) : Math.PI / 2;   // stopped, he watches the game
-				if (F.n >= MAXF3) { return; }
+				q.dir = spd > 0.3 ? Math.atan2(q.vy, q.vx) : c ? Math.atan2(m.y - q.y, m.x - q.x) : -Math.PI / 2;   // stopped, he faces the play (or his manager, listening)
+			});
+		}
+	}
+	// A new match: the whole group warming up again.
+	function touchlineReset3 () {
+		for (const side of warm3) { side.forEach((q, i) => Object.assign(q, { on: false, call: null, gone: false, vx: 0, vy: 0, to: i % 2, wait: i * 0.9, n: 0 })); }
+	}
+	const WARM_TALK3 = 2.4;   // seconds with the manager before he goes to the line
+	// He has reached his manager: the manager turns to him and points him at the pitch.
+	function warmArrive3 (t, q) {
+		const sf = staff3[t], now = performance.now();
+		sf.g = "point"; sf.t = now + WARM_TALK3 * 1000; sf.nextPoint = now + 6000;
+	}
+	// A stretch, on a figure stood still by pose3D: 0 a quad stretch (his left heel pulled up behind him by his left
+	// hand, the right arm out for balance), 1 both arms straight up over his head, 2 a deep lunge (right leg forward,
+	// hands on the front knee). Checked on the rig in tests/subs3d.mjs.
+	function warmStretch3D (r, kind, ph) {
+		const O = OUT3, b = reduceMotion ? 0 : Math.sin(ph * 2) * 0.06;
+		if (kind === 0) {
+			r.hip[0].rotation.z = -0.15; r.kn[0].rotation.z = -2.5; r.an[0].rotation.z = 0.3;
+			r.sh[0].rotation.z = -0.55; r.sh[0].rotation.x = O(0) * 0.25; r.el[0].rotation.z = 0.35;
+			r.sh[1].rotation.z = 0.2; r.sh[1].rotation.x = O(1) * 1.3; r.el[1].rotation.z = 0.2;
+		} else if (kind === 1) {
+			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = 3.0 + b; r.sh[i].rotation.x = O(i) * 0.12; r.el[i].rotation.z = 0.1; }
+			r.neck.rotation.z = 0.2;
+		} else {
+			r.hips.position.y = 12.2 + b * 4;
+			r.hip[1].rotation.z = 1.25; r.kn[1].rotation.z = -1.3; r.an[1].rotation.z = 0.05;
+			r.hip[0].rotation.z = -0.45; r.kn[0].rotation.z = -0.55; r.an[0].rotation.z = 0.35;
+			r.spine.rotation.z = -0.25;
+			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = 0.9; r.sh[i].rotation.x = O(i) * 0.1; r.el[i].rotation.z = 0.5; }
+		}
+	}
+	function warmups3D () {
+		const F = G3.fig;
+		if (!F || !ball || bulkSim || !warmLive3() || !(state === "play" || state === "paused" || state === "goal")) { return; }
+		warmTick3(state === "paused" ? 0 : frameDt / 16.7);
+		for (let t = 0; t < 2; t++) {
+			const sf = staff3[t], has = (t === 0 ? subsLeft : cpuSubs) > 0;
+			warm3[t].forEach((q, i) => {
+				if (q.gone || !q.on || (!has && !q.call) || F.n >= MAXF3) { return; }
 				const r = F.rigs[F.n];
 				pose3D(r, q, q.x, q.y, q.dir, 0, 0);
+				if (!q.call && q.wait > 0.35 && Math.hypot(q.vx, q.vy) < 0.3) { warmStretch3D(r, q.kind, q.idlePh); }
 				commitFigure3D(r, sf.look[(i + 2) % 5], staffKit(t, "sub"), null);
 			});
 		}

@@ -1,0 +1,84 @@
+// Run: node tests/subs3d.mjs   (substitutions and the bench in 3D: the second-half warm-up by the corner flag and
+// the man called back to his manager, the stretches measured on the rig)
+import { launch, serve, tally, loaded, kickedOff } from "./_env.mjs";
+const server = serve(8871), URL = server.url;
+const { check, done } = tally();
+const browser = await launch();
+const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+const errs = [];
+page.on("pageerror", e => errs.push("pageerror: " + e.message));
+await page.goto(URL); await page.waitForSelector("#ovButton"); await loaded(page);
+await page.click("#ovButton"); await kickedOff(page, { need3D: true });
+
+// The warm-up: nobody in the first half; in the second, three a side on the near strip by their own corner flag.
+const wu = await page.evaluate(async () => {
+	const F = window.__ff, out = {};
+	F.touchlineReset3();
+	await new Promise(r => setTimeout(r, 400));
+	out.firstOn = F.warm3.flat().filter(q => q.on).length;
+	out.firstCall = F.warmCall(0, { pos: "fwd" });
+	F.halfDone = true;
+	for (let i = 0; i < 400; i++) { F.warmTick3(1); }
+	const home = F.homeSide, span = t => F.warmSpan3(t);
+	out.n = [ 0, 1 ].map(t => F.warm3[t].filter(q => q.on && !q.gone).length);
+	out.strip = F.warm3.flat().every(q => q.y > F.FH + 4 && q.y < F.FH + 24);
+	out.inSpan = [ 0, 1 ].map(t => F.warm3[t].every(q => q.x > span(t)[0] - 30 && q.x < span(t)[1] + 30));
+	out.corner = [ 0, 1 ].map(t => { const x = F.warm3[t].reduce((s, q) => s + q.x, 0) / 3; return t === home ? x < F.FW * 0.15 : x > F.FW * 0.85; });
+	// Over a while each one stops to stretch, more than once, and not always the same stretch.
+	const kinds = new Set(); let stops = 0;
+	for (let i = 0; i < 3000; i++) { F.warmTick3(1); for (const q of F.warm3[0]) { if (q.wait > 0.35 && Math.hypot(q.vx, q.vy) < 0.3) { stops++; kinds.add(q.kind); } } }
+	out.stops = stops; out.kinds = kinds.size;
+	return out;
+});
+check("first half: nobody warming up, and nobody to call", wu.firstOn === 0 && wu.firstCall === false, JSON.stringify(wu));
+check("second half: three a side between the touchline and the boards", wu.n[0] === 3 && wu.n[1] === 3 && wu.strip, JSON.stringify(wu));
+check("each side by its own corner flag (home on the left, visitors on the right)", wu.inSpan.every(Boolean) && wu.corner.every(Boolean), JSON.stringify(wu));
+check("they stop at each end to stretch, and vary the stretch", wu.stops > 300 && wu.kinds >= 2, JSON.stringify(wu));
+
+// The stretches on the rig (his own frame: x forward, y up): a quad stretch has one heel up behind him above the
+// other knee; arms up has both hands over his head; a lunge drops his hips with the front foot well ahead.
+const st = await page.evaluate(() => {
+	const F = window.__ff, W = n => n.getWorldPosition(n.position.clone());
+	const M = r => { const inv = r.root.matrixWorld.clone().invert(), L = n => W(n).applyMatrix4(inv); return { hips: L(r.hips), head: L(r.head), ha: [ L(r.ha[0]), L(r.ha[1]) ], an: [ L(r.an[0]), L(r.an[1]) ], kn: [ L(r.kn[0]), L(r.kn[1]) ] }; };
+	const f = v => +v.toFixed(1), s0 = M(F.warmProbe(-1)), q = M(F.warmProbe(0)), u = M(F.warmProbe(1)), l = M(F.warmProbe(2));
+	return {
+		quad: { heel: f(q.an[0].y), knee: f(q.kn[1].y), back: f(q.an[0].x - q.hips.x), hand: f(q.ha[0].distanceTo(q.an[0])) },
+		up: { hands: [ f(u.ha[0].y - u.head.y), f(u.ha[1].y - u.head.y) ] },
+		lunge: { drop: f(s0.hips.y - l.hips.y), ahead: f(l.an[1].x - l.an[0].x) }
+	};
+});
+check("quad stretch: his heel pulled up behind him, above the other knee, his hand near it", st.quad.heel > st.quad.knee && st.quad.back < 0 && st.quad.hand < 9, JSON.stringify(st.quad));
+check("arms up: both hands over his head", st.up.hands.every(v => v > 4), JSON.stringify(st.up));
+check("lunge: hips down, the front foot well ahead of the back one", st.lunge.drop > 2 && st.lunge.ahead > 10, JSON.stringify(st.lunge));
+
+// A change: the first man still warming up runs along the touchline to his manager, gets his word, goes to the line.
+const call = await page.evaluate(() => {
+	const F = window.__ff, m = F.staff3[0].mgr, out = {};
+	out.called = F.warmCall(0, { pos: "fwd", diff: -1, min: 70 });
+	out.left = F.warmLeft3(0);
+	const q = F.warm3[0].find(w => w.call), x0 = q.x;
+	let arrived = -1, gone = -1, maxV = 0, g = "";
+	for (let i = 0; i < 1500 && gone < 0; i++) {
+		F.warmTick3(1); maxV = Math.max(maxV, Math.hypot(q.vx, q.vy));
+		if (arrived < 0 && q.call && q.call.at >= 0) { arrived = i; g = F.staff3[0].g; out.byMgr = +Math.hypot(q.x - m.x, q.y - m.y).toFixed(1); }
+		if (q.gone) { gone = i; }
+	}
+	Object.assign(out, { arrived, gone, g, maxV: +maxV.toFixed(2), moved: +Math.abs(q.x - x0).toFixed(0), leftAfter: F.warmLeft3(0), talk: F.WARM_TALK3 });
+	return out;
+});
+check("a change calls one of the group: two left warming up", call.called && call.left === 2 && call.leftAfter === 2, JSON.stringify(call));
+check("he runs (a sprint) back to his manager, who points him at the pitch", call.arrived > 0 && call.maxV > 2.5 && call.byMgr < 16 && call.g === "point", JSON.stringify(call));
+check("after a word he goes to the line and is on", call.gone > call.arrived + call.talk * 60 * 0.9, JSON.stringify(call));
+// Out of changes: nobody left warming up. A real change in the second half calls the next man.
+const real = await page.evaluate(() => {
+	const F = window.__ff, was = F.subsLeft, before = F.warmLeft3(0);
+	const off = F.players.find(p => p.team === 0 && p.role === "mid"), on = F.subPool()[0];
+	F.makeSub(off, on);
+	return { before, after: F.warmLeft3(0), called: F.warm3[0].filter(q => q.call).length, used: was - F.subsLeft };
+});
+const none = await page.evaluate(() => { const F = window.__ff, was = F.subsLeft; F.subsLeft = 0; const n = F.warmLeft3(0); F.subsLeft = was; return { n }; });
+check("a side with no changes left has nobody warming up", none.n === 0, JSON.stringify(none));
+check("making a change in the second half calls the next man back", real.used === 1 && real.called === 1 && real.after === real.before - 1, JSON.stringify(real));
+check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
+await browser.close(); server.stop();
+process.exit(done() ? 1 : 0);

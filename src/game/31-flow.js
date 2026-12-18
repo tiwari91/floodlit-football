@@ -83,6 +83,7 @@
 		freeze = 0;
 		goFlash = 0;
 		halfDone = false;
+		if (typeof touchlineReset3 === "function") { touchlineReset3(); }   // the warm-up group and the men taken off, as at a new match (45a)
 		renderModeBadge();
 		renderHud();
 		updateNextNote();
