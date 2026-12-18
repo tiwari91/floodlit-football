@@ -9,7 +9,7 @@
 	// from his age and his room to grow, the same for him every time (from his name, not the dice).
 	function yearGain (pl) {
 		if (!pl || (pl.age || 99) > 23) { return 0; }
-		const room = Math.max(0, (pl.pot || 0) - ovrOf(pl)), f = 0.1 + (hashStr(String(pl.name) + "grew") % 100) / 400;
+		const room = Math.max(0, (pl.pot || 0) - ovrOf(pl)), f = 0.1 + (hashStr(seedOf(pl) + "grew") % 100) / 400;
 		return Math.round(room * f * (pl.age <= 19 ? 1.2 : 1));
 	}
 	// The asking price of a young player coming on fast: a little over his value (which already counts his
@@ -26,7 +26,7 @@
 	function potRange (pl) {
 		const rr = ratingRange(pl);
 		if (!rr) { return null; }
-		const w = Math.round((rr[1] - rr[0]) * 1.5), p = Math.round(pl.pot || ovrOf(pl)), off = (hashStr(String(pl.name) + "pot") % (w + 1)) - Math.floor(w / 2);
+		const w = Math.round((rr[1] - rr[0]) * 1.5), p = Math.round(pl.pot || ovrOf(pl)), off = (hashStr(seedOf(pl) + "pot") % (w + 1)) - Math.floor(w / 2);
 		const lo = Math.max(rr[0], Math.min(p - Math.floor(w / 2) + off, 99 - w));
 		return [ lo, Math.min(99, lo + w) ];
 	}
