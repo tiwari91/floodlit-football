@@ -336,6 +336,7 @@
 		deadBall = { kind: "free", taker, indirect: !!opt.indirect };
 		tally.fks[t]++;
 		if (!opt.quiet) { restartBanner(opt.indirect ? "Indirect free kick" : "Free kick", t); }
+		if (typeof refSignal === "function") { refSignal(opt.indirect ? "ifk" : "fk", { n: 70, x: attackX(t), y: spot.y }); }   // the whistle and the point (42b)
 	}
 
 	function awardPenalty (t, vic) {
@@ -357,6 +358,7 @@
 		deadBall = { kind: "pen", taker };
 		tally.pens[t]++;
 		restartBanner("Penalty", t);
+		if (typeof refSignal === "function") { refSignal("pen", { n: 90, x: taker.x, y: taker.y }); }   // straight to the spot (42b)
 		if (t === 1) { ooh(); }
 	}
 

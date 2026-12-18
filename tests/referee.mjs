@@ -167,8 +167,8 @@ check("a hot-head runs at the referee at a stoppage; the calm ones stay put; nob
 const word = await page.evaluate(() => {
 	const F = window.__ff, out = [];
 	F.refLive = true;
-	const foul = (pick, v) => { const s = window.__refSetup(0, { deep: -0.15 }), off = pick(s); const y0 = off.yellow || 0; window.__fixed(v, () => F.commitFoul(off, s.car, false)); const S = F.refSig; out.push({ name: off.name, yellow: (off.yellow || 0) - y0, warned: !!off.warned, sig: S && S.kind, set: F.setPiece && F.setPiece.kind }); return off; };
-	const close = 0.1 * 0.94 + 0.01, clear = 0.3;   // the card's odds for an ordinary foul are 0.1
+	const foul = (pick, v) => { const s = window.__refSetup(0, { deep: -0.15 }), off = pick(s); const y0 = off.yellow || 0; window.__fixed(v, () => F.commitFoul(off, s.car, false)); const S = F.refSigNext || F.refSig; out.push({ name: off.name, yellow: (off.yellow || 0) - y0, warned: !!off.warned, sig: S && S.kind, set: F.setPiece && F.setPiece.kind }); return off; };
+	const close = 0.1 * 0.99 + 0.01, clear = 0.3;   // the card's odds for an ordinary foul are 0.1
 	const a = foul(s => s.off, close);
 	foul(() => a, close);
 	const b = foul(s => F.outfield(1).find(p => p !== a && p.role === "def"), clear);
@@ -196,7 +196,7 @@ const crowd = await page.evaluate(() => {
 	hot.temper = 92; const y0 = hot.yellow || 0, c0 = F.refStats.crowd || 0;
 	window.__fixed(0.3, () => F.commitFoul(s.off, s.car, false));   // 0.3: no card for the foul, and the referee loses patience
 	const C = F.refCrowdNow;
-	out.start = { kind: F.freezeKind, set: F.setPiece && F.setPiece.kind, men: C ? C.men.length : 0, team: C ? [ ...new Set(C.men.map(m => m.p.team)) ].join() : "", n: (F.refStats.crowd || 0) - c0, sig: F.refSig && F.refSig.kind };
+	out.start = { kind: F.freezeKind, set: F.setPiece && F.setPiece.kind, men: C ? C.men.length : 0, team: C ? [ ...new Set(C.men.map(m => m.p.team)) ].join() : "", n: (F.refStats.crowd || 0) - c0, sig: F.refSig && F.refSig.kind, next: F.refSigNext && F.refSigNext.kind };
 	const c = C && { ...C.c };
 	let close = 0, back = 0;
 	for (let i = 0; i < 148; i++) { F.step(1); if (C && i >= 90) { const at = F.refCrowdAt(C); close = Math.max(close, C.men.filter(m => Math.hypot(m.p.x - at.x, m.p.y - at.y) < 48).length); back = +Math.hypot(at.x - c.x, at.y - c.y).toFixed(0); } }
@@ -218,7 +218,7 @@ const crowd = await page.evaluate(() => {
 	F.refLive = false; F.calm();
 	return out;
 });
-check("a penalty: three or four of the side punished crowd the referee (a stoppage of its own), he signals calm", crowd.start.kind === "crowd" && crowd.start.set === "pen" && crowd.start.men >= 3 && crowd.start.men <= 4 && crowd.start.team === "1" && crowd.start.n === 1 && crowd.start.sig === "calm", JSON.stringify(crowd));
+check("a penalty: three or four of the side punished crowd the referee (a stoppage of its own); he points to the spot, then palms out", crowd.start.kind === "crowd" && crowd.start.set === "pen" && crowd.start.men >= 3 && crowd.start.men <= 4 && crowd.start.team === "1" && crowd.start.n === 1 && crowd.start.sig === "pen" && crowd.start.next === "calm", JSON.stringify(crowd));
 check("they surround him as he backs away", crowd.mid.close >= 3 && crowd.mid.back > 25, JSON.stringify(crowd.mid));
 check("the hot-head is booked for dissent; then all walk back to their places and the penalty goes on", crowd.end.done && crowd.end.kind === "free" && crowd.end.freeze > 0 && crowd.end.set === "pen" && crowd.end.home && crowd.end.booked === 1 && /dissent/.test(crowd.end.why || "") && crowd.end.loud, JSON.stringify(crowd.end));
 check("a red card: they crowd him too", crowd.red.sent && crowd.red.n === 1 && crowd.red.team, JSON.stringify(crowd.red));
@@ -228,6 +228,35 @@ const calm = await page.evaluate(() => {
 	return { ahead: [ 0, 1 ].map(k => +(L(r.ha[k]).x - ch.x).toFixed(1)), below: [ 0, 1 ].map(k => +(hd.y - L(r.ha[k]).y).toFixed(1)) };
 });
 check("backing off on the rig: both palms out in front of his chest", calm.ahead.every(v => v > 6) && calm.below.every(v => v > 2), JSON.stringify(calm));
+
+// R4 body language. A penalty: a firm straight arm to the spot. A free kick: the whistle and a point the way play goes
+// (straight up for an indirect one). Late in added time a look at his watch; at the whistle, arms crossed, then the tunnel.
+const body = await page.evaluate(() => {
+	const F = window.__ff, out = {};
+	F.calm(); F.penTest(0); out.pen = F.refSig && { kind: F.refSig.kind, at: +Math.hypot(F.refSig.x - F.setPiece.taker.x, F.refSig.y - F.setPiece.taker.y).toFixed(0) };
+	F.calm(); const q = F.outfield(1)[2]; F.fkTest(1, F.FW / 2, F.FH / 2); out.fk = F.refSig && { kind: F.refSig.kind, way: Math.sign(F.refSig.x - F.FW / 2) === Math.sign(F.attackX(1) - F.FW / 2) };
+	F.calm(); F.fkTest(0, F.FW / 2, F.FH / 2, true); out.ifk = F.refSig && F.refSig.kind;
+	F.calm();
+	const st = F.stall; F.stall = 4.95; let w = null;
+	for (let i = 0; i < 280 && !w; i++) { F.step(1); const S = F.refSig; if (S && S.kind === "watch") { w = S.kind; } }
+	out.watch = w; F.stall = st;
+	F.state = "half"; F.step(1); out.time = F.refSig && F.refSig.kind; F.state = "play"; F.step(1); F.calm();
+	const W = n => n.getWorldPosition(n.position.clone());
+	const M = kind => { const r = F.refProbe(kind, 0.3), inv = r.root.matrixWorld.clone().invert(), L = n => W(n).applyMatrix4(inv); return { hd: L(r.head), ch: L(r.chest), sh: [ L(r.sh[0]), L(r.sh[1]) ], el: [ L(r.el[0]), L(r.el[1]) ], ha: [ L(r.ha[0]), L(r.ha[1]) ] }; };
+	const f = v => +v.toFixed(2);
+	const p = M("pen"), k = M("fk"), i = M("ifk"), wt = M("watch"), tm = M("time");
+	out.rig = {
+		pen: { ahead: f(p.ha[1].x - p.ch.x), down: f(p.sh[1].y - p.ha[1].y), straight: f(p.sh[1].distanceTo(p.ha[1]) / (p.sh[1].distanceTo(p.el[1]) + p.el[1].distanceTo(p.ha[1]))), other: f(p.ha[0].x - p.ch.x) },
+		fk: { mouth: f(k.ha[0].distanceTo(k.hd)), up: f(k.ha[1].y - k.sh[1].y), ahead: f(k.ha[1].x - k.ch.x) },
+		ifk: { up: f(i.ha[1].y - i.hd.y) },
+		watch: { hands: f(wt.ha[0].distanceTo(wt.ha[1])), ahead: f((wt.ha[0].x + wt.ha[1].x) / 2 - wt.ch.x), low: f(wt.hd.y - wt.ha[0].y) },
+		time: { over: [ f(tm.ha[0].y - tm.hd.y), f(tm.ha[1].y - tm.hd.y) ], crossed: f(Math.abs(tm.ha[0].z - tm.ha[1].z)) }
+	};
+	return out;
+});
+check("a penalty: the referee points to the spot, a firm straight arm (down to it), the other at his side", body.pen && body.pen.kind === "pen" && body.pen.at < 2 && body.rig.pen.ahead > 9 && body.rig.pen.down > 1 && body.rig.pen.straight > 0.97 && body.rig.pen.other < 5, JSON.stringify(body));
+check("a free kick: the whistle at his mouth and an arm up the way play goes; straight up for an indirect one", body.fk && body.fk.kind === "fk" && body.fk.way && body.ifk === "ifk" && body.rig.fk.mouth < 8 && body.rig.fk.up > 2 && body.rig.fk.ahead > 4 && body.rig.ifk.up > 4, JSON.stringify({ fk: body.fk, ifk: body.ifk, rig: body.rig.fk, irig: body.rig.ifk }));
+check("time: a look at his watch late in added time (wrist up, the other hand on it); at the whistle, arms crossed over his head", body.watch === "watch" && body.time === "time" && body.rig.watch.hands < 5 && body.rig.watch.ahead > 3 && body.rig.watch.low > 4 && body.rig.time.over.every(v => v > 3) && body.rig.time.crossed < 6, JSON.stringify({ watch: body.watch, time: body.time, w: body.rig.watch, t: body.rig.time }));
 
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close(); server.stop();

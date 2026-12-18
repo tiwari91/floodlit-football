@@ -8,12 +8,18 @@
 	let refLive = !/[?&]test\b/.test(location.search);
 	const refStats = { adv: 0, back: 0, late: 0, warn: 0, warnBook: 0 };   // counted for the rate checks in the tests
 	// The signal he is giving: { kind, at (frame), n (frames), x, y (where he points or looks) }.
-	let refSig = null;
+	// o.after: frames to wait, so one signal can follow another (the point to the spot, then palms out to the men
+	// who crowd him); one may wait at a time.
+	let refSig = null, refSigNext = null;
 	function refSignal (kind, o = {}) {
 		if (bulkSim) { return; }
-		refSig = { kind, at: frame, n: o.n || 90, x: o.x ?? 0, y: o.y ?? 0 };
+		const s = { kind, at: frame + (o.after || 0), n: o.n || 90, x: o.x ?? 0, y: o.y ?? 0 };
+		if (o.after) { refSigNext = s; } else { refSig = s; refSigNext = null; }
 	}
-	const refSigOn = () => (refSig && frame - refSig.at < refSig.n ? refSig : null);
+	function refSigOn () {
+		if (refSigNext && frame >= refSigNext.at) { refSig = refSigNext; refSigNext = null; }
+		return refSig && frame >= refSig.at && frame - refSig.at < refSig.n ? refSig : null;
+	}
 
 	// Advantage. A foul in the other half while the side fouled keeps the ball and runs on with it, no opponent right
 	// on the man with it and a teammate up with play: the referee lets it run, more often than not. If they lose the
@@ -61,6 +67,7 @@
 	}
 	// Each frame (from update, 27): the advantage brought back or accrued, and the booking at the next stoppage.
 	function refTick () {
+		refClock();
 		const A = advNow;
 		if (!A) { return; }
 		if (!players.includes(A.off) || state === "intro" || state === "full") { advNow = null; return; }
@@ -92,13 +99,26 @@
 			armTo3(r, k, 1, O(1) * (0.15 + w), 1.4, 1.75); armTo3(r, k, 0, O(0) * 0.55, -0.15, 1.3);
 		} else if (kind === "calm") {   // backing off: both palms out in front of his chest, "calm down"
 			armTo3(r, k, 0, O(0) * 0.3, 1.25, 0.85); armTo3(r, k, 1, O(1) * 0.3, 1.25, 0.85);
+		} else if (kind === "pen") {   // the penalty: a firm, straight right arm to the spot, the other at his side
+			armTo3(r, k, 1, O(1) * 0.05, 1.3, 0); armTo3(r, k, 0, O(0) * 0.12, 0.05, 0.1);
+		} else if (kind === "fk" || kind === "ifk") {   // the whistle at his mouth (the left hand); the right arm out the way play goes (straight up: indirect)
+			armTo3(r, k, 0, O(0) * 0.35, 2.2, 2.4);
+			if (kind === "fk") { armTo3(r, k, 1, O(1) * 0.1, 2.1, 0.05); } else { armTo3(r, k, 1, O(1) * 0.1, 2.95, 0.05); }
+		} else if (kind === "watch") {   // a look at his watch: the left wrist up in front of his chest, the right hand tapping it
+			const tap = reduceMotion ? 0 : Math.max(0, Math.sin(u * 28)) * 0.12;
+			r.sh[0].rotation.y = lerp3(r.sh[0].rotation.y, -O(0) * 0.6, k); armTo3(r, k, 0, -O(0) * 0.25, 0.3, 1.5);
+			r.sh[1].rotation.y = lerp3(r.sh[1].rotation.y, -O(1) * 0.6, k); armTo3(r, k, 1, -O(1) * 0.3, 0.3 + tap, 1.55);
+		} else if (kind === "time") {   // time up: both arms crossed over his head, then the right arm to the tunnel
+			if (u < 0.55) { armTo3(r, k, 0, O(0) * 0.5, 2.9, 0.35); armTo3(r, k, 1, O(1) * 0.5, 2.9, 0.35); }
+			else { armTo3(r, k, 1, O(1) * 0.3, 1.55, 0); armTo3(r, k, 0, O(0) * 0.1, 0.05, 0.1); }
 		}
 	}
 	// He turns to what he signals: the way play goes, the spot, the man he talks to.
 	function refFace3 (o, dt) {
 		const s = refSigOn();
 		if (!s) { return; }
-		const a = s.kind === "adv" ? (s.x > o.x ? 0 : Math.PI) : Math.atan2(s.y - o.y, s.x - o.x);
+		if (s.kind === "watch") { return; }
+		const a = s.kind === "adv" || s.kind === "fk" || s.kind === "ifk" ? (s.x > o.x ? 0 : Math.PI) : Math.atan2(s.y - o.y, s.x - o.x);
 		o.dir += Math.atan2(Math.sin(a - o.dir), Math.cos(a - o.dir)) * Math.min(1, 0.2 * dt);
 	}
 	// On the referee's figure each frame, after pose3D (42).
@@ -176,7 +196,7 @@
 		if (bulkSim || !p) { return; }
 		cardShow = { p, kind: "word", red: false, t: 0, dur: 110 };
 		p.sorry = 60;
-		refSignal("word", { n: 110, x: p.x, y: p.y });
+		refSignal("word", { n: 80, x: p.x, y: p.y, after: 35 });   // (after the whistle and the point for the free kick)
 	}
 
 	// Crowding the referee. After a penalty given or a red card, three or four of the side punished run at him and
@@ -200,7 +220,7 @@
 		refCrowdNow = { men: men.map(p => ({ p, x: p.x, y: p.y, moaned: false })), c: { x: at.x, y: at.y }, ux: -mx / ml, uy: -my / ml, n: 0, loud: temperOf(loud) >= 80 && rnd() < 0.35 ? loud : null, booked: null, rest: Math.max(freeze, 50) };
 		freeze = 1; freezeKind = "crowd";
 		refStats.crowd = (refStats.crowd || 0) + 1;
-		refSignal("calm", { n: CROWD_IN, x: at.x - refCrowdNow.ux * 60, y: at.y - refCrowdNow.uy * 60 });
+		refSignal("calm", { n: CROWD_IN - 40, x: at.x - refCrowdNow.ux * 60, y: at.y - refCrowdNow.uy * 60, after: 40 });   // (after the point to the spot)
 		return refCrowdNow;
 	}
 	// Where the referee is in it: backing off, a third of a unit a frame for the first two seconds.
@@ -235,4 +255,14 @@
 			return;
 		}
 		freeze = 1;
+	}
+
+	// The clock, in his body language: a look at his watch every couple of seconds in the last few seconds of added
+	// time, and at the whistle for half time and full time, arms crossed over his head and then a point to the tunnel.
+	let refWas = "";
+	function refClock () {
+		if (bulkSim || tut || shoot) { refWas = state; return; }
+		if ((state === "half" || state === "full") && (refWas === "play" || refWas === "goal")) { refSignal("time", { n: 150, x: TUNNEL_X, y: TUNNEL_Y }); }
+		else if (state === "play" && freeze <= 0 && stall > 0 && stall < 5 && !refSigOn() && frame % 120 === 0) { refSignal("watch", { n: 60 }); }
+		refWas = state;
 	}
