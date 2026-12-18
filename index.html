@@ -15554,7 +15554,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 					// Far off, they run to where he is going (he may be off to the fans or the bench), not where he is.
 					const lead = d > 120 ? Math.min(90, d / (BASE_SPD * 1.6)) * 0.85 : 0;
 					if (d > 36) { tx = clamp(hero.x + hero.vx * lead, CELEB_EDGE, FW - CELEB_EDGE); ty = clamp(hero.y + hero.vy * lead, CELEB_EDGE, FH - CELEB_EDGE); spd = BASE_SPD * (d > 120 ? (wild ? 1.85 : 1.75) : 0.9); }   // (1.45 before: most of them were still on their way when the replay cut in)
-					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 16 : C.posedAt >= 0 ? C.posedAt + 10 : 100) && !(p.jump > 0) && Math.random() < (wild ? 0.045 : 0.022)) { p.jump = JUMP; }
+					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 16 : C.posedAt >= 0 ? C.posedAt + 10 : 100) && !(p.jump > 0) && ((Math.imul(T + 7, 2654435761) ^ Math.imul((p.idx || 0) + 3, 40503)) >>> 0) % 1000 < (wild ? 45 : 22)) { p.jump = JUMP; }   // (a hop from his number and the moment, not Math.random: what the scorer does must not change the match that follows)
 				}
 			} else if (scored) {   // their keeper wanders out of his goal
 				tx = p.bx + (p.team === 0 ? 30 : -30); ty = p.by; spd = BASE_SPD * 0.3;
@@ -15770,7 +15770,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				// 1 knee slide, 2 aeroplane, 3 fist pump, 4 badge, 8 arms wide to the fans, 9 run to assister,
 				// 10 jump-spin power leap, 11 cup ear, 12 shush, 13 acrobatic backflip, 14 corner dance, 15 bow & salute.
 				const pool = [ 1, 2, 3, 4, 8, 10, 11, 12, 13, 14, 15 ].concat(assister ? [ 9, 9 ] : []);
-				style = pool[Math.floor(Math.random() * pool.length)];
+				{ const u = Math.random(); style = typeof celebByMan === "function" ? celebByMan(hero, pool, u) : pool[Math.floor(u * pool.length)]; }   // his own way of celebrating (45e)
 				if (style === lastCelebStyle) { style = pool[(pool.indexOf(style) + 1) % pool.length]; }
 				lastCelebStyle = style;
 			}
@@ -15781,6 +15781,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			let toBench = null;
 			if (plan.mood !== "muted" && !own0 && !shoot && !tut && (window.__ffBenchCeleb || (!window.__ffPlainGoal && Math.random() < (plan.mood === "wild" ? 0.45 : 0.3))) && typeof benchSimX === "function") { style = 7; toBench = [ benchSimX(scorer), FH - BENCH_HUDDLE3 ]; }
 			celeb = { t: 0, hero, style, mood: plan.mood, comm: plan.comm, commDone: false, sulk: plan.sulk, mgr: plan.mgr, target: toBench || [ hero.x + dx / L * run, hero.y + dy / L * run ], mate: style === 9 ? assister : null, kneelAt: -1, posedAt: -1, fetched: plan.mood === "muted", rp: goalTimer - GOAL_CELEB };
+			if (typeof celebAfter === "function") { celebAfter(celeb, assister); }   // he points at the man who set it up (45e)
 			if (toBench) { goalTimer += 150; }   // two seconds more: the run to the bench is a long one
 			varOnGoal(scorer);   // perhaps a VAR check (21a)
 			tlc = null;   // no touchline cutaway over a goal
@@ -32925,7 +32926,9 @@ function blockTry3 (p, dir, m) {
 	   match always, in the test mode only when a check asks (as refLive, 42b). A simulated match (bulkSim) never
 	   reaches any of it. */
 	let plOff = false;
-	const pl5 = { miss: 0, big: 0, clap: 0 };   // counted for the tests
+	const pl5 = { miss: 0, big: 0, clap: 0, celeb: [], point: 0 };   // counted for the tests
+	// What a man's own ways hang on: his hidden seed name where he has one (main's seedOf, 04), not the name shown.
+	const plSeed = p => String((p && (p.seedName || (typeof seedOf === "function" ? seedOf(p) : null) || p.name)) || "");
 	const PL_MISS_N = 110, PL_BIG_N = 300, PL_CLAP_N = 90;
 
 	// After a miss (a shot gone out, 28): the shooter crouches with his hands on his head; a big one (from close in,
@@ -32975,6 +32978,58 @@ function blockTry3 (p, dir, m) {
 		const cl = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(ph), C = CLAP3;
 		for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, C.z, w); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, 0, w); r.sh[i].rotation.y = lerp3(r.sh[i].rotation.y, OUT3(i) * (C.x + C.open * (1 - cl)), w); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, C.el, w); }
 	}
+
+	// Celebrations by personality. Each man has his own ways (from his name, as his temper and trait are): a hot-head
+	// cups his ear, shushes the crowd or slides on his knees; a fiery one slides, flies to the corner or leaps; a calm
+	// one pumps his fist, kisses the badge, bows or opens his arms to the fans; a quick man runs to the corner flag; a
+	// playmaker runs to the man who set it up. One favourite of his own is likelier still. Picked with the one draw
+	// (u) the plain pick used, so the match that follows is the same (27). (The run to his bench, 7, is drawn after,
+	// with its own odds, as before: it makes the stoppage longer, so it is left as it was.)
+	// The game does not keep where a man played before (a signing's old club is not kept), so there is no quiet
+	// celebration against his old club.
+	const CELEB_W = { hot: { 11: 4, 12: 4, 1: 3, 14: 2 }, fiery: { 1: 3, 2: 2, 10: 2 }, calm: { 3: 2, 4: 3, 8: 2, 15: 2, 12: 0.3, 13: 0.3 }, pace: { 2: 4, 13: 2, 14: 2.5 }, poacher: { 3: 2, 12: 2 }, target: { 8: 2, 4: 2 }, playmaker: { 9: 2, 15: 2 }, winner: { 3: 2, 10: 2 } };
+	const celebW = [];   // (reused)
+	function celebByMan (p, pool, u) {
+		if (plOff || !p) { return pool[Math.floor(u * pool.length)]; }
+		const t = temperOf(p), mood = t >= 75 ? CELEB_W.hot : t >= 55 ? CELEB_W.fiery : CELEB_W.calm, tw = CELEB_W[p.trait] || null;
+		const fav = pool[hashStr(plSeed(p) + "|celeb") % pool.length];
+		let sum = 0;
+		celebW.length = 0;
+		for (const s of pool) { const w = (mood[s] ?? 1) * (tw ? tw[s] ?? 1 : 1) * (s === fav ? 3 : 1); celebW.push(w); sum += w; }
+		let x = u * sum;
+		for (let i = 0; i < pool.length; i++) { x -= celebW[i]; if (x < 0) { if (pl5.celeb.push(pool[i]) > 40) { pl5.celeb.shift(); } return pool[i]; } }
+		return pool[pool.length - 1];
+	}
+	// After the pick (27): who set it up, for the point.
+	function celebAfter (C, mate) {
+		if (plOff || !C) { return; }
+		C.setUp = mate && mate !== C.hero && C.style !== 9 ? mate : null;
+	}
+	// The scorer points at the man who set it up, an arm out at him, as he runs off: a second and a bit, early on.
+	// (i: his arm on that man's side, as the duels pick it, 41.) And his team-mates pile on: those who reach him as he
+	// is on his knees (or just up from his knee slide, or for a late winner) lean over him, arms round him, lower and in.
+	function celebPose3 (r, p) {
+		const C = celeb;
+		if (!C || state !== "goal" || replayOn()) { return; }
+		const T = C.t;
+		if (p === C.hero && C.setUp && players.includes(C.setUp) && T > 18 && T < 110 && !(p.kneel > 0.3)) {
+			const q = C.setUp, d = dist(p, q);
+			if (d > 45) {
+				const rel = Math.atan2(Math.sin(Math.atan2(q.y - p.y, q.x - p.x) - (p.dir || 0)), Math.cos(Math.atan2(q.y - p.y, q.x - p.x) - (p.dir || 0))), i = rel * (r.mir || 1) > 0 ? 1 : 0;
+				const w = plEnv((T - 18) / 92, 0.15, 0.2), side = clamp(Math.abs(rel) / (Math.PI / 2), 0, 1);
+				r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, lerp3(1.6, 0.25, side) + 0.25, w); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 1.55 * side, w); r.sh[i].rotation.y = lerp3(r.sh[i].rotation.y, 0, w); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.05, w);
+				if (T === 60) { pl5.point++; }
+			}
+		}
+		const h = C.hero;
+		const pile = Math.max(clamp(h.kneel || 0, 0, 1), C.mood === "wild" || (C.style === 1 && C.kneelAt >= 0 && T - C.kneelAt < 200) ? 0.7 : 0);   // (after a knee slide, or a late winner: they pile on)
+		if (p !== h && p.team === h.team && pile > 0.4 && (p.hug || 0) > 0.2) {
+			const w = clamp(p.hug, 0, 1) * pile;
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.75, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.25, w);   // bent right over him
+			r.hips.position.y -= 1.6 * w;
+			for (let i = 0; i < 2; i++) { r.kn[i].rotation.z -= 0.45 * w; r.hip[i].rotation.z += 0.35 * w; }
+		}
+	}
 	const plU = (at, n) => (at === undefined || replayOn() ? -1 : (frame - at) / n);
 	// On each footballer's figure, after pose3D and the appeals (42).
 	function plPose3D (r, p) {
@@ -32990,6 +33045,7 @@ function blockTry3 (p, dir, m) {
 		// "Next time": a team-mate's claps for him.
 		const uc = plU(p.plClap, PL_CLAP_N);
 		if (uc >= 0 && uc < 1) { clap3(r, plEnv(uc, 0.12, 0.2), frame * 0.3); r.neck.rotation.z += 0.12 * plEnv(uc, 0.12, 0.2); }
+		if (state === "goal") { celebPose3(r, p); }
 	}
 	/* ---------- replay on demand, and slow motion ----------
 	   R (or the Replay pad) shows the last six seconds again from the same recording, a touch slower
@@ -34010,9 +34066,10 @@ function blockTry3 (p, dir, m) {
 
 	// Players on the pitch (45e): a miss, a goal, the end; time-wasting and diving (plLive); a switch to leave the drawing out.
 	if (window.__ff) {
-		Object.assign(window.__ff, { pl5, missReact, plPose3D, CLAP3,
-			plProbe (o = {}) { const F3 = G3.fig; if (!F3) { return null; } const r = F3.rigs[F3.rigs.length - 1], m = Object.assign({ x: FW / 2, y: FH / 2, vx: 0, vy: 0, dir: 0, stride: 0, runAmt: 0, idlePh: 0, role: "mid", team: 0 }, o); r.mir = 1; resetRig3D(r); pose3D(r, m, m.x, m.y, 0, 0, 0); plPose3D(r, m); r.root.updateMatrixWorld(true); return r; } });
-		Object.defineProperty(window.__ff, "plOff", { get: () => plOff, set: v => { plOff = !!v; } });
+		Object.assign(window.__ff, { pl5, missReact, plPose3D, CLAP3, celebByMan, CELEB_W,
+			plProbe (o = {}) { const F3 = G3.fig; if (!F3) { return null; } const r = F3.rigs[F3.rigs.length - 1], m = Object.assign({ x: FW / 2, y: FH / 2, vx: 0, vy: 0, dir: 0, stride: 0, runAmt: 0, idlePh: 0, role: "mid", team: 0 }, o); r.mir = 1; resetRig3D(r); pose3D(r, m, m.x, m.y, 0, 0, 0); plPose3D(r, m); r.root.updateMatrixWorld(true); return r; },
+			plProbeOn (p) { const F3 = G3.fig; if (!F3 || !p) { return null; } const r = F3.rigs[F3.rigs.length - 1]; r.mir = 1; resetRig3D(r); pose3D(r, p, p.x, p.y, p.dir || 0, 0, 0); plPose3D(r, p); r.root.updateMatrixWorld(true); return r; } });
+		Object.defineProperties(window.__ff, { plOff: { get: () => plOff, set: v => { plOff = !!v; } }, celebNow: { get: () => celeb } });
 	}
 
 	const hot = window.claude && window.claude.hot;

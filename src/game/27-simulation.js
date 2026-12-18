@@ -1087,7 +1087,7 @@
 					// Far off, they run to where he is going (he may be off to the fans or the bench), not where he is.
 					const lead = d > 120 ? Math.min(90, d / (BASE_SPD * 1.6)) * 0.85 : 0;
 					if (d > 36) { tx = clamp(hero.x + hero.vx * lead, CELEB_EDGE, FW - CELEB_EDGE); ty = clamp(hero.y + hero.vy * lead, CELEB_EDGE, FH - CELEB_EDGE); spd = BASE_SPD * (d > 120 ? (wild ? 1.85 : 1.75) : 0.9); }   // (1.45 before: most of them were still on their way when the replay cut in)
-					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 16 : C.posedAt >= 0 ? C.posedAt + 10 : 100) && !(p.jump > 0) && Math.random() < (wild ? 0.045 : 0.022)) { p.jump = JUMP; }
+					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 16 : C.posedAt >= 0 ? C.posedAt + 10 : 100) && !(p.jump > 0) && ((Math.imul(T + 7, 2654435761) ^ Math.imul((p.idx || 0) + 3, 40503)) >>> 0) % 1000 < (wild ? 45 : 22)) { p.jump = JUMP; }   // (a hop from his number and the moment, not Math.random: what the scorer does must not change the match that follows)
 				}
 			} else if (scored) {   // their keeper wanders out of his goal
 				tx = p.bx + (p.team === 0 ? 30 : -30); ty = p.by; spd = BASE_SPD * 0.3;
@@ -1303,7 +1303,7 @@
 				// 1 knee slide, 2 aeroplane, 3 fist pump, 4 badge, 8 arms wide to the fans, 9 run to assister,
 				// 10 jump-spin power leap, 11 cup ear, 12 shush, 13 acrobatic backflip, 14 corner dance, 15 bow & salute.
 				const pool = [ 1, 2, 3, 4, 8, 10, 11, 12, 13, 14, 15 ].concat(assister ? [ 9, 9 ] : []);
-				style = pool[Math.floor(Math.random() * pool.length)];
+				{ const u = Math.random(); style = typeof celebByMan === "function" ? celebByMan(hero, pool, u) : pool[Math.floor(u * pool.length)]; }   // his own way of celebrating (45e)
 				if (style === lastCelebStyle) { style = pool[(pool.indexOf(style) + 1) % pool.length]; }
 				lastCelebStyle = style;
 			}
@@ -1314,6 +1314,7 @@
 			let toBench = null;
 			if (plan.mood !== "muted" && !own0 && !shoot && !tut && (window.__ffBenchCeleb || (!window.__ffPlainGoal && Math.random() < (plan.mood === "wild" ? 0.45 : 0.3))) && typeof benchSimX === "function") { style = 7; toBench = [ benchSimX(scorer), FH - BENCH_HUDDLE3 ]; }
 			celeb = { t: 0, hero, style, mood: plan.mood, comm: plan.comm, commDone: false, sulk: plan.sulk, mgr: plan.mgr, target: toBench || [ hero.x + dx / L * run, hero.y + dy / L * run ], mate: style === 9 ? assister : null, kneelAt: -1, posedAt: -1, fetched: plan.mood === "muted", rp: goalTimer - GOAL_CELEB };
+			if (typeof celebAfter === "function") { celebAfter(celeb, assister); }   // he points at the man who set it up (45e)
 			if (toBench) { goalTimer += 150; }   // two seconds more: the run to the bench is a long one
 			varOnGoal(scorer);   // perhaps a VAR check (21a)
 			tlc = null;   // no touchline cutaway over a goal

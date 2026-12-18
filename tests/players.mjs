@@ -16,7 +16,7 @@ await page.click("#ovButton"); await kickedOff(page, { need3D: true });
 
 // Where the parts of a posed rig are, in his own frame (x forward, y up).
 const RIG = `(r => { const W = n => n.getWorldPosition(n.position.clone()), inv = r.root.matrixWorld.clone().invert(), L = n => W(n).applyMatrix4(inv), f = v => +v.toFixed(1), P = n => { const v = L(n); return [ f(v.x), f(v.y), f(v.z) ]; };
-	return { hips: P(r.hips), head: P(r.head), ha: [ P(r.ha[0]), P(r.ha[1]) ], an: [ P(r.an[0]), P(r.an[1]) ], kn: [ P(r.kn[0]), P(r.kn[1]) ] }; })`;
+	return { hips: P(r.hips), head: P(r.head), chest: P(r.chest), ha: [ P(r.ha[0]), P(r.ha[1]) ], an: [ P(r.an[0]), P(r.an[1]) ], kn: [ P(r.kn[0]), P(r.kn[1]) ] }; })`;
 
 // P2. After a miss: the shooter crouches, hands on his head; a big miss puts him on his knees; a team-mate claps.
 const ms = await page.evaluate(rig => {
@@ -47,6 +47,42 @@ const mr = await page.evaluate(() => {
 check("a miss from close in is a big one, and the nearest team-mate claps him", mr.close.big && mr.close.n === 300 && mr.close.clap, JSON.stringify(mr));
 check("a miss from far out with the keeper in goal is not; a ball out that was no shot brings nothing", !mr.far.big && mr.far.n === 110 && mr.noShot === undefined, JSON.stringify(mr));
 
+// P3. Celebrations by personality: a hot-head and a calm man, the same draws, celebrate differently; a quick man runs
+// to the corner flag more; the same man is the same each time; with the switch off, the plain pick.
+const cb = await page.evaluate(() => {
+	const F = window.__ff, pool = [ 1, 2, 3, 4, 8, 10, 11, 12, 13, 14, 15 ], count = m => { const c = {}; for (let i = 0; i < 200; i++) { const s = F.celebByMan(m, pool, (i + 0.5) / 200); c[s] = (c[s] || 0) + 1; } return c; };
+	const hot = { name: "Hot Head", temper: 85, trait: "" }, calm = { name: "Calm Man", temper: 25, trait: "" }, quick = { name: "Quick Man", temper: 40, trait: "pace" };
+	const out = { hot: count(hot), calm: count(calm), quick: count(quick), again: F.celebByMan(hot, pool, 0.37) === F.celebByMan(hot, pool, 0.37) };
+	F.plOff = true; out.plain = [ 0.05, 0.5, 0.95 ].map(u => F.celebByMan(hot, pool, u)); F.plOff = false;
+	return out;
+});
+const share = (c, ks) => ks.reduce((t, k) => t + (c[k] || 0), 0) / 200;
+check("a hot-head cups his ear, shushes them or slides on his knees far more than a calm man", share(cb.hot, [ 11, 12, 1 ]) > 0.45 && share(cb.calm, [ 11, 12, 1 ]) < 0.25, JSON.stringify(cb));
+check("a calm man pumps his fist, kisses the badge, bows or opens his arms", share(cb.calm, [ 3, 4, 8, 15 ]) > 0.55 && share(cb.hot, [ 3, 4, 8, 15 ]) < 0.35, JSON.stringify(cb));
+check("a quick man runs to the corner flag (the aeroplane, the corner dance) more", share(cb.quick, [ 2, 14 ]) > share(cb.calm, [ 2, 14 ]) + 0.1, JSON.stringify(cb));
+check("the same man and the same draw: the same celebration; the switch off: the plain pick", cb.again && cb.plain.join() === "1,10,15", JSON.stringify(cb));
+// In a match: the scorer points at the man who set it up as he runs off; his team-mates bend over him on his knees.
+const pt = await page.evaluate(rig => {
+	const F = window.__ff, M = new Function(`return ${rig}`)(), out = {};
+	F.calm(); F.hold = true; window.__ffPlainGoal = true; window.__ffCelebStyle = 3;
+	F.forceGoal(0); const hero = F.ball.lastBy, mate = F.players.find(q => q.team === 0 && q.role === "def");
+	for (let n = 0; F.state !== "goal" && n < 100; n++) { hero.gotFrom = mate; hero.gotAt = F.frame; F.step(1); }
+	const C = F.celebNow; out.setUp = !!C && C.setUp === mate;
+	while (F.celebNow && F.celebNow.t < 50) { F.step(1); }
+	const a = Math.atan2(mate.y - hero.y, mate.x - hero.x) - hero.dir; out.rel = +Math.atan2(Math.sin(a), Math.cos(a)).toFixed(2);
+	const r = M(F.plProbeOn(hero)), ch = r.chest, far = h => Math.hypot(h[0] - ch[0], h[2] - ch[2]);
+	const i = Math.abs(r.ha[0][2]) > Math.abs(r.ha[1][2]) ? 0 : 1; out.hand = r.ha[i]; out.reach = +far(r.ha[i]).toFixed(1);
+	C.setUp = null; out.plainReach = +Math.max(far(M(F.plProbeOn(hero)).ha[0]), far(M(F.plProbeOn(hero)).ha[1])).toFixed(1); C.setUp = mate;
+	// The pile: on his knees, a team-mate who has reached him bent right over him.
+	const m2 = F.players.find(q => q.team === 0 && q !== hero && q.role === "mid"), hk = hero.kneel;
+	hero.kneel = 1; m2.hug = 1; out.pile = M(F.plProbeOn(m2)).head; m2.hug = 0; out.upright = M(F.plProbeOn(m2)).head; hero.kneel = hk;
+	window.__ffPlainGoal = false; window.__ffCelebStyle = 0;
+	return out;
+}, RIG);
+check("the scorer points at the man who set it up: an arm stretched out on his side", pt.setUp && pt.reach > 10 && pt.reach > pt.plainReach + 3 && Math.sign(pt.hand[2]) === Math.sign(pt.rel), JSON.stringify(pt));
+check("on his knees, a team-mate who reaches him bends over him (the pile)", pt.pile[1] < pt.upright[1] - 2 && pt.pile[0] > pt.upright[0] + 2, JSON.stringify(pt));
+await page.evaluate(() => { const F = window.__ff; for (let i = 0; i < 900 && F.state === "goal"; i++) { F.step(1); } });
+
 // None of the drawing changes a match: the same seed, the same match (score, ball, log), with it on or left out. A
 // held clock and a seeded Math.random (as crowd.mjs does); the match runs on autopilot.
 const SEEDED = s0 => {
@@ -70,16 +106,17 @@ async function seededRun (off) {
 		for (let i = 0; i < 9000 && F.state !== "full"; i++) {
 			if (F.state === "half") { document.getElementById("ovButton").click(); }
 			if (i === 700) { miss(); }
+			if (i === 1500 && F.state === "play") { F.forceGoal(0); }
 			F.step(1);
 			if (i % 1000 === 999) { marks.push([ F.score.join("-"), Math.round(F.ball.x), Math.round(F.ball.y) ].join(" ")); }
 		}
-		return { score: F.score.slice(), marks, log: F.matchLog.map(e => `${e.min} ${e.kind} ${e.team}`), frame: F.frame, pl: { ...F.pl5 } };
+		return { score: F.score.slice(), marks, log: F.matchLog.map(e => `${e.min} ${e.kind} ${e.team}`), frame: F.frame, pl: JSON.parse(JSON.stringify(F.pl5)) };
 	}, off);
 	await c2.close();
 	return r;
 }
 const on = await seededRun(false), offR = await seededRun(true);
-check("with it on, the seeded match has its moments (misses)", on.pl.miss >= 1 && offR.pl.miss === 0, `${JSON.stringify(on.pl)} / ${JSON.stringify(offR.pl)}`);
+check("with it on, the seeded match has its moments (a miss, the scorer's own celebration)", on.pl.miss >= 1 && offR.pl.miss === 0 && on.pl.celeb.length >= 1 && offR.pl.celeb.length === 0, `${JSON.stringify(on.pl)} / ${JSON.stringify(offR.pl)}`);
 check("the same seed, the same match with it on or off (score, ball, events)", JSON.stringify([ on.score, on.marks, on.log, on.frame ]) === JSON.stringify([ offR.score, offR.marks, offR.log, offR.frame ]), `on ${JSON.stringify(on.marks)} off ${JSON.stringify(offR.marks)}`);
 
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));

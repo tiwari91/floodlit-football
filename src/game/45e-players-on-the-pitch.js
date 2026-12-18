@@ -5,7 +5,9 @@
 	   match always, in the test mode only when a check asks (as refLive, 42b). A simulated match (bulkSim) never
 	   reaches any of it. */
 	let plOff = false;
-	const pl5 = { miss: 0, big: 0, clap: 0 };   // counted for the tests
+	const pl5 = { miss: 0, big: 0, clap: 0, celeb: [], point: 0 };   // counted for the tests
+	// What a man's own ways hang on: his hidden seed name where he has one (main's seedOf, 04), not the name shown.
+	const plSeed = p => String((p && (p.seedName || (typeof seedOf === "function" ? seedOf(p) : null) || p.name)) || "");
 	const PL_MISS_N = 110, PL_BIG_N = 300, PL_CLAP_N = 90;
 
 	// After a miss (a shot gone out, 28): the shooter crouches with his hands on his head; a big one (from close in,
@@ -55,6 +57,58 @@
 		const cl = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(ph), C = CLAP3;
 		for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, C.z, w); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, 0, w); r.sh[i].rotation.y = lerp3(r.sh[i].rotation.y, OUT3(i) * (C.x + C.open * (1 - cl)), w); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, C.el, w); }
 	}
+
+	// Celebrations by personality. Each man has his own ways (from his name, as his temper and trait are): a hot-head
+	// cups his ear, shushes the crowd or slides on his knees; a fiery one slides, flies to the corner or leaps; a calm
+	// one pumps his fist, kisses the badge, bows or opens his arms to the fans; a quick man runs to the corner flag; a
+	// playmaker runs to the man who set it up. One favourite of his own is likelier still. Picked with the one draw
+	// (u) the plain pick used, so the match that follows is the same (27). (The run to his bench, 7, is drawn after,
+	// with its own odds, as before: it makes the stoppage longer, so it is left as it was.)
+	// The game does not keep where a man played before (a signing's old club is not kept), so there is no quiet
+	// celebration against his old club.
+	const CELEB_W = { hot: { 11: 4, 12: 4, 1: 3, 14: 2 }, fiery: { 1: 3, 2: 2, 10: 2 }, calm: { 3: 2, 4: 3, 8: 2, 15: 2, 12: 0.3, 13: 0.3 }, pace: { 2: 4, 13: 2, 14: 2.5 }, poacher: { 3: 2, 12: 2 }, target: { 8: 2, 4: 2 }, playmaker: { 9: 2, 15: 2 }, winner: { 3: 2, 10: 2 } };
+	const celebW = [];   // (reused)
+	function celebByMan (p, pool, u) {
+		if (plOff || !p) { return pool[Math.floor(u * pool.length)]; }
+		const t = temperOf(p), mood = t >= 75 ? CELEB_W.hot : t >= 55 ? CELEB_W.fiery : CELEB_W.calm, tw = CELEB_W[p.trait] || null;
+		const fav = pool[hashStr(plSeed(p) + "|celeb") % pool.length];
+		let sum = 0;
+		celebW.length = 0;
+		for (const s of pool) { const w = (mood[s] ?? 1) * (tw ? tw[s] ?? 1 : 1) * (s === fav ? 3 : 1); celebW.push(w); sum += w; }
+		let x = u * sum;
+		for (let i = 0; i < pool.length; i++) { x -= celebW[i]; if (x < 0) { if (pl5.celeb.push(pool[i]) > 40) { pl5.celeb.shift(); } return pool[i]; } }
+		return pool[pool.length - 1];
+	}
+	// After the pick (27): who set it up, for the point.
+	function celebAfter (C, mate) {
+		if (plOff || !C) { return; }
+		C.setUp = mate && mate !== C.hero && C.style !== 9 ? mate : null;
+	}
+	// The scorer points at the man who set it up, an arm out at him, as he runs off: a second and a bit, early on.
+	// (i: his arm on that man's side, as the duels pick it, 41.) And his team-mates pile on: those who reach him as he
+	// is on his knees (or just up from his knee slide, or for a late winner) lean over him, arms round him, lower and in.
+	function celebPose3 (r, p) {
+		const C = celeb;
+		if (!C || state !== "goal" || replayOn()) { return; }
+		const T = C.t;
+		if (p === C.hero && C.setUp && players.includes(C.setUp) && T > 18 && T < 110 && !(p.kneel > 0.3)) {
+			const q = C.setUp, d = dist(p, q);
+			if (d > 45) {
+				const rel = Math.atan2(Math.sin(Math.atan2(q.y - p.y, q.x - p.x) - (p.dir || 0)), Math.cos(Math.atan2(q.y - p.y, q.x - p.x) - (p.dir || 0))), i = rel * (r.mir || 1) > 0 ? 1 : 0;
+				const w = plEnv((T - 18) / 92, 0.15, 0.2), side = clamp(Math.abs(rel) / (Math.PI / 2), 0, 1);
+				r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, lerp3(1.6, 0.25, side) + 0.25, w); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 1.55 * side, w); r.sh[i].rotation.y = lerp3(r.sh[i].rotation.y, 0, w); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.05, w);
+				if (T === 60) { pl5.point++; }
+			}
+		}
+		const h = C.hero;
+		const pile = Math.max(clamp(h.kneel || 0, 0, 1), C.mood === "wild" || (C.style === 1 && C.kneelAt >= 0 && T - C.kneelAt < 200) ? 0.7 : 0);   // (after a knee slide, or a late winner: they pile on)
+		if (p !== h && p.team === h.team && pile > 0.4 && (p.hug || 0) > 0.2) {
+			const w = clamp(p.hug, 0, 1) * pile;
+			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.75, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.25, w);   // bent right over him
+			r.hips.position.y -= 1.6 * w;
+			for (let i = 0; i < 2; i++) { r.kn[i].rotation.z -= 0.45 * w; r.hip[i].rotation.z += 0.35 * w; }
+		}
+	}
 	const plU = (at, n) => (at === undefined || replayOn() ? -1 : (frame - at) / n);
 	// On each footballer's figure, after pose3D and the appeals (42).
 	function plPose3D (r, p) {
@@ -70,4 +124,5 @@
 		// "Next time": a team-mate's claps for him.
 		const uc = plU(p.plClap, PL_CLAP_N);
 		if (uc >= 0 && uc < 1) { clap3(r, plEnv(uc, 0.12, 0.2), frame * 0.3); r.neck.rotation.z += 0.12 * plEnv(uc, 0.12, 0.2); }
+		if (state === "goal") { celebPose3(r, p); }
 	}
