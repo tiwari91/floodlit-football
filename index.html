@@ -2136,6 +2136,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				<span class="row-label">Display</span>
 				<div class="row-ctl">
 				<button id="hintsBtn" type="button" aria-pressed="true" title="On-screen key hints and coaching tips">Hints on</button>
+				<button id="notesBtn" type="button" aria-pressed="true" title="Short notes on what you do: a great pass, a lovely touch, a late tackle">Action notes on</button>
 				<button id="mapBtn" type="button" aria-pressed="true" title="A small radar of the whole pitch in the corner">Minimap on</button>
 				</div>
 				<span class="row-label">Pitch</span>
@@ -14299,6 +14300,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	function update () {
 		windUpBegin();   // a kick from a key press since the last frame
 		frame++;
+		uxTick();   // action notes: what the last step did, read only (45d)
 		stepReplay();
 		// The players' own step (below) runs only in open play: at a stoppage a slide in progress ends where he is and he gets up.
 		const stopped = state !== "play" || freeze > 0;
@@ -20360,6 +20362,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			row++;
 		}
 		ctx.globalAlpha = 1;
+		drawActionNote();   // (45d)
 	}
 
 	// The radar, FIFA style: the whole pitch in a small dark panel at the bottom centre, both sides as
@@ -32390,6 +32393,72 @@ function blockTry3 (p, dir, m) {
 		box.append(legs, rate);   // (the bar and the rating at the right edge, in line down the list)
 		b.insertBefore(box, b.lastChild); b.classList.add("ux");   // his words go on a line of their own under them
 	}
+
+	/* Action notes: a short word on something you did, small, under the score in the top-left corner, for two
+	   seconds: "Great pass" (one that cut out three or more of them, or a long one, reaching your man), "Lovely
+	   touch" (your man takes the ball out of the air or off a fast one), "Late tackle" (your man's tackle gives away
+	   a foul). Not every time: one note at most every 8 seconds of play, the same one at most every 25. A setting,
+	   Action notes (on unless turned off), leaves them out. They only read the match: uxTick, at the start of each
+	   step, sees what the last one did. */
+	let notesOn = store.get("ff-notes") !== "0";
+	const NOTE = { GAP: 60 * 8, SAME: 60 * 25, LIFE: 120, BROKE: 3, LONG: 420 };
+	const NOTES = { pass: { text: "Great pass", col: "#5fe08f", w: 0 }, touch: { text: "Lovely touch", col: "#5fe08f", w: 0 }, late: { text: "Late tackle", col: "#ff8c5a", w: 0 } };
+	const un = { kind: "", at: -1e9, last: { pass: -1e9, touch: -1e9, late: -1e9 }, passes: 0, completed: 0, fouls: 0, owner: null, bz: 0, bs: 0, pTo: null, pAt: -1e9, pGood: false, f: 0, tackler: null, tx: 0, ty: 0, log: [] };
+	function actionNote (kind) {
+		if (!notesOn || tut || mode === "tutorial" || frame - un.at < NOTE.GAP || frame - un.last[kind] < NOTE.SAME) { return; }
+		un.kind = kind; un.at = frame; un.last[kind] = frame;
+		un.log.push(kind); if (un.log.length > 20) { un.log.shift(); }
+	}
+	const tackling3 = p => !!p && ((p.lunge || 0) > 0 || (p.lungeCd || 0) > 0 || (p.slideCd || 0) > 0);
+	function uxTick () {
+		if (uxOff) { return; }
+		if (frame < un.f) { un.kind = ""; un.at = un.last.pass = un.last.touch = un.last.late = un.pAt = -1e9; }   // a new match: the clock started again
+		un.f = frame;
+		const me = human(), o = ball.owner, fouls = stats.fouls || 0;
+		if (state === "play") {
+			// A pass of yours just went (the ball left your man for the man it was meant for): how good a ball it was.
+			if (stats.passes > un.passes && receiver && un.owner && un.owner.team === 0) {
+				const a = rel(0, un.owner.x), b = rel(0, receiver.x);
+				let broke = 0;
+				for (const q of players) { if (q.team === 1 && q.role !== "gk" && rel(0, q.x) > a && rel(0, q.x) < b) { broke++; } }
+				un.pTo = receiver; un.pAt = frame; un.pGood = broke >= NOTE.BROKE || dist(un.owner, receiver) > NOTE.LONG * Math.sqrt(S);
+			}
+			const fromYou = o && o === un.pTo && frame - un.pAt < 300;   // (taking your own pass: the pass gets the credit)
+			if (stats.completed > un.completed && un.pGood && fromYou) { actionNote("pass"); un.pGood = false; }
+			else if (o && o === me && un.owner !== o && !fromYou && me.role !== "gk" && (un.bz > 14 || un.bs > 10)) { actionNote("touch"); }
+			// A foul given away by the man you had in a tackle, where he was then (by now control may have moved on,
+			// and he has been sent back from the free kick).
+			if (fouls > un.fouls && un.tackler && Math.hypot(un.tx - ball.x, un.ty - ball.y) < 90) { actionNote("late"); }
+		}
+		un.tackler = tackling3(me) ? me : null;
+		if (un.tackler) { un.tx = me.x; un.ty = me.y; }
+		un.passes = stats.passes; un.completed = stats.completed; un.fouls = fouls;
+		un.owner = o; un.bz = ball.z || 0; un.bs = Math.hypot(ball.vx || 0, ball.vy || 0);
+	}
+	// Drawn last over the picture (from drawToasts), on every camera.
+	function drawActionNote () {
+		if (uxOff || !notesOn || !un.kind) { return; }
+		const age = frame - un.at;
+		if (age < 0 || age > NOTE.LIFE) { return; }
+		const n = NOTES[un.kind];
+		ctx.font = "800 14px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+		if (!n.w) { n.w = Math.ceil(ctx.measureText(n.text.toUpperCase()).width) + 22; }
+		const k = Math.min(1, age / 8, (NOTE.LIFE - age) / 20), x = 16 - (reduceMotion ? 0 : Math.max(0, 1 - age / 8) * 10), y = 52, h = 20;
+		ctx.globalAlpha = k;
+		ctx.fillStyle = "rgba(9, 13, 16, 0.82)"; ctx.fillRect(x, y, n.w, h);
+		ctx.fillStyle = n.col; ctx.fillRect(x, y, 3, h);
+		ctx.fillStyle = "#f4f6f2"; ctx.fillText(n.upper || (n.upper = n.text.toUpperCase()), x + 12, y + h / 2 + 1);
+		ctx.globalAlpha = 1;
+		un.drawn = drawn;
+	}
+	{
+		const b = $("notesBtn");
+		const show = () => { b.textContent = notesOn ? "Action notes on" : "Action notes off"; b.setAttribute("aria-pressed", String(notesOn)); };
+		if (b) {
+			show();
+			b.addEventListener("click", e => { notesOn = !notesOn; show(); e.currentTarget.blur(); store.set("ff-notes", notesOn ? "1" : "0"); });
+		}
+	}
 	/* ---------- replay on demand, and slow motion ----------
 	   R (or the Replay pad) shows the last six seconds again from the same recording, a touch slower
 	   than life, in whichever view is on. Nothing moves on meanwhile and the clock stands still. Any
@@ -33098,6 +33167,7 @@ function blockTry3 (p, dir, m) {
 			[ soundOn ? "Sound on" : "Sound off", soundOn, () => soundBtn.click() ],
 			[ musicOn ? "Music on" : "Music off", musicOn, () => $("musicBtn").click() ],
 			[ hintsOn ? "Hints on" : "Hints off", hintsOn, () => $("hintsBtn").click() ],
+			[ notesOn ? "Action notes on" : "Action notes off", notesOn, () => $("notesBtn").click() ],
 			[ highContrast ? "Kit contrast on" : "Kit contrast off", highContrast, () => $("contrastBtn").click() ],
 			[ `Graphics: ${gfxLabel()}`, false, () => { const ks = [ "auto", ...Object.keys(GFX3) ], cur = gfxAuto.on ? "auto" : gfxLevel; setGfx(ks[(ks.indexOf(cur) + 1) % ks.length], true); } ]
 		];
@@ -33399,8 +33469,8 @@ function blockTry3 (p, dir, m) {
 		Object.defineProperties(window.__ff, { refLive: { get: () => refLive, set: v => { refLive = !!v; } }, refStats: { get: () => refStats }, advNow: { get: () => advNow, set: v => { advNow = v; } }, refSig: { get: () => refSigOn() }, refSigNext: { get: () => refSigNext }, refCrowdNow: { get: () => refCrowdNow, set: v => { refCrowdNow = v; } }, freezeKind: { get: () => freezeKind }, stall: { get: () => stall, set: v => { stall = v; } }, addedReact: { get: () => addedReact }, add3: { get: () => add3 } });
 	}
 
-	// Your man (45d): his marker, the pass hint, his warnings, the subs screen; a switch to leave it all out.
-	if (window.__ff) { Object.assign(window.__ff, { ux6, drawTest: () => draw(1), ratingNow, openSubs, closeSubs, passPick, passHint, passTarget, throughTarget, strikerTarget, crossMan }); Object.defineProperty(window.__ff, "uxOff", { get: () => uxOff, set: v => { uxOff = !!v; } }); }
+	// Your man (45d): his marker, the pass hint, his warnings, the subs screen, action notes; a switch to leave it all out.
+	if (window.__ff) { Object.assign(window.__ff, { ux6, drawTest: () => draw(1), un, actionNote, passTest: (p, m) => startPass(p, m, false), NOTE, notesOn: () => notesOn, ratingNow, openSubs, closeSubs, passPick, passHint, passTarget, throughTarget, strikerTarget, crossMan }); Object.defineProperty(window.__ff, "uxOff", { get: () => uxOff, set: v => { uxOff = !!v; } }); }
 
 	const hot = window.claude && window.claude.hot;
 	if (hot && typeof hot.snapshot === "function") {

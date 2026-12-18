@@ -1,7 +1,7 @@
 // Run: node tests/yourman.mjs   The player you control (45d): a clearer marker under him, with an arrow at the
 // screen's edge when he is out of the picture; while you hold a pass, a glow under the man it will reach (the pass's
 // own choice); warnings on his plate when he is tired or booked; on the subs screen each man's legs, rating so
-// far and card; and none of it changes a match (the same seed gives the same score and events with it all on or left out).
+// far and card; short notes on what you do; and none of it changes a match (the same seed gives the same score and events with it all on or left out).
 import { launch, serve, tally, kickedOff, hostNoise, OUT } from "./_env.mjs";
 const server = serve(8913), URL = server.url;
 process.on("exit", () => server.stop());
@@ -69,8 +69,9 @@ await page.evaluate(() => { const F = window.__ff; F.setCam("3d"); F.hold = fals
 // on the S pass's man.
 const hint = async (key, kind, cam, name) => {
 	await page.evaluate(cam => {
+		// (in his own half, facing their goal)
 		const F = window.__ff, me = F.human(); F.setCam(cam); F.hold = true; F.calm();
-		me.x = F.FW * 0.42; me.y = F.FH * 0.42; me.dir = 0; F.ball.owner = me; F.ball.x = me.x + 8; F.ball.y = me.y; F.ball.z = 0; F.ball.vx = F.ball.vy = 0;
+		const dir = F.attackX(0) > F.FW / 2 ? 1 : -1; me.x = F.FW / 2 - dir * F.FW * 0.08; me.y = F.FH * 0.42; me.dir = dir > 0 ? 0 : Math.PI; F.ball.owner = me; F.ball.x = me.x + 8; F.ball.y = me.y; F.ball.z = 0; F.ball.vx = F.ball.vy = 0;
 	}, cam);
 	await page.waitForTimeout(600);
 	const aim = await page.evaluate(() => { const F = window.__ff, me = F.human(), d0 = F.drawn, s = F.passTarget(me); return { ring: F.passHint(me) === s, glow: F.ux6.glow >= d0 - 1 }; });
@@ -152,6 +153,59 @@ check("a man who scored: a good rating, the same as the running mark", subs.scor
 await page.evaluate(() => { const F = window.__ff; F.closeSubs(); for (const p of F.players) { if (p.team === 0) { p.yellow = 0; p.sta = 1; p.name = p.nameWas; delete p.nameWas; } } F.resetFeel(); document.getElementById("ovButton").click(); });
 await kickedOff(page);
 
+// U5. Action notes: a late tackle of yours, a ball taken out of the air, a pass that cuts out three of them each get
+// a short note in the corner; not again within a few seconds; the Action notes setting (on by default, in the menu
+// and on the pause card) leaves them out.
+const notes = await page.evaluate(async () => {
+	const F = window.__ff, out = {}, me = F.human(), wait = ms => new Promise(r => setTimeout(r, ms)), free = () => { F.un.at = -1e9; F.un.last.pass = F.un.last.touch = F.un.last.late = -1e9; };
+	out.on = F.notesOn(); out.btn = document.getElementById("notesBtn").textContent;
+	F.setCam("3d"); F.hold = true; F.calm(); F.un.log.length = 0; free();
+	const opp = F.players.find(p => p.team === 1 && p.role !== "gk");
+	// A late tackle: he lunges and gives a foul away.
+	opp.x = me.x + 20; opp.y = me.y; F.ball.owner = opp; F.ball.x = opp.x; F.ball.y = opp.y; F.ball.z = 0;
+	me.lunge = 10; me.lungeCd = 30; F.step(1); F.commitFoul(me, opp, false, { yellow: 0, hurt: 0 }); F.step(1);
+	out.late = F.un.kind; me.lunge = 0;
+	const d0 = F.drawn; await wait(300); out.drawn = F.un.drawn > d0;
+	// Straight after, another: no second note.
+	F.calm(); F.ball.owner = opp; me.lunge = 10; me.lungeCd = 30; F.step(1); F.commitFoul(me, opp, false, { yellow: 0, hurt: 0 }); F.step(1); me.lunge = 0;
+	out.again = F.un.log.length;
+	// A ball out of the air: in the air by him one step, at his feet the next.
+	F.calm(); free(); F.ball.owner = null; F.ball.x = me.x + 6; F.ball.y = me.y; F.ball.z = 22; F.ball.vx = F.ball.vy = 0; F.ball.vz = 0; F.step(1);
+	F.ball.owner = me; F.ball.z = 0; F.step(1); out.touch = F.un.kind;
+	// A pass through the lines: three of them between him and the man it is for, who takes it.
+	F.calm(); free();
+	const mate = F.players.find(p => p.team === 0 && p !== me && p.role !== "gk"), them = F.players.filter(p => p.team === 1 && p.role !== "gk").slice(0, 3);
+	const dir = F.attackX(0) > F.FW / 2 ? 1 : -1;   // the way you attack
+	me.x = F.FW / 2 - dir * F.FW * 0.2; me.y = F.FH * 0.5; mate.x = me.x + dir * 260; mate.y = me.y;
+	them.forEach((q, i) => { q.x = me.x + dir * (60 + i * 60); q.y = me.y + (i % 2 ? 140 : -140); q.vx = q.vy = 0; });
+	F.ball.owner = me; F.ball.x = me.x + 8; F.ball.y = me.y; F.ball.z = 0; F.step(1);
+	F.passTest(me, mate);
+	for (let i = 0; i < 240 && F.ball.owner !== mate; i++) { F.step(1); }
+	F.step(1); out.passTo = F.ball.owner === mate; out.pass = F.un.kind;
+	// The setting off: none.
+	document.getElementById("notesBtn").click(); out.off = { on: F.notesOn(), btn: document.getElementById("notesBtn").textContent, saved: localStorage.getItem("ff-notes") };
+	F.calm(); free(); const n0 = F.un.log.length, me2 = F.human(); F.ball.owner = opp; opp.x = me2.x + 20; opp.y = me2.y; me2.lunge = 10; me2.lungeCd = 30; F.step(1); F.commitFoul(me2, opp, false, { yellow: 0, hurt: 0 }); F.step(1); me2.lunge = 0;
+	out.offNote = F.un.log.length > n0;
+	document.getElementById("notesBtn").click(); out.back = F.notesOn();
+	F.calm(); F.hold = false;
+	return out;
+});
+check("Action notes are on by default, with a button in the menu", notes.on && notes.btn === "Action notes on", JSON.stringify(notes));
+check("a late tackle of yours: a \"Late tackle\" note, drawn in the corner", notes.late === "late" && notes.drawn, JSON.stringify(notes));
+check("not a second note straight after", notes.again === 1, JSON.stringify(notes));
+check("a ball taken out of the air: \"Lovely touch\"", notes.touch === "touch", JSON.stringify(notes));
+check("a pass that cuts out three of them, taken by your man: \"Great pass\"", notes.passTo && notes.pass === "pass", JSON.stringify(notes));
+check("the setting off: saved, and no notes", !notes.off.on && notes.off.btn === "Action notes off" && notes.off.saved === "0" && !notes.offNote && notes.back, JSON.stringify(notes));
+await page.evaluate(() => { const F = window.__ff; F.hold = true; F.un.at = F.un.last.pass = -1e9; F.actionNote("pass"); F.step(12); });
+await page.waitForTimeout(250); await shot("ux-u5"); await page.evaluate(() => { window.__ff.hold = false; });
+const quickNotes = await page.evaluate(async () => {
+	const F = window.__ff; document.getElementById("pauseBtn").click(); await new Promise(r => setTimeout(r, 300));
+	const b = [ ...document.querySelectorAll("#ovQuick button") ].find(x => /^Action notes/.test(x.textContent)); const t = b && b.textContent;
+	document.getElementById("ovButton").click(); return { t, state: F.state };
+});
+check("the pause card's settings have Action notes too", quickNotes.t === "Action notes on", JSON.stringify(quickNotes));
+await kickedOff(page);
+
 // None of it changes a match: the same seed, the same match (score, ball, events) with it all on or left out. A
 // held clock and a seeded Math.random (as crowd.mjs does); the match runs on autopilot, drawn every few steps on
 // each camera so every part of it is drawn along the way.
@@ -178,13 +232,13 @@ async function seededRun (off) {
 			if (i % 8 === 0) { F.drawTest(); }
 			if (i % 1000 === 999) { marks.push([ F.score.join("-"), Math.round(F.ball.x), Math.round(F.ball.y) ].join(" ")); }
 		}
-		return { score: F.score.slice(), marks, log: F.matchLog.length, frame: F.frame, edge: F.ux6.edge };
+		return { score: F.score.slice(), marks, log: F.matchLog.length, frame: F.frame, edge: F.ux6.edge, notes: F.un.log.slice() };
 	}, off);
 	await c2.close();
 	return r;
 }
 const on = await seededRun(false), offR = await seededRun(true);
-check("in the seeded match, with it on it is drawn; left out, not", on.edge > 0 && offR.edge < 0, `${on.edge} / ${offR.edge}`);
+check("in the seeded match, with it on it is drawn (and notes come); left out, not", on.edge >= 0 && offR.edge < 0 && on.notes.length > 0 && offR.notes.length === 0, `${on.edge} / ${offR.edge}, notes ${on.notes.join(",")} / ${offR.notes.join(",")}`);
 check("the same seed, the same match with it on or left out (score, ball, events)", JSON.stringify([ on.score, on.marks, on.log, on.frame ]) === JSON.stringify([ offR.score, offR.marks, offR.log, offR.frame ]), `on ${JSON.stringify(on.marks)} off ${JSON.stringify(offR.marks)}`);
 
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));

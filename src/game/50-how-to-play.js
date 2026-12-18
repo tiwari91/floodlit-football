@@ -123,6 +123,7 @@
 			[ soundOn ? "Sound on" : "Sound off", soundOn, () => soundBtn.click() ],
 			[ musicOn ? "Music on" : "Music off", musicOn, () => $("musicBtn").click() ],
 			[ hintsOn ? "Hints on" : "Hints off", hintsOn, () => $("hintsBtn").click() ],
+			[ notesOn ? "Action notes on" : "Action notes off", notesOn, () => $("notesBtn").click() ],
 			[ highContrast ? "Kit contrast on" : "Kit contrast off", highContrast, () => $("contrastBtn").click() ],
 			[ `Graphics: ${gfxLabel()}`, false, () => { const ks = [ "auto", ...Object.keys(GFX3) ], cur = gfxAuto.on ? "auto" : gfxLevel; setGfx(ks[(ks.indexOf(cur) + 1) % ks.length], true); } ]
 		];

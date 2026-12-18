@@ -289,6 +289,7 @@
 	function update () {
 		windUpBegin();   // a kick from a key press since the last frame
 		frame++;
+		uxTick();   // action notes: what the last step did, read only (45d)
 		stepReplay();
 		// The players' own step (below) runs only in open play: at a stoppage a slide in progress ends where he is and he gets up.
 		const stopped = state !== "play" || freeze > 0;

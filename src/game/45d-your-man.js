@@ -157,3 +157,69 @@
 		box.append(legs, rate);   // (the bar and the rating at the right edge, in line down the list)
 		b.insertBefore(box, b.lastChild); b.classList.add("ux");   // his words go on a line of their own under them
 	}
+
+	/* Action notes: a short word on something you did, small, under the score in the top-left corner, for two
+	   seconds: "Great pass" (one that cut out three or more of them, or a long one, reaching your man), "Lovely
+	   touch" (your man takes the ball out of the air or off a fast one), "Late tackle" (your man's tackle gives away
+	   a foul). Not every time: one note at most every 8 seconds of play, the same one at most every 25. A setting,
+	   Action notes (on unless turned off), leaves them out. They only read the match: uxTick, at the start of each
+	   step, sees what the last one did. */
+	let notesOn = store.get("ff-notes") !== "0";
+	const NOTE = { GAP: 60 * 8, SAME: 60 * 25, LIFE: 120, BROKE: 3, LONG: 420 };
+	const NOTES = { pass: { text: "Great pass", col: "#5fe08f", w: 0 }, touch: { text: "Lovely touch", col: "#5fe08f", w: 0 }, late: { text: "Late tackle", col: "#ff8c5a", w: 0 } };
+	const un = { kind: "", at: -1e9, last: { pass: -1e9, touch: -1e9, late: -1e9 }, passes: 0, completed: 0, fouls: 0, owner: null, bz: 0, bs: 0, pTo: null, pAt: -1e9, pGood: false, f: 0, tackler: null, tx: 0, ty: 0, log: [] };
+	function actionNote (kind) {
+		if (!notesOn || tut || mode === "tutorial" || frame - un.at < NOTE.GAP || frame - un.last[kind] < NOTE.SAME) { return; }
+		un.kind = kind; un.at = frame; un.last[kind] = frame;
+		un.log.push(kind); if (un.log.length > 20) { un.log.shift(); }
+	}
+	const tackling3 = p => !!p && ((p.lunge || 0) > 0 || (p.lungeCd || 0) > 0 || (p.slideCd || 0) > 0);
+	function uxTick () {
+		if (uxOff) { return; }
+		if (frame < un.f) { un.kind = ""; un.at = un.last.pass = un.last.touch = un.last.late = un.pAt = -1e9; }   // a new match: the clock started again
+		un.f = frame;
+		const me = human(), o = ball.owner, fouls = stats.fouls || 0;
+		if (state === "play") {
+			// A pass of yours just went (the ball left your man for the man it was meant for): how good a ball it was.
+			if (stats.passes > un.passes && receiver && un.owner && un.owner.team === 0) {
+				const a = rel(0, un.owner.x), b = rel(0, receiver.x);
+				let broke = 0;
+				for (const q of players) { if (q.team === 1 && q.role !== "gk" && rel(0, q.x) > a && rel(0, q.x) < b) { broke++; } }
+				un.pTo = receiver; un.pAt = frame; un.pGood = broke >= NOTE.BROKE || dist(un.owner, receiver) > NOTE.LONG * Math.sqrt(S);
+			}
+			const fromYou = o && o === un.pTo && frame - un.pAt < 300;   // (taking your own pass: the pass gets the credit)
+			if (stats.completed > un.completed && un.pGood && fromYou) { actionNote("pass"); un.pGood = false; }
+			else if (o && o === me && un.owner !== o && !fromYou && me.role !== "gk" && (un.bz > 14 || un.bs > 10)) { actionNote("touch"); }
+			// A foul given away by the man you had in a tackle, where he was then (by now control may have moved on,
+			// and he has been sent back from the free kick).
+			if (fouls > un.fouls && un.tackler && Math.hypot(un.tx - ball.x, un.ty - ball.y) < 90) { actionNote("late"); }
+		}
+		un.tackler = tackling3(me) ? me : null;
+		if (un.tackler) { un.tx = me.x; un.ty = me.y; }
+		un.passes = stats.passes; un.completed = stats.completed; un.fouls = fouls;
+		un.owner = o; un.bz = ball.z || 0; un.bs = Math.hypot(ball.vx || 0, ball.vy || 0);
+	}
+	// Drawn last over the picture (from drawToasts), on every camera.
+	function drawActionNote () {
+		if (uxOff || !notesOn || !un.kind) { return; }
+		const age = frame - un.at;
+		if (age < 0 || age > NOTE.LIFE) { return; }
+		const n = NOTES[un.kind];
+		ctx.font = "800 14px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+		if (!n.w) { n.w = Math.ceil(ctx.measureText(n.text.toUpperCase()).width) + 22; }
+		const k = Math.min(1, age / 8, (NOTE.LIFE - age) / 20), x = 16 - (reduceMotion ? 0 : Math.max(0, 1 - age / 8) * 10), y = 52, h = 20;
+		ctx.globalAlpha = k;
+		ctx.fillStyle = "rgba(9, 13, 16, 0.82)"; ctx.fillRect(x, y, n.w, h);
+		ctx.fillStyle = n.col; ctx.fillRect(x, y, 3, h);
+		ctx.fillStyle = "#f4f6f2"; ctx.fillText(n.upper || (n.upper = n.text.toUpperCase()), x + 12, y + h / 2 + 1);
+		ctx.globalAlpha = 1;
+		un.drawn = drawn;
+	}
+	{
+		const b = $("notesBtn");
+		const show = () => { b.textContent = notesOn ? "Action notes on" : "Action notes off"; b.setAttribute("aria-pressed", String(notesOn)); };
+		if (b) {
+			show();
+			b.addEventListener("click", e => { notesOn = !notesOn; show(); e.currentTarget.blur(); store.set("ff-notes", notesOn ? "1" : "0"); });
+		}
+	}

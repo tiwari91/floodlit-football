@@ -900,6 +900,7 @@
 			row++;
 		}
 		ctx.globalAlpha = 1;
+		drawActionNote();   // (45d)
 	}
 
 	// The radar, FIFA style: the whole pitch in a small dark panel at the bottom centre, both sides as
