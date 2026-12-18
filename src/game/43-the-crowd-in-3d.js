@@ -1265,6 +1265,7 @@
 				if (playing && ball.owner === me) { const m = strikerTarget(me), qq = m && proj3D(m.x, m.y, 44); if (qq) { avoid.push([ qq.x - 8, qq.y - 9, qq.x + 8, qq.y + 9 ]); } }
 			}
 			if (top && me.name) { drawPlate(me, top.x, top.y, compact, false, avoid); ctx.textAlign = "center"; ctx.textBaseline = "middle"; }
+			if (top && !me.name) { bareWarn(me, top.x, top.y); }   // (no plate: his warnings on their own, 45d)
 		}
 		if (playing && me && ball.owner === me) {
 			const m = strikerTarget(me), q = m && proj3D(m.x, m.y, 44);

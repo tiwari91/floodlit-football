@@ -1,6 +1,6 @@
 // Run: node tests/yourman.mjs   The player you control (45d): a clearer marker under him, with an arrow at the
 // screen's edge when he is out of the picture; while you hold a pass, a glow under the man it will reach (the pass's
-// own choice); and none of it changes a match (the same seed gives the same score and events with it all on or left out).
+// own choice); warnings on his plate when he is tired or booked; and none of it changes a match (the same seed gives the same score and events with it all on or left out).
 import { launch, serve, tally, kickedOff, hostNoise, OUT } from "./_env.mjs";
 const server = serve(8913), URL = server.url;
 process.on("exit", () => server.stop());
@@ -89,6 +89,42 @@ for (const [ key, kind, cam ] of [ [ "KeyW", "through", "3d" ], [ "KeyS", "pass"
 	check(`${cam}: holding ${key.slice(3)} (${kind}), the glow and the ring are on the man that pass goes to, and it goes to him`, h.held.kind === kind && h.held.want && h.held.ring && h.held.glow && h.to === h.held.want && (cam !== "3d" || h.held.vis3), JSON.stringify(h));
 }
 await page.evaluate(() => { const F = window.__ff; F.setCam("3d"); F.hold = false; });
+
+// U3. Warnings on your man's plate: tired (under the stamina where the battery shows), a red frame on his stamina
+// strip and the battery by the plate; booked, a yellow card on the plate, flashing as you take him over and again
+// as he goes into a tackle; fresh and clean, neither.
+// A man with a name has them on his plate; one with none (a friendly's side) on a small strip of their own.
+const warnFor = (cam, name) => page.evaluate(async ([ cam, name ]) => {
+	const F = window.__ff, wait = ms => new Promise(r => setTimeout(r, ms)), out = {};
+	F.setCam(cam); F.hold = true; F.calm();
+	for (const p of F.players) { if (p.team === 0) { if (p.nameWas === undefined) { p.nameWas = p.name; } p.name = name ? p.nameWas || `Test ${p.num}` : ""; } }
+	const me = F.human(), d0 = F.drawn; me.sta = 1; me.yellow = 0; await wait(300);
+	out.clean = { tired: F.ux6.tiredAt > d0, card: F.ux6.cardAt > d0 };
+	me.sta = 0.3; const d1 = F.drawn; await wait(300); out.tired = F.ux6.tiredAt > d1;
+	me.sta = 1;
+	// Booked men all round; take over another one: his card flashes.
+	for (const p of F.players) { if (p.team === 0) { p.yellow = 1; } }
+	const other = F.players.findIndex(p => p.team === 0 && p !== me && p.role !== "gk");
+	F.ctrl = other; const d2 = F.drawn; await wait(300);
+	out.card = F.ux6.cardAt > d2; out.flashNew = F.ux6.flashAt > d2;
+	await wait(1900); const d3 = F.drawn; await wait(200); out.flashGone = !(F.ux6.flashAt > d3);
+	F.human().lunge = 12; const d4 = F.drawn; await wait(300); out.flashTackle = F.ux6.flashAt > d4; F.human().lunge = 0;
+	return out;
+}, [ cam, name ]);
+const warns = [];
+for (const [ cam, name ] of [ [ "3d", true ], [ "3d", false ], [ "top", true ], [ "top", false ], [ "tv", true ], [ "tv", false ] ]) {
+	const w = await warnFor(cam, name); warns.push(w);
+	if (cam === "3d" && name) {   // for the eye: your man by the ball, tired and booked, just taken over (the card flashing)
+		await page.evaluate(() => { const F = window.__ff, me = F.human(); F.calm(); me.x = F.ball.x - 30; me.y = F.ball.y + 20; me.sta = 0.3; me.yellow = 1; F.ux6.wCtrl = -1; });
+		await page.waitForTimeout(700); await shot("ux-u3");
+	}
+	await page.evaluate(() => { const F = window.__ff; for (const p of F.players) { if (p.team === 0) { p.yellow = 0; p.sta = 1; } } });
+	const what = `${cam}, ${name ? "on his plate" : "no name, on a strip of their own"}`;
+	check(`${what}: fresh and not booked, no warnings`, !w.clean.tired && !w.clean.card, JSON.stringify(w));
+	check(`${what}: tired, the warning`, w.tired, JSON.stringify(w));
+	check(`${what}: booked, a yellow card, flashing as you take him over, then steady; again as he goes into a tackle`, w.card && w.flashNew && w.flashGone && w.flashTackle, JSON.stringify(w));
+}
+await page.evaluate(() => { const F = window.__ff; for (const p of F.players) { if (p.team === 0 && p.nameWas !== undefined) { p.name = p.nameWas; delete p.nameWas; } } F.setCam("3d"); F.hold = false; });
 
 // None of it changes a match: the same seed, the same match (score, ball, events) with it all on or left out. A
 // held clock and a seeded Math.random (as crowd.mjs does); the match runs on autopilot, drawn every few steps on

@@ -561,7 +561,7 @@
 		if (p.team === 0 && players.indexOf(p) === ctrl && state !== "intro") {
 			drawSprintBar(p, X, b.y + Math.max(4, 5 * k), Math.max(22, 30 * k));
 			if (p.name) { drawPlate(p, X, top - 2); }
-			else { ctx.fillStyle = "#f2b52e"; ctx.beginPath(); ctx.moveTo(X - 7, top - 12); ctx.lineTo(X + 7, top - 12); ctx.lineTo(X, top - 3); ctx.closePath(); ctx.fill(); }
+			else { ctx.fillStyle = "#f2b52e"; ctx.beginPath(); ctx.moveTo(X - 7, top - 12); ctx.lineTo(X + 7, top - 12); ctx.lineTo(X, top - 3); ctx.closePath(); ctx.fill(); bareWarn(p, X, top - 14); }
 		}
 		ctx.restore();
 	}

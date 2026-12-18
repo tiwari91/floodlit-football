@@ -93,3 +93,46 @@
 		ctx.beginPath(); ctx.arc(MX + m.x, MY + m.y, 21, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
 		ux6.glow = drawn; ux6.glowAt = m;
 	}
+
+	/* Warnings on his name plate. Tired (stamina under TIRED_STA, when the battery shows over a man): the stamina
+	   strip under his name gets a red frame and the battery sits by the plate. Booked: a yellow card on the plate's
+	   right edge, which flashes for a moment when you take him over and as he goes into a tackle, so you know to
+	   ease off (with reduced motion it lights up steady instead). (x0, y0, w): the plate; h: its name row. */
+	function plateWarn (p, x0, y0, w, h) {
+		if (uxOff || p !== human()) { return; }
+		const lunging = (p.lunge || 0) > 0;
+		if (ctrl !== ux6.wCtrl) { ux6.wCtrl = ctrl; if (p.yellow) { ux6.flash = drawn + 90; } }
+		if (lunging && !ux6.wLunge && p.yellow) { ux6.flash = drawn + 60; }
+		ux6.wLunge = lunging;
+		const tired = p.role !== "gk" && staOf(p) < TIRED_STA;
+		if (tired) {
+			ctx.globalAlpha = reduceMotion ? 1 : 0.7 + 0.3 * Math.sin(drawn * 0.2);
+			ctx.strokeStyle = "#ff5a4a"; ctx.lineWidth = 1.5; ctx.strokeRect(x0 + 3.5, y0 + h - 1.5, w - 7, 8);
+			ctx.globalAlpha = 1;
+			drawTired(x0 - 16, y0 + h - 1);
+			ux6.tiredAt = drawn;
+		}
+		if (p.yellow) {
+			const fl = ux6.flash > drawn, cx = x0 + w + 3, cy = y0 + 2;
+			if (fl) {
+				ctx.globalAlpha = reduceMotion ? 1 : 0.55 + 0.45 * Math.abs(Math.sin(drawn * 0.18));
+				ctx.strokeStyle = "#ffd21f"; ctx.lineWidth = 2; ctx.strokeRect(x0 - 1.5, y0 - 1.5, w + 3, h + 10);
+				ctx.fillStyle = "rgba(255, 210, 31, 0.35)"; ctx.fillRect(cx - 3, cy - 3, 15, 19);
+				ctx.globalAlpha = 1;
+				ux6.flashAt = drawn;
+			}
+			ctx.fillStyle = "#ffd21f"; ctx.fillRect(cx, cy, 9, 13);
+			ctx.strokeStyle = "rgba(7, 11, 9, 0.85)"; ctx.lineWidth = 1.5; ctx.strokeRect(cx, cy, 9, 13);
+			ux6.cardAt = drawn;
+		}
+	}
+	// A man with no name (a friendly's side) has no plate: when he is tired or booked, the same warnings on a small
+	// strip of their own over him. (x, y): just over his head.
+	function bareWarn (p, x, y) {
+		if (uxOff || !p.yellow && !(p.role !== "gk" && staOf(p) < TIRED_STA)) { return; }
+		const w = 30, x0 = Math.round(x - w / 2), y0 = Math.round(y - 12), s = clamp((staOf(p) - 0.25) / 0.75, 0, 1);
+		ctx.fillStyle = "rgba(10, 14, 20, 0.88)"; ctx.fillRect(x0, y0 - 2, w, 9);
+		ctx.fillStyle = "rgba(255, 255, 255, 0.24)"; ctx.fillRect(x0 + 5, y0, w - 8, 5);
+		ctx.fillStyle = staOf(p) < TIRED_STA ? "#ff5a4a" : s < 0.6 ? "#f2b52e" : "#5fe08f"; ctx.fillRect(x0 + 5, y0, (w - 8) * s, 5);
+		plateWarn(p, x0, y0, w, 0);
+	}

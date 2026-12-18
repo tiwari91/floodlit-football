@@ -1086,6 +1086,7 @@
 
 		// Your controlled player's name plate, above the marker.
 		if (isHuman && p.name) { drawPlate(p, X, Y - 40); }
+		if (isHuman && !p.name) { bareWarn(p, X, Y - 42); }   // (no plate: his warnings on their own, 45d)
 
 		if (isHuman && (charging || passCharge) && ball.owner === p) {
 			const [ ax, ay ] = chargeAim(p);
@@ -1167,6 +1168,7 @@
 		const s = clamp((staOf(p) - 0.25) / 0.75, 0, 1), sx = x0 + 5, sw = w - 8, sy = y0 + h;
 		ctx.fillStyle = "rgba(255, 255, 255, 0.24)"; ctx.fillRect(sx, sy, sw, 5);
 		ctx.fillStyle = staOf(p) < TIRED_STA ? "#ff5a4a" : s < 0.6 ? "#f2b52e" : "#5fe08f"; ctx.fillRect(sx, sy, sw * s, 5);
+		plateWarn(p, x0, y0, w, h);   // tired, booked (45d)
 		if ((charging || passCharge) && ball.owner === p) {
 			const power = chargeOf(charging ? chargeStart : passCharge.start), by = y0 - 10;
 			ctx.fillStyle = "rgba(10, 14, 20, 0.86)"; ctx.fillRect(x0, by - 2, w, 10);
