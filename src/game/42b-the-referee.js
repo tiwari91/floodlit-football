@@ -90,6 +90,8 @@
 		} else if (kind === "word") {   // a finger up in front of him (the forearm upright), the other hand on his hip
 			const w = reduceMotion ? 0 : Math.sin(u * 40) * 0.12;
 			armTo3(r, k, 1, O(1) * (0.15 + w), 1.4, 1.75); armTo3(r, k, 0, O(0) * 0.55, -0.15, 1.3);
+		} else if (kind === "calm") {   // backing off: both palms out in front of his chest, "calm down"
+			armTo3(r, k, 0, O(0) * 0.3, 1.25, 0.85); armTo3(r, k, 1, O(1) * 0.3, 1.25, 0.85);
 		}
 	}
 	// He turns to what he signals: the way play goes, the spot, the man he talks to.
@@ -175,4 +177,62 @@
 		cardShow = { p, kind: "word", red: false, t: 0, dur: 110 };
 		p.sorry = 60;
 		refSignal("word", { n: 110, x: p.x, y: p.y });
+	}
+
+	// Crowding the referee. After a penalty given or a red card, three or four of the side punished run at him and
+	// surround him, arms out ("what was that?"), while he backs away with his palms out. If a hot-head is among them
+	// (temperOf 80 or more) it goes on, and about one time in three the referee books the loudest one for dissent. Then
+	// they walk back to where the restart wants them (the spots the penalty or free kick set) and it is taken.
+	// A stoppage of its own (freezeKind "crowd", from update in 27), so the men really run there and back.
+	const CROWD_IN = 150, CROWD_BOOK = 110, CROWD_MAX = 330;
+	let refCrowdNow = null;   // { men: [ { p, x, y } ], c, ux, uy, n, loud, booked, rest }
+	function refCrowd (off, at, rnd = Math.random) {
+		if (refCrowdNow && !refCrowdOn()) { refCrowdNow = null; }   // one left over from a stoppage cut short
+		if (!refLive || bulkSim || tut || shoot || refCrowdNow || state !== "play" || !at || freezeKind === "stretcher" || freezeKind === "walk") { return null; }
+		const t = off.team, pool = outfield(t).filter(p => !isDown(p) && !(p.flare > 0) && p !== ball.owner).sort((a, b) => dist(a, at) - dist(b, at));
+		const men = pool.slice(0, N === 11 ? 3 + (frame % 2) : 2);
+		if (men.length < 2) { return null; }
+		// He backs away from the side they come from.
+		let mx = 0, my = 0;
+		for (const p of men) { mx += p.x - at.x; my += p.y - at.y; }
+		const ml = Math.hypot(mx, my) || 1;
+		const loud = men.reduce((a, p) => (temperOf(p) > temperOf(a) ? p : a));
+		refCrowdNow = { men: men.map(p => ({ p, x: p.x, y: p.y, moaned: false })), c: { x: at.x, y: at.y }, ux: -mx / ml, uy: -my / ml, n: 0, loud: temperOf(loud) >= 80 && rnd() < 0.35 ? loud : null, booked: null, rest: Math.max(freeze, 50) };
+		freeze = 1; freezeKind = "crowd";
+		refStats.crowd = (refStats.crowd || 0) + 1;
+		refSignal("calm", { n: CROWD_IN, x: at.x - refCrowdNow.ux * 60, y: at.y - refCrowdNow.uy * 60 });
+		return refCrowdNow;
+	}
+	// Where the referee is in it: backing off, a third of a unit a frame for the first two seconds.
+	const CRAT = { x: 0, y: 0 };   // (one object, reused: the drawing asks every frame)
+	function refCrowdAt (C = refCrowdNow) { const b = Math.min(C.n, 120) * 0.35; CRAT.x = clamp(C.c.x + C.ux * b, 30, FW - 30); CRAT.y = clamp(C.c.y + C.uy * b, 30, FH - 30); return CRAT; }
+	const refCrowdOn = () => (refCrowdNow && freeze > 0 && freezeKind === "crowd" ? refCrowdNow : null);
+	function stepRefCrowd () {
+		const C = refCrowdNow;
+		if (!C) { freeze = 0; return; }
+		C.n++;
+		const { x: ax, y: ay } = refCrowdAt(C), back = C.n >= CROWD_IN;
+		let home = 0;
+		for (let i = 0; i < C.men.length; i++) {
+			const m = C.men[i], p = m.p;
+			if (!players.includes(p)) { home++; continue; }
+			// A slot round him on their side: spread over a half circle, 34 out (a little more than the 26 they keep).
+			const base = Math.atan2(-C.uy, -C.ux), a = base + (i - (C.men.length - 1) / 2) * 0.75;
+			const tx = back ? m.x : ax + Math.cos(a) * 34, ty = back ? m.y : ay + Math.sin(a) * 34;
+			const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy), spd = BASE_SPD * (back ? 0.9 : clamp(d / 150, 1.1, 1.8));   // (a man further off sprints)
+			if (d <= spd) { p.x = tx; p.y = ty; p.vx = p.vy = 0; if (back) { home++; } }
+			else { p.vx = dx / d * spd; p.vy = dy / d * spd; p.x += p.vx; p.y += p.vy; }
+			const face = back && d > spd ? Math.atan2(dy, dx) : Math.atan2(ay - p.y, ax - p.x);
+			p.dir = turnToward(p.dir, face, 0.25);
+			if (!back && !m.moaned && d < 50) { m.moaned = true; p.moan = 70; }   // arms out at him (41)
+		}
+		if (C.n === CROWD_BOOK && C.loud && players.includes(C.loud)) { C.booked = refBook(C.loud, "dissent"); refStats.crowdBook = (refStats.crowdBook || 0) + 1; }
+		if (C.n === CROWD_BOOK && C.loud) { C.loud.moan = 70; }
+		if ((back && home === C.men.length) || C.n > CROWD_MAX) {
+			for (const m of C.men) { if (players.includes(m.p)) { m.p.x = m.x; m.p.y = m.y; m.p.vx = m.p.vy = 0; } }
+			refCrowdNow = null;
+			freeze = C.rest; freezeKind = "free";
+			return;
+		}
+		freeze = 1;
 	}

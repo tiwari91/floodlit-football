@@ -4,7 +4,7 @@
 	function commitFoul (off, vic, behind, how = {}) {   // how: { yellow, hurt } odds for a foul of another kind (a tug, a push)
 		if (state !== "play" || setPiece || tut || inHands(vic)) { return; }
 		if (shoot) { if (shoot.live) { sfx("whistle"); shootEnd(off.team === shoot.att ? "Foul by the attacker" : "Foul in the box: no goal, retaken next round"); } return; }
-		const t = vic.team;
+		const t = vic.team, at = { x: vic.x, y: vic.y };   // (at: where it happened, for the men who crowd the referee)
 		crowdReact("foul", off.team);
 		if (typeof refAdvantage === "function" && refAdvantage(off, vic, behind, how)) { return; }   // the referee plays on (42b)
 		// Cards, as the laws have them: reckless (mostly from behind) is a yellow, a second
@@ -62,7 +62,8 @@
 		}
 		$("announce").textContent = `${inBox ? "Penalty" : "Free kick"} to ${t === 0 ? "you" : opp.name}. ${extra}`;
 		if (card || hurt) { showFoulNote(extra, t); }
-		if (typeof flareUp === "function" && !serious) { flareUp(off, vic, behind, card); }   // sometimes it boils over
+		const crowded = !serious && (inBox || red) && typeof refCrowd === "function" && refCrowd(off, red ? { x: off.x, y: off.y } : at);   // they surround the referee (42b)
+		if (typeof flareUp === "function" && !serious && !crowded) { flareUp(off, vic, behind, card); }   // sometimes it boils over
 		updateSubsBtn();
 	}
 

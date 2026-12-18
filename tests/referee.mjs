@@ -185,6 +185,50 @@ const fing = await page.evaluate(() => {
 });
 check("the word on the rig: his right forearm upright in front of him, the finger above his shoulder", fing.up > 2 && fing.fore > 0.8 && fing.ahead > 4, JSON.stringify(fing));
 
+// R3 a penalty given: three or four of the side punished run at the referee and surround him; he backs away; a
+// hot-head among them gets booked for dissent; then they walk back to their places and the penalty is taken.
+const crowd = await page.evaluate(() => {
+	const F = window.__ff, out = {};
+	F.refLive = true;
+	const s = window.__refSetup(0), gx = F.attackX(0), sx = gx === F.FW ? 1 : -1;
+	s.car.x = gx - sx * 70; s.car.y = F.FH / 2 + 20; s.off.x = s.car.x - sx * 18; s.off.y = s.car.y; F.ball.x = s.car.x; F.ball.y = s.car.y;
+	const hot = F.outfield(1).filter(p => p !== s.off).sort((a, b) => Math.hypot(a.x - s.car.x, a.y - s.car.y) - Math.hypot(b.x - s.car.x, b.y - s.car.y))[0];
+	hot.temper = 92; const y0 = hot.yellow || 0, c0 = F.refStats.crowd || 0;
+	window.__fixed(0.3, () => F.commitFoul(s.off, s.car, false));   // 0.3: no card for the foul, and the referee loses patience
+	const C = F.refCrowdNow;
+	out.start = { kind: F.freezeKind, set: F.setPiece && F.setPiece.kind, men: C ? C.men.length : 0, team: C ? [ ...new Set(C.men.map(m => m.p.team)) ].join() : "", n: (F.refStats.crowd || 0) - c0, sig: F.refSig && F.refSig.kind };
+	const c = C && { ...C.c };
+	let close = 0, back = 0;
+	for (let i = 0; i < 148; i++) { F.step(1); if (C && i >= 90) { const at = F.refCrowdAt(C); close = Math.max(close, C.men.filter(m => Math.hypot(m.p.x - at.x, m.p.y - at.y) < 48).length); back = +Math.hypot(at.x - c.x, at.y - c.y).toFixed(0); } }
+	for (let i = 0; i < 400 && F.refCrowdNow; i++) { F.step(1); }
+	const home = C ? C.men.every(m => Math.hypot(m.p.x - m.x, m.p.y - m.y) < 1) : false;
+	const ev = F.matchLog.filter(e => e.kind === "yellow").pop();
+	out.mid = { close, back };
+	out.end = { done: !F.refCrowdNow, kind: F.freezeKind, freeze: F.freeze, set: F.setPiece && F.setPiece.kind, home, booked: (hot.yellow || 0) - y0, why: ev && ev.text, loud: C && C.loud === hot };
+	delete hot.temper;
+	// A red card: the same, round the referee where he shows it.
+	const t2 = F.players.filter(p => p.team === 1).length >= F.players.filter(p => p.team === 0).length ? 0 : 1;   // fouled by the side with more men left (a side is never taken below seven)
+	const s2 = window.__refSetup(t2, { deep: -0.1 }), c1 = F.refStats.crowd || 0;
+	s2.car.injured = true;   // (so nobody is hurt: a stretcher would wait first)
+	window.__fixed(0.01, () => F.commitFoul(s2.off, s2.car, true));   // from behind, 0.01: a straight red
+	s2.car.injured = false;
+	const C2 = F.refCrowdNow;
+	out.red = { sent: !F.players.includes(s2.off), n: (F.refStats.crowd || 0) - c1, team: C2 ? [ ...new Set(C2.men.map(m => m.p.team)) ].join() === String(1 - t2) : false };
+	for (let i = 0; i < 400 && F.refCrowdNow; i++) { F.step(1); }
+	F.refLive = false; F.calm();
+	return out;
+});
+check("a penalty: three or four of the side punished crowd the referee (a stoppage of its own), he signals calm", crowd.start.kind === "crowd" && crowd.start.set === "pen" && crowd.start.men >= 3 && crowd.start.men <= 4 && crowd.start.team === "1" && crowd.start.n === 1 && crowd.start.sig === "calm", JSON.stringify(crowd));
+check("they surround him as he backs away", crowd.mid.close >= 3 && crowd.mid.back > 25, JSON.stringify(crowd.mid));
+check("the hot-head is booked for dissent; then all walk back to their places and the penalty goes on", crowd.end.done && crowd.end.kind === "free" && crowd.end.freeze > 0 && crowd.end.set === "pen" && crowd.end.home && crowd.end.booked === 1 && /dissent/.test(crowd.end.why || "") && crowd.end.loud, JSON.stringify(crowd.end));
+check("a red card: they crowd him too", crowd.red.sent && crowd.red.n === 1 && crowd.red.team, JSON.stringify(crowd.red));
+const calm = await page.evaluate(() => {
+	const F = window.__ff, W = n => n.getWorldPosition(n.position.clone()), r = F.refProbe("calm", 0.5), inv = r.root.matrixWorld.clone().invert(), L = n => W(n).applyMatrix4(inv);
+	const ch = L(r.chest), hd = L(r.head);
+	return { ahead: [ 0, 1 ].map(k => +(L(r.ha[k]).x - ch.x).toFixed(1)), below: [ 0, 1 ].map(k => +(hd.y - L(r.ha[k]).y).toFixed(1)) };
+});
+check("backing off on the rig: both palms out in front of his chest", calm.ahead.every(v => v > 6) && calm.below.every(v => v > 2), JSON.stringify(calm));
+
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close(); server.stop();
 process.exit(done() ? 1 : 0);

@@ -49,7 +49,8 @@
 				// Jog right up to the booked/sent-off player and face him to show the card.
 				const dx = o.x - cs.p.x, dy = o.y - cs.p.y, d = Math.hypot(dx, dy) || 1;
 				tx = cs.p.x + dx / d * 24; ty = cs.p.y + dy / d * 24;
-			} else if (freeze > 0 && freezeKind === "kickoff") { tx = FW / 2 - 60; ty = FH / 2 + 90; }
+			} else if (refCrowdOn()) { const c = refCrowdAt(); tx = c.x; ty = c.y; }   // backing off from the men round him (42b)
+			else if (freeze > 0 && freezeKind === "kickoff") { tx = FW / 2 - 60; ty = FH / 2 + 90; }
 			tx = clamp(tx, 40, FW - 40); ty = clamp(ty, 30, FH - 30);
 			// Out of the players' way: he moves off anyone coming within 60, more the closer they are (from 26 he
 			// eased away too late and a man running alongside went straight through him: seen in play).

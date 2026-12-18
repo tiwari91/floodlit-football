@@ -381,6 +381,12 @@
 			stepLimbs();
 			return;
 		}
+		if (freeze > 0 && freezeKind === "crowd") {   // players crowding the referee (42b)
+			stepRefCrowd();
+			stepLimbs();
+			syncOwnedBall();
+			return;
+		}
 		if (freeze > 0 && freezeKind === "walk") {
 			stepWalk();
 			stepLimbs();
