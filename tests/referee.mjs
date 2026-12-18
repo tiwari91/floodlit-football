@@ -258,6 +258,26 @@ check("a penalty: the referee points to the spot, a firm straight arm (down to i
 check("a free kick: the whistle at his mouth and an arm up the way play goes; straight up for an indirect one", body.fk && body.fk.kind === "fk" && body.fk.way && body.ifk === "ifk" && body.rig.fk.mouth < 8 && body.rig.fk.up > 2 && body.rig.fk.ahead > 4 && body.rig.ifk.up > 4, JSON.stringify({ fk: body.fk, ifk: body.ifk, rig: body.rig.fk, irig: body.rig.ifk }));
 check("time: a look at his watch late in added time (wrist up, the other hand on it); at the whistle, arms crossed over his head", body.watch === "watch" && body.time === "time" && body.rig.watch.hands < 5 && body.rig.watch.ahead > 3 && body.rig.watch.low > 4 && body.rig.time.over.every(v => v > 3) && body.rig.time.crossed < 6, JSON.stringify({ watch: body.watch, time: body.time, w: body.rig.watch, t: body.rig.time }));
 
+// R5 added time: the fourth official holds up his board with the minutes; the side ahead whistles, the side behind cheers.
+const add = await page.evaluate(async () => {
+	const F = window.__ff, out = {}, sc = F.score.slice(), m = F.crowdMood, B = F.G3.subBoard;
+	F.calm();
+	const st = F.stall; F.startAdded(0); out.half = F.add3 && F.add3.n; F.stall = st;   // the half's added time goes on his board
+	F.score[0] = 2; F.score[1] = 0; m.home = m.away = 0;
+	F.addedBoard3D(1, 5);
+	const endA = F.homeSide === 0 ? "home" : "away", endB = endA === "home" ? "away" : "home";
+	out.lead = { r: F.addedReact, ahead: +m[endA].toFixed(2), behind: +m[endB].toFixed(2) };
+	await new Promise(r => setTimeout(r, 500));
+	out.board = { up: !!(B && B.mesh.visible), key: B && B.key };
+	F.score[0] = 1; F.score[1] = 1; m.home = m.away = 0;
+	F.addedBoard3D(1, 3);
+	out.level = { r: F.addedReact, home: m.home, away: m.away };
+	F.score[0] = sc[0]; F.score[1] = sc[1];
+	return out;
+});
+check("added time: the fourth official holds his board up with the minutes on it (each half)", add.half >= 1 && add.board.up && add.board.key === "add|5", JSON.stringify(add));
+check("the crowd: the side ahead whistles at the number, the side behind cheers it; level, nobody minds", add.lead.r.ahead === 0 && add.lead.r.behind === 1 && add.lead.ahead < -0.2 && add.lead.behind > 0.3 && add.level.r.ahead === -1 && add.level.home === 0 && add.level.away === 0, JSON.stringify(add));
+
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close(); server.stop();
 process.exit(done() ? 1 : 0);

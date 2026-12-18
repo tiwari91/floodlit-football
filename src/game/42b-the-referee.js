@@ -266,3 +266,46 @@
 		else if (state === "play" && freeze <= 0 && stall > 0 && stall < 5 && !refSigOn() && frame % 120 === 0) { refSignal("watch", { n: 60 }); }
 		refWas = state;
 	}
+
+	// The added time on the fourth official's board. The broadcast's board (45) always showed it; now he holds up his
+	// electronic board too (the substitution board, 45a), "+" in one window and the minutes in the other, for eight
+	// seconds. The crowd reacts to the number: the side ahead's fans whistle (and groan at a long one), the side
+	// behind's cheer it, louder the more minutes and in the second half. Sound, the stands and the board: no result changes.
+	const ADD_SHOW = 480;
+	let add3 = null;   // { n, until (frame), key (what the board's canvas shows) }
+	let addedReact = null;   // (for the tests) { h, n, ahead, behind, g }
+	function addedBoard3D (h, n) {
+		if (bulkSim || tut || shoot) { return; }
+		add3 = { n, until: frame + ADD_SHOW, key: `add|${n}` };
+		const ahead = score[0] === score[1] ? -1 : score[0] > score[1] ? 0 : 1, g = clamp(n / 4, 0.35, 1.25) * (h === 0 ? 0.55 : 1);
+		addedReact = { h, n, ahead, behind: ahead < 0 ? -1 : 1 - ahead, g };
+		if (ahead < 0) { return; }   // level: nobody minds
+		const endA = ahead === homeSide ? 0 : 1, endB = 1 - endA, m = crowdMood;
+		// The side ahead: whistles for the end of it, a groan at a long one.
+		fanJeer(endA, g);
+		if (endA === 0) { m.home = Math.min(m.home, -0.35 * g); if (n >= 4) { groan(); } } else { m.away = Math.min(m.away, -0.35 * g); if (n >= 4) { fanBoo(1, 0.6 * g); } }
+		// The side behind: a cheer, and a chant to push for one more.
+		if (endB === 0) { roar(0.3 + 0.25 * g); m.home = Math.max(m.home, 0.6 * g); } else { awayCornerCheer(); m.away = Math.max(m.away, 0.6 * g); }
+		if (typeof feelChant3D === "function" && feel) { feelChant3D(endB, "call", clamp(0.6 + 0.3 * g, 0, 1)); }
+	}
+	const addedUp3 = () => !!add3 && frame < add3.until && frame >= add3.until - ADD_SHOW - 2 && state !== "intro";
+	// Paints the board for the added time (when that is what it shows) and holds it up; true when it did.
+	function addedPaint3 (B) {
+		if (!addedUp3()) { return false; }
+		if (B.key !== add3.key) {
+			B.key = add3.key;
+			const g = B.cv.getContext && B.cv.getContext("2d");
+			if (g) {
+				const w = B.cv.width, h = B.cv.height;
+				g.fillStyle = "#020202"; g.fillRect(0, 0, w, h);
+				g.font = "800 84px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+				g.fillStyle = "#33ff4e"; g.fillText("+", w * 0.235, h / 2 + 4, w * 0.44); g.fillText(String(add3.n), w * 0.765, h / 2 + 4, w * 0.44);
+				g.fillStyle = "#000000"; g.fillRect(w * 0.47, 0, w * 0.06, h);   // the frame between the two windows
+				g.fillStyle = "rgba(0, 0, 0, 0.45)";   // the LEDs' grid
+				for (let x = 0; x < w; x += 4) { g.fillRect(x, 0, 1, h); }
+				for (let y = 0; y < h; y += 4) { g.fillRect(0, y, w, 1); }
+				B.tex.needsUpdate = true;
+			}
+		}
+		return true;
+	}

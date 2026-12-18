@@ -637,7 +637,7 @@
 		const q = fourth3, sw = endsSwapped(), bx = sw ? FW - ball.x : ball.x;
 		q.x = FW / 2 - 36; q.y = FH + 7;
 		q.dir = Math.atan2(ball.y - q.y, bx - q.x); q.idlePh += 0.02 * frameDt / 16.7;
-		const up = performance.now() < sub3.until || (typeof subWalks !== "undefined" && subWalks.length > 0);
+		const subUp = performance.now() < sub3.until || (typeof subWalks !== "undefined" && subWalks.length > 0), up = subUp || addedUp3();   // (or the added time: 42b)
 		if (up) { q.dir = -Math.PI / 2; }   // the board square to the pitch
 		const r = F.rigs[F.n];
 		pose3D(r, q, q.x, q.y, q.dir, 0, 0);
@@ -650,6 +650,7 @@
 		B.mesh.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 - 0.2 * 55 * Z3 / 2.44, (a.z + b.z) / 2);
 		B.mesh.rotation.set(0, 0, 0);
 		B.mesh.visible = true;
+		if (!subUp && addedPaint3(B)) { return; }   // the added time painted on it (42b)
 		const key = `${sub3.off}|${sub3.on}`;
 		if (B.key !== key) {
 			B.key = key;

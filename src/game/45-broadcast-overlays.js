@@ -55,6 +55,7 @@
 		const n = clamp(1 + Math.round(matchLog.filter(e => (h === 0 ? e.min <= 45 : e.min > 45)).length * 0.5), 1, 6);
 		stall = n * matchLen / 90; addedN = n;
 		board([ [ "Added time", "add", `+${n}` ] ], Math.max(4000, stall * 1000));
+		if (typeof addedBoard3D === "function") { addedBoard3D(h, n); }   // the fourth official holds it up, and the crowd reacts (42b)
 		if (!bulkSim) { $("announce").textContent = `${n} minute${n === 1 ? "" : "s"} added on.`; }
 	}
 	// The rest of the matchday, settled at kick-off so the ticker can show the goals as they go in.
