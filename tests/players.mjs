@@ -81,6 +81,24 @@ const pt = await page.evaluate(rig => {
 }, RIG);
 check("the scorer points at the man who set it up: an arm stretched out on his side", pt.setUp && pt.reach > 10 && pt.reach > pt.plainReach + 3 && Math.sign(pt.hand[2]) === Math.sign(pt.rel), JSON.stringify(pt));
 check("on his knees, a team-mate who reaches him bends over him (the pile)", pt.pile[1] < pt.upright[1] - 2 && pt.pile[0] > pt.upright[0] + 2, JSON.stringify(pt));
+// P4. The side that conceded: their captain claps, then arms out ("Come on!"); their keeper kicks at the grass, then
+// hands on his hips.
+const cn = await page.evaluate(rig => {
+	const F = window.__ff, M = new Function(`return ${rig}`)(), C = F.celebNow, out = {};
+	const capt = F.G3.fig.capt[1], gk = F.players.find(q => q.team === 1 && q.role === "gk");
+	C.fetched = true; capt.sulk = 0.5;
+	const at = (T, p) => { C.t = T; p.vx = p.vy = 0; return M(F.plProbeOn(p)); };
+	out.stand = M(F.plProbeOn(capt));
+	out.clap = at(140, capt); out.comeOn = at(240, capt); out.said = F.pl5.comeOn || 0;
+	out.gk0 = at(140, gk);
+	out.kick = at(182, gk); out.hips = at(240, gk);
+	C.t = 120;
+	return out;
+}, RIG);
+const gap = r => Math.abs(r.ha[0][2] - r.ha[1][2]);
+check("their captain claps his hands in front of him, then throws his arms out: \"Come on!\"", gap(cn.clap) < 7 && cn.clap.ha.every(h => h[0] > 2) && gap(cn.comeOn) > gap(cn.stand) + 6 && cn.said >= 1, JSON.stringify({ clap: cn.clap.ha, on: cn.comeOn.ha, st: cn.stand.ha, said: cn.said }));
+check("their keeper swings a boot through at the grass", cn.kick.an[1][0] > cn.gk0.an[1][0] + 4, JSON.stringify({ k: cn.kick.an, s: cn.gk0.an }));
+check("then stands, hands on his hips", cn.hips.ha.every(h => Math.abs(h[1] - cn.hips.hips[1]) < 4 && Math.abs(h[0]) < 5), JSON.stringify({ ha: cn.hips.ha, hips: cn.hips.hips }));
 await page.evaluate(() => { const F = window.__ff; for (let i = 0; i < 900 && F.state === "goal"; i++) { F.step(1); } });
 
 // None of the drawing changes a match: the same seed, the same match (score, ball, log), with it on or left out. A

@@ -33021,6 +33021,7 @@ function blockTry3 (p, dir, m) {
 				if (T === 60) { pl5.point++; }
 			}
 		}
+		concedePose3(r, p, C);
 		const h = C.hero;
 		const pile = Math.max(clamp(h.kneel || 0, 0, 1), C.mood === "wild" || (C.style === 1 && C.kneelAt >= 0 && T - C.kneelAt < 200) ? 0.7 : 0);   // (after a knee slide, or a late winner: they pile on)
 		if (p !== h && p.team === h.team && pile > 0.4 && (p.hug || 0) > 0.2) {
@@ -33028,6 +33029,41 @@ function blockTry3 (p, dir, m) {
 			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.75, w); r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.25, w);   // bent right over him
 			r.hips.position.y -= 1.6 * w;
 			for (let i = 0; i < 2; i++) { r.kn[i].rotation.z -= 0.45 * w; r.hip[i].rotation.z += 0.35 * w; }
+		}
+	}
+	// The side that conceded (they already trudge back heads down, 27): their captain claps his hands and then throws
+	// his arms out, "Come on!", to lift them; their keeper, the ball fetched, kicks at the grass and stands, hands on
+	// his hips. Not after a consolation (nobody minds much) or a late, costly one (they are down on their knees).
+	const CAPT_AT = 110, CAPT_N = 165, GK_AT = 150, GK_N = 125;   // (both over before the replay cuts in, 44, at 280)
+	function concedePose3 (r, p, C) {
+		const lost = 1 - lastScorer;
+		if (p.team !== lost || C.mood === "muted" || (C.slump && C.slump.has(p))) { return; }
+		const T = C.t;
+		const capt = G3.fig && G3.fig.capt ? G3.fig.capt[lost] : null;
+		if (p === capt && p.role !== "gk" && T >= CAPT_AT && T < CAPT_AT + CAPT_N) {
+			const u = (T - CAPT_AT) / CAPT_N, w = plEnv(u, 0.08, 0.1), clapping = u < 0.5;
+			r.spine.rotation.z += 0.28 * (p.sulk || 0) * w; r.neck.rotation.z += 0.75 * (p.sulk || 0) * w;   // his head up again
+			if (clapping) { clap3(r, w * plEnv(u / 0.5, 0.1, 0.15), frame * 0.35); }
+			else {
+				const k = w * plEnv((u - 0.5) / 0.5, 0.12, 0.2), beat = reduceMotion ? 0 : 0.12 * Math.sin(frame * 0.22);
+				for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.6 + beat, k); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 1.25, k); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.6, k); }
+				r.spine.rotation.z += 0.1 * k; r.neck.rotation.z += 0.2 * k;
+				if (!C.comeOn) { C.comeOn = true; pl5.comeOn = (pl5.comeOn || 0) + 1; burst(p.x, p.y, "Come on!"); }
+			}
+		}
+		if (p.role === "gk" && C.fetched && T >= GK_AT && T < GK_AT + GK_N) {
+			const u = (T - GK_AT) / GK_N, still = clamp((1.3 - Math.hypot(p.vx || 0, p.vy || 0)) / 0.8, 0, 1);
+			if (u < 0.3) {   // the kick at the grass: the right leg drawn back, then swung through hard
+				const k = u / 0.3, sw = reduceMotion ? 0.5 : k < 0.45 ? -smooth3(k / 0.45) : -1 + 2.2 * smooth3((k - 0.45) / 0.55), w = still * plEnv(k, 0.15, 0.25);
+				r.hip[1].rotation.z = lerp3(r.hip[1].rotation.z, 0.75 * sw, w); r.kn[1].rotation.z = lerp3(r.kn[1].rotation.z, sw < 0 ? 1.1 * sw : -0.15, w);
+				r.kn[0].rotation.z -= 0.25 * w; r.hips.position.y -= 0.6 * w; r.spine.rotation.z -= 0.15 * w;
+				for (let i = 0; i < 2; i++) { r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.6, w); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.4, w); }
+				if (k > 0.6 && !C.gkKick) { C.gkKick = true; pl5.gkKick = (pl5.gkKick || 0) + 1; }
+			} else {   // then hands on his hips, head down
+				const w = plEnv((u - 0.3) / 0.7, 0.12, 0.2);
+				for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, -0.25, w); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.75, w); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 1.6, w); r.sh[i].rotation.y = lerp3(r.sh[i].rotation.y, -OUT3(i) * 0.5, w); }
+				r.neck.rotation.z -= 0.45 * w;
+			}
 		}
 	}
 	const plU = (at, n) => (at === undefined || replayOn() ? -1 : (frame - at) / n);
