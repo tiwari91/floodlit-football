@@ -388,6 +388,7 @@
 			syncOwnedBall();
 			return;
 		}
+		if (freeze > 0 && typeof wasteTick === "function") { wasteTick(); }   // the side ahead taking its time late on (45e)
 		if (freeze > 0 && freezeKind === "walk") {
 			stepWalk();
 			stepLimbs();

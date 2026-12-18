@@ -31,10 +31,10 @@
 		};
 		// A walk if it's close, a jog if it isn't; nobody takes more than about two and a half seconds.
 		const far = Math.hypot(w.x - w.p.x, w.y - w.p.y);
-		const there = go(w.p, w.x, w.y, BASE_SPD * clamp(0.75 + far / 250, 0.75, 1.5));
+		const there = go(w.p, w.x, w.y, BASE_SPD * clamp(0.75 + far / 250, 0.75, 1.5) * (w.slow || 1));   // (slow: taking his time late on, 45e)
 		for (const m of w.movers) { if (players.includes(m.q)) { go(m.q, m.x, m.y, BASE_SPD * 1.05); } }
 		for (const q of players) { if (q !== w.p && !w.movers.some(m => m.q === q)) { q.vx *= 0.8; q.vy *= 0.8; } }
-		if (there || w.n > 150) {
+		if (there || w.n > 150 / (w.slow || 1)) {
 			w.p.x = w.x; w.p.y = w.y; w.p.vx = w.p.vy = 0; w.p.dir = w.dir;
 			for (const m of w.movers) { m.q.x = m.x; m.q.y = m.y; m.q.vx = m.q.vy = 0; }
 			ball.owner = w.p;

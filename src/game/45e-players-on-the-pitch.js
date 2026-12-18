@@ -5,7 +5,8 @@
 	   match always, in the test mode only when a check asks (as refLive, 42b). A simulated match (bulkSim) never
 	   reaches any of it. */
 	let plOff = false;
-	const pl5 = { miss: 0, big: 0, clap: 0, celeb: [], point: 0 };   // counted for the tests
+	let plLive = !/[?&]test\b/.test(location.search);
+	const pl5 = { miss: 0, big: 0, clap: 0, celeb: [], point: 0, waste: [ 0, 0 ], watch: 0, wasteBook: 0, wasted: 0, addMore: 0 };   // counted for the tests
 	// What a man's own ways hang on: his hidden seed name where he has one (main's seedOf, 04), not the name shown.
 	const plSeed = p => String((p && (p.seedName || (typeof seedOf === "function" ? seedOf(p) : null) || p.name)) || "");
 	const PL_MISS_N = 110, PL_BIG_N = 300, PL_CLAP_N = 90;
@@ -161,4 +162,48 @@
 		const uc = plU(p.plClap, PL_CLAP_N);
 		if (uc >= 0 && uc < 1) { clap3(r, plEnv(uc, 0.12, 0.2), frame * 0.3); r.neck.rotation.z += 0.12 * plEnv(uc, 0.12, 0.2); }
 		if (state === "goal") { celebPose3(r, p); }
+	}
+
+	// Time-wasting late on. In the last ten minutes the side ahead takes its time over its throw-ins, goal kicks and free
+	// kicks: the man walks slowly to the ball and stands over it, and the clock runs while he does (the clock stops for a
+	// restart otherwise, 27). Longer each time. At the second and third the referee taps his watch at him ("Hurry up");
+	// if it goes on he books the man (an outfield one: a keeper here is not booked, 42b's refBook) for time-wasting, and a
+	// little goes on the added time: the card counts towards the board (45), or, once it is up, half a minute more.
+	// Both sides alike, yours too. Only with plLive (it changes how long the side behind has to play).
+	const WASTE = { sp: null, on: false, extra: 0, added: false, n: [ 0, 0 ], booked: [ false, false ] };   // (n, booked: this match)
+	const wasteOn = t => plLive && !bulkSim && !tut && !shoot && halfDone && minuteNow() >= 80 && score[t] > score[1 - t];
+	function wasteClock (k) {
+		if (stall > 0) { stall = Math.max(0, stall - k / 60); } else { timeLeft = Math.max(0, timeLeft - k / 60); }
+		pl5.wasted += k;
+	}
+	function wasteReset () { WASTE.sp = null; WASTE.on = false; WASTE.extra = 0; WASTE.n[0] = WASTE.n[1] = 0; WASTE.booked[0] = WASTE.booked[1] = false; }
+	// Each frame play is stopped (update, 27).
+	function wasteTick () {
+		const sp = setPiece, W = WASTE;
+		if (!halfDone && (W.n[0] || W.n[1])) { wasteReset(); }   // a new match
+		if (!sp || (sp.kind !== "throw" && sp.kind !== "goalkick" && sp.kind !== "free")) { return; }
+		if (W.sp !== sp) {
+			W.sp = sp; W.on = wasteOn(sp.team); W.extra = 0; W.added = false;
+			if (!W.on) { return; }
+			const t = sp.team, n = ++W.n[t], p = sp.taker;
+			pl5.waste[t]++;
+			W.extra = 40 + 20 * Math.min(n, 3);
+			if (restartWalk && restartWalk.p === p) { restartWalk.slow = 0.5; }
+			if ((n === 2 || n === 3) && !W.booked[t]) {
+				refSignal("watch", { n: 90, after: 20 }); pl5.watch++;
+				if (typeof officials3 !== "undefined") { burst(officials3[0].x, officials3[0].y, "Hurry up"); }
+			} else if (n >= 4 && !W.booked[t]) {
+				if (p && p.role !== "gk" && players.includes(p)) {
+					W.booked[t] = true;
+					refBook(p, "time-wasting"); pl5.wasteBook++;
+					if (stall > 0) { stall += 0.5 * matchLen / 90; pl5.addMore++; }
+				} else { refSignal("watch", { n: 90, after: 20 }); pl5.watch++; }   // (the keeper: a tap of the watch; the next outfield man is booked)
+			}
+		}
+		if (!W.on) { return; }
+		if (freezeKind === "walk" && restartWalk && restartWalk.slow) { wasteClock(1 - restartWalk.slow); }
+		else if (freezeKind === "free" && W.extra > 0) {
+			if (!W.added) { W.added = true; freeze += W.extra; }
+			W.extra--; wasteClock(1);
+		}
 	}

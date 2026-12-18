@@ -101,6 +101,35 @@ check("their keeper swings a boot through at the grass", cn.kick.an[1][0] > cn.g
 check("then stands, hands on his hips", cn.hips.ha.every(h => Math.abs(h[1] - cn.hips.hips[1]) < 4 && Math.abs(h[0]) < 5), JSON.stringify({ ha: cn.hips.ha, hips: cn.hips.hips }));
 await page.evaluate(() => { const F = window.__ff; for (let i = 0; i < 900 && F.state === "goal"; i++) { F.step(1); } });
 
+// P5. Time-wasting late on: off in the test mode until a check turns it on. On: in the last ten minutes the side
+// ahead takes longer over each restart and the clock runs meanwhile; level, or earlier, nothing; the second and third
+// time the referee taps his watch; the fourth (an outfield man) is booked for time-wasting.
+const tw = await page.evaluate(() => {
+	const F = window.__ff, out = { live0: F.plLive };
+	const run = (fn, t) => {   // a restart for side t, played until the ball is live: frames stopped, clock used
+		F.calm(); fn(t); const tl = F.timeLeft; let n = 0;
+		while (F.state === "play" && F.freeze > 0 && n < 2000) { F.step(1); n++; }
+		const used = +(tl - F.timeLeft).toFixed(2); F.calm(); return { n, used };
+	};
+	const thr = t => F.throwTest(t, F.FW * 0.5, true), fk = t => F.fkTest(t, F.FW * 0.45, F.FH * 0.4), gkk = t => F.goalKickTest(t);
+	F.halfDone = true; F.timeLeft = F.matchLen * 0.08; F.score[0] = 1; F.score[1] = 0; F.wasteReset();
+	out.off = run(thr, 0);
+	F.plLive = true;
+	out.level = (() => { F.score[0] = 0; const r = run(thr, 0); F.score[0] = 1; return r; })();
+	out.behind = run(thr, 1);
+	const sig = () => F.refSig && F.refSig.kind;
+	const y0 = F.matchLog.filter(e => e.kind === "yellow").length;
+	out.w1 = run(thr, 0); out.w2 = run(fk, 0); out.sig2 = F.pl5.watch; out.w3 = run(gkk, 0); out.w4 = run(thr, 0);
+	out.book = F.matchLog.filter(e => e.kind === "yellow").slice(y0).map(e => e.text);
+	out.early = (() => { F.timeLeft = F.matchLen * 0.5; const r = run(thr, 0); F.timeLeft = F.matchLen * 0.08; return r; })();
+	F.plLive = false; F.score[0] = F.score[1] = 0; F.halfDone = false; F.wasteReset();
+	return out;
+});
+check("time-wasting is off in the test mode until a check turns it on", tw.live0 === false && tw.off.used === 0, JSON.stringify(tw));
+check("late on, a goal up: the restart takes longer and the clock runs while he takes his time", tw.w1.n > tw.level.n + 30 && tw.w1.used > 0.5 && tw.level.used === 0 && tw.behind.used === 0, JSON.stringify(tw));
+check("the second and third time the referee taps his watch; the fourth man is booked for time-wasting", tw.sig2 >= 1 && tw.book.length === 1 && /time-wasting/.test(tw.book[0]), JSON.stringify(tw));
+check("not before the last ten minutes", tw.early.used === 0, JSON.stringify(tw.early));
+
 // None of the drawing changes a match: the same seed, the same match (score, ball, log), with it on or left out. A
 // held clock and a seeded Math.random (as crowd.mjs does); the match runs on autopilot.
 const SEEDED = s0 => {
