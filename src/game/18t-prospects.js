@@ -158,6 +158,7 @@
 	// for any of them, or no room in the squad, there is no tip (looked at again if that changes).
 	function prospectTip (c = league && league.club) {
 		if (!c || !windowOpen()) { return null; }
+		if (assistMode === "off") { return null; }   // you turned the assistant off: no tips either (the user's call, 12-18)
 		const key = tipWindow(), t = league.prospectTip;
 		if (t && t.key === key && !t.none) { return t; }
 		const pick = c.budget >= 0 ? prospectList(c).find(x => x.ask <= c.budget + 1e-9 && tipRoom(c, x)) : null;

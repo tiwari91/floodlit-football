@@ -62,8 +62,11 @@ check("Scout the prospects spends a report on the unseen one and then shows his 
 await page.evaluate(() => { const q = window.__ff.league.club.market.find(p => p.name === "Q. Unseen"); delete q.scouted; window.__ff.league.club.scoutLeft = 2; window.__ff.setMkTab("prospects"); });
 if (shot) { const box = await page.$("#mkTabs"); await box.scrollIntoViewIfNeeded(); await page.evaluate(() => document.getElementById("mkTabs").scrollIntoView({ block: "start" })); await page.screenshot({ path: `${shot}/prospects-view.png` }); }
 
-// Y2: the assistant's tip, once a window.
+// Y2: the assistant's tip, once a window (only with the assistant on: here on contracts, so it signs nobody itself).
 await seed();
+const offTip = await page.evaluate(() => { const F = window.__ff, L = F.league; F.setAssist("off"); L.prospectTip = null; F.setMkTab("all"); const box = document.getElementById("prospectTip"); return { tip: L.prospectTip, hidden: !box || box.hidden }; });
+check("with the assistant off there is no tip", !offTip.tip && offTip.hidden, JSON.stringify(offTip));
+await page.evaluate(() => window.__ff.setAssist("contracts"));
 const tip1 = await page.evaluate(() => {
 	const F = window.__ff, L = F.league, c = L.club;
 	L.prospectTip = null; c.market.find(p => p.name === "P. Scouted").ask = 50;   // too dear: the tip goes to the unseen one

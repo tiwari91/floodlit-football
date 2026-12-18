@@ -556,11 +556,14 @@
 			G3.tifo = { cloth, rest: Float32Array.from(pa.array), t: 0, up: false };
 		}
 	}
+	const homeTifoDay = () => typeof bigMatch !== "function" || !!bigMatch();
 	// The tifo is up while the kick-off sweep runs, rippling as the fans under it move; then pulled away in a second and a half.
 	function animateTifo3D (k) {
 		const tf = G3.tifo;
 		if (!tf) { return; }
-		const up = (G3.shot === "tifo" || G3.shot === "intro") && !reduceMotion;
+		// Only for a big match (37d: a derby, a final, a title decider), as the far stand's tifo: an ordinary
+		// Saturday has no tifo, so the ones you see mean something.
+		const up = (G3.shot === "tifo" || G3.shot === "intro") && !reduceMotion && homeTifoDay();
 		if (up) { tf.t = 1.5; } else if (tf.t > 0) { tf.t -= k; }
 		tf.cloth.visible = tf.t > 0;
 		if (!tf.cloth.visible) { return; }
@@ -731,7 +734,7 @@
 			if (freeze > 0 && freezeKind === "kickoff" && T >= 0 && T < 1) {
 				// First, where the home end holds up a tifo, a low shot from the pitch looking straight at it, easing in;
 				// then the sweep round the ground over the rest of the wait.
-				const TT = G3.tifo ? 0.4 : 0;
+				const TT = G3.tifo && homeTifoDay() ? 0.4 : 0;
 				if (T < TT) {
 					const u = smooth3(T / TT);
 					out.kind = "tifo";
