@@ -472,7 +472,7 @@
 		crowd.ant = (crowd.ant || 0) + (antTarget - (crowd.ant || 0)) * 0.04;
 		const up = Math.max(0, crowd.ant), worry = Math.max(0, -crowd.ant);
 		const nerve = lateNerves() * (1 - heat);   // a hush between the chances late in a close game
-		const quiet = (1 - 0.4 * nerve) * (state === "half" ? 0.5 : 1) * (isDerby() ? 1.35 : 1) * (crowdHush > 0 ? 0.35 : 1) * (0.25 + 0.75 * (0.7 * fansIn(0) + 0.3 * fansIn(1)));   // (fans gone home: a quieter ground)   // a derby is the loudest night of the season
+		const quiet = (1 - 0.4 * nerve) * (state === "half" ? 0.5 : 1) * (isDerby() ? 1.35 : 1) * (crowdHush > 0 ? 0.35 : 1) * (0.25 + 0.75 * (0.7 * fansIn(0) + 0.3 * fansIn(1))) * (typeof crowdGateLoud === "function" ? crowdGateLoud() : 1);   // (and as loud as the ground is full, 37d)   // (fans gone home: a quieter ground)   // a derby is the loudest night of the season
 		crowd.rumble.g.gain.setTargetAtTime(live ? (0.045 + 0.08 * heat + 0.03 * worry + 0.035 * nerve) * breathe * quiet : 0, t, 0.4);
 		crowd.vox.g.gain.setTargetAtTime(live ? (0.022 + 0.085 * heat + 0.03 * up) * (1 - 0.3 * worry) * breathe * quiet : 0, t, 0.35);
 		crowd.air.g.gain.setTargetAtTime(live ? (0.004 + 0.01 * heat + 0.006 * up) * quiet : 0, t, 0.5);

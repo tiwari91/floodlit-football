@@ -1,7 +1,7 @@
 // Run: node tests/crowd.mjs   (the crowd: chants and noise by the match's moments, your changes as the fans see them,
 // banners and tifos, the away end, and how full and loud the ground is by the size of the match; and none of it
 // changes a match: the same seed gives the same score with all of it on or off)
-import { launch, serve, tally, loaded, kickedOff, hostNoise, OUT } from "./_env.mjs";
+import { launch, serve, tally, loaded, kickedOff, hostNoise, OUT, drawRate } from "./_env.mjs";
 const server = serve(8887), URL = server.url;
 process.on("exit", () => server.stop());
 const { check, done } = tally();
@@ -224,6 +224,33 @@ const ag = await page.evaluate(async () => {
 check("their goal: the away end sings on its own, said on the mood line", ag.away.includes("awayParty") && ag.away.includes("awaySing") && /Only the away end/.test(ag.line) && ag.gainAway > 0.5 && ag.chantA > 0.3, JSON.stringify(ag));
 check("a home goal: the away end hushed (a fifth as loud) and down in its seats", ag.home.includes("awayQuiet") && ag.hush === 0.2 && ag.down && ag.uAway <= -0.44, JSON.stringify(ag));
 check("then the home end sings \"You're not singing any more\"", ag.after.includes("notSinging") && /not singing any more/.test(ag.line2), JSON.stringify(ag));
+
+// C5. How full and loud: the gate from the club's size, the visitors, the competition and the stakes; a big match is a
+// sell-out. A small match: a part-empty ground (fewer fans in 3D) and a quieter crowd; a derby: full and loud. Shown
+// on the line-ups card at kick-off.
+const gt = await page.evaluate(async () => {
+	const F = window.__ff, wait = ms => new Promise(r => setTimeout(r, ms)), out = {};
+	F.bigMatchTest = null; F.gateTest = undefined; out.plain = F.gateTest;
+	F.gateTest = 0.35; await wait(1500); out.small = { fans: F.G3.crowd.count, loud: +F.crowdGateLoud().toFixed(2), chant: +F.crowdChantGain(0).toFixed(2), gate: F.gateTest };
+	F.showLineups(); out.card = document.querySelector(".bc-venue").textContent;
+	F.gateTest = undefined; F.bigMatchTest = "derby"; await wait(1500); out.derby = { fans: F.G3.crowd.count, loud: +F.crowdGateLoud().toFixed(2), gate: F.gateTest };
+	F.showLineups(); out.card2 = document.querySelector(".bc-venue").textContent;
+	return out;
+});
+check("an ordinary league match: a gate from the ground's size, some way short of full or full", gt.plain.cap >= 10000 && gt.plain.cap <= 64000 && gt.plain.n === Math.round(gt.plain.share * gt.plain.cap / 10) * 10 && gt.plain.share >= 0.3, JSON.stringify(gt.plain));
+check("a derby: a sell-out, a full 3D ground, at full voice", gt.derby.gate.full && gt.derby.gate.why === "derby" && gt.derby.loud === 1 && gt.derby.fans > gt.small.fans * 1.6, JSON.stringify(gt));
+check("a small match: a part-empty ground and a quieter crowd (its songs too)", gt.small.loud < 0.7 && gt.small.chant === gt.small.loud, JSON.stringify(gt.small));
+check("the gate on the line-ups card", /Attendance [\d,]+/.test(gt.card) && /Sell-out · [\d,]+/.test(gt.card2), `${gt.card} | ${gt.card2}`);
+// The frame rate on a big-match full ground, banners up, on High (the tifo up as well).
+const gfxWas = await page.evaluate(async () => { const F = window.__ff, was = F.gfxLevel; F.setGfx("high"); await new Promise(r => setTimeout(r, 2500)); F.tifoTest = true; F.crowdMood.home = 1; return was; });
+const fps = await drawRate(page, { ok: m => !m.starved });
+await page.evaluate(() => { window.__ff.tifoTest = null; });
+console.log(`${await page.evaluate(() => window.__ff.gfxLevel)} (was ${gfxWas}), a derby, full ground: ${JSON.stringify(fps)} (${await page.evaluate(() => window.__ff.G3.crowd.count)} fans, ${await page.evaluate(() => window.__ff.G3.banners.n)} banners)`);
+const fpsSmall = await drawRate(page, { ok: m => !m.starved, before: () => page.evaluate(async () => { const F = window.__ff; F.bigMatchTest = null; F.gateTest = 0.35; await new Promise(r => setTimeout(r, 1500)); }) });
+console.log(`High, a small match, part-empty ground: ${JSON.stringify(fpsSmall)} (${await page.evaluate(() => window.__ff.G3.crowd.count)} fans)`);
+await page.evaluate(async was => { window.__ff.setGfx(was); await new Promise(r => setTimeout(r, 1500)); }, gfxWas);
+check("the frame rate holds on a full ground (High)", fps.starved || fps.fps >= 40, JSON.stringify(fps));
+await page.evaluate(() => { const F = window.__ff; F.bigMatchTest = undefined; F.gateTest = undefined; });
 
 // None of it changes a match: the same seed, the same match (score, ball, log), with all of it on or left out. A held
 // clock and a seeded Math.random (as matchstats does); the match runs on autopilot with your captain changed, a near

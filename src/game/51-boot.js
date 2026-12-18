@@ -164,8 +164,8 @@
 
 	// The crowd at its moments (37d): the ooooh, the build-up, whistles at the referee, your changes; a switch to leave it all out.
 	if (window.__ff) {
-		Object.assign(window.__ff, { crowdMoment, crowd4Tick, resetCrowd4, crowdAtSub, crowdOvation, crowdFav, crowdGoodGame, crowd4Excite, logEvent, C4, REF_WORDS, buildStadium3D, BAN3, BAN3_U, crowdChantGain, crowd4AwayDown });
-		Object.defineProperties(window.__ff, { c4: { get: () => c4 }, crowd4Off: { get: () => crowd4Off, set: v => { crowd4Off = !!v; } }, bigMatchTest: { get: () => bigMatch(), set: v => { bigMatchOverride = v; if (c4) { c4.big = undefined; } } }, tifoTest: { get: () => G3.bigTifo, set: v => { if (c4) { c4.tifoForce = v; } } }, soundTest: { get: () => soundOn, set: v => { soundOn = !!v; } } });
+		Object.assign(window.__ff, { crowdMoment, crowd4Tick, resetCrowd4, crowdAtSub, crowdOvation, crowdFav, crowdGoodGame, crowd4Excite, logEvent, C4, REF_WORDS, buildStadium3D, BAN3, BAN3_U, crowdChantGain, crowd4AwayDown, crowdGate, crowdGateLoud, crowdGateLine, showLineups });
+		Object.defineProperties(window.__ff, { c4: { get: () => c4 }, crowd4Off: { get: () => crowd4Off, set: v => { crowd4Off = !!v; } }, bigMatchTest: { get: () => bigMatch(), set: v => { bigMatchOverride = v; if (c4) { c4.big = undefined; c4.gate = null; } } }, tifoTest: { get: () => G3.bigTifo, set: v => { if (c4) { c4.tifoForce = v; } } }, gateTest: { get: () => crowdGate(), set: v => { gateOverride = v; if (c4) { c4.gate = null; } } }, soundTest: { get: () => soundOn, set: v => { soundOn = !!v; } } });
 	}
 
 	const hot = window.claude && window.claude.hot;

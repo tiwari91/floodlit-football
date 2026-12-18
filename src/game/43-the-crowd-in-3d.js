@@ -364,7 +364,7 @@
 		const rnd = () => (h = (h * 48271) % 2147483647) / 2147483647, rnd2 = () => (h2 = (h2 * 48271) % 2147483647) / 2147483647;   // (what they wear from its own sequence, so who sits where stays as it was)
 		const night = !(cond && cond.ko === "day");
 		const lists = { full: [], lite: [], near: [], hi: [], nearHi: [] };
-		const fill = clamp(gs.fill * GQ.fill, 0.2, 1), terrace = gs.seats === "terrace";   // on a bare terrace they stand
+		const fill = clamp((typeof crowdGateFill === "function" ? crowdGateFill() : gs.fill) * GQ.fill, 0.2, 1), terrace = gs.seats === "terrace";   // on a bare terrace they stand
 		const endRows = [ [], [] ];
 		// The directors' box: the seat nearest the halfway line in the first row above the dugouts is the owner's (45c),
 		// left free of a fan so his own figure can sit in it.

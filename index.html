@@ -19839,7 +19839,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		crowd.ant = (crowd.ant || 0) + (antTarget - (crowd.ant || 0)) * 0.04;
 		const up = Math.max(0, crowd.ant), worry = Math.max(0, -crowd.ant);
 		const nerve = lateNerves() * (1 - heat);   // a hush between the chances late in a close game
-		const quiet = (1 - 0.4 * nerve) * (state === "half" ? 0.5 : 1) * (isDerby() ? 1.35 : 1) * (crowdHush > 0 ? 0.35 : 1) * (0.25 + 0.75 * (0.7 * fansIn(0) + 0.3 * fansIn(1)));   // (fans gone home: a quieter ground)   // a derby is the loudest night of the season
+		const quiet = (1 - 0.4 * nerve) * (state === "half" ? 0.5 : 1) * (isDerby() ? 1.35 : 1) * (crowdHush > 0 ? 0.35 : 1) * (0.25 + 0.75 * (0.7 * fansIn(0) + 0.3 * fansIn(1))) * (typeof crowdGateLoud === "function" ? crowdGateLoud() : 1);   // (and as loud as the ground is full, 37d)   // (fans gone home: a quieter ground)   // a derby is the loudest night of the season
 		crowd.rumble.g.gain.setTargetAtTime(live ? (0.045 + 0.08 * heat + 0.03 * worry + 0.035 * nerve) * breathe * quiet : 0, t, 0.4);
 		crowd.vox.g.gain.setTargetAtTime(live ? (0.022 + 0.085 * heat + 0.03 * up) * (1 - 0.3 * worry) * breathe * quiet : 0, t, 0.35);
 		crowd.air.g.gain.setTargetAtTime(live ? (0.004 + 0.01 * heat + 0.006 * up) * quiet : 0, t, 0.5);
@@ -21000,14 +21000,16 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	   a big "ooooh" round the ground for a near miss; a swell that rises as the home side carries the ball into the
 	   final third and on into the box; whistles at the referee for a decision against the home side (a card, a
 	   penalty to the visitors, an offside flag, a goal taken away by VAR); and "You don't know what you're doing"
-	   from your own fans when you take off a favourite, or a man having a good game, while level or behind.
+	   from your own fans when you take off a favourite, or a man having a good game, while level or behind. Further
+	   down: cheers, boos and standing ovations for changes; the away fans' block and its songs; a big match (derby,
+	   final, title decider); and the gate, how full and loud the ground is.
 	   All of it is sound, the mood line under the score and the 3D fans: nothing here touches the match. Its own
 	   random numbers (c4rnd) are used for its sounds, so the game's own sequence, which the match draws on, is the
 	   same with all this on or off (the crowd test checks it: the same seed gives the same score). */
 	const C4 = { OOH_GAP: 60 * 5, BUILD_GAP: 60 * 10, REF_GAP: 60 * 9, SUB_GAP: 60 * 8 };
 	let c4 = null, crowd4Off = false;   // crowd4Off: a test switch (the same match with all of this left out)
 	function resetCrowd4 () {
-		c4 = { log: [], oohAt: -1e9, buildAt: -1e9, buildStage: 0, build: 0, refAt: -1e9, seenLog: 0, seenOff: [ 0, 0 ], subAt: -1e9, angry: 0, verdict: null, ovation: null, big: undefined, tifoForce: null, score: null, due: [], awayHush: -1e9 };
+		c4 = { log: [], oohAt: -1e9, buildAt: -1e9, buildStage: 0, build: 0, refAt: -1e9, seenLog: 0, seenOff: [ 0, 0 ], subAt: -1e9, angry: 0, verdict: null, ovation: null, big: undefined, tifoForce: null, score: null, due: [], awayHush: -1e9, gate: null };
 		if (typeof tally === "object" && tally && tally.offsides) { c4.seenOff = tally.offsides.slice(); }
 	}
 	resetCrowd4();
@@ -21086,7 +21088,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	function crowd4Tick () {
 		if (!c4) { return; }
 		if (matchLog.length < c4.seenLog) { c4.seenLog = 0; }
-		if (!c4Live() || !score) { c4.seenLog = matchLog.length; if (tally && tally.offsides) { c4.seenOff = tally.offsides.slice(); } return; }
+		const off = tally && tally.offsides, homeOff = off ? off[homeSide] : 0;
+		if (!c4Live() || !score) { c4.seenLog = matchLog.length; if (off) { c4.seenOff[0] = off[0]; c4.seenOff[1] = off[1]; } return; }
 		crowd4Goals();
 		const st = buildStage4();
 		if (st === 0) { c4.buildStage = 0; } else if (st > c4.buildStage) {
@@ -21105,9 +21108,9 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			else if (e.kind === "var" && e.team === homeSide) { why = "var"; }
 		}
 		c4.seenLog = matchLog.length;
-		if (tally && tally.offsides) {
-			if (tally.offsides[homeSide] > c4.seenOff[homeSide]) { why = why || "offside"; }
-			c4.seenOff = tally.offsides.slice();
+		if (off) {
+			if (homeOff > c4.seenOff[homeSide]) { why = why || "offside"; }
+			c4.seenOff[0] = off[0]; c4.seenOff[1] = off[1];   // (copied in place: this runs every step)
 		}
 		if (why && frame - c4.refAt > C4.REF_GAP) {
 			c4.refAt = frame; c4.angry = 60 * 3; c4Note("ref", { why, snd: c4Sound() });
@@ -21119,8 +21122,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	// For the 3D stands (43): how far up they come for the moment, 0 to 1 (an attack building, anger at the referee).
 	const crowd4Excite = () => (c4 && !crowd4Off ? Math.max(c4.build, c4.angry > 0 ? 0.7 : 0, c4.ovation && c4.ovation.home && frame < c4.ovation.until ? 0.85 : 0) : 0);
 
-	// Your change, as your own fans see it. A crowd favourite: the captain, a lad from the academy in the first team,
-	// the club's top scorer this season (four or more), or a man whose name they sang today. Taking off a favourite,
+	// Your change, as your own fans see it. A crowd favourite: the captain, a lad from the academy (in the first team,
+	// or with five games this season), the club's top scorer this season (four or more), or a man whose name they sang today. Taking off a favourite,
 	// or a man having a good game (scored, or rated 7.2 or more by the stands), while level or behind and before the
 	// last few minutes: "You don't know what you're doing" from your end.
 	function crowdFav (key) {
@@ -21247,8 +21250,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		return big;
 	}
 	const BIG_WORDS = { derby: "Derby day", final: "Cup final", title: "Title decider" };
-	// What the 3D stands are built for (40 rebuilds the stadium when it changes): the size of the match.
-	const crowdBuildKey = () => `${bigMatch() || ""}`;
+	// What the 3D stands are built for (40 rebuilds the stadium when it changes): the size of the match, how full.
+	const crowdBuildKey = () => `${bigMatch() || ""}${crowdGate().share.toFixed(2)}`;
 
 	/* The away end: a small, loud block of the visitors' fans in their colours, in the corner of the end behind the
 	   right-hand goal (43b, awayBlockPlan; the whole end for a final on a neutral ground). Their goal: they go wild and
@@ -21281,9 +21284,11 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				}
 			}
 		}
-		for (const d of c4.due) { d.n--; }
+		if (!c4.due.length) { return; }
+		let ready = false;
+		for (const d of c4.due) { d.n--; if (d.n <= 0) { ready = true; } }
+		if (!ready) { return; }
 		const now = c4.due.filter(d => d.n <= 0);
-		if (!now.length) { return; }
 		c4.due = c4.due.filter(d => d.n > 0);
 		for (const d of now) {
 			if (d.kind === "awayParty") {
@@ -21300,6 +21305,45 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	const crowdChantGain = end => (c4 && !crowd4Off && end === 1 && frame < c4.awayHush ? 0.2 : 1) * c4Loud();
 	// The away fans held down in 3D while hushed (43).
 	const crowd4AwayDown = () => !!c4 && !crowd4Off && frame < c4.awayHush;
+
+	/* How many come: the share of the ground filled, from the home club's size (36, the ground's own fill), the
+	   visitors (a big club brings more), the competition (a friendly draws far fewer; a continental night, a knockout
+	   round more; an international) and the stakes (late in the season, a side near the top or the bottom draws more;
+	   a mid-table game with nothing on it, fewer). A big match (a derby, a final, a title decider) is a sell-out.
+	   The ground holds about 12,000 (a small club's), 30,000 or 55,000 (a big club's). The 3D stands are filled to the
+	   share (43), and the crowd's noise and songs are as loud as it is full (37, 37d). Nothing in the match itself
+	   changes: home advantage stays as it was. gateTest (a test hook) sets the share. */
+	const GATE_CAP = { small: 12000, mid: 30000, big: 55000 };
+	let gateOverride;
+	function crowdGate () {
+		if (c4 && c4.gate && gateOverride === undefined) { return c4.gate; }
+		const lm = mode === "league" ? leagueMatch : null, host = lm && typeof hostOf === "function" ? hostOf(lm) : YOU;
+		const vis = lm ? (lm.home || lm.neutral ? TEAMS[lm.opp] : YOU) || {} : opp || {};
+		const base = clamp(0.42 + ((host && host.str) || 3) * 0.11, 0.45, 1), size = ((host && host.str) || 3) <= 1.6 ? "small" : ((host && host.str) || 3) < 3.9 ? "mid" : "big";
+		const big = bigMatch();
+		let share = base + 0.05 * (((vis && vis.str) || 3) - 3), why = "";
+		if (!lm) { share *= 0.6; why = "friendly"; }
+		else if (lm.cont) { share += /Group/.test(lm.label || "") ? 0.08 : 0.15; }
+		else if (lm.intl) { share += lm.intl.fr ? -0.1 : 0.1; }
+		else if (league && Array.isArray(league.fixtures) && league.fixtures.length - league.round <= 6 && typeof standings === "function") {
+			const rows = standings(), n = rows.length, at = id => rows.findIndex(r => r.id === id), me = at(0), them = at(lm.opp), near = i => i >= 0 && (i < 3 || i >= n - 3);
+			if (near(me) || near(them)) { share += 0.08; why = "stakes"; } else if (me > 5 && them > 5) { share -= 0.08; why = "nothing on it"; }
+		}
+		if (big) { share = 1; why = big; }
+		if (gateOverride !== undefined) { share = gateOverride; }
+		share = clamp(share, 0.3, 1);
+		const h = [ ...String((host && (host.ground || host.name)) || "ground") ].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 2147483647, 13);
+		const cap = Math.round(GATE_CAP[size] * (0.85 + 0.3 * ((h % 1000) / 1000)) / 100) * 100;
+		const g = { share, cap, n: Math.round(share * cap / 10) * 10, full: share >= 0.98, size, why, big };
+		if (c4 && gateOverride === undefined) { c4.gate = g; }
+		return g;
+	}
+	// The 3D stands' fill (43) and how loud the crowd is for its size: a full ground at full voice, a third-full one
+	// at about two thirds of it.
+	const crowdGateFill = () => crowdGate().share;
+	function crowdGateLoud () { const s = crowdGate().share; return 0.5 + 0.5 * s; }
+	// For the line-ups card (45): the crowd.
+	const crowdGateLine = () => { const g = crowdGate(); return g.full ? `Sell-out · ${g.n.toLocaleString("en-GB")}` : `Attendance ${g.n.toLocaleString("en-GB")}`; };
 	/* ---------- camera ---------- */
 	let camX = 0, camY = 0;
 	// Like the TV cutting to the touchline: before kick-off, at the breaks and once a
@@ -28333,7 +28377,7 @@ function blockTry3 (p, dir, m) {
 		const rnd = () => (h = (h * 48271) % 2147483647) / 2147483647, rnd2 = () => (h2 = (h2 * 48271) % 2147483647) / 2147483647;   // (what they wear from its own sequence, so who sits where stays as it was)
 		const night = !(cond && cond.ko === "day");
 		const lists = { full: [], lite: [], near: [], hi: [], nearHi: [] };
-		const fill = clamp(gs.fill * GQ.fill, 0.2, 1), terrace = gs.seats === "terrace";   // on a bare terrace they stand
+		const fill = clamp((typeof crowdGateFill === "function" ? crowdGateFill() : gs.fill) * GQ.fill, 0.2, 1), terrace = gs.seats === "terrace";   // on a bare terrace they stand
 		const endRows = [ [], [] ];
 		// The directors' box: the seat nearest the halfway line in the first row above the dugouts is the owner's (45c),
 		// left free of a fan so his own figure can sit in it.
@@ -30613,7 +30657,7 @@ function blockTry3 (p, dir, m) {
 		box.replaceChildren();
 		const gr = mode === "league" || mode === "friendly" ? matchGround() : "";
 		if (leagueMatch && (leagueMatch.cont || leagueMatch.intl) && leagueMatch.label) { box.append(el("div", "bc-comp", leagueMatch.label)); }   // a cup night: the competition and the round, as the broadcast puts it
-		if (gr) { box.append(el("div", "bc-venue", leagueMatch && leagueMatch.neutral ? `${gr} · neutral ground` : gr)); }
+		if (gr) { box.append(el("div", "bc-venue", `${leagueMatch && leagueMatch.neutral ? `${gr} · neutral ground` : gr}${typeof crowdGateLine === "function" ? ` · ${crowdGateLine()}` : ""}`)); }   // (the crowd, 37d)
 		for (const t of [ 0, 1 ]) {
 			const col = el("div", "bc-col");
 			col.style.setProperty("--kit", (KITS[t] || KITS[0]).outfield);
@@ -32780,8 +32824,8 @@ function blockTry3 (p, dir, m) {
 
 	// The crowd at its moments (37d): the ooooh, the build-up, whistles at the referee, your changes; a switch to leave it all out.
 	if (window.__ff) {
-		Object.assign(window.__ff, { crowdMoment, crowd4Tick, resetCrowd4, crowdAtSub, crowdOvation, crowdFav, crowdGoodGame, crowd4Excite, logEvent, C4, REF_WORDS, buildStadium3D, BAN3, BAN3_U, crowdChantGain, crowd4AwayDown });
-		Object.defineProperties(window.__ff, { c4: { get: () => c4 }, crowd4Off: { get: () => crowd4Off, set: v => { crowd4Off = !!v; } }, bigMatchTest: { get: () => bigMatch(), set: v => { bigMatchOverride = v; if (c4) { c4.big = undefined; } } }, tifoTest: { get: () => G3.bigTifo, set: v => { if (c4) { c4.tifoForce = v; } } }, soundTest: { get: () => soundOn, set: v => { soundOn = !!v; } } });
+		Object.assign(window.__ff, { crowdMoment, crowd4Tick, resetCrowd4, crowdAtSub, crowdOvation, crowdFav, crowdGoodGame, crowd4Excite, logEvent, C4, REF_WORDS, buildStadium3D, BAN3, BAN3_U, crowdChantGain, crowd4AwayDown, crowdGate, crowdGateLoud, crowdGateLine, showLineups });
+		Object.defineProperties(window.__ff, { c4: { get: () => c4 }, crowd4Off: { get: () => crowd4Off, set: v => { crowd4Off = !!v; } }, bigMatchTest: { get: () => bigMatch(), set: v => { bigMatchOverride = v; if (c4) { c4.big = undefined; c4.gate = null; } } }, tifoTest: { get: () => G3.bigTifo, set: v => { if (c4) { c4.tifoForce = v; } } }, gateTest: { get: () => crowdGate(), set: v => { gateOverride = v; if (c4) { c4.gate = null; } } }, soundTest: { get: () => soundOn, set: v => { soundOn = !!v; } } });
 	}
 
 	const hot = window.claude && window.claude.hot;
