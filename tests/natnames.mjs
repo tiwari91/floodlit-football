@@ -1,5 +1,5 @@
 // Run: node tests/natnames.mjs   Names fit the country (04a): a Spaniard is not "G. Nyland".
-// 1. The same luck gives the same game as before the names changed (the build of ed32352, read from git): the
+// 1. The same luck gives the same game as before the names changed (the build of 4ed6a45, main before the names, read from git): the
 //    same squads, ratings, ages, traits, tempers and looks, the same live match (score and every event, with each
 //    name read back to the old one it stands for), the same season simulated after it and the same next season.
 //    Only the names differ. (Skipped, with a note, where git or that commit is not to hand.)
@@ -24,7 +24,7 @@ const SEEDED = s0 => {
 	let fake = 0; performance.now = () => (fake += 0.01); Date.now = () => 1.7e12 + Math.floor(fake += 0.01);
 	const t = setInterval(() => { if (window.__ff) { window.__ff.hold = true; window.requestAnimationFrame = () => 0; clearInterval(t); } }, 5);
 };
-const BASE = "ed32352";
+const BASE = "4ed6a45";
 let oldHtml = null;
 try { oldHtml = execFileSync("git", [ "show", `${BASE}:index.html` ], { cwd: root, maxBuffer: 64 * 1024 * 1024 }).toString(); } catch (e) { oldHtml = null; }
 
