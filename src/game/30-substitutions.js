@@ -104,6 +104,14 @@
 	// or play is stopped. Changes are made only then, as in a real match: the board goes up at the next stoppage.
 	const ballDead = () => !!(deadBall || setPiece || restartWalk || freeze > 0 || goalTimer > 0);
 	let subQueue = [];
+	// A change by one side makes the other look at its bench: at the next stoppage (the ball in play in between) that
+	// side's next window comes forward a little and a man a little less tired will do (benchCall). The computer
+	// answers yours; under autopilot yours answers the computer's, so the bench calls stay the same both ways.
+	let subNudge = [ null, null ];
+	function nudgeBench (t) {
+		subNudge[t] = { at: frame, live: false };
+		if (t === 1 && typeof rivalTalk3 === "function") { rivalTalk3(1); }   // their manager has a word with his assistant (45a)
+	}
 	let subWinAt = [];   // the frame each side last used one of its windows   // your changes asked for while the ball was in play: made at the next stoppage
 	const subsFree = () => subsLeft - subQueue.length;
 	function askSub (off, on) {
@@ -137,7 +145,7 @@
 		p.injured = false; p.yellow = 0; p.sqi = null;
 		p.sta = clamp(fitOf(pl) / 100, 0.5, 1); p.nudged = false; p.endure = endureOf(pl);
 		if (typeof ensureTraitP === "function") { ensureTraitP(p, pl); }
-		if (!extra) { subsLeft--; }
+		if (!extra) { subsLeft--; if (!quiet) { nudgeBench(1); } }
 		if (!quiet) {
 			burst(p.x, p.y, "Sub on");
 			caption(extra ? "Concussion substitute" : "Substitution", "sub", pl.name, `On for ${out} · ${minuteNow()}'`, 0);
@@ -154,7 +162,8 @@
 	// fresh man in the same position. Your side gets the same
 	// bench calls while the computer plays it for you (autopilot), so neither side has fresher legs.
 	function cpuSubCheck () {
-		if (tut || shoot || mode === "tutorial" || state !== "play" || !ballDead()) { return; }
+		if (tut || shoot || mode === "tutorial" || state !== "play") { return; }
+		if (!ballDead()) { for (const n of subNudge) { if (n) { n.live = true; } } return; }   // play has gone on since the other side's change
 		flushSubs();
 		benchCall(1);
 		if (autoPilot) { benchCall(0); }
@@ -163,12 +172,16 @@
 		const left = t === 1 ? cpuSubs : subsLeft;
 		if (left <= 0) { return; }
 		const f = 1 - timeLeft / Math.max(1, matchLen), wins = [ 0.58, 0.7, 0.8 ], w = subWin[t];
-		if (w >= wins.length || f < wins[w]) { return; }
+		const nudge = subNudge[t] && subNudge[t].live ? subNudge[t] : null;
+		if (nudge) { subNudge[t] = null; }   // one look, at this stoppage
+		const soon = nudge && f >= 0.5 ? 0.12 : 0;   // answering the other side's change: the window comes forward (second half only)
+		if (w >= wins.length || f < wins[w] - soon) { return; }
 		if (frame - (subWinAt[t] ?? -1e9) < 600) { return; }   // one window a stoppage: the next waits a while
-		const lim = [ 0.74, 0.68, 0.64 ][w];
+		const lim = [ 0.74, 0.68, 0.64 ][w] + (soon ? 0.06 : 0);
+		const cands = outfield(t).filter(p => ball.owner !== p && !(setPiece && setPiece.taker === p) && !(deadBall && deadBall.taker === p) && !(restartWalk && restartWalk.p === p) && (p.injured || staOf(p) < lim)).sort((a, b) => (b.injured ? 1 : 0) - (a.injured ? 1 : 0) || staOf(a) - staOf(b));
+		if (f < wins[w] && !cands.length) { return; }   // brought forward but nobody needs it: the window keeps
 		subWin[t] = w + 1;
 		subWinAt[t] = frame;
-		const cands = outfield(t).filter(p => ball.owner !== p && !(setPiece && setPiece.taker === p) && !(deadBall && deadBall.taker === p) && !(restartWalk && restartWalk.p === p) && (p.injured || staOf(p) < lim)).sort((a, b) => (b.injured ? 1 : 0) - (a.injured ? 1 : 0) || staOf(a) - staOf(b));
 		// Like for like: a tired defender makes way for a defender (an extra forward for a side behind only propped up the weaker side).
 		for (const p of cands.slice(0, Math.min(left, w + 1 === 3 ? 1 : 2))) {
 			if (t === 1) { cpuSub(p, p.role, p.injured ? "injured" : "tired"); continue; }
@@ -181,7 +194,7 @@
 		p.name = np.name; p.pid = np.id; p.attr = ratingsOf(np);
 		p.sta = 1; p.injured = false; p.yellow = 0; p.nudged = false;
 		if (typeof ensureTraitP === "function") { ensureTraitP(p, np); }
-		if (!extra) { cpuSubs--; }
+		if (!extra) { cpuSubs--; nudgeBench(0); }
 		logEvent(1, "sub", `${np.name} on for ${was || "a tired man"}`);
 		caption("Substitution", "sub", np.name, `${opp.short} · off: ${was || "?"} (${why})`, 1);
 		subBoard(1, p);

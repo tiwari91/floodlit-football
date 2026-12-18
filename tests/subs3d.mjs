@@ -216,6 +216,47 @@ check("a near miss for them: the bench (coach too) holds its head; the other ben
 check("a card against them: their bench is up protesting; an ordinary foul, no", bm.card === "protest" && bm.foul === "", JSON.stringify(bm));
 check("behind in the last quarter: the unused subs look glum, not the coach, not the side ahead, not earlier", bm.late[0] === "glum" && bm.late[1] === "glum" && bm.late[2] === "" && bm.late[3] === "" && bm.mid === "", JSON.stringify(bm.late));
 check("on the rig: hands on heads sitting; up with arms out in front protesting; glum slumped forward, head down", bm.head.a.every(a => a.hy > -2 && Math.abs(a.hx) < 5) && bm.protest.a.every(a => a.hx > 4) && bm.protest.hip > bm.sit.hip + 4 && bm.glum.lean > bm.sit.lean + 8 && bm.glum.headY < bm.sit.headY, JSON.stringify({ s: bm.sit, h: bm.head, p: bm.protest, g: bm.glum }));
+// The other manager reacts: your change sends him to his assistant for a word, and his side tends to answer with a
+// change of its own at the next stoppage (its next window brought forward). Under autopilot yours answers theirs.
+const rv = await page.evaluate(() => {
+	const F = window.__ff, out = {};
+	const live = () => !F.deadBall && !F.setPiece && !F.restartWalk && F.freeze <= 0 && F.goalTimer <= 0;
+	const tire = t => { for (const p of F.players) { if (p.team === t && p.role !== "gk") { p.sta = 0.7; } } };
+	const settle = () => { for (let i = 0; i < 900 && F.subWalks.length; i++) { F.step(1); } };
+	const playOn = () => { F.calm(); for (let i = 0; i < 45; i++) { if (!live()) { F.calm(); } F.step(1); } };
+	const stop = t => { F.fkTest(t, F.FW * 0.5, F.FH * 0.5); for (let i = 0; i < 40; i++) { F.step(1); } };
+	F.calm(); settle(); F.subsLeft = 5; F.timeLeft = F.matchLen * 0.47;   // the 48th minute: before the computer's first window (0.58)
+	F.subNudge[0] = null; F.subNudge[1] = null;
+	// No change of yours: a stoppage with tired men, and the computer waits for its window.
+	tire(1); playOn(); const c0 = F.cpuSubs; stop(0); out.before = c0 - F.cpuSubs; settle();
+	// Your change: their manager goes to his assistant; at the next stoppage (play in between) they answer.
+	const off = F.players.find(p => p.team === 0 && p.role === "def"); F.makeSub(off, F.subPool()[0]);
+	out.talk = F.staff3[1].g; out.nudged = !!F.subNudge[1]; settle();
+	tire(1); playOn(); out.livened = !!(F.subNudge[1] && F.subNudge[1].live);
+	const c1 = F.cpuSubs; stop(0); out.answer = c1 - F.cpuSubs; out.cleared = F.subNudge[1] === null; settle();
+	// Nobody tired enough: the nudge passes and the window is kept.
+	F.timeLeft = F.matchLen * 0.4; const w0 = F.cpuSubs;
+	F.nudgeBench(1); F.subNudge[1].live = true; for (const p of F.players) { p.sta = 1; } stop(0); out.fresh = w0 - F.cpuSubs; settle();
+	// Fairness: under autopilot, the computer's change makes your bench answer the same way.
+	F.timeLeft = F.matchLen * 0.47; F.subNudge[0] = null;
+	const was = F.autoPilot; F.autoPilot = true;
+	const s0 = F.subsLeft; F.cpuSub(F.players.find(p => p.team === 1 && p.role === "mid"), "mid", "tired"); settle();
+	tire(0); playOn(); stop(1); out.mine = s0 - F.subsLeft; settle();
+	F.autoPilot = was;
+	return out;
+});
+check("without a change of yours the computer waits for its window", rv.before === 0, JSON.stringify(rv));
+check("your change: the other manager goes for a word with his assistant", rv.talk === "talk" && rv.nudged, JSON.stringify(rv));
+check("and his side answers with a change at the next stoppage (play in between)", rv.livened && rv.answer >= 1 && rv.cleared, JSON.stringify(rv));
+check("in the first half, or with nobody tired, no answer", rv.fresh === 0, JSON.stringify(rv));
+check("under autopilot your bench answers the computer's change the same way", rv.mine >= 1, JSON.stringify(rv));
+// The word with the assistant on the rig: a hand up by his mouth, leaning in.
+const tk = await page.evaluate(() => {
+	const F = window.__ff, W = n => n.getWorldPosition(n.position.clone()), r = F.staffProbe("talk", { ph: 0.2 }), inv = r.root.matrixWorld.clone().invert(), L = n => W(n).applyMatrix4(inv);
+	const hp = L(r.hips), nk = L(r.neck);
+	return { mouth: +L(r.ha[1]).distanceTo(L(r.head)).toFixed(1), lean: +(Math.atan2(nk.x - hp.x, nk.y - hp.y) * 57.3).toFixed(0) };
+});
+check("the word: a hand up by his face, leaning in", tk.mouth < 8 && tk.lean > 3, JSON.stringify(tk));
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close(); server.stop();
 process.exit(done() ? 1 : 0);

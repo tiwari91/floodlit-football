@@ -36,7 +36,7 @@
 		if (typeof stopTunnelWalk === "function") { stopTunnelWalk(); }
 		if (typeof resetRedWalkers === "function") { resetRedWalkers(); }
 		matchLog = []; matchGoals = []; matchGoalsOpp = [];
-		liftAt = -99999; subsLeft = SUBS_MAX; cpuSubs = SUBS_MAX; subQueue = []; subWinAt = []; subLog = []; cameOn = []; wentOff = []; subPick = {}; genericBench = null; subWin = [ 0, 0 ]; matchSta = {};
+		liftAt = -99999; subsLeft = SUBS_MAX; cpuSubs = SUBS_MAX; subQueue = []; subWinAt = []; subNudge = [ null, null ]; subLog = []; cameOn = []; wentOff = []; subPick = {}; genericBench = null; subWin = [ 0, 0 ]; matchSta = {};
 		updateSubsBtn();
 		possFrames = [ 0, 0 ];
 		tally = newTally(); cornerAt = [ -9999, -9999 ];

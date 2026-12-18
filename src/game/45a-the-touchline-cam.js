@@ -270,6 +270,14 @@
 		if (sf && sf.bm && performance.now() < sf.bm.until) { return sf.bm.k; }
 		return i < 3 && score[t] < score[1 - t] && 1 - timeLeft / Math.max(1, matchLen) >= 0.75 ? "glum" : "";
 	}
+	// The other side has made a change: the manager walks over to his assistant (the coach, at the end of the bench)
+	// for a word, hand by his mouth, and the coach gets up to listen. Drawing only; the bench's answer is benchCall (30).
+	const TALK_MS3 = 3400;
+	function rivalTalk3 (t) {
+		if ((t !== 0 && t !== 1) || bulkSim) { return; }
+		const sf = staff3[t], now = performance.now();
+		sf.talk = now + TALK_MS3; sf.g = "talk"; sf.t = now + TALK_MS3; sf.nextPoint = now + TALK_MS3 + 4000;
+	}
 	// Where a side's dugout is, along the near touchline, in the simulation's own x (the 3D world swaps ends
 	// after half-time; the dugouts stay put).
 	function benchSimX (t) {
@@ -683,6 +691,7 @@
 			r.sh[j].rotation.set(O(j) * 0.15, 0, 1.5 + b); r.el[j].rotation.z = 0.05; r.neck.rotation.z = 0.05;
 		}
 		else if (g === "shake") { r.sh[1].rotation.z = 0.85; r.sh[1].rotation.x = O(1) * 0.1; r.el[1].rotation.z = 0.25; r.sh[0].rotation.z = 0.1; r.sh[0].rotation.x = O(0) * 0.12; r.el[0].rotation.z = 0.3; }   // his hand out to shake a man's
+		else if (g === "talk") { r.sh[1].rotation.set(O(1) * 0.35, 0, 2.2); r.el[1].rotation.z = 2.4; r.sh[0].rotation.set(-O(0) * 0.3, O(0) * 0.4, -0.6); r.el[0].rotation.z = 0.8; r.spine.rotation.z = -0.15; r.neck.rotation.z = -0.05; }   // a hand up by his mouth, leaning in to a word with his assistant
 		else if (g === "point") { r.sh[1].rotation.z = 1.5; r.sh[1].rotation.x = O(1) * 0.15; r.el[1].rotation.z = 0.05; r.sh[0].rotation.z = 0.1; r.sh[0].rotation.x = O(0) * 0.12; r.el[0].rotation.z = 0.6; }   // pointing out to the pitch
 		else { for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = -0.6; r.sh[i].rotation.x = -O(i) * 0.3; r.el[i].rotation.z = 0.8; r.sh[i].rotation.y = O(i) * 0.4; } }   // hands behind his back
 	}
@@ -711,6 +720,7 @@
 		// The bench's mood over the top (benchMood3): the same hands on heads and arms out as the manager's own.
 		if (mood === "head") { for (let k = 0; k < 2; k++) { r.sh[k].rotation.set(OUT3(k) * 0.8, 0, 2.3); r.el[k].rotation.z = 1.9; } r.neck.rotation.z = 0.25; r.head.rotation.y = 0; }
 		else if (mood === "protest") { const c = rm ? 0 : Math.sin(ph * 5 + i) * 0.15; for (let k = 0; k < 2; k++) { r.sh[k].rotation.set(OUT3(k) * 0.75, 0, 0.55 + c); r.el[k].rotation.z = 0.7; } r.neck.rotation.z = 0.15; r.spine.rotation.z = 0.05; }
+		else if (mood === "listen") { for (let k = 0; k < 2; k++) { r.sh[k].rotation.set(OUT3(k) * 0.12, 0, 0.1); r.el[k].rotation.z = 0.25; } r.neck.rotation.z = -0.1; r.head.rotation.y = 0; }   // the coach up, arms down, listening
 		else if (mood === "glum" && st < 0.3) { r.spine.rotation.z = -0.42; r.neck.rotation.z = -0.4; r.head.rotation.y = 0; }
 	}
 	function staff3D (WX) {
@@ -738,14 +748,15 @@
 				m.kneel = slide ? Math.min(1, (m.kneel || 0) + 0.12 * dt) : Math.max(0, (m.kneel || 0) - 0.05 * dt);
 				m.celebA = run || slide ? 1 : Math.max(0, (m.celebA || 0) - 0.02 * dt);
 			} else {
-				const tx = cx + clamp((bx - cx) * 0.06, -dw * 0.3, dw * 0.3), d = tx - m.x, far = Math.abs(d) > dw * 0.6;
+				const talk = now < (sf.talk || 0), coachX = cx + 1.5 * Math.min(26, dw / 5);   // (a word with his assistant: over to the coach's end of the bench)
+				const tx = talk ? coachX : cx + clamp((bx - cx) * 0.06, -dw * 0.3, dw * 0.3), d = tx - m.x, far = Math.abs(d) > dw * 0.6;
 				m.vx += ((Math.abs(d) > 6 ? Math.sign(d) * Math.min(far ? 1.6 : 0.9, Math.abs(d) / 25) : 0) - m.vx) * Math.min(1, 0.06 * dt);   // jogs back sheepishly after a run
-				m.x += m.vx * dt; m.y += (FH + 13 - m.y) * Math.min(1, 0.06 * dt);
+				m.x += m.vx * dt; m.y += ((talk ? FH + 19 : FH + 13) - m.y) * Math.min(1, 0.06 * dt);
 				m.kneel = Math.max(0, (m.kneel || 0) - 0.05 * dt); m.celebA = Math.max(0, (m.celebA || 0) - 0.05 * dt);
 			}
 			m.runAmt += (Math.min(1, Math.abs(m.vx) / 2.6) - m.runAmt) * Math.min(1, 0.1 * dt);
 			m.stride += Math.PI * 2 * (0.95 + 0.5 * Math.abs(m.vx)) / 60 * clamp(Math.abs(m.vx) / 0.4, 0, 1) * dt; m.idlePh += 0.028 * dt;
-			m.dir = sf.sprint && Math.abs(m.vx) > 0.4 ? (m.vx > 0 ? 0 : Math.PI) : sf.g === "instruct" ? -Math.PI / 2 : sf.g === "shake" && sf.faceTo ? Math.atan2(sf.faceTo.y - m.y, sf.faceTo.x - m.x) : Math.atan2(by - m.y, bx - m.x);   // (instructing: square to the pitch, as is the man beside him)
+			m.dir = sf.sprint && Math.abs(m.vx) > 0.4 ? (m.vx > 0 ? 0 : Math.PI) : sf.g === "instruct" ? -Math.PI / 2 : sf.g === "talk" && Math.abs(m.vx) < 0.4 ? Math.atan2(FH + F_SIDE3 + 5 - m.y, cx + 1.5 * Math.min(26, dw / 5) - m.x) : sf.g === "shake" && sf.faceTo ? Math.atan2(sf.faceTo.y - m.y, sf.faceTo.x - m.x) : Math.atan2(by - m.y, bx - m.x);   // (instructing: square to the pitch, as is the man beside him)
 			if (F.n < MAXF3) {
 				const r = F.rigs[F.n];
 				pose3D(r, m, m.x, m.y, m.dir, 0, 0);
@@ -795,7 +806,7 @@
 					commitFigure3D(r, sf.look[i + 1], staffKit(t, i === 3 ? "coach" : "sub"), null); return;
 				}
 				q.idlePh += 0.028 * dt;
-				const mood = benchMood3(t, i), myUp = mood === "protest" || (upAmt && now > sf.up - 4200 + [ 0, 260, 120, 480 ][i]) ? 1 : 0;   // (each one up a moment apart, not as one; up to protest)
+				const mood = i === 3 && now < (sf.talk || 0) ? "listen" : benchMood3(t, i), myUp = mood === "protest" || mood === "listen" || (upAmt && now > sf.up - 4200 + [ 0, 260, 120, 480 ][i]) ? 1 : 0;   // (each one up a moment apart, not as one; up to protest)
 				q.st = (q.st || 0) + (myUp - (q.st || 0)) * Math.min(1, (myUp ? [ 0.12, 0.09, 0.14, 0.07 ][i] : 0.04) * dt);
 				const st = q.st, ph = rm ? 0 : q.idlePh;
 				pose3D(r, q, q.x, q.y - 6 * (1 - st), -Math.PI / 2 + [ -0.25, 0.15, -0.05, 0.3 ][i] * st, 0, 0);   // (sitting: forward on the seat, so his shins come down in front of it, not through it)   // turned a little each their own way
