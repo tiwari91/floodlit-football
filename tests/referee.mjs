@@ -1,0 +1,112 @@
+// Run: node tests/referee.mjs   (the referee: advantage and the late booking, his signals measured on the rig)
+import { launch, serve, tally, loaded, kickedOff } from "./_env.mjs";
+const server = serve(8887), URL = server.url;
+const { check, done } = tally();
+const browser = await launch();
+const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+const errs = [];
+page.on("pageerror", e => errs.push("pageerror: " + e.message));
+await page.goto(URL); await page.waitForSelector("#ovButton"); await loaded(page);
+await page.click("#ovButton"); await kickedOff(page, { need3D: true });
+
+// A side attacking in the other half: a midfielder on the ball, a forward up with him, nobody of theirs close but the
+// man who fouls him. window.__refSetup(t) puts that on the pitch for side t and returns the three.
+await page.evaluate(() => {
+	window.__refSetup = (t, o = {}) => {
+		const F = window.__ff, b = F.ball;
+		F.calm(); F.advNow = null;
+		const mine = F.outfield(t), theirs = F.outfield(1 - t), gx = F.attackX(t), sx = gx === F.FW ? 1 : -1;
+		const car = mine.find(p => p.role === "mid"), mate = mine.find(p => p.role === "fwd" && p !== car), off = theirs.find(p => p.role === "mid");
+		car.x = F.FW / 2 + sx * F.FW * (o.deep ?? 0.15); car.y = F.FH / 2 - 150;
+		mate.x = car.x + sx * 140; mate.y = car.y + 70;
+		off.x = car.x - sx * 18; off.y = car.y + 4;
+		for (const q of F.players) { if (q.team !== t && q !== off && Math.hypot(q.x - car.x, q.y - car.y) < 90) { q.y = car.y + 260; } }
+		for (const q of F.players) { q.vx = q.vy = 0; q.fall = 0; }
+		car.vx = sx * 2;   // running on with it
+		b.owner = car; b.x = car.x + sx * 8; b.y = car.y; b.z = 0; b.vx = b.vy = b.vz = 0;
+		return { car, mate, off };
+	};
+	// Math.random held at one value while f runs (the referee's odds, the card's), then given back.
+	window.__fixed = (v, f) => { const R = Math.random; Math.random = () => v; try { return f(); } finally { Math.random = R; } };
+});
+
+// Out of the box (test mode, nothing asked): every foul stops play, as it always did.
+const off0 = await page.evaluate(() => {
+	const F = window.__ff, { car, off } = window.__refSetup(0);
+	window.__fixed(0.5, () => F.commitFoul(off, car, false));
+	return { set: F.setPiece && F.setPiece.kind, adv: !!F.advNow, live: F.refLive };
+});
+check("in the test mode the referee plays no advantage unless a check asks (every foul stops play)", off0.live === false && off0.set === "free" && !off0.adv, JSON.stringify(off0));
+
+// R1 advantage: a foul in their half, the attack on: play goes on, arms out the way of play, "Advantage".
+const adv = await page.evaluate(() => {
+	const F = window.__ff, out = {};
+	F.refLive = true;
+	for (const t of [ 0, 1 ]) {
+		const { car, off } = window.__refSetup(t), s0 = F.refStats.adv;
+		window.__fixed(0.05, () => F.commitFoul(off, car, false));   // 0.05: under the odds of advantage, and of a yellow (0.1)
+		const A = F.advNow, S = F.refSig;
+		out[t] = { set: F.setPiece ? F.setPiece.kind : null, adv: F.refStats.adv - s0, book: A && A.book, down: car.fall > 0, owner: F.ball.owner === car, sig: S && S.kind, way: S && Math.sign(S.x - car.x) === Math.sign(F.attackX(t) - F.FW / 2), fx: F.fx ? F.fx.some(f => f.label === "Advantage") : null };
+		F.advNow = null;
+	}
+	return out;
+});
+check("advantage: play goes on, the man fouled keeps the ball on his feet (for either side)", [ 0, 1 ].every(t => adv[t].set === null && adv[t].adv === 1 && !adv[t].down && adv[t].owner), JSON.stringify(adv));
+check("the referee signals it (arms out, the way play goes) and a small Advantage note shows", [ 0, 1 ].every(t => adv[t].sig === "adv" && adv[t].way), JSON.stringify(adv));
+
+// No advantage: in their own half, from behind, in the box (a penalty), or with the man about to be closed down.
+const no = await page.evaluate(() => {
+	const F = window.__ff, out = {};
+	const run = (name, setup, behind = false) => { const s = window.__refSetup(0, setup.o || {}); if (setup.f) { setup.f(s); } window.__fixed(behind ? 0.3 : 0.05, () => F.commitFoul(s.off, s.car, behind)); out[name] = F.setPiece ? F.setPiece.kind : null; F.advNow = null; };   // (0.3 from behind: no straight red, the sides stay whole)
+	run("ownHalf", { o: { deep: -0.15 } });
+	run("behind", {}, true);
+	run("box", { f: s => { const gx = F.attackX(0); s.car.x = gx - 60; s.car.y = F.FH / 2; s.off.x = s.car.x - 18; s.off.y = s.car.y; F.ball.x = s.car.x; F.ball.y = s.car.y; } });
+	run("closed", { f: s => { const q = F.outfield(1).find(p => p !== s.off && p.role === "def"); q.x = s.car.x + 15; q.y = s.car.y + 8; } });
+	run("still", { f: s => { s.car.vx = 0; } });
+	run("alone", { f: s => { s.mate.x = s.car.x - (F.attackX(0) === F.FW ? 300 : -300); for (const q of F.outfield(0)) { if (q !== s.car && Math.hypot(q.x - s.car.x, q.y - s.car.y) < 300) { q.y = s.car.y > F.FH / 2 ? 30 : F.FH - 30; q.x = F.FW / 2 - (F.attackX(0) === F.FW ? 250 : -250); } } } });
+	return out;
+});
+check("no advantage in his own half, from behind, in the box (a penalty), with a man on him, standing still or with nobody up with him", no.ownHalf === "free" && no.behind === "free" && no.box === "pen" && no.closed === "free" && no.still === "free" && no.alone === "free", JSON.stringify(no));
+
+// It stands: the side keeps the ball past a second and a half; at the next stoppage the man is booked.
+const late = await page.evaluate(() => {
+	const F = window.__ff, { car, off } = window.__refSetup(0), y0 = off.yellow || 0, l0 = F.matchLog.length;
+	window.__fixed(0.05, () => F.commitFoul(off, car, false));
+	F.advNow.at -= 120;   // the attack has gone on
+	F.step(1);
+	const still = !!F.advNow && !F.setPiece;
+	F.throwTest(0, F.FW / 2, true);   // the ball goes out
+	F.step(1);
+	const ev = F.matchLog.slice(l0).find(e => e.kind === "yellow");
+	return { still, yellow: (off.yellow || 0) - y0, ev: ev && ev.text, pending: !!F.advNow, late: F.refStats.late };
+});
+check("the advantage stands; at the next stoppage the referee books the man (a yellow, noted as after advantage)", late.still && late.yellow === 1 && /after advantage/.test(late.ev || "") && !late.pending, JSON.stringify(late));
+
+// Brought back: they lose the ball at once, so it is the free kick, where the foul was, the card as decided then.
+const back = await page.evaluate(() => {
+	const F = window.__ff, { car, off } = window.__refSetup(0), y0 = off.yellow || 0, b0 = F.refStats.back;
+	window.__fixed(0.5, () => F.commitFoul(off, car, false));   // 0.5: advantage (under 0.8), no card (over 0.1)
+	const A = F.advNow, spot = A && { ...A.spot };
+	F.ball.owner = off;   // gone at once
+	F.step(1);
+	const sp = F.setPiece;
+	return { had: !!A, set: sp && sp.kind, team: sp && sp.team, at: sp && spot ? +Math.hypot(sp.spot.x - spot.x, sp.spot.y - spot.y).toFixed(1) : null, yellow: (off.yellow || 0) - y0, back: F.refStats.back - b0, down: car.fall > 0 };
+});
+check("they lose it at once: back for the free kick to the side fouled, from the spot of the foul", back.had && back.set === "free" && back.team === 0 && back.at < 1 && back.back === 1 && !back.down && back.yellow === 0, JSON.stringify(back));
+await page.evaluate(() => { window.__ff.calm(); window.__ff.refLive = false; });
+
+// The signal on the rig (his own frame: x forward, y up): both hands out in front, about shoulder height, apart.
+const pose = await page.evaluate(() => {
+	const F = window.__ff, W = n => n.getWorldPosition(n.position.clone());
+	const M = r => { const inv = r.root.matrixWorld.clone().invert(), L = n => W(n).applyMatrix4(inv); return { ch: L(r.chest), hd: L(r.head), sh: [ L(r.sh[0]), L(r.sh[1]) ], ha: [ L(r.ha[0]), L(r.ha[1]) ] }; };
+	const f = v => +v.toFixed(1), a = M(F.refProbe("adv", 0.5)), z = M(F.refProbe("none", 0.5));
+	return {
+		adv: { ahead: [ f(a.ha[0].x - a.ch.x), f(a.ha[1].x - a.ch.x) ], up: [ f(a.ha[0].y - a.sh[0].y), f(a.ha[1].y - a.sh[1].y) ], apart: f(Math.abs(a.ha[0].z - a.ha[1].z)) },
+		rest: { ahead: [ f(z.ha[0].x - z.ch.x), f(z.ha[1].x - z.ch.x) ] }
+	};
+});
+check("advantage on the rig: both arms out in front at shoulder height, hands apart", pose.adv.ahead.every(v => v > 9) && pose.adv.up.every(v => Math.abs(v) < 7) && pose.adv.apart > 6 && pose.rest.ahead.every(v => v < 8), JSON.stringify(pose));
+
+check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
+await browser.close(); server.stop();
+process.exit(done() ? 1 : 0);

@@ -55,6 +55,7 @@
 			// eased away too late and a man running alongside went straight through him: seen in play).
 			if (!cs) { for (const p of players) { const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy); if (d < 60 && d > 0.01) { const k = (60 - d) * 1.6; tx += dx / d * k; ty += dy / d * k; } } }
 			stepOfficial3(o, tx, ty, cs ? 3.2 : live ? 2.1 : 0.9, dt);
+			if (!cs) { refFace3(o, dt); }   // turned to what he signals (42b)
 			// and never inside one: two bodies 26 apart, as the players keep from each other (separate, 27)
 			for (const p of players) { if (cs && p === cs.p) { continue; } const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy); if (d < 26) { const nx = d > 0.01 ? dx / d : 1, ny = d > 0.01 ? dy / d : 0, m = (26 - d) * Math.min(1, 0.5 * dt); o.x += nx * m; o.y += ny * m; } }
 			if (cs && Math.hypot(cs.p.x - o.x, cs.p.y - o.y) < 42) {
@@ -293,6 +294,7 @@
 					}
 				}
 			}
+			if (k === 0 && !cs && !o.cerP) { refPose3D(rig); }   // his signals: advantage, the spot, a word (42b)
 			if (k > 0 && !o.cerP) {   // (at a trophy ceremony the second official has no flag: his hands are the ceremony's)
 				// The flag hand: down by his side and a little forward, or up for a call (and waved).
 				const up = flagCall && flagCall.k === k ? flagCall : null, wave = reduceMotion || !up ? 0 : Math.sin(frame * 0.5) * 0.25;

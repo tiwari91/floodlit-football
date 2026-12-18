@@ -1,0 +1,103 @@
+	/* ---------- the referee ----------
+	   How the referee runs the game beyond the whistle: he plays advantage when the side fouled still has a good
+	   attack going, and books the man at the next stoppage. His signals are drawn on his figure (refArms3D) and
+	   held for a moment (refSig), timed in match frames so a step-by-step check sees the same thing as play.
+	   The calls that change a match only happen in a match: in the test mode only when a check asks (refLive),
+	   so no other check is upset by one. A simulated match (bulkSim) never reaches them: it
+	   draws its cards from rates (simEvents, 17). */
+	let refLive = !/[?&]test\b/.test(location.search);
+	const refStats = { adv: 0, back: 0, late: 0 };   // counted for the rate checks in the tests
+	// The signal he is giving: { kind, at (frame), n (frames), x, y (where he points or looks) }.
+	let refSig = null;
+	function refSignal (kind, o = {}) {
+		if (bulkSim) { return; }
+		refSig = { kind, at: frame, n: o.n || 90, x: o.x ?? 0, y: o.y ?? 0 };
+	}
+	const refSigOn = () => (refSig && frame - refSig.at < refSig.n ? refSig : null);
+
+	// Advantage. A foul in the other half while the side fouled keeps the ball and runs on with it, no opponent right
+	// on the man with it and a teammate up with play: the referee lets it run, more often than not. If they lose the
+	// ball in the next second and a half, he brings it back for the free kick (as the laws allow); after that the
+	// advantage stands.
+	// A foul worth a yellow is still a yellow, shown at the next stoppage. Not for a foul from behind (the reckless
+	// ones that can be a red or hurt a man: those he stops), nor in the box (that is a penalty).
+	// (With ADV_ODDS and this test for a good attack, about one foul in ten is played on: tests/ref-rate.mjs.)
+	const ADV_BACK = 90, ADV_ODDS = 0.6;
+	let advNow = null;   // { off, vic, t, at, spot, book, how }
+	function advantageOn (off, vic, t) {
+		const o = ball.owner;
+		if (!o || o.team !== t || isDown(o) || rel(t, ball.x) < FW * 0.55) { return false; }
+		if (inAttackBox(vic) && Math.abs(vic.x - attackX(t)) < FMT.box + 20) { return false; }
+		if ((attackX(t) === FW ? o.vx : -o.vx) < 0.8) { return false; }   // he has to be going forward with it
+		if (players.some(q => q.team !== t && q !== off && dist(q, o) < 25)) { return false; }   // the man on the ball is about to be closed down
+		return players.some(q => q.team === t && q !== o && q.role !== "gk" && rel(t, q.x) > rel(t, o.x) - 20 && dist(q, o) < 280);
+	}
+	// Called by commitFoul (29) before it stops play: true when the referee plays on instead.
+	function refAdvantage (off, vic, behind, how) {
+		if (!refLive || bulkSim || behind || how.back || advNow || !players.includes(off)) { return false; }
+		if (!advantageOn(off, vic, vic.team) || Math.random() >= ADV_ODDS) { return false; }
+		const book = Math.random() < (how.yellow ?? 0.1);   // the same odds as a foul stopped at once
+		advNow = { off, vic, t: vic.team, at: frame, spot: { x: clamp(vic.x, 20, FW - 20), y: clamp(vic.y, 20, FH - 20) }, book, how };
+		refStats.adv++;
+		vic.vx *= 0.5; vic.vy *= 0.5;   // a stumble, and on he goes
+		refSignal("adv", { n: 100, x: attackX(vic.team), y: ball.y });
+		burst(vic.x, vic.y, "Advantage");
+		$("announce").textContent = `Foul${off.name ? ` by ${off.name}` : ""}. Advantage: play on.`;
+		return true;
+	}
+	// A booking given later than the foul (advantage, a word too many, crowding him): a yellow, or a red for a second
+	// one, as commitFoul would show it. A side is never taken below the laws' minimum.
+	function refBook (p, why = "") {
+		if (!p || !players.includes(p) || p.role === "gk") { return null; }
+		const mark = kind => { if (p.team === 0 && p.name && leagueMatch) { matchCards.push({ id: keyOf(p), name: p.name, kind }); } };
+		p.yellow = (p.yellow || 0) + 1;
+		const red = p.yellow >= 2 && team(p.team).length - 1 >= (N === 11 ? 7 : 3);
+		mark(red ? "r2" : "y");
+		{ const s = p.team === 0 ? stats : oppStats; s.cards = (s.cards || 0) + 1; tally[red ? "reds" : "yellows"][p.team]++; }
+		logEvent(p.team, red ? "red" : "yellow", `${p.name || "Player"}${red ? " (second yellow)" : ""}${why ? ` (${why})` : ""}`);
+		caption(red ? "Second yellow" : "Yellow card", red ? "red" : "yellow", p.name || (p.team === 0 ? "You" : opp.short), `${p.team === 0 ? "You" : opp.short} · ${minuteNow()}'${why ? ` · ${why}` : ""}`, p.team);
+		if (red) { sendOff(p, "r2"); feelNote(p, "red"); } else { startCardShow(p, "yellow"); feelNote(p, "yel"); }
+		return red ? "red" : "yellow";
+	}
+	// Each frame (from update, 27): the advantage brought back or accrued, and the booking at the next stoppage.
+	function refTick () {
+		const A = advNow;
+		if (!A) { return; }
+		if (!players.includes(A.off) || state === "intro" || state === "full") { advNow = null; return; }
+		const age = frame - A.at, stopped = state !== "play" || !!setPiece || freeze > 0;
+		if (!stopped && age < ADV_BACK && ball.owner && ball.owner.team !== A.t) {
+			// No advantage came of it: back for the free kick, where it happened (the card as decided then).
+			advNow = null; refStats.back++;
+			if (players.includes(A.vic)) { commitFoul(A.off, A.vic, false, { ...A.how, yellow: A.book ? 1 : 0, hurt: 0, back: true, spot: A.spot }); }
+			return;
+		}
+		if (stopped && age >= 2) {
+			advNow = null;
+			{ const s = A.off.team === 0 ? stats : oppStats; s.fouls = (s.fouls || 0) + 1; }
+			if (A.book) { refStats.late++; refBook(A.off, "after advantage"); }
+		}
+	}
+
+	// One arm eased towards a pose (k: 0 to 1): the shoulder forward (z) and out (x), the elbow bent (el).
+	function armTo3 (r, k, i, x, z, el) { r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, x, k); r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, z, k); r.el[i].rotation.z = lerp3(r.el[i].rotation.z, el, k); }
+	// The referee's arms for a signal, on his figure already posed by pose3D (u: 0 to 1, how far through it).
+	// Signs as staffGesture3D (45a) measured them: +z on a shoulder swings the arm forward, OUT3 on x takes it out.
+	function refArms3D (r, kind, u = 0.5) {
+		const O = OUT3, k = clamp(Math.min(u / 0.12, (1 - u) / 0.15), 0, 1);   // eased in and out
+		if (k <= 0) { return; }
+		if (kind === "adv") {   // play on: both arms out in front, a little up, the way the play goes
+			armTo3(r, k, 0, O(0) * 0.2, 1.8, 0.05); armTo3(r, k, 1, O(1) * 0.2, 1.8, 0.05);
+		}
+	}
+	// He turns to what he signals: the way play goes, the spot, the man he talks to.
+	function refFace3 (o, dt) {
+		const s = refSigOn();
+		if (!s) { return; }
+		const a = s.kind === "adv" ? (s.x > o.x ? 0 : Math.PI) : Math.atan2(s.y - o.y, s.x - o.x);
+		o.dir += Math.atan2(Math.sin(a - o.dir), Math.cos(a - o.dir)) * Math.min(1, 0.2 * dt);
+	}
+	// On the referee's figure each frame, after pose3D (42).
+	function refPose3D (r) {
+		const s = refSigOn();
+		if (s) { refArms3D(r, s.kind, (frame - s.at) / s.n); }
+	}

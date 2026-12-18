@@ -167,6 +167,12 @@
 		Object.assign(window.__ff, { crowdMoment, crowd4Tick, resetCrowd4, crowdAtSub, crowdOvation, crowdFav, crowdGoodGame, crowd4Excite, logEvent, C4, REF_WORDS, buildStadium3D, BAN3, BAN3_U, crowdChantGain, crowd4AwayDown, crowdGate, crowdGateLoud, crowdGateLine, showLineups });
 		Object.defineProperties(window.__ff, { c4: { get: () => c4 }, crowd4Off: { get: () => crowd4Off, set: v => { crowd4Off = !!v; } }, bigMatchTest: { get: () => bigMatch(), set: v => { bigMatchOverride = v; if (c4) { c4.big = undefined; c4.gate = null; } } }, tifoTest: { get: () => G3.bigTifo, set: v => { if (c4) { c4.tifoForce = v; } } }, gateTest: { get: () => crowdGate(), set: v => { gateOverride = v; if (c4) { c4.gate = null; } } }, soundTest: { get: () => soundOn, set: v => { soundOn = !!v; } } });
 	}
+	// The referee (42b): advantage and the late booking, and his signals on a spare figure (role "ref", facing +x).
+	if (window.__ff) {
+		Object.assign(window.__ff, { refSignal, refBook, refArms3D, refTick,
+			refProbe (kind, u = 0.5) { const F3 = G3.fig; if (!F3) { return null; } const r = F3.rigs[F3.rigs.length - 1], m = { x: FW / 2, y: FH / 2, vx: 0, vy: 0, dir: 0, stride: 0, runAmt: 0, idlePh: 0, role: "ref", team: -1 }; r.mir = 1; resetRig3D(r); pose3D(r, m, m.x, m.y, 0, 0, 0); refArms3D(r, kind, u); r.root.updateMatrixWorld(true); return r; } });
+		Object.defineProperties(window.__ff, { refLive: { get: () => refLive, set: v => { refLive = !!v; } }, refStats: { get: () => refStats }, advNow: { get: () => advNow, set: v => { advNow = v; } }, refSig: { get: () => refSigOn() } });
+	}
 
 	const hot = window.claude && window.claude.hot;
 	if (hot && typeof hot.snapshot === "function") {

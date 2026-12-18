@@ -6,6 +6,7 @@
 		if (shoot) { if (shoot.live) { sfx("whistle"); shootEnd(off.team === shoot.att ? "Foul by the attacker" : "Foul in the box: no goal, retaken next round"); } return; }
 		const t = vic.team;
 		crowdReact("foul", off.team);
+		if (typeof refAdvantage === "function" && refAdvantage(off, vic, behind, how)) { return; }   // the referee plays on (42b)
 		// Cards, as the laws have them: reckless (mostly from behind) is a yellow, a second
 		// yellow is a red, and a really bad one from behind is a straight red.
 		// (Keepers are booked but not sent off here: there is no sub to put in goal.)
@@ -28,11 +29,11 @@
 		}
 		burst(off.x, off.y, card ? card.split(":")[0] : "Foul");
 		benchReact("foul", { fouled: t, offender: off.team, card: !!card, red });   // the touchline cam: the fouled side's manager lets the referee know
-		vic.fall = FALL_T; vic.vx = vic.vy = 0;
+		if (!how.back) { vic.fall = FALL_T; vic.vx = vic.vy = 0; }   // (brought back after advantage: he is on his feet)
 		ev3d("foul");
 		{ const s = off.team === 0 ? stats : oppStats; s.fouls = (s.fouls || 0) + 1; if (card) { s.cards = (s.cards || 0) + 1; tally[red ? "reds" : "yellows"][off.team]++; } }
 		sfx("foul");
-		const inBox = inAttackBox(vic) && Math.abs(vic.x - attackX(t)) < FMT.box + 20;
+		const inBox = !how.spot && inAttackBox(vic) && Math.abs(vic.x - attackX(t)) < FMT.box + 20;
 		const who = off.name ? ` by ${off.name}` : "";
 		let hurtText = hurt ? (serious ? `${vic.name || "He"} is badly hurt (${vic.injInfo.type}).` : `${vic.name || "He"} is hurt and limping (${vic.injInfo.type}).${t === 0 && subsLeft > 0 ? " Press Subs to bring someone on." : ""}`) : "";
 		if (hurt && !serious && t === 1 && cpuSubs > 0) {
@@ -48,7 +49,7 @@
 		if (card) { caption(red ? (card.startsWith("Second") ? "Second yellow" : "Red card") : "Yellow card", red ? "red" : "yellow", off.name || (off.team === 0 ? "You" : opp.short), `${off.team === 0 ? "You" : opp.short} · ${minuteNow()}'`, off.team); }
 		if (inBox) { logEvent(t, "pen", `Penalty won by ${vic.name || "Player"}`); }
 		// A soft one (obstruction rather than a kick) is an indirect free kick.
-		if (inBox) { awardPenalty(t, vic); } else { awardFreeKick(t, vic, { indirect: !card && !behind && Math.random() < 0.15 }); }
+		if (inBox) { awardPenalty(t, vic); } else { awardFreeKick(t, vic, { indirect: !card && !behind && Math.random() < 0.15, spot: how.spot }); }
 		if (red) { sendOff(off, card.startsWith("Second") ? "r2" : "red"); feelNote(off, "red"); } else if (card) { startCardShow(off, "yellow"); feelNote(off, "yel"); }
 		if (serious && players.includes(vic)) {
 			// The kick waits for the stretcher.
