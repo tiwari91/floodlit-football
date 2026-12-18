@@ -64,11 +64,29 @@
 		afterClubChange();
 		return n;
 	}
+	// One click: the assistant signs the best prospect he knows for sure (scouted, or found by the chief scout)
+	// at the asking price, keeping the wage reserve (18a). The bench if there is room, else the B-team.
+	function assistBuyProspect () {
+		const c = league && league.club;
+		if (!c || !windowOpen() || c.budget < 0) { return null; }
+		const bt = ensureBTeam(c).length < BTEAM_MAX, bench = c.bench.length < BENCH_MAX;
+		const x = prospectList(c).find(e => !e.rr && c.budget - e.ask >= ASSIST_RESERVE - 1e-9 && (Number.isInteger(e.find) ? bt : bench || bt));
+		if (!x) {
+			lastDeal = "Assistant: no young player I know for sure fits the money we keep back for wages. Scout the prospects, or sign one yourself.";
+			afterClubChange();
+			return null;
+		}
+		const ok = Number.isInteger(x.find) ? signBTeamFind(x.find) : signProspect(x.i, bench ? "" : "b");
+		if (ok) { c.log = [ ...(c.log || []), `Assistant signed the prospect ${x.pl.name} (${x.pl.age})` ].slice(-10); saveLeague(); }
+		return ok ? x.pl : null;
+	}
 	// The buttons above the Prospects view.
 	function prospectActions (c) {
 		const sc = el("button", "", "Scout the prospects"); sc.type = "button"; sc.title = "Spend this window's reports on the prospects not yet seen, best first";
 		sc.disabled = !(c.scoutLeft > 0) || !prospectList(c).some(x => x.rr); sc.addEventListener("click", () => scoutProspects());
-		return [ sc ];
+		const buy = el("button", "", "Sign the best prospect for me"); buy.type = "button"; buy.title = "The assistant signs the best young player he knows for sure, at the asking price, keeping money for wages";
+		buy.disabled = c.budget < 0; buy.addEventListener("click", () => assistBuyProspect());
+		return [ buy, sc ];
 	}
 	// Sign a prospect from the market the usual way (bidFor: the asking price, the work permit, the money, the
 	// squad limit, a player who won't come), then, if asked, loan him straight out (18o) or put him in the

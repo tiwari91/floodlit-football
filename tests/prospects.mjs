@@ -160,6 +160,22 @@ const price = await page.evaluate(() => {
 	return out;
 });
 check("a young man coming on fast is priced up to 12% higher; nobody else is", price.fast > 0 && price.bad.length === 0, JSON.stringify(price).slice(0, 300));
+// Y4: Sign the best prospect for me: known players only, and the wage reserve kept.
+await seed();
+const buy = await page.evaluate(() => {
+	const F = window.__ff, L = F.league, c = L.club, out = {};
+	c.squad.forEach(p => { p.morale = 80; }); c.bench.forEach(p => { p.morale = 80; });
+	F.setMkTab("prospects");
+	const press = () => [ ...document.querySelectorAll("#mkActions button") ].find(b => b.textContent === "Sign the best prospect for me").click();
+	c.budget = 1.2;   // P. Scouted costs 1: that would leave less than the reserve
+	press(); out.reserve = { signed: c.bench.some(p => p.name === "P. Scouted"), note: document.getElementById("winNote").textContent.slice(0, 120) };
+	c.budget = 3; press();
+	out.known = { got: c.bench.some(p => p.name === "P. Scouted"), unseen: c.bench.some(p => p.name === "Q. Unseen"), budget: c.budget };
+	return out;
+});
+check("it keeps the wage reserve: with too little money it signs nobody and says why", !buy.reserve.signed && /money we keep back for wages/.test(buy.reserve.note), JSON.stringify(buy));
+check("it signs the best young player it knows for sure, not the unscouted one", buy.known.got && !buy.known.unseen && Math.abs(buy.known.budget - 2) < 0.01, JSON.stringify(buy));
+
 if (shot) {
 	await seed();
 	await page.evaluate(() => { const F = window.__ff; F.league.prospectTip = null; F.setMkTab("prospects"); document.getElementById("prospectTip").scrollIntoView({ block: "start" }); });
