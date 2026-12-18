@@ -356,7 +356,7 @@
 		const tabs = $("mkTabs");
 		tabs.replaceChildren();
 		tabs.hidden = !open;
-		for (const [ key, m ] of [ [ "foryou", { label: "For you" } ], [ "all", { label: "All" } ], ...Object.entries(MARKETS), [ "search", { label: "Any player, any club" } ] ]) {
+		for (const [ key, m ] of [ [ "foryou", { label: "For you" } ], [ "prospects", { label: "Prospects" } ], [ "all", { label: "All" } ], ...Object.entries(MARKETS), [ "search", { label: "Any player, any club" } ] ]) {
 			const b = el("button", key === "search" ? "mk-any" : "", m.label); b.type = "button"; b.setAttribute("aria-pressed", String(mkTab === key));
 			b.addEventListener("click", () => { mkTab = key; renderClub(); });
 			tabs.append(b);
@@ -367,7 +367,8 @@
 		acts.replaceChildren();
 		acts.hidden = !open;
 		const shortlist = mkTab === "foryou" ? assistShortlist(c) : null;
-		if (open) {
+		if (open && mkTab === "prospects") { acts.append(...prospectActions(c)); }
+		else if (open) {
 			const buy = el("button", "", "Sign the best for me"); buy.type = "button"; buy.title = "The assistant signs up to two known step-ups at the asking price, keeping money for wages";
 			buy.disabled = c.budget < 0; buy.addEventListener("click", () => assistBuy());
 			const sc = el("button", "", "Scout the shortlist"); sc.type = "button"; sc.title = "Spend this window's reports on the shortlist, best first";
@@ -411,7 +412,8 @@
 			});
 			const li = el("li"); li.append(el("span", "swap", res.length ? `${res.length} player${res.length === 1 ? "" : "s"} found${res.length > SEARCH_SHOW ? `: showing the best ${SEARCH_SHOW}, narrow the search to see the rest` : ""}.` : "Nobody matches: loosen the filters.")); mk.append(li);
 		}
-		const entries = mkTab === "search" ? [] : shortlist ? shortlist.map(x => [ c.market[x.i], x.i, x ]) : c.market.map((pl, i) => [ pl, i, null ]).filter(([ pl ]) => mkTab === "all" || (pl.region || "home") === mkTab);
+		if (open && mkTab === "prospects") { renderProspects(mk, c); }
+		const entries = mkTab === "search" || mkTab === "prospects" ? [] : shortlist ? shortlist.map(x => [ c.market[x.i], x.i, x ]) : c.market.map((pl, i) => [ pl, i, null ]).filter(([ pl ]) => mkTab === "all" || (pl.region || "home") === mkTab);
 		entries.forEach(([ pl, i, pick ]) => {
 			ensurePlayer(pl);
 			const ask = askOf(pl), rr = ratingRange(pl), ok = permitOk(pl), talks = pl.bids >= 0 || pl.bids === undefined;
@@ -436,7 +438,7 @@
 			if (pick) { li.append(el("span", "swap gain", `+${pick.gain} on ${pick.weak.name} (${pick.weakOvr})${pick.est ? " by the estimate: scout him to be sure" : ""}`)); }
 			mk.append(li);
 		});
-		if (open && mkTab !== "search" && !entries.length) { const li = el("li"); li.append(el("span", "swap", shortlist ? "Nobody on the list would improve the eleven right now: try the other tabs, or wait for the next window." : "Nobody left on the list this window.")); mk.append(li); }
+		if (open && mkTab !== "search" && mkTab !== "prospects" && !entries.length) { const li = el("li"); li.append(el("span", "swap", shortlist ? "Nobody on the list would improve the eleven right now: try the other tabs, or wait for the next window." : "Nobody left on the list this window.")); mk.append(li); }
 
 		renderCoaching();
 		renderBids();

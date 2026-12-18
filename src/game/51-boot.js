@@ -176,6 +176,8 @@
 
 	// Your man (45d): his marker, the pass hint, his warnings, the subs screen, action notes; a switch to leave it all out.
 	if (window.__ff) { Object.assign(window.__ff, { ux6, drawTest: () => draw(1), un, actionNote, passTest: (p, m) => startPass(p, m, false), NOTE, notesOn: () => notesOn, ratingNow, openSubs, closeSubs, passPick, passHint, passTarget, throughTarget, strikerTarget, crossMan }); Object.defineProperty(window.__ff, "uxOff", { get: () => uxOff, set: v => { uxOff = !!v; } }); }
+	// Young prospects (18t): the assistant's list.
+	if (window.__ff) { Object.assign(window.__ff, { prospectList, potRange, yearGain, scoutProspects, recentGain, ratingRange, genMarket, setMkTab (k) { mkTab = k; renderClub(); } }); }
 
 	const hot = window.claude && window.claude.hot;
 	if (hot && typeof hot.snapshot === "function") {
