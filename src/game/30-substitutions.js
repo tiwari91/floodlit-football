@@ -37,6 +37,25 @@
 		const sq = t === 0 && typeof matchSquad === "function" ? matchSquad() : null, pl = sq ? findPl([ ...sq.squad, ...sq.bench ], key) : null;
 		return { pl, morale: pl && Number.isFinite(pl.morale) ? pl.morale : 70, temper: temperOf(pl || { name }) };
 	}
+	// How he takes it: happy when he played well (subPerf 0.6 or more) or it is a late change (from the 75th minute);
+	// otherwise unhappy if it is early (before the hour), he is low, or he is a hot-head (temper 75 or more, 18e).
+	// A happy man shakes the manager's hand and sits on the bench with his jacket on; an unhappy one shakes his head,
+	// kicks a water bottle and sits apart (45a). For yours, an unhappy early change also costs a little morale (makeSub).
+	const OFF_LATE = 75;
+	function offMood (min, perf, morale, temper) {
+		if (perf >= 0.6 || min >= OFF_LATE) { return "happy"; }
+		return min < SWAP_EARLY || morale < SWAP_LOW || temper >= 75 ? "unhappy" : "happy";
+	}
+	// Your man taken off early and not happy about it: a little morale lost, sized as the crowd's boos are (37c:
+	// more for the young and the low, less for the old and the captain). Not under autopilot: it was not your call.
+	function offMoraleHit (key, outName, perf) {
+		if (autoPilot || bulkSim) { return 0; }
+		const { pl, morale, temper } = offMind(0, key, outName), min = minuteNow();
+		if (!pl || min >= SWAP_EARLY || offMood(min, perf, morale, temper) !== "unhappy") { return 0; }
+		const capt = !!(league && league.club && league.club.capt && league.club.capt === key), k = feelMoraleHit(pl, capt);
+		pl.morale = clamp(pl.morale - k, 5, 100);
+		return k;
+	}
 	function startSubWalk (p, offName, onName, offKey = offName, offNum = p.num) {
 		if (bulkSim || mode === "tutorial" || shoot || !players.includes(p)) { return false; }
 		if (freeze > 0 && freezeKind !== "sub") { return false; }   // another stoppage is on: the change is made in place
@@ -109,6 +128,7 @@
 		const out = p.name, hurt = p.injured, outNum = p.num;
 		logEvent(0, "sub", `${pl.name} on for ${out}`);
 		if (!quiet && typeof fansAtSub === "function") { fansAtSub(out, outKey); }
+		if (!quiet && !hurt && !extra && offMoraleHit(outKey, out, subPerf(0, outKey)) > 0) { toast(`${out} isn't happy to come off so early`, "#f2b52e"); }
 		p.name = pl.name; p.pid = pl.id || null;
 		// His own shirt, not the one of the man going off: the number he has (an edit, or from his old club) if nobody
 		// on the pitch wears it, else the first free one from 12, as a substitute's numbers run.

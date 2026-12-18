@@ -351,6 +351,7 @@
 	// A new match: the whole group warming up again.
 	function touchlineReset3 () {
 		offs3[0].length = 0; offs3[1].length = 0;
+		for (const B of bottles3) { if (B) { B.live = false; if (B.mesh) { B.mesh.visible = false; } } }
 		for (const side of warm3) { side.forEach((q, i) => Object.assign(q, { on: false, call: null, gone: false, vx: 0, vy: 0, to: i % 2, wait: i * 0.9, n: 0 })); }
 	}
 	const WARM_TALK3 = 2.4;   // seconds with the manager before he goes to the line
@@ -408,7 +409,7 @@
 		w.five = five;
 		const ex = endsSwapped() ? FW - w.edge.x : w.edge.x, kit = { ...kit3D(p), captain: false, name: w.off };
 		offs3[t].push({ x: ex, y: FH + 22, vx: 0, vy: 0, dir: -Math.PI / 2, stride: 0, runAmt: 0, idlePh: offs3[t].length * 1.9 + t, role: "staff", team: t,
-			el: 0, ph: "line", five, min, mood: "happy", look: { ...look(p) }, kit, num: w.num, name: w.off, k: offs3[t].length });
+			el: 0, ph: "line", five, min, mood: offMood(min, w.perf, mind.morale, mind.temper), look: { ...look(p) }, kit, num: w.num, name: w.off, k: offs3[t].length });
 	}
 	// The slap, on the man coming on: his hand up to meet the other's while the two are at the line.
 	function swapPose3D (r, p) {
@@ -417,39 +418,98 @@
 		}
 		return false;
 	}
-	// His seat: past the substitutes at the end of the bench away from halfway, a seat each in the order they came off.
+	// His seat: a happy man past the substitutes at the end of the bench away from halfway, a seat each in the order
+	// they came off; an unhappy one apart, at the other end past the coach with an empty seat between them.
+	const dugOf3 = t => { const dw = 190 * Math.sqrt(S), left = t === homeSide; return { dw, sp: Math.min(26, dw / 5), cx: left ? FW / 2 - dw * 0.62 - 20 : FW / 2 + dw * 0.62 + 20, s: left ? -1 : 1 }; };
 	function offSeat3 (t, o) {
-		const dw = 190 * Math.sqrt(S), sp = Math.min(26, dw / 5), left = t === homeSide, cx = left ? FW / 2 - dw * 0.62 - 20 : FW / 2 + dw * 0.62 + 20, s = left ? -1 : 1;
-		const k = offs3[t].filter(q => q.k < o.k && q.mood === o.mood).length;
-		return { x: cx + s * (2.25 + 0.9 * k) * sp, y: FH + F_SIDE3 + 5 };
+		const { sp, cx, s } = dugOf3(t), k = offs3[t].filter(q => q.k < o.k && q.mood === o.mood).length;
+		return { x: o.mood === "unhappy" ? cx - s * (3.1 + 0.9 * k) * sp : cx + s * (2.25 + 0.9 * k) * sp, y: FH + F_SIDE3 + 5 };
 	}
+	// The water bottle he kicks: by the crate in front of his own dugout, at his end of it (a crate stands at each end).
+	function offBottleAt3 (t) { const { dw, cx, s } = dugOf3(t); return { x: cx - s * (dw / 2 - 16), y: FH + 12 }; }
+	const OFF_SHAKE3 = 1.3, OFF_KICK3 = 0.55;   // seconds: the handshake, the kick
 	// One step for the men taken off, apart from drawing them: the slap at the line, the walk to the bench, sitting.
 	function offTick3 (dt) {
 		for (let t = 0; t < 2; t++) {
 			for (const o of offs3[t]) {
 				o.el += dt / 60;
-				if (o.ph === "line" && o.el >= (o.five ? OFF_SLAP3 : 0.05)) { o.ph = "walk"; }
 				let tx = o.x, ty = o.y;
+				if (o.ph === "line" && o.el >= (o.five ? OFF_SLAP3 : 0.05)) { o.ph = o.mood === "happy" ? "tomgr" : "tobottle"; o.t0 = o.el; }
+				const m = staff3[t].mgr, sf = staff3[t];
+				if (o.ph === "tomgr") {
+					// to his manager (who turns to him) for a handshake
+					const side = m.x < o.x ? 1 : -1; tx = m.x + side * 10; ty = m.y;
+					if (Math.hypot(tx - o.x, ty - o.y) < 3) { o.ph = "shake"; o.t0 = o.el; sf.g = "shake"; sf.t = performance.now() + OFF_SHAKE3 * 1000; sf.faceTo = o; }
+				} else if (o.ph === "shake" && o.el - o.t0 > OFF_SHAKE3) { o.ph = "walk"; o.jacket = true; }
+				else if (o.ph === "tobottle") {
+					const b = offBottleAt3(t), s = dugOf3(t).s; tx = b.x + s * 7; ty = b.y;   // (he comes at it from the dugout's side, kicking it away along the front)
+					if (Math.hypot(tx - o.x, ty - o.y) < 3) { o.ph = "kick"; o.t0 = o.el; }
+				} else if (o.ph === "kick" && o.el - o.t0 > OFF_KICK3) { o.ph = "walk"; }
+				if (o.ph === "kick" && !o.kicked && o.el - o.t0 > OFF_KICK3 * 0.45) { o.kicked = true; bottleKick3(t, o); }
 				if (o.ph === "walk") {
 					const seat = offSeat3(t, o);
 					// along the front of the dugout (between the touchline and the boards), then in to his seat
 					if (Math.abs(seat.x - o.x) > 6) { tx = seat.x; ty = FH + 16; } else { tx = seat.x; ty = seat.y; }
 					if (Math.hypot(seat.x - o.x, seat.y - o.y) < 3) { o.ph = "sit"; o.x = seat.x; o.y = seat.y; }
 				}
-				const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy), v = o.ph === "walk" && d > 1 ? Math.min(1.15, d / 8) : 0;
+				const walking = o.ph === "walk" || o.ph === "tomgr" || o.ph === "tobottle";
+				const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy), v = walking && d > 1 ? Math.min(1.15, d / 8) : 0;
 				o.vx += ((d ? dx / d * v : 0) - o.vx) * Math.min(1, 0.15 * dt); o.vy += ((d ? dy / d * v : 0) - o.vy) * Math.min(1, 0.15 * dt);
 				if (o.ph !== "sit") { o.x += o.vx * dt; o.y += o.vy * dt; } else { o.vx = o.vy = 0; }
 				const spd = Math.hypot(o.vx, o.vy);
 				o.runAmt += (Math.min(1, spd / 2.6) - o.runAmt) * Math.min(1, 0.1 * dt);
 				o.stride += Math.PI * 2 * (0.95 + 0.5 * spd) / 60 * clamp(spd / 0.4, 0, 1) * dt; o.idlePh += 0.028 * dt;
-				o.dir = spd > 0.3 ? Math.atan2(o.vy, o.vx) : -Math.PI / 2;   // stopped: facing the pitch (at the line, the man coming on)
+				o.dir = spd > 0.3 ? Math.atan2(o.vy, o.vx) : o.ph === "shake" ? Math.atan2(m.y - o.y, m.x - o.x) : o.ph === "kick" ? (dugOf3(t).s > 0 ? Math.PI : 0) : -Math.PI / 2;   // stopped: facing the pitch (at the line, the man coming on), his manager, or the bottle
 			}
+			bottleTick3(t, dt);
 		}
 	}
+	// The bottle: a little mesh of its own per side, made the first time one is kicked; it flies off his boot along the
+	// front of the dugout, bounces once and lies where it stops until the next match.
+	const bottles3 = [ null, null ];
+	function bottleKick3 (t, o) {
+		const B = bottles3[t] || (bottles3[t] = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, live: false, mesh: null }), at = offBottleAt3(t), s = dugOf3(t).s;
+		Object.assign(B, { x: at.x, y: at.y, z: 1.2, vx: -s * 3.4, vy: -0.4, vz: 2.6, live: true, spin: 0 });
+	}
+	function bottleTick3 (t, dt) {
+		const B = bottles3[t];
+		if (!B || !B.live) { return; }
+		if (B.z > 1.2 || B.vz > 0) { B.vz -= 0.22 * dt; B.x += B.vx * dt; B.y += B.vy * dt; B.z += B.vz * dt; B.spin += 0.3 * dt; }
+		if (B.z <= 1.2 && B.vz < 0) { B.z = 1.2; B.vz = Math.abs(B.vz) > 1 ? -B.vz * 0.35 : 0; B.vx *= 0.5; B.vy *= 0.5; if (!B.vz) { B.vx = B.vy = 0; } }
+	}
+	function bottles3D () {
+		for (let t = 0; t < 2; t++) {
+			const B = bottles3[t];
+			if (!B || !G3.scene) { continue; }
+			if (!B.mesh) {
+				B.mesh = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 5.2, 8), new THREE.MeshLambertMaterial({ color: t === 0 ? 0x3d8fd6 : 0xe8eef2 }));
+				G3.scene.add(B.mesh);
+			}
+			B.mesh.visible = B.live;
+			B.mesh.position.set(B.x, B.z, B.y);
+			B.mesh.rotation.set(0, 0, B.vz || B.vx ? B.spin : Math.PI / 2);   // on its side once it has stopped
+		}
+	}
+	// The men taken off, posed on top of pose3D: a hand out for the manager's (the manager's "shake" is the same
+	// arm), the kick at the bottle (his right leg swung through), his head shaking as he walks off unhappy, and on the
+	// bench arms folded if unhappy. Checked on the rig in tests/subs3d.mjs.
+	function offPose3D (r, o, sit, rm) {
+		const O = OUT3;
+		if (o.ph === "shake") { r.sh[1].rotation.set(O(1) * 0.1, 0, 0.85); r.el[1].rotation.z = 0.25; }
+		else if (o.ph === "kick") {
+			const u = clamp((o.el - o.t0) / OFF_KICK3, 0, 1), sw = u < 0.4 ? -0.7 * u / 0.4 : lerp3(-0.7, 1.35, smooth3(clamp((u - 0.4) / 0.3, 0, 1)));
+			r.hip[1].rotation.z = sw; r.kn[1].rotation.z = u < 0.55 ? -1.0 : -0.2; r.sh[0].rotation.x = O(0) * 0.6; r.sh[1].rotation.x = O(1) * 0.6;
+		}
+		if (o.mood === "unhappy" && !sit && o.ph !== "kick") { r.head.rotation.y = rm ? 0 : Math.sin(o.el * 8) * 0.45; r.neck.rotation.z = -0.25; }   // shaking his head, looking down
+		if (sit && o.mood === "unhappy") { for (let k = 0; k < 2; k++) { r.sh[k].rotation.set(-O(k) * 0.45, 0, 0.95); r.el[k].rotation.z = 1.75; } r.spine.rotation.z = 0.05; }   // arms folded, sat back
+	}
+	// A man's training jacket, zipped up over his shirt once he sits down: the coach's tracksuit colour.
+	const offJacket3 = (t, kit) => { const c = staffKit(t, "coach").shirt; return { ...kit, shirt: c, second: c, pattern: 0, sleeves: true, ink: c, numOut: c, bulk: kit.bulk }; };
 	function offs3D () {
 		const F = G3.fig;
 		if (!F || !ball || bulkSim || state === "intro" || !(offs3[0].length || offs3[1].length)) { return; }
 		offTick3(state === "paused" ? 0 : frameDt / 16.7);
+		bottles3D();
 		const rm = reduceMotion;
 		for (let t = 0; t < 2; t++) {
 			for (const o of offs3[t]) {
@@ -462,7 +522,8 @@
 					pose3D(r, o, o.x, o.y, o.dir, 0, 0);
 					if (o.ph === "line" && o.five) { r.sh[1].rotation.set(OUT3(1) * 0.15, 0, 2.55); r.el[1].rotation.z = 0.25; }   // the slap
 				}
-				commitFigure3D(r, o.look, o.kit, o.num);
+				offPose3D(r, o, sit, rm);
+				commitFigure3D(r, o.look, o.jacket && sit ? offJacket3(t, o.kit) : o.kit, o.jacket && sit ? null : o.num);
 			}
 		}
 	}
@@ -612,6 +673,7 @@
 			r.sh[k].rotation.set(O(k) * 1.45, 0, 0.35); r.el[k].rotation.z = 1.0;
 			r.sh[j].rotation.set(O(j) * 0.15, 0, 1.5 + b); r.el[j].rotation.z = 0.05; r.neck.rotation.z = 0.05;
 		}
+		else if (g === "shake") { r.sh[1].rotation.z = 0.85; r.sh[1].rotation.x = O(1) * 0.1; r.el[1].rotation.z = 0.25; r.sh[0].rotation.z = 0.1; r.sh[0].rotation.x = O(0) * 0.12; r.el[0].rotation.z = 0.3; }   // his hand out to shake a man's
 		else if (g === "point") { r.sh[1].rotation.z = 1.5; r.sh[1].rotation.x = O(1) * 0.15; r.el[1].rotation.z = 0.05; r.sh[0].rotation.z = 0.1; r.sh[0].rotation.x = O(0) * 0.12; r.el[0].rotation.z = 0.6; }   // pointing out to the pitch
 		else { for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = -0.6; r.sh[i].rotation.x = -O(i) * 0.3; r.el[i].rotation.z = 0.8; r.sh[i].rotation.y = O(i) * 0.4; } }   // hands behind his back
 	}
@@ -670,7 +732,7 @@
 			}
 			m.runAmt += (Math.min(1, Math.abs(m.vx) / 2.6) - m.runAmt) * Math.min(1, 0.1 * dt);
 			m.stride += Math.PI * 2 * (0.95 + 0.5 * Math.abs(m.vx)) / 60 * clamp(Math.abs(m.vx) / 0.4, 0, 1) * dt; m.idlePh += 0.028 * dt;
-			m.dir = sf.sprint && Math.abs(m.vx) > 0.4 ? (m.vx > 0 ? 0 : Math.PI) : sf.g === "instruct" ? -Math.PI / 2 : Math.atan2(by - m.y, bx - m.x);   // (instructing: square to the pitch, as is the man beside him)
+			m.dir = sf.sprint && Math.abs(m.vx) > 0.4 ? (m.vx > 0 ? 0 : Math.PI) : sf.g === "instruct" ? -Math.PI / 2 : sf.g === "shake" && sf.faceTo ? Math.atan2(sf.faceTo.y - m.y, sf.faceTo.x - m.x) : Math.atan2(by - m.y, bx - m.x);   // (instructing: square to the pitch, as is the man beside him)
 			if (F.n < MAXF3) {
 				const r = F.rigs[F.n];
 				pose3D(r, m, m.x, m.y, m.dir, 0, 0);

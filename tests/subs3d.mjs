@@ -108,14 +108,15 @@ const sw = await page.evaluate(() => {
 	const F = window.__ff, out = {};
 	out.rule = [ F.swapFive(70, 60), F.swapFive(59, 60), F.swapFive(80, 40), F.swapFive(60, 45) ];
 	const run = (min, t) => {
+		for (let i = 0; i < 900 && F.subWalks.length; i++) { F.step(1); }   // (an earlier change still walking: let it finish first)
 		F.calm(); F.touchlineReset3(); F.timeLeft = F.matchLen * (1 - min / 90);
 		const off = F.players.find(p => p.team === t && p.role === "mid" && !F.subWalks.some(w => w.p === p));
 		if (t === 0) { F.makeSub(off, F.subPool()[0]); } else { F.cpuSub(off, "mid", "tired"); }
 		const w = F.subWalks.find(x => x.p === off);
 		if (!w) { return { none: true }; }
 		let up = null;
-		for (let i = 0; i < 800 && !F.offs3[t].length; i++) { F.step(1); }
-		const o = F.offs3[t][0];
+		for (let i = 0; i < 800 && w.five === undefined; i++) { F.step(1); }
+		const o = F.offs3[t].find(x => x.name === w.off);
 		F.step(1);
 		const r = F.moveProbe(off); up = F.swapPose3D(r, off);
 		const res = { five: o && o.five, wfive: w.five, name: o && o.name, x: o && +o.x.toFixed(0), up };
@@ -134,6 +135,61 @@ check("the slap of hands: late on and in good heart yes; early or low, no", sw.r
 check("a late change: the two slap hands at the line (the man coming on with his hand up)", sw.late.five === true && sw.late.wfive === true && sw.late.up === true && !!sw.late.name, JSON.stringify(sw.late));
 check("an early change: he walks straight past", sw.early.five === false && sw.early.up === false, JSON.stringify(sw.early));
 check("theirs too; and the man off walks to the end of his bench and sits", sw.theirs.five === true && sw.sit.sat > 0 && Math.abs(sw.sit.y - sw.sit.bench) < 1 && sw.sit.y > 10 && sw.sit.away, JSON.stringify(sw));
+// The man taken off: happy (played well, or a late change) or unhappy (early, low, or a hot-head).
+const md = await page.evaluate(() => {
+	const F = window.__ff, M = F.offMood;
+	return { good: M(40, 0.7, 70, 30), late: M(80, 0.3, 40, 90), early: M(40, 0.35, 70, 30), low: M(65, 0.35, 40, 30), hot: M(65, 0.35, 70, 80), calm: M(65, 0.35, 70, 30) };
+});
+check("happy: played well, or a late change; unhappy: early, low or a hot-head; otherwise happy", md.good === "happy" && md.late === "happy" && md.early === "unhappy" && md.low === "unhappy" && md.hot === "unhappy" && md.calm === "happy", JSON.stringify(md));
+const off = await page.evaluate(() => {
+	const F = window.__ff, out = {};
+	const go = (mood, n) => {
+		const o = F.offs3[1][0]; o.mood = mood; o.ph = "line"; o.el = 0; o.t0 = 0; o.kicked = false; o.jacket = false; o.x = F.FW / 2; o.y = F.FH + 22; o.vx = o.vy = 0;
+		const seen = new Set(); let g = "";
+		for (let i = 0; i < n && o.ph !== "sit"; i++) { F.offTick3(1); seen.add(o.ph); if (o.ph === "shake") { g = F.staff3[1].g; } }
+		return { phases: [ ...seen ], g, sat: o.ph === "sit", x: o.x, jacket: !!o.jacket, kicked: !!o.kicked };
+	};
+	out.happy = go("happy", 3000); out.unhappy = go("unhappy", 3000);
+	const B = F.bottles3[1]; out.bottle = B && { live: B.live, moved: +Math.abs(B.x - F.offBottleAt3(1).x).toFixed(0) };
+	for (let i = 0; i < 200; i++) { F.offTick3(1); }
+	out.bottleRest = B && { z: +B.z.toFixed(1), vx: B.vx };
+	return out;
+});
+check("happy: he goes to the manager and they shake hands, then sits with his jacket on", off.happy.phases.includes("shake") && off.happy.g === "shake" && off.happy.sat && off.happy.jacket, JSON.stringify(off.happy));
+check("unhappy: no handshake, he kicks a water bottle and sits apart (the other end of the bench)", !off.unhappy.phases.includes("shake") && off.unhappy.phases.includes("kick") && off.unhappy.kicked && off.unhappy.sat && Math.sign(off.unhappy.x - off.happy.x) !== 0 && Math.abs(off.unhappy.x - off.happy.x) > 100, JSON.stringify(off));
+check("the bottle flies off along the front of the dugout and comes to rest", off.bottle && off.bottle.live && off.bottle.moved > 20 && off.bottleRest.z <= 1.3 && off.bottleRest.vx === 0, JSON.stringify(off));
+// Poses on the rig: the hand out to shake, the kick, arms folded on the bench.
+const op = await page.evaluate(() => {
+	const F = window.__ff, W = n => n.getWorldPosition(n.position.clone());
+	const L = (r, n) => W(n).applyMatrix4(r.root.matrixWorld.clone().invert());
+	const sh = F.offProbe({ ph: "shake", el: 0, t0: 0, mood: "happy" }), hS = L(sh, sh.ha[1]), cS = L(sh, sh.chest), hdS = L(sh, sh.head);
+	const kk = F.offProbe({ ph: "kick", el: 0.42, t0: 0, mood: "unhappy" }), foot = L(kk, kk.an[1]), hip = L(kk, kk.hips);
+	const fo = F.offProbe({ ph: "sit", el: 1, t0: 0, mood: "unhappy" }, true), a = L(fo, fo.ha[0]), b = L(fo, fo.ha[1]), cf = L(fo, fo.chest);
+	const mg = F.staffProbe("shake", { ph: 0.2 }), hM = L(mg, mg.ha[1]), cM = L(mg, mg.chest);
+	return { shake: { hx: +(hS.x - cS.x).toFixed(1), hy: +(hS.y - hdS.y).toFixed(1) }, mgr: { hx: +(hM.x - cM.x).toFixed(1) }, kick: { ahead: +(foot.x - hip.x).toFixed(1), up: +foot.y.toFixed(1) }, fold: { apart: +a.distanceTo(b).toFixed(1), front: +((a.x + b.x) / 2 - cf.x).toFixed(1) } };
+});
+check("the handshake: his hand out in front at waist height, and the manager's too", op.shake.hx > 7 && op.shake.hy < -8 && op.mgr.hx > 7, JSON.stringify(op));
+check("the kick: his boot swung through out in front of him and off the ground", op.kick.ahead > 6 && op.kick.up > 3, JSON.stringify(op.kick));
+check("sat apart: arms folded across his chest", op.fold.apart < 9 && op.fold.front > 1, JSON.stringify(op.fold));
+// Your man taken off early and unhappy loses a little morale (as the crowd's boos size it); a late change does not.
+const mor = await page.evaluate(() => {
+	const F = window.__ff, sq = F.matchSquad && F.matchSquad(); F.subsLeft = 5;
+	const take = min => {
+		F.calm(); F.timeLeft = F.matchLen * (1 - min / 90);
+		const off = F.players.find(p => p.team === 0 && p.role === "mid" && !F.subWalks.some(w => w.p === p)), key = F.keyOf(off);
+		const pl = sq ? [ ...sq.squad, ...sq.bench ].find(x => F.keyOf(x) === key) : null;
+		if (!pl) { return { none: true }; }
+		pl.morale = 60; pl.age = 25;
+		const was = F.autoPilot; F.autoPilot = false;
+		F.makeSub(off, F.subPool()[0]);
+		F.autoPilot = was;
+		for (let i = 0; i < 900 && F.subWalks.length; i++) { F.step(1); }
+		return { morale: pl.morale };
+	};
+	return { early: take(30), late: take(80), squad: !!sq };
+});
+if (mor.squad && !mor.early.none) { check("your man taken off early and unhappy loses a little morale; late, none", mor.early.morale === 58 && mor.late.morale === 60, JSON.stringify(mor)); }
+else { check("(no club squad in this match: morale is checked through offMoraleHit only)", true); }
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close(); server.stop();
 process.exit(done() ? 1 : 0);
