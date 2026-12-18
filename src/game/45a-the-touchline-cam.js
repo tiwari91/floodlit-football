@@ -256,10 +256,19 @@
 			// A late winner or equaliser: the substitutes and the coach come off the bench and race down the touchline too.
 			if (o.wild && (o.team === 0 || o.team === 1) && !reduceMotion && !bulkSim) { staff3[o.team].runOn = { t0: now, dir: 0 }; }
 		}
-		else if (kind === "near") { set(o.team, Math.random() < 0.6 ? "head" : "clap", 2200); }
+		else if (kind === "near") { set(o.team, Math.random() < 0.6 ? "head" : "clap", 2200); benchMoodSet3(o.team, "head", 2400); }   // the bench holds its head too
 		else if (kind === "behind") { set(o.team, "head", 3200); }   // behind after conceding: head in hands on the touchline
-		else if (kind === "foul") { set(o.fouled, "protest", 2400); }
+		else if (kind === "foul") { set(o.fouled, "protest", 2400); if (o.card) { benchMoodSet3(o.offender, "protest", 2800); } }   // a card against them: their bench is up protesting
 		else if (kind === "sub") { set(o.team, o.runner ? "instruct" : "point", WARM_TALK3 * 1000); if (o.team === 0 || o.team === 1) { staff3[o.team].nextPoint = performance.now() + 6000; } }   // a word for the man coming on
+	}
+	// The bench's own mood, apart from the manager's: "head" (hands on heads after a near miss for them), "protest"
+	// (on their feet, arms out, at a card against them), and, with nothing else on, "glum" for the unused substitutes
+	// (not the coach) when their side is behind in the last quarter of the match: slumped forward, heads down.
+	function benchMoodSet3 (t, k, ms) { if (t === 0 || t === 1) { staff3[t].bm = { k, until: performance.now() + ms }; } }
+	function benchMood3 (t, i) {
+		const sf = staff3[t];
+		if (sf && sf.bm && performance.now() < sf.bm.until) { return sf.bm.k; }
+		return i < 3 && score[t] < score[1 - t] && 1 - timeLeft / Math.max(1, matchLen) >= 0.75 ? "glum" : "";
 	}
 	// Where a side's dugout is, along the near touchline, in the simulation's own x (the 3D world swaps ends
 	// after half-time; the dugouts stay put).
@@ -689,7 +698,7 @@
 		const b = rm ? 0 : Math.sin(ph * 6 + k) * 0.15;
 		return [ 0.25, O * (2.35 + b), 0.3, 0 ];
 	}
-	function benchPose3D (r, st, ph, hop, i) {
+	function benchPose3D (r, st, ph, hop, i, mood = "") {
 		const rm = reduceMotion, sit = 1 - st;
 		r.hips.position.y = 15.6 * st + 9.2 * sit + hop;
 		for (let k = 0; k < 2; k++) {
@@ -699,6 +708,10 @@
 		}
 		r.spine.rotation.z = -0.18 * sit + (i === 3 ? 0.12 : i === 1 ? 0.05 : 0) * st; r.neck.rotation.z = 0.12 * sit + (i === 0 ? 0.3 : i === 2 ? 0.2 : 0) * st + (rm ? 0 : Math.sin(ph * 0.4) * 0.05);
 		r.head.rotation.y = rm ? 0 : Math.sin(ph * 0.3 + i) * 0.3 * sit;
+		// The bench's mood over the top (benchMood3): the same hands on heads and arms out as the manager's own.
+		if (mood === "head") { for (let k = 0; k < 2; k++) { r.sh[k].rotation.set(OUT3(k) * 0.8, 0, 2.3); r.el[k].rotation.z = 1.9; } r.neck.rotation.z = 0.25; r.head.rotation.y = 0; }
+		else if (mood === "protest") { const c = rm ? 0 : Math.sin(ph * 5 + i) * 0.15; for (let k = 0; k < 2; k++) { r.sh[k].rotation.set(OUT3(k) * 0.75, 0, 0.55 + c); r.el[k].rotation.z = 0.7; } r.neck.rotation.z = 0.15; r.spine.rotation.z = 0.05; }
+		else if (mood === "glum" && st < 0.3) { r.spine.rotation.z = -0.42; r.neck.rotation.z = -0.4; r.head.rotation.y = 0; }
 	}
 	function staff3D (WX) {
 		const F = G3.fig;
@@ -782,11 +795,11 @@
 					commitFigure3D(r, sf.look[i + 1], staffKit(t, i === 3 ? "coach" : "sub"), null); return;
 				}
 				q.idlePh += 0.028 * dt;
-				const myUp = upAmt && now > sf.up - 4200 + [ 0, 260, 120, 480 ][i] ? 1 : 0;   // (each one up a moment apart, not as one)
+				const mood = benchMood3(t, i), myUp = mood === "protest" || (upAmt && now > sf.up - 4200 + [ 0, 260, 120, 480 ][i]) ? 1 : 0;   // (each one up a moment apart, not as one; up to protest)
 				q.st = (q.st || 0) + (myUp - (q.st || 0)) * Math.min(1, (myUp ? [ 0.12, 0.09, 0.14, 0.07 ][i] : 0.04) * dt);
 				const st = q.st, ph = rm ? 0 : q.idlePh;
 				pose3D(r, q, q.x, q.y - 6 * (1 - st), -Math.PI / 2 + [ -0.25, 0.15, -0.05, 0.3 ][i] * st, 0, 0);   // (sitting: forward on the seat, so his shins come down in front of it, not through it)   // turned a little each their own way
-				benchPose3D(r, st, ph, rm || i === 3 ? 0 : Math.max(0, Math.sin(ph * [ 7, 5, 8 ][i] + q.hop)) * [ 4, 2, 5 ][i] * st, i);
+				benchPose3D(r, st, ph, rm || i === 3 || mood ? 0 : Math.max(0, Math.sin(ph * [ 7, 5, 8 ][i] + q.hop)) * [ 4, 2, 5 ][i] * st, i, mood);
 				commitFigure3D(r, sf.look[i + 1], staffKit(t, i === 3 ? "coach" : "sub"), null);
 			});
 		}

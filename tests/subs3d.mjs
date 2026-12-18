@@ -190,6 +190,32 @@ const mor = await page.evaluate(() => {
 });
 if (mor.squad && !mor.early.none) { check("your man taken off early and unhappy loses a little morale; late, none", mor.early.morale === 58 && mor.late.morale === 60, JSON.stringify(mor)); }
 else { check("(no club squad in this match: morale is checked through offMoraleHit only)", true); }
+// Bench reactions: heads held after a near miss, up protesting a card against them, glum when losing late.
+const bm = await page.evaluate(() => {
+	const F = window.__ff, out = {};
+	F.staff3[0].bm = null; F.staff3[1].bm = null;
+	F.score[0] = 0; F.score[1] = 0; F.timeLeft = F.matchLen * 0.5;
+	out.calm = F.benchMood3(0, 0);
+	F.staffReact("near", { team: 0 }); out.near = [ F.benchMood3(0, 0), F.benchMood3(0, 3), F.benchMood3(1, 0) ];
+	F.staffReact("foul", { fouled: 0, offender: 1, card: true }); out.card = F.benchMood3(1, 1);
+	F.staff3[1].bm = null; F.staffReact("foul", { fouled: 0, offender: 1, card: false }); out.foul = F.benchMood3(1, 1);
+	F.staff3[0].bm = null; F.staff3[1].bm = null;
+	F.score[0] = 0; F.score[1] = 1; F.timeLeft = F.matchLen * 0.15;
+	out.late = [ F.benchMood3(0, 0), F.benchMood3(0, 2), F.benchMood3(0, 3), F.benchMood3(1, 0) ];
+	F.timeLeft = F.matchLen * 0.5; out.mid = F.benchMood3(0, 0);
+	F.score[1] = 0;
+	const W = n => n.getWorldPosition(n.position.clone());
+	const M = r => { const inv = r.root.matrixWorld.clone().invert(), L = n => W(n).applyMatrix4(inv), hp = L(r.hips), nk = L(r.neck), hd = L(r.head), ch = L(r.chest);
+		const a = [ 0, 1 ].map(k => { const h = L(r.ha[k]); return { hx: +(h.x - ch.x).toFixed(1), hy: +(h.y - hd.y).toFixed(1) }; });
+		return { lean: +(Math.atan2(nk.x - hp.x, nk.y - hp.y) * 57.3).toFixed(0), hip: +hp.y.toFixed(1), headX: +(hd.x - hp.x).toFixed(1), headY: +(hd.y - hp.y).toFixed(1), a }; };
+	out.sit = M(F.staffProbe("bench", { st: 0 })); out.head = M(F.staffProbe("bench", { st: 0, mood: "head" }));
+	out.protest = M(F.staffProbe("bench", { st: 1, mood: "protest" })); out.glum = M(F.staffProbe("bench", { st: 0, mood: "glum" }));
+	return out;
+});
+check("a near miss for them: the bench (coach too) holds its head; the other bench does not", bm.calm === "" && bm.near[0] === "head" && bm.near[1] === "head" && bm.near[2] === "", JSON.stringify(bm.near));
+check("a card against them: their bench is up protesting; an ordinary foul, no", bm.card === "protest" && bm.foul === "", JSON.stringify(bm));
+check("behind in the last quarter: the unused subs look glum, not the coach, not the side ahead, not earlier", bm.late[0] === "glum" && bm.late[1] === "glum" && bm.late[2] === "" && bm.late[3] === "" && bm.mid === "", JSON.stringify(bm.late));
+check("on the rig: hands on heads sitting; up with arms out in front protesting; glum slumped forward, head down", bm.head.a.every(a => a.hy > -2 && Math.abs(a.hx) < 5) && bm.protest.a.every(a => a.hx > 4) && bm.protest.hip > bm.sit.hip + 4 && bm.glum.lean > bm.sit.lean + 8 && bm.glum.headY < bm.sit.headY, JSON.stringify({ s: bm.sit, h: bm.head, p: bm.protest, g: bm.glum }));
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close(); server.stop();
 process.exit(done() ? 1 : 0);
