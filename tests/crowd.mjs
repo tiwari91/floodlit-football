@@ -95,6 +95,63 @@ if (!real.skip) { check("a real change of the captain, level, brings it", real.l
 const mute = await page.evaluate(() => { const F = window.__ff; F.resetCrowd4(); F.soundTest = false; F.crowdMoment("near", F.homeSide); const e = F.c4.log[0]; F.soundTest = true; return e; });
 check("with the sound off, no sound is made", mute && mute.kind === "ooh" && !mute.snd, JSON.stringify(mute));
 
+// C2. Reacting to changes. A favourite taken off: boos (and, level or behind, the song as well); two up, nothing.
+const fo = await page.evaluate(() => {
+	const F = window.__ff, c = F.league.club, out = {}, capt = F.clubCaptain(c), key = F.keyOf(capt);
+	F.resetFeel(); F.resetCrowd4(); F.score[0] = 1; F.score[1] = 0;
+	out.one = F.crowdAtSub(capt.name, key, null, false); out.oneLog = F.c4.log.map(e => e.kind); out.line = F.feel.call && F.feel.call.text;
+	F.resetCrowd4(); F.score[0] = 0; out.level = F.crowdAtSub(capt.name, key, null, false); out.levelLog = F.c4.log.map(e => e.kind);
+	F.resetCrowd4(); F.score[0] = 2; out.two = F.crowdAtSub(capt.name, key, null, false);
+	// On a bad night he is no favourite: 37c's ironic cheers have him, not boos for the change.
+	F.resetCrowd4(); F.score[0] = 1; const fig = F.players.find(p => p.team === 0 && F.keyOf(p) === key);
+	if (fig) { for (let i = 0; i < 7; i++) { F.feelNote(fig, "mis"); } out.poor = F.crowdAtSub(capt.name, key, null, false); }
+	F.score[0] = F.score[1] = 0; F.resetFeel();
+	return out;
+});
+check("a favourite taken off a goal up: boos, said on the mood line", fo.one === "boo" && fo.oneLog.join() === "subBoo" && /Boos as/.test(fo.line), JSON.stringify(fo));
+check("level: boos and then the song; two up: nothing; on a bad night: no boos for the change", fo.levelLog.join() === "subBoo,dkwyd" && fo.level === "dkwyd" && fo.two === null && (fo.poor === undefined || fo.poor === null), JSON.stringify(fo));
+// A favourite coming on (the club's top scorer, from the bench): cheers from your end.
+const fon = await page.evaluate(() => {
+	const F = window.__ff, c = F.league.club, out = {}; F.resetFeel(); F.resetCrowd4();
+	const b = F.subPool()[0]; if (!b) { return { skip: true }; }
+	const was = b.goals; for (const q of [ ...c.squad, ...c.bench ]) { q.goalsWas = q.goals; } b.goals = 40;
+	const plain = F.players.find(p => p.team === 0 && p.role === "def" && !F.crowdFav(F.keyOf(p)));
+	out.why = F.crowdFav(F.keyOf(b));
+	out.did = F.crowdAtSub(plain.name, F.keyOf(plain), b, false); out.log = F.c4.log.slice(-1)[0]; out.line = F.feel.call && F.feel.call.text;
+	b.goals = 0; F.resetCrowd4(); out.plainOn = F.crowdAtSub(plain.name, F.keyOf(plain), b, false);
+	for (const q of [ ...c.squad, ...c.bench ]) { q.goals = q.goalsWas; delete q.goalsWas; } b.goals = was;
+	return out;
+});
+if (!fon.skip) {
+	check("the club's top scorer comes on: cheers from your end, said on the mood line", fon.why === "scorer" && fon.did === "cheer" && fon.log.kind === "favOn" && fon.log.snd && /Cheers as/.test(fon.line), JSON.stringify(fon));
+	check("a man who is no favourite comes on: nothing", fon.plainOn === null, JSON.stringify(fon));
+}
+// A hero going off (he scored): a standing ovation; for the home side's man the whole ground stands (3D); for the
+// visitors' man his own end; a man with a plain game gets the usual applause only.
+const ov = await page.evaluate(async () => {
+	const F = window.__ff, t = F.homeSide, out = {}; F.resetFeel(); F.resetCrowd4();
+	const h = F.players.find(p => p.team === t && p.role === "fwd"), a = F.players.find(p => p.team === 1 - t && p.role === "fwd"), pl = F.players.find(p => p.team === t && p.role === "def");
+	const key = p => (p.team === 0 ? F.keyOf(p) : p.name);
+	F.feelNote(h, "goals"); out.home = F.crowdOvation(h, key(h)); out.ex = +F.crowd4Excite().toFixed(2); out.line = F.feel.call && F.feel.call.text;
+	await new Promise(r => setTimeout(r, 900)); out.ex3 = +F.crowdU().uExcite.value.toFixed(2); out.chant = Array.from(F.crowdU().uChant.value).map(v => +v.toFixed(2));
+	F.resetCrowd4(); F.feelNote(a, "goals"); out.away = F.crowdOvation(a, key(a)); out.awayEx = F.crowd4Excite(); out.awayLog = F.c4.log.slice(-1)[0];
+	F.resetCrowd4(); out.plain = F.crowdOvation(pl, key(pl));
+	F.resetFeel(); F.resetCrowd4();
+	return out;
+});
+check("the home side's scorer goes off: a standing ovation, the whole 3D ground up and clapping", ov.home && /Standing ovation/.test(ov.line) && ov.ex >= 0.8 && ov.ex3 > 0.6, JSON.stringify(ov));
+check("the visitors' scorer: his own end stands for him, not the whole ground; a plain game: no ovation", ov.away && ov.awayEx < 0.5 && ov.awayLog.end === 1 && !ov.plain, JSON.stringify(ov));
+// Through a real change: your man who scored, taken off a goal up, walks off to an ovation.
+const rov = await page.evaluate(() => {
+	const F = window.__ff, out = {}; F.resetFeel(); F.resetCrowd4(); F.score[0] = 1; F.score[1] = 0; F.calm();
+	const fig = F.players.find(p => p.team === 0 && p.role === "mid"), on = F.subPool()[0];
+	if (!fig || !on || F.subsLeft <= 0) { return { skip: true }; }
+	F.feelNote(fig, "goals"); F.makeSub(fig, on);
+	out.log = F.c4.log.map(e => e.kind); F.score[0] = 0;
+	return out;
+});
+if (!rov.skip) { check("a real change of a man who scored: he walks off to a standing ovation", rov.log.includes("ovation"), JSON.stringify(rov)); }
+
 // None of it changes a match: the same seed, the same match (score, ball, log), with all of it on or left out. A held
 // clock and a seeded Math.random (as matchstats does); the match runs on autopilot with your captain changed, a near
 // miss and a decision against the home side put in on the way.

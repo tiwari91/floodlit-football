@@ -69,6 +69,7 @@
 		p.name = offName;   // he walks off under his own name; the new man's comes on at the line
 		freeze = 1; freezeKind = "sub"; charging = false;
 		if (!feelSubOff(p, offKey) && typeof applause === "function") { applause(perf, p.team); }   // a bad game: boos and ironic cheers instead (37c)
+		if (typeof crowdOvation === "function") { crowdOvation(p, offKey); }   // a hero: on top, a standing ovation (37d)
 		return true;
 	}
 	function stepSubWalk () {

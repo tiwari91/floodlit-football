@@ -164,7 +164,7 @@
 
 	// The crowd at its moments (37d): the ooooh, the build-up, whistles at the referee, your changes; a switch to leave it all out.
 	if (window.__ff) {
-		Object.assign(window.__ff, { crowdMoment, crowd4Tick, resetCrowd4, crowdAtSub, crowdFav, crowdGoodGame, crowd4Excite, logEvent, C4, REF_WORDS });
+		Object.assign(window.__ff, { crowdMoment, crowd4Tick, resetCrowd4, crowdAtSub, crowdOvation, crowdFav, crowdGoodGame, crowd4Excite, logEvent, C4, REF_WORDS });
 		Object.defineProperties(window.__ff, { c4: { get: () => c4 }, crowd4Off: { get: () => crowd4Off, set: v => { crowd4Off = !!v; } }, soundTest: { get: () => soundOn, set: v => { soundOn = !!v; } } });
 	}
 

@@ -15867,6 +15867,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		p.name = offName;   // he walks off under his own name; the new man's comes on at the line
 		freeze = 1; freezeKind = "sub"; charging = false;
 		if (!feelSubOff(p, offKey) && typeof applause === "function") { applause(perf, p.team); }   // a bad game: boos and ironic cheers instead (37c)
+		if (typeof crowdOvation === "function") { crowdOvation(p, offKey); }   // a hero: on top, a standing ovation (37d)
 		return true;
 	}
 	function stepSubWalk () {
@@ -21006,7 +21007,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	const C4 = { OOH_GAP: 60 * 5, BUILD_GAP: 60 * 10, REF_GAP: 60 * 9, SUB_GAP: 60 * 8 };
 	let c4 = null, crowd4Off = false;   // crowd4Off: a test switch (the same match with all of this left out)
 	function resetCrowd4 () {
-		c4 = { log: [], oohAt: -1e9, buildAt: -1e9, buildStage: 0, build: 0, refAt: -1e9, seenLog: 0, seenOff: [ 0, 0 ], subAt: -1e9, angry: 0 };
+		c4 = { log: [], oohAt: -1e9, buildAt: -1e9, buildStage: 0, build: 0, refAt: -1e9, seenLog: 0, seenOff: [ 0, 0 ], subAt: -1e9, angry: 0, verdict: null, ovation: null };
 		if (typeof tally === "object" && tally && tally.offsides) { c4.seenOff = tally.offsides.slice(); }
 	}
 	resetCrowd4();
@@ -21115,7 +21116,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		}
 	}
 	// For the 3D stands (43): how far up they come for the moment, 0 to 1 (an attack building, anger at the referee).
-	const crowd4Excite = () => (c4 && !crowd4Off ? Math.max(c4.build, c4.angry > 0 ? 0.7 : 0) : 0);
+	const crowd4Excite = () => (c4 && !crowd4Off ? Math.max(c4.build, c4.angry > 0 ? 0.7 : 0, c4.ovation && c4.ovation.home && frame < c4.ovation.until ? 0.85 : 0) : 0);
 
 	// Your change, as your own fans see it. A crowd favourite: the captain, a lad from the academy in the first team,
 	// the club's top scorer this season (four or more), or a man whose name they sang today. Taking off a favourite,
@@ -21128,7 +21129,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		if (typeof clubCaptain === "function" && clubCaptain(c) === pl) { return "captain"; }
 		const r = feel && feel.by.get(`0|${key}`);
 		if (r && r.named > 0) { return "sung"; }
-		if (pl.academy && c.squad.includes(pl) && typeof roleOf === "function" && /key|first/.test(roleOf(pl, c))) { return "academy"; }
+		if (pl.academy && ((pl.apps || 0) >= 5 || (typeof roleOf === "function" && /key|first/.test(roleOf(pl, c))))) { return "academy"; }
 		const top = all.reduce((a, b) => ((b.goals || 0) > (a ? a.goals || 0 : -1) ? b : a), null);
 		if (top === pl && (pl.goals || 0) >= 4) { return "scorer"; }
 		return null;
@@ -21147,19 +21148,79 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		t += sing(t, tune, 0, tune.notes.length, 7, g, pan) + 0.2;
 		for (let c = 0; c < 4; c++) { clap1(t + c * 0.3, g * 1.4, pan); }
 	}
-	// Called for each of your changes (30, makeSub), with the man going off and the man coming on.
+	// The sounds of a change. A cheer for a favourite coming on: a rising shout from your end and a ripple of claps.
+	function favCheer (end) {
+		const at = audio.currentTime + 0.1, pan = endPan(end), k = c4Loud() * fansIn(end) * (end ? 0.8 : 1);
+		voices(at, 6, 240, 330, 1.4, 0.018 * k, 1100, pan);
+		noiseBurst("pink", at, 1.8, 0.07 * k, "bandpass", 700, 1250, 0.6, pan);
+		for (let c = 0; c < 26; c++) { clap1(at + 0.3 + Math.random() * 2.2, 0.05 * k, pan + (Math.random() - 0.5) * 0.6); }
+	}
+	// Boos for the decision: long and low from your end, a few whistles.
+	function subBoos (end) {
+		const at = audio.currentTime + 0.05, pan = endPan(end), k = c4Loud() * fansIn(end) * (end ? 0.8 : 1);
+		for (let i = 0; i < 2; i++) { voices(at + i * 0.5, 6, 148 - i * 6, 122, 1.7, 0.016 * k, 520, pan + (i - 0.5) * 0.2); }
+		noiseBurst("brown", at, 2, 0.05 * k, "lowpass", 420, 260, 0.7, pan);
+	}
+	// The whole ground on its feet for a hero going off: claps over five seconds or more, cheers through them.
+	function ovationSound (end, home) {
+		const at = audio.currentTime + 0.3, pan = endPan(end), k = c4Loud() * (home ? 1 : 0.7);
+		for (let c = 0; c < 140; c++) { const u = Math.random(); clap1(at + u * 5.5, 0.055 * k * (0.5 + 0.5 * Math.sin(Math.PI * Math.min(1, u * 1.1))), (home ? 0 : pan) + (Math.random() - 0.5) * 1.4); }
+		voices(at + 0.2, 6, 250, 310, 2.4, 0.016 * k, 1050, pan);
+		voices(at + 2.4, 5, 290, 250, 2.2, 0.012 * k, 950, -pan);
+		noiseBurst("pink", at, 5, 0.06 * k, "bandpass", 650, 900, 0.5, pan);
+	}
+	// Called for each of your changes (30, makeSub), with the man going off and the man coming on (a squad player).
+	// The man going off: a favourite (not on a bad night: 37c's boos have him) taken off while level or behind, or a
+	// man having a good game while level or behind, before the last five minutes: "You don't know what you're doing"
+	// (C1); a favourite taken off unless you are two up or it is the last five minutes: boos first. The man coming on:
+	// a favourite gets a cheer. Returns what the crowd did.
 	function crowdAtSub (outName, outKey, inPl, hurt) {
 		if (!c4Live() || hurt || !score) { return null; }
 		return c4quiet(() => {
-			const end = feelEnd(0), diff = score[0] - score[1], min = minuteNow();
-			const fav = crowdFav(outKey), good = crowdGoodGame(0, outKey);
+			const end = feelEnd(0), diff = score[0] - score[1], min = minuteNow(), d = league && league.drama;
+			const r = feel && feel.by.get(`0|${outKey}`), fav = r && feelPoor(r) ? null : crowdFav(outKey), good = crowdGoodGame(0, outKey);
+			const inKey = inPl ? keyOf(inPl) : null, favOn = inKey ? crowdFav(inKey) : null;
+			let did = null;
+			if (fav && diff < 2 && min < 85) {
+				did = "boo"; c4Note("subBoo", { name: outName, why: fav, end, snd: c4Sound() });
+				c4.verdict = { key: outKey, at: frame };
+				c4Say(`Boos as ${shortName({ name: outName })} goes off`, 0, 4);
+				// (18k's boos from an unhappy crowd for a key man may already be playing: then no second boo)
+				if (c4Sound() && !(d && Number.isFinite(d.fans) && d.fans < 55)) { subBoos(end); }
+			}
 			if ((fav || good) && diff <= 0 && min < 85 && frame - c4.subAt > C4.SUB_GAP) {
 				c4.subAt = frame; c4Note("dkwyd", { name: outName, why: fav || "good", end, snd: c4Sound() });
+				c4.verdict = { key: outKey, at: frame };
 				c4Say("♪ \"You don't know what you're doing\"", 0, 5);
 				if (c4Sound()) { dkwydChant(end); }
-				return "dkwyd";
+				did = "dkwyd";
 			}
-			return null;
+			if (favOn) {
+				c4Note("favOn", { name: inPl.name, why: favOn, end, snd: c4Sound() });
+				if (!did) { c4Say(`Cheers as ${shortName(inPl)} comes on`, 1, 4); }
+				const m = crowdMood, side = end === 0 ? "home" : "away"; m[side] = Math.max(m[side], 0.55);
+				if (c4Sound()) { favCheer(end); }
+				did = did || "cheer";
+			}
+			return did;
+		});
+	}
+	// A hero going off (scored, or rated 7.6 or more by the stands), either side: a standing ovation. For the home
+	// side's man the whole ground stands and claps (43); for the visitors' man his own end does, and the rest clap.
+	// Called as he starts the walk off (30, startSubWalk), after the usual applause.
+	function crowdOvation (p, key) {
+		if (!c4Live() || !p || !(p.team === 0 || p.team === 1)) { return false; }
+		const r = feel && feel.by.get(`${p.team}|${key}`);
+		if (!r || feelPoor(r) || !(r.goals > 0 || feelRating(r) >= 7.6)) { return false; }
+		return c4quiet(() => {
+			const end = feelEnd(p.team), home = p.team === homeSide, boo = c4.verdict && c4.verdict.key === key && frame - c4.verdict.at < 60 * 3;
+			c4.ovation = { end, home, until: frame + 60 * 6 };
+			c4Note("ovation", { name: p.name, team: p.team, end, snd: c4Sound() });
+			c4Say(boo ? `Applause for ${shortName(p)}, boos for the change` : `Standing ovation for ${shortName(p)}`, p.team === 0 ? 1 : 0, 5);
+			if (typeof feelChant3D === "function") { feelChant3D(end, "clap", 0.8, 0.9); }   // his end claps him off on one beat (not loud enough to count as a roar, 37c)
+			const m = crowdMood, side = end === 0 ? "home" : "away"; m[side] = Math.max(m[side], 0.7);
+			if (c4Sound()) { ovationSound(end, home); }
+			return true;
 		});
 	}
 	/* ---------- camera ---------- */
@@ -32498,7 +32559,7 @@ function blockTry3 (p, dir, m) {
 
 	// The crowd at its moments (37d): the ooooh, the build-up, whistles at the referee, your changes; a switch to leave it all out.
 	if (window.__ff) {
-		Object.assign(window.__ff, { crowdMoment, crowd4Tick, resetCrowd4, crowdAtSub, crowdFav, crowdGoodGame, crowd4Excite, logEvent, C4, REF_WORDS });
+		Object.assign(window.__ff, { crowdMoment, crowd4Tick, resetCrowd4, crowdAtSub, crowdOvation, crowdFav, crowdGoodGame, crowd4Excite, logEvent, C4, REF_WORDS });
 		Object.defineProperties(window.__ff, { c4: { get: () => c4 }, crowd4Off: { get: () => crowd4Off, set: v => { crowd4Off = !!v; } }, soundTest: { get: () => soundOn, set: v => { soundOn = !!v; } } });
 	}
 
