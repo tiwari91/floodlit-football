@@ -43,6 +43,7 @@
 		freeze = 0;
 		if (saved && Array.isArray(saved.score) && typeof saved.timeLeft === "number" && saved.timeLeft > 0) {
 			score = saved.score.slice(0, 2).map(Number);
+			if (saved.matchLen > 0) { matchLen = saved.matchLen; }
 			timeLeft = Math.min(saved.timeLeft, matchLen);
 			freeze = KICKOFF_FREEZE;
 			state = "paused";
@@ -194,7 +195,7 @@
 	const hot = window.claude && window.claude.hot;
 	if (hot && typeof hot.snapshot === "function") {
 		hot.snapshot(() => (state === "play" || state === "paused" || state === "goal"
-			? { score: score.slice(), timeLeft }
+			? { score: score.slice(), timeLeft, matchLen }
 			: {}));
 	}
 	if (hot && typeof hot.ready === "function") { hot.ready(start); } else { start((hot && hot.data) || {}); }

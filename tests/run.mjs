@@ -11,6 +11,7 @@ const SUITES = [ "move", "club", "drama", "openplay", "ceremony", "ceremony-pose
 SUITES.push("coachtips");   // the assistant's half-time tips (34a)
 SUITES.push("teamwarnings");   // the assistant's warnings before kick-off (18u)
 SUITES.push("matchrecord");   // the match record on the Club tab (18v)
+SUITES.push("matchlen");   // the match length setting
 const JOBS = Math.max(1, Number(process.env.FF_JOBS || 4));
 // One Chrome and one static HTTP server for every suite (each suite still gets fresh browser contexts).
 // FF_SHARED=0 gives each suite its own Chrome and Python server again.

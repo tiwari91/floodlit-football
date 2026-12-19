@@ -2,7 +2,7 @@
 	   Every player has a tank for the match (p.sta, 1 full .. 0.25 empty), started from his fitness.
 	   Running hard and pressing drain it, walking and standing let it creep back, half time tops it up.
 	   A tired player is slower, his passes and shots stray more and he wins fewer tackles. The drain is
-	   per match, not per second, so a two-minute match tires legs as much as a twenty-minute one. */
+	   per match, not per second, so a short match tires legs as much as a long one. */
 	const STA_K = 1.35, TIRED_STA = 0.55;
 	const staOf = p => (p && Number.isFinite(p.sta) ? p.sta : 1);
 	const tiredness = p => 1 - staOf(p);

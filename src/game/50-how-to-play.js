@@ -125,7 +125,9 @@
 			[ hintsOn ? "Hints on" : "Hints off", hintsOn, () => $("hintsBtn").click() ],
 			[ notesOn ? "Action notes on" : "Action notes off", notesOn, () => $("notesBtn").click() ],
 			[ highContrast ? "Kit contrast on" : "Kit contrast off", highContrast, () => $("contrastBtn").click() ],
-			[ `Graphics: ${gfxLabel()}`, false, () => { const ks = [ "auto", ...Object.keys(GFX3) ], cur = gfxAuto.on ? "auto" : gfxLevel; setGfx(ks[(ks.indexOf(cur) + 1) % ks.length], true); } ]
+			[ `Graphics: ${gfxLabel()}`, false, () => { const ks = [ "auto", ...Object.keys(GFX3) ], cur = gfxAuto.on ? "auto" : gfxLevel; setGfx(ks[(ks.indexOf(cur) + 1) % ks.length], true); } ],
+			// Match length: changed here mid-match, it says it is for the next match.
+			[ `Match length: ${lenSel.selectedOptions[0].text}${Number(lenSel.value) !== matchLen ? " from next match" : ""}`, false, () => { const os = [ ...lenSel.options ]; lenSel.value = os[(lenSel.selectedIndex + 1) % os.length].value; lenSel.dispatchEvent(new Event("change")); } ]
 		];
 		// Two groups: the three team calls you make at a break, in view; the rest (camera, sound, graphics...)
 		// behind "Settings", so the card is not a wall of ten look-alike buttons.

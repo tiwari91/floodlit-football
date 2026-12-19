@@ -7,7 +7,7 @@
 		if (watchFix) { return; }   // a watched match is not resumed after a refresh (18l)
 		if (tut || shoot || mode === "tutorial" || mode === "corners" || !(state === "play" || state === "paused" || state === "goal" || state === "half") || !(timeLeft > 0)) { return; }
 		store.set("ff-live", JSON.stringify({
-			v: 1, key: liveKey(), score, timeLeft, momentum, possFrames, stats, ostats: oppStats, best: bestStreak, ment: mentality[0], lastConceded, half: halfDone, at: Date.now(),
+			v: 1, key: liveKey(), score, timeLeft, len: matchLen, momentum, possFrames, stats, ostats: oppStats, best: bestStreak, ment: mentality[0], lastConceded, half: halfDone, at: Date.now(),
 			off: dismissed, cards: matchCards, hurt: matchInjuries, hurtInfo: matchInjInfo, subs: subLog, log: matchLog, goals: matchGoals,
 			marks: players.filter(p => p.yellow || p.injured).map(p => [ p.team, p.idx, p.yellow || 0, p.injured ? 1 : 0 ]),
 			sta: players.map(p => [ p.team, p.idx, Math.round(staOf(p) * 100) ]), cpuWin: subWin[1], youWin: subWin[0],
@@ -20,6 +20,8 @@
 		try { v = JSON.parse(store.get("ff-live") || "null"); } catch (e) { v = null; }
 		if (!v || v.v !== 1 || v.key !== liveKey() || !(v.timeLeft > 0) || !Array.isArray(v.score) || Date.now() - v.at > 14 * 864e5) { return false; }
 		score = v.score.slice(0, 2).map(n => Math.max(0, Number(n) || 0));
+		// The match keeps its own length, even if the setting was changed since (that waits for the next match).
+		if (Number(v.len) > 0) { matchLen = clamp(Number(v.len), 60, 1200); }
 		timeLeft = Math.min(Number(v.timeLeft), matchLen);
 		momentum = clamp(Number(v.momentum) || 0, -1, 1);
 		if (Array.isArray(v.possFrames)) { possFrames = v.possFrames.slice(0, 2).map(n => Number(n) || 0); }
@@ -54,6 +56,7 @@
 		showOverlay("Welcome back", `Your match is where you left it: ${leftIsYou ? score[0] : score[1]}–${leftIsYou ? score[1] : score[0]}, ${fmtClock(timeLeft, matchLen).replace(/^0(?=\d:)/, "")} to play.`, "Resume");
 		pauseBtn.textContent = "Resume";
 		lastHud = "";
+		updateNextNote();
 		return true;
 	}
 

@@ -2103,7 +2103,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				<option value="turf">Artificial turf</option>
 				</select>
 				</label>
-				<label class="field" for="length">Match
+				<label class="field" for="length" title="How long a match lasts in real time. Changed during a match, it applies from the next match">Match length
 				<select id="length">
 				<option value="120">2 minutes</option>
 				<option value="180">3 minutes</option>
@@ -3714,7 +3714,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	   Every player has a tank for the match (p.sta, 1 full .. 0.25 empty), started from his fitness.
 	   Running hard and pressing drain it, walking and standing let it creep back, half time tops it up.
 	   A tired player is slower, his passes and shots stray more and he wins fewer tackles. The drain is
-	   per match, not per second, so a two-minute match tires legs as much as a twenty-minute one. */
+	   per match, not per second, so a short match tires legs as much as a long one. */
 	const STA_K = 1.35, TIRED_STA = 0.55;
 	const staOf = p => (p && Number.isFinite(p.sta) ? p.sta : 1);
 	const tiredness = p => 1 - staOf(p);
@@ -18369,7 +18369,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		if (watchFix) { return; }   // a watched match is not resumed after a refresh (18l)
 		if (tut || shoot || mode === "tutorial" || mode === "corners" || !(state === "play" || state === "paused" || state === "goal" || state === "half") || !(timeLeft > 0)) { return; }
 		store.set("ff-live", JSON.stringify({
-			v: 1, key: liveKey(), score, timeLeft, momentum, possFrames, stats, ostats: oppStats, best: bestStreak, ment: mentality[0], lastConceded, half: halfDone, at: Date.now(),
+			v: 1, key: liveKey(), score, timeLeft, len: matchLen, momentum, possFrames, stats, ostats: oppStats, best: bestStreak, ment: mentality[0], lastConceded, half: halfDone, at: Date.now(),
 			off: dismissed, cards: matchCards, hurt: matchInjuries, hurtInfo: matchInjInfo, subs: subLog, log: matchLog, goals: matchGoals,
 			marks: players.filter(p => p.yellow || p.injured).map(p => [ p.team, p.idx, p.yellow || 0, p.injured ? 1 : 0 ]),
 			sta: players.map(p => [ p.team, p.idx, Math.round(staOf(p) * 100) ]), cpuWin: subWin[1], youWin: subWin[0],
@@ -18382,6 +18382,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		try { v = JSON.parse(store.get("ff-live") || "null"); } catch (e) { v = null; }
 		if (!v || v.v !== 1 || v.key !== liveKey() || !(v.timeLeft > 0) || !Array.isArray(v.score) || Date.now() - v.at > 14 * 864e5) { return false; }
 		score = v.score.slice(0, 2).map(n => Math.max(0, Number(n) || 0));
+		// The match keeps its own length, even if the setting was changed since (that waits for the next match).
+		if (Number(v.len) > 0) { matchLen = clamp(Number(v.len), 60, 1200); }
 		timeLeft = Math.min(Number(v.timeLeft), matchLen);
 		momentum = clamp(Number(v.momentum) || 0, -1, 1);
 		if (Array.isArray(v.possFrames)) { possFrames = v.possFrames.slice(0, 2).map(n => Number(n) || 0); }
@@ -18416,6 +18418,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		showOverlay("Welcome back", `Your match is where you left it: ${leftIsYou ? score[0] : score[1]}–${leftIsYou ? score[1] : score[0]}, ${fmtClock(timeLeft, matchLen).replace(/^0(?=\d:)/, "")} to play.`, "Resume");
 		pauseBtn.textContent = "Resume";
 		lastHud = "";
+		updateNextNote();
 		return true;
 	}
 
@@ -34240,7 +34243,9 @@ function blockTry3 (p, dir, m) {
 			[ hintsOn ? "Hints on" : "Hints off", hintsOn, () => $("hintsBtn").click() ],
 			[ notesOn ? "Action notes on" : "Action notes off", notesOn, () => $("notesBtn").click() ],
 			[ highContrast ? "Kit contrast on" : "Kit contrast off", highContrast, () => $("contrastBtn").click() ],
-			[ `Graphics: ${gfxLabel()}`, false, () => { const ks = [ "auto", ...Object.keys(GFX3) ], cur = gfxAuto.on ? "auto" : gfxLevel; setGfx(ks[(ks.indexOf(cur) + 1) % ks.length], true); } ]
+			[ `Graphics: ${gfxLabel()}`, false, () => { const ks = [ "auto", ...Object.keys(GFX3) ], cur = gfxAuto.on ? "auto" : gfxLevel; setGfx(ks[(ks.indexOf(cur) + 1) % ks.length], true); } ],
+			// Match length: changed here mid-match, it says it is for the next match.
+			[ `Match length: ${lenSel.selectedOptions[0].text}${Number(lenSel.value) !== matchLen ? " from next match" : ""}`, false, () => { const os = [ ...lenSel.options ]; lenSel.value = os[(lenSel.selectedIndex + 1) % os.length].value; lenSel.dispatchEvent(new Event("change")); } ]
 		];
 		// Two groups: the three team calls you make at a break, in view; the rest (camera, sound, graphics...)
 		// behind "Settings", so the card is not a wall of ten look-alike buttons.
@@ -34409,6 +34414,7 @@ function blockTry3 (p, dir, m) {
 		freeze = 0;
 		if (saved && Array.isArray(saved.score) && typeof saved.timeLeft === "number" && saved.timeLeft > 0) {
 			score = saved.score.slice(0, 2).map(Number);
+			if (saved.matchLen > 0) { matchLen = saved.matchLen; }
 			timeLeft = Math.min(saved.timeLeft, matchLen);
 			freeze = KICKOFF_FREEZE;
 			state = "paused";
@@ -34560,7 +34566,7 @@ function blockTry3 (p, dir, m) {
 	const hot = window.claude && window.claude.hot;
 	if (hot && typeof hot.snapshot === "function") {
 		hot.snapshot(() => (state === "play" || state === "paused" || state === "goal"
-			? { score: score.slice(), timeLeft }
+			? { score: score.slice(), timeLeft, matchLen }
 			: {}));
 	}
 	if (hot && typeof hot.ready === "function") { hot.ready(start); } else { start((hot && hot.data) || {}); }
