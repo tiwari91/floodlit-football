@@ -13,6 +13,7 @@ SUITES.push("teamwarnings");   // the assistant's warnings before kick-off (18u)
 SUITES.push("matchrecord");   // the match record on the Club tab (18v)
 SUITES.push("matchlen");   // the match length setting
 SUITES.push("celebcam");   // the goal celebration camera sees faces, not backs (27, 43)
+SUITES.push("captions");   // the commentary line and the momentum word are big enough to read (styles.css)
 const JOBS = Math.max(1, Number(process.env.FF_JOBS || 4));
 // One Chrome and one static HTTP server for every suite (each suite still gets fresh browser contexts).
 // FF_SHARED=0 gives each suite its own Chrome and Python server again.

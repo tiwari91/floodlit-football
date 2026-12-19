@@ -112,7 +112,7 @@
 	}
 	/* Big pitch keeps the momentum: a strip along the bottom of the bug and a word under it. */
 	.scorebug .bugbar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; overflow: hidden; border-radius: 0 0 3px 3px; background: rgba(255, 255, 255, 0.08); }
-	.scorebug .bugmood { position: absolute; top: calc(100% + 4px); left: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; padding: 2px 8px; border-radius: 3px; background: rgba(7, 12, 10, 0.78); color: var(--chalk, #eef6ea); }
+	.scorebug .bugmood { position: absolute; top: calc(100% + 4px); left: 0; font-size: clamp(11px, 0.3vw + 7.2px, 14px); font-weight: 700; letter-spacing: 0.08em; padding: 2px 8px; border-radius: 3px; background: rgba(7, 12, 10, 0.78); color: var(--chalk, #eef6ea); }
 	.scorebug .bugmood.home { color: var(--you-text); }
 	.scorebug .bugmood.away { color: var(--opp-text); }
 	/* Lower-third captions: goals, cards and substitutions, like a broadcast. A tag (GOAL, YELLOW
@@ -138,10 +138,10 @@
 	.pitchwrap:has(.overlay:not([hidden])) .lower { display: none; }
 	/* The commentator: one line at the big moments, bottom centre, between the captions and the touchline cam. */
 	.comm {
-		position: absolute; left: 50%; top: 14px; bottom: auto; z-index: 3; transform: translateX(-50%); max-width: min(52%, 560px); width: max-content;
+		position: absolute; left: 50%; top: 14px; bottom: auto; z-index: 3; transform: translateX(-50%); max-width: max(260px, min(36em, 100% - 740px)); width: max-content;   /* (centred: 740 keeps it clear of the buttons at the top right) */
 		display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 10px; border-radius: 999px;
 		background: rgba(10, 14, 18, 0.78); border-left: 4px solid var(--comm-kit, #f2b52e); color: #eef4ee;
-		font: italic 600 14px/1.25 var(--body, system-ui, sans-serif); pointer-events: none; white-space: normal; text-wrap: balance;
+		font: italic 600 clamp(14px, 0.55vw + 7px, 19px)/1.25 var(--body, system-ui, sans-serif); pointer-events: none; white-space: normal; text-wrap: balance;   /* (about 16 px on a 1600 px window: 14 was small on a wide one) */
 		box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 	}
 	.comm[hidden] { display: none; }
@@ -151,7 +151,7 @@
 	.comm.in { animation: commIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
 	@keyframes commIn { from { transform: translate(-50%, 10px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
 	.comm-mic { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #e2463f; box-shadow: 0 0 0 3px rgba(226, 70, 63, 0.25); }
-	.comm-who { flex: none; font: normal 700 10px/1 var(--body, system-ui, sans-serif); letter-spacing: 0.08em; text-transform: uppercase; color: #f2b52e; }
+	.comm-who { flex: none; font: normal 700 clamp(10px, 0.3vw + 6px, 13px)/1 var(--body, system-ui, sans-serif); letter-spacing: 0.08em; text-transform: uppercase; color: #f2b52e; }
 	.comm-who[data-role="colour"] { color: #8fd3ff; }
 	.pitchwrap:has(.overlay:not([hidden])) .comm, .pitchwrap:has(.lower:not([hidden])) .comm { display: none; }
 	@media (prefers-reduced-motion: reduce) { .comm.in { animation: none; } }
@@ -163,7 +163,7 @@
 		.lower .lt-main small { font-size: 11px; }
 	}
 	/* Broadcast graphics: line-ups at kick-off, the fourth official's board, a results ticker. */
-	.bc-lineups { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); z-index: 3; width: min(520px, calc(100% - 20px)); max-height: calc(100% - 110px); overflow: hidden;
+	.bc-lineups { position: absolute; top: calc(clamp(14px, 0.55vw + 7px, 19px) * 2.5 + 40px); left: 50%; transform: translateX(-50%); z-index: 3; width: min(520px, calc(100% - 20px)); max-height: calc(100% - 130px); overflow: hidden;   /* (top: under two lines of the commentary, .comm) */
 		display: grid; grid-template-columns: 1fr 1fr; gap: 0; background: rgba(9, 14, 12, 0.9); border-top: 4px solid var(--amber); border-radius: 4px; cursor: pointer;
 		font-family: var(--display); color: #eef6ea; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.5)); animation: ltIn 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
 	.bc-lineups[hidden], .bc-board[hidden], .bc-ticker[hidden] { display: none; }
