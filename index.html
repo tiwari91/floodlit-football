@@ -15851,6 +15851,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			p.celebA = (p.celebA || 0) + (armsUp - (p.celebA || 0)) * 0.08;
 			if (p !== hero && !(C.slump && C.slump.has(p) && !home)) { p.kneel = Math.max(0, (p.kneel || 0) - 0.1); }
 		}
+		separate();   // the mob round the scorer keeps a body's width apart, as in play: they ran into one another before (12-19)
 	}
 	function skipCelebration () {
 		if (state === "goal" && goalTimer > 70 && celeb && celeb.t > 20) { goalTimer = 70; }   // (the replay too)

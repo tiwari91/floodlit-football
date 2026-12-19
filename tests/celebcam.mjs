@@ -31,7 +31,7 @@ for (const C of CASES) {
 		F.calm(); const sc = F.score[0] + F.score[1];
 		F.forceGoal(C.team); for (let i = 0; i < 80 && F.score[0] + F.score[1] === sc; i++) { F.step(1); }
 		const ang = (p, ex, ey) => { const a = Math.atan2(p.y - ey, p.x - ex); let d = Math.abs(a - p.dir) % (Math.PI * 2); if (d > Math.PI) { d = Math.PI * 2 - d; } return d * 180 / Math.PI; };
-		const out = { goal: F.score[0] + F.score[1] > sc, state: F.state, style: F.celeb && F.celeb.style, worst: 999, mates: [], inside: true, n: 0 };
+		const out = { goal: F.score[0] + F.score[1] > sc, state: F.state, style: F.celeb && F.celeb.style, worst: 999, mates: [], inside: true, n: 0, close: 999 };
 		for (let i = 0; i < 400 && F.state === "goal"; i++) {
 			F.step(1);
 			const K = F.celeb, at = K.posedAt >= 0 ? K.posedAt : K.kneelAt >= 0 ? K.kneelAt + 70 : -1;   // (on his knees he slides on as he went: he turns once up)
@@ -42,9 +42,13 @@ for (const C of CASES) {
 				out.worst = Math.min(out.worst, Math.round(ang(h, ex, ey))); out.n++;
 				for (const q of F.players) { if (q.team === h.team && q !== h && Math.hypot(q.x - h.x, q.y - h.y) < 75) { out.mates.push(ang(q, ex, ey)); } }
 				out.eye = [ Math.round(ex), Math.round(ey) ]; out.hero = [ Math.round(h.x), Math.round(h.y) ];
+				// The mob keeps a body's width apart: no man inside another (12-19).
+				const mob = F.players.filter(q => q.team === h.team && Math.hypot(q.x - h.x, q.y - h.y) < 75);
+				for (let a = 0; a < mob.length; a++) { for (let b = a + 1; b < mob.length; b++) { out.close = Math.min(out.close, Math.hypot(mob[a].x - mob[b].x, mob[a].y - mob[b].y)); } }
 			}
 			if (at >= 0 && K.t >= at + 119) { break; }   // (held there: the 3D check below looks at this moment)
 		}
+		out.close = Math.round(out.close);
 		out.mateMean = out.mates.length ? Math.round(out.mates.reduce((a, b) => a + b, 0) / out.mates.length) : null;
 		out.mates = out.mates.length;
 		return out;
@@ -52,6 +56,7 @@ for (const C of CASES) {
 	check(`${C.name}: the goal went in and he celebrated (style ${C.style})`, r.goal && r.n > 0 && r.style === C.style, JSON.stringify(r));
 	check(`${C.name}: the scorer faces the camera (more than 100 degrees from looking at his back)`, r.worst > 100, JSON.stringify(r));
 	check(`${C.name}: his team-mates round him are seen side-on or from the front, not from behind`, r.mateMean === null || r.mateMean >= 80, JSON.stringify(r));
+	check(`${C.name}: nobody in the mob stands inside another man (at least 20 apart)`, r.close >= 20, JSON.stringify({ close: r.close, mates: r.mates }));
 	check(`${C.name}: the camera stays on the pitch (not in a stand or behind the boards)`, r.inside, JSON.stringify(r));
 	if (C.cam3d) {
 		// The 3D camera is where celebEye says (once the manager's run, timed in real seconds, is over).
