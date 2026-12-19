@@ -764,15 +764,17 @@
 			return out;
 		}
 		if (celebTracking()) {
-			// The celebration: a long lens out on the pitch, low, tracking the scorer, with the fans behind him
-			// squeezed into a wall (a wide lens close in made the front rows huge), gently arcing around the pose.
-			const h = celeb.hero, nearSide = h.y > FH / 2;
+			// The celebration: a long lens low on the grass off to one side of the scorer (celebEye, 27): he turns to
+			// it, his team-mates are seen side-on or from the front, and the fans past them are squeezed into a wall (a
+			// wide lens close in made the front rows huge); it swings gently round as he poses.
+			const h = celeb.hero;
 			const posed = celeb.posedAt >= 0 ? celeb.t - celeb.posedAt : celeb.kneelAt >= 0 ? celeb.t - celeb.kneelAt : 0;
-			const arc = posed > 0 && !reduceMotion ? Math.sin(clamp(posed / 140, 0, 1) * Math.PI * 0.65) * 95 : 0;
+			const arc = posed > 0 && !reduceMotion ? Math.sin(clamp(posed / 140, 0, 1) * Math.PI * 0.65) : 0;
 			const zoom = posed > 0 && !reduceMotion ? clamp(posed / 90, 0, 1) * 1.4 : 0;
-			out.kind = "celeb"; out.fov = CELEB_FOV3 - zoom;
-			out.eye.set(WX(clamp(h.x + (h.x < FW / 2 ? 190 - arc : -190 + arc), 30, FW - 30)), 44 - zoom * 3, h.y + (nearSide ? -420 : 420));
-			out.look.set(WX(h.x), 18, h.y + (nearSide ? 20 : -20));
+			const [ ex, ey, ed ] = celebEye(celeb, arc);
+			out.kind = "celeb"; out.fov = Math.min(30, CELEB_FOV3 * CELEB_CAM_R / ed) - zoom;   // (closer in, where the grass runs out: a wider lens, the same picture)
+			out.eye.set(WX(ex), 40 - zoom * 3, ey);
+			out.look.set(WX(h.x), 18, h.y);
 			return out;
 		}
 		if (typeof cardShow !== "undefined" && cardShow && cardShow.red && cardShow.p && cardShow.t < 95 && state === "play" && !stretcher) {

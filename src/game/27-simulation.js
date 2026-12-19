@@ -1018,6 +1018,40 @@
 		return { mood: ctx.diff === 0 && ctx.first ? "opener" : "standard", style: 0, run: 0, mgr: 0.3, comm: null, sulk: "normal" };
 	}
 	const celebTracking = () => state === "goal" && celeb && celeb.t > 45 && !replayOn();   // the camera is on the scorer
+	// Where the celebration camera stands (simulation units): low on the grass, off to one side of the scorer. Out on
+	// the pitch straight in front of him, as it was, it sat behind his team-mates, who run in to him from the pitch and
+	// face him: all backs and shirt numbers, and he was hidden behind them. So it looks across the way they came, at
+	// right angles to it or a little round in front of them (they are seen side-on or from the front, and he turns to
+	// it), with the stand past them: the first of these that has room on the grass (the eye never leaves the pitch,
+	// so it is never in a stand, behind the boards or in the gantry). It follows them round slowly as they gather,
+	// and swings a little further round as he poses (k, 0..1). Returns [ x, y, distance ].
+	const CELEB_CAM_R = 440, CELEB_CAM_TRY = [ 0.45, 0, -0.35 ];
+	function celebRoom (x, y, a) {   // how far the eye can go from (x, y) along a before it leaves the pitch
+		const c = Math.cos(a), s = Math.sin(a), E = 30;
+		return Math.min(c > 1e-6 ? (FW - E - x) / c : c < -1e-6 ? (E - x) / c : 1e9, s > 1e-6 ? (FH - E - y) / s : s < -1e-6 ? (E - y) / s : 1e9);
+	}
+	function celebAim (C) {   // each frame of the celebration: where the camera wants to be, eased (it never jumps)
+		const h = C.hero;
+		let ux = 0, uy = 0;
+		for (const p of players) { if (p.team === h.team && p !== h && p.role !== "gk") { const d = Math.hypot(p.x - h.x, p.y - h.y) || 1, w = 150 / (150 + d) / d; ux += (p.x - h.x) * w; uy += (p.y - h.y) * w; } }
+		const ua = ux || uy ? Math.atan2(uy, ux) : Math.atan2(FH / 2 - h.y, FW / 2 - h.x);   // the side his team-mates are on, or come from (those round him count most)
+		let best = null, pick = null;
+		for (const sg of C.camSg ? [ C.camSg, -C.camSg ] : [ 1, -1 ]) {   // (the side it is on first, so it stays there while it can)
+			for (const extra of CELEB_CAM_TRY) {
+				const a = ua + sg * (Math.PI / 2 + extra), room = celebRoom(h.x, h.y, a);
+				if (!best || room > best.room) { best = { a, sg, room }; }
+				if (!pick && room >= 220) { pick = { a, sg }; }
+			}
+		}
+		const to = pick || best;
+		C.camA = C.camA === undefined ? to.a : C.camA + Math.atan2(Math.sin(to.a - C.camA), Math.cos(to.a - C.camA)) * 0.025;
+		C.camSg = to.sg;
+	}
+	function celebEye (C, k = 0) {
+		if (C.camA === undefined) { celebAim(C); }
+		const h = C.hero, a = C.camA + C.camSg * 0.3 * k, d = clamp(celebRoom(h.x, h.y, a), 60, CELEB_CAM_R);
+		return [ h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, d ];
+	}
 	// A celebration keeps this far inside the lines (2 m): the scorer's run and his knee slide, and the team-mates
 	// chasing him, stop short of the boards and of what stands in front of them (the benches, the tunnel, the kit).
 	const CELEB_EDGE = 34;
@@ -1029,6 +1063,7 @@
 		if (!C) { return; }
 		C.t++;
 		const T = C.t, hero = C.hero, sc = lastScorer, mood = C.mood || "standard", muted = mood === "muted", wild = mood === "wild";
+		if (!muted) { celebAim(C); }
 		// The late drama gets a line from the commentator once the goal caption has gone (and not over the replay).
 		if (C.comm && !C.commDone && T > 20 && T < 900 && !replayOn()) {
 			const lt = $("lowerThird");
@@ -1116,8 +1151,8 @@
 			if (Math.hypot(p.vx, p.vy) > 0.4) { p.dir = turnToward(p.dir, Math.atan2(p.vy, p.vx), 0.15); }
 			else if (scored && p !== hero && !home) { p.dir = turnToward(p.dir, Math.atan2(hero.y - p.y, hero.x - p.x), 0.1); }
 			else if (p === hero && !home && (C.posedAt >= 0 || (C.style === 1 && C.kneelAt >= 0))) {
-				// Facing the camera, which is out on the pitch in front of him with the fans behind.
-				const ex = clamp(p.x + (p.x < FW / 2 ? 120 : -120), 30, FW - 30), ey = p.y + (p.y > FH / 2 ? -230 : 230);
+				// Facing the camera, along the touchline to one side of him.
+				const [ ex, ey ] = celebEye(C);
 				p.dir = turnToward(p.dir, Math.atan2(ey - p.y, ex - p.x), 0.12);
 			}
 			// Team-mates who reach him wrap their arms round him; the rest jump and punch the air.
@@ -1136,6 +1171,7 @@
 	function skipCelebration () {
 		if (state === "goal" && goalTimer > 70 && celeb && celeb.t > 20) { goalTimer = 70; }   // (the replay too)
 	}
+	queueMicrotask(() => { if (window.__ff) { Object.assign(window.__ff, { celebEye, awayTest () { homeSide = 1; } }); } });   // tests: where the celebration camera stands; play as the visitors
 
 	// Animated tunnel exit at half-time and full-time: winners applaud and celebrate with the crowd before
 	// heading down the tunnel; defeated/trailing players slump, put hands on heads, and trudge slowly into the tunnel.
