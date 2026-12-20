@@ -30610,7 +30610,7 @@ function blockTry3 (p, dir, m) {
 			mk.meFill.position.set(x, 0.4, z); mk.meFill.scale.set((22 + chg * 6) * sw, 1, (22 + chg * 6) * sw);
 			yourRing3D(mk, x, z, (22 + chg * 10) * sw);   // its dark edge (45d)
 			mk.arrow.position.set(x, 0.5, z); mk.arrow.rotation.y = -WD(me.dir);
-			mk.cone.position.set(x, MARK_UP3 - MARK_DROP3 * markLow3(me) + (reduceMotion ? 0 : Math.sin(frame * 0.15) * 1.5), z);
+			mk.cone.position.set(x, coneY3(me) + (reduceMotion ? 0 : Math.sin(frame * 0.15) * 1.5), z);
 		}
 		if (playing && !receiver && !(ball.owner && ball.owner.team === 0) && !inHands(ball.owner)) {   // who S switches you to: a dashed ring at his feet
 			const m = nextSwitchTarget();
@@ -30742,7 +30742,7 @@ function blockTry3 (p, dir, m) {
 		ctx.font = "800 11px Barlow, Arial, sans-serif";
 		for (const p of players) {
 			if (p.team !== 0 || p === me || p === card || p === sm || !p.num) { continue; }
-			const q = proj3D(p.x, p.y, 42);
+			const q = proj3D(p.x, p.y, overHead3(p, 9));
 			if (!q) { continue; }
 			ctx.globalAlpha = 0.9; ctx.lineWidth = 4; ctx.strokeStyle = "rgba(5, 9, 7, 0.92)"; ctx.fillStyle = "#ffffff";
 			ctx.shadowColor = "rgba(0, 0, 0, 0.72)"; ctx.shadowBlur = 4;
@@ -30751,7 +30751,7 @@ function blockTry3 (p, dir, m) {
 		ctx.shadowBlur = 0;
 		ctx.globalAlpha = 1;
 		if (!card) { return; }
-		const q = proj3D(card.x, card.y, 46);
+		const q = proj3D(card.x, card.y, overHead3(card, 8));
 		if (!q) { return; }
 		const age = frame - onBall3.at, a = Math.min(1, age / 6, (90 - age) / 12), sur = plateName(card).toUpperCase();
 		const txt = `${card.num || ""} ${sur}`.trim();
@@ -30768,6 +30768,27 @@ function blockTry3 (p, dir, m) {
 	// at standing height over a man sitting near the camera it floated far above him, pointing at empty grass.
 	// The name plate (10 higher) follows it.
 	const MARK_UP3 = 46, MARK_DROP3 = 20;
+	// Close in (a set piece's low camera) a mark at a fixed height floated a body's height over the man; far off it sat
+	// right. So the marks over a man are placed from the top of his head as drawn (his rig's head joint: lower when he
+	// stoops, sits or lies) plus a gap measured on the screen, the same number of pixels at any camera distance.
+	function headTop3 (p) {
+		const r = G3.fig && G3.fig.rigOf ? G3.fig.rigOf.get(p) : null;
+		if (r && r.head && r.root && r.root.visible !== false) { r.head.getWorldPosition(G3.hv || (G3.hv = new THREE.Vector3())); if (G3.hv.y > 0 && G3.hv.y < 60) { return G3.hv.y + (HEAD_C3[1] + HEAD_R3[1]) * (r.root.scale.y || 1); } }   // (the skull's centre over the joint, and its half height: 41)
+		return MARK_UP3 - 16 - MARK_DROP3 * (G3.markLow || 0);   // (no body drawn yet: a standing man's height, lower on the grass)
+	}
+	// The height (world units) gapPx above the top of p's head at this camera distance.
+	function overHead3 (p, gapPx) {
+		const h = headTop3(p), q = proj3D(p.x, p.y, h), u = q && proj3D(p.x, p.y, h + 4), py = q && u ? (q.y - u.y) / 4 : 0;   // (screen pixels a unit of height, here)
+		return h + Math.min(30, py > 0.05 ? gapPx / py : q && q.k > 0.05 ? gapPx / q.k : gapPx);   // (never more than a head or so: a man right under the lens)
+	}
+	// Where the marker cone over your man sits (its centre: the tip is half its 9 below), worked out once a picture.
+	const CONE_GAP_PX = 10, CONE_HALF3 = 4.5;
+	function coneY3 (me) {
+		if (G3.coneAt === drawn && G3.coneP === me) { return G3.coneY; }
+		markLow3(me);   // (eases G3.markLow, for a man without a body yet)
+		G3.coneAt = drawn; G3.coneP = me; G3.coneY = overHead3(me, CONE_GAP_PX) + CONE_HALF3;
+		return G3.coneY;
+	}
 	function markLow3 (p) {
 		const ctrlMe = players.indexOf(p) === ctrl;
 		const down = p.slideAI > 0 || (ctrlMe && p.lunge > 0) || p.fall > 0 || p.dive > 0;
@@ -30801,7 +30822,7 @@ function blockTry3 (p, dir, m) {
 		}
 		if (playing && !cutaway3D()) { tags3D(me); ctx.textAlign = "center"; ctx.textBaseline = "middle"; }
 		if (me && !cutaway3D()) {
-			const foot = proj3D(me.x, me.y, 0), top = proj3D(me.x, me.y, MARK_UP3 + 10 - MARK_DROP3 * G3.markLow);
+			const foot = proj3D(me.x, me.y, 0), top = proj3D(me.x, me.y, coneY3(me) + CONE_HALF3);
 			if (foot) {
 				drawSprintBar(me, foot.x, foot.y + Math.max(5, 7 * foot.k), Math.max(22, 30 * foot.k));
 				if (me.lungeCd > 0 && ball.owner !== me) {   // tackle recharging

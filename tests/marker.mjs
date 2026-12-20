@@ -12,8 +12,10 @@ page.on("pageerror", e => errs.push("pageerror: " + e.message));
 await page.goto(server.url + "?test", { timeout: 90000 }); await page.waitForSelector("#ovButton"); await page.click("#ovButton");
 await page.waitForFunction(() => window.__ff && window.__ff.state === "play" && window.__ff.freeze <= 0, null, { timeout: 90000 });
 const coneY = () => page.evaluate(() => window.__ff.G3.marks.cone.position.y);
+// The top of his head as drawn (tests/playux.mjs, 43 headTop3): the marker sits a few pixels over it at any camera distance.
+const headY = () => page.evaluate(() => window.__ff.headTop3(window.__ff.human()));
 await page.waitForTimeout(800);
-const stand = await coneY();
+const stand = await coneY(), standHead = await headY();
 // Hold him down for a while (as a slide or a fall does) and let the picture catch up.
 const down = await page.evaluate(async () => {
 	const F = window.__ff, me = F.human(); let low = 99;
@@ -22,8 +24,8 @@ const down = await page.evaluate(async () => {
 });
 await page.waitForTimeout(1500);
 const back = await coneY();
-check("standing, the marker is over his head (about 46 up)", stand > 43 && stand < 49, String(stand));
+check("standing, the marker is just over his head (its tip 1 to 16 up from the top of it)", stand - 4.5 - standHead > 1 && stand - 4.5 - standHead < 16, `${stand.toFixed(1)} over a head at ${standHead.toFixed(1)}`);
 check("on the grass, the marker comes down near him (under 32 up)", down < 32, String(down));
-check("back on his feet, it rises again", back > 43, String(back));
+check("back on his feet, it rises again", back > down + 6, String(back));
 check("no page errors", errs.length === 0, errs.join(" | "));
 await browser.close(); process.exit(done() ? 1 : 0);
