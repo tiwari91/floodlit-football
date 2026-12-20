@@ -2384,8 +2384,14 @@
 		const F = G3.fig, cam = G3.cam;
 		if (!F.body || !cam || !cam.isPerspectiveCamera || window.__ffNoHiBody || !gfx3().feet) { return null; }
 		const c = G3.camSeen || [ cam.position.x, cam.position.y, cam.position.z, cam.fov ];   // (where the last picture was drawn from: 43)
-		const e = rig.root.matrixWorld.elements, d = Math.hypot(e[12] - c[0], e[13] + 14 - c[1], e[14] - c[2]);
-		const px = 32 * Math.hypot(e[4], e[5], e[6]) / (2 * Math.max(d, 1) * Math.tan(c[3] * Math.PI / 360)) * ((G3.renderer && G3.renderer.domElement.clientHeight) || 720);
+		const e = rig.root.matrixWorld.elements, tall = 32 * Math.hypot(e[4], e[5], e[6]);
+		const seen = (q, hPx) => tall / (2 * Math.max(Math.hypot(e[12] - q[0], e[13] + 14 - q[1], e[14] - q[2]), 1) * Math.tan(q[3] * Math.PI / 360)) * hPx;
+		const hPx = (G3.renderer && G3.renderer.domElement.clientHeight) || 720;
+		let px = seen(c, hPx);
+		// The touchline box (45a) films the manager and the men warming up from a few yards: one who fills as much of
+		// its picture as a close man fills the main one gets a finer body too (where it filmed from last).
+		const t = G3.tlcSeen;
+		if (t) { px = Math.max(px, seen(t, hPx)); }
 		lk.hiOn = px > HI_PX3[lk.hiOn ? 0 : 1];
 		if (!lk.hiOn) { return null; }
 		const H = hiBody3D();

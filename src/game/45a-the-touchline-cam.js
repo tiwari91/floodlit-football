@@ -68,7 +68,7 @@
 	// then adds only the frame, the bubble and the caption. Returns true when it drew this frame.
 	const TLC_FOV3 = 26;
 	function tlcRender3D () {
-		G3.tlcReal = false;
+		G3.tlcReal = false; G3.tlcSeen = null;
 		if (!tlc || !G3.renderer || state === "intro" || state === "full" || cutaway3D() || replayOn()) { return false; }   // (the replay has no overlay to dress the box)
 		const el = performance.now() - tlc.t0;
 		if (el > TLC_MS) { return false; }
@@ -103,6 +103,7 @@
 			if (tlc.owner) { ownerShow3D(false); }
 		}
 		G3.tlcReal = true;
+		G3.tlcSeen = [ c.position.x, c.position.y, c.position.z, c.fov ];   // (the finer bodies for the men close to it: 41 wantHi3D)
 		return true;
 	}
 	function drawTouchlineCam () {
