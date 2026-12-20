@@ -633,7 +633,7 @@
 	// mostly green-dark and read as a brown patch, like dirt. Close in, those parts are given a floor of light: the sky
 	// colour and a fifth of the floodlights, as the light bouncing about a lit stadium would, fading out by 300 units.
 	function faceFill3D (fs) {
-		return fs.replace("vec3 outgoingLight =", `{
+		return fs.replace("#include <common>", "#include <common>\nuniform float ffFace;").replace("vec3 outgoingLight =", `if (ffFace > 0.5) {   // (Medium and High only: Light keeps its cost)
 				float fFl = 1.0 - smoothstep(70.0, 300.0, length(vViewPosition));
 				vec3 fRef = ambientLightColor;
 				#if NUM_HEMI_LIGHTS > 0
@@ -869,7 +869,7 @@
 				// dark marks in the band of the cell where the brows are (above the lids), so the eyes keep their lines.
 				{ float bT = 1.0 - vCellV, bBand = smoothstep(0.17, 0.22, bT) * (1.0 - smoothstep(0.405, 0.43, bT)), bInk = 1.0 - smoothstep(0.1, 0.3, dot(fx.rgb, vec3(0.3, 0.59, 0.11)));
 				diffuseColor.rgb = mix(diffuseColor.rgb, mix(vBrow * 0.62, fx.rgb, 0.3) * (0.75 + 2.5 * dot(fx.rgb, vec3(0.3, 0.59, 0.11))), bBand * bInk * clamp(fx.a * 1.4, 0.0, 1.0) * 0.8); }   // (the ink's own light and dark kept, so the hairs still show)`);   // anything lighter than the skin (the whites of the eyes, teeth) goes first, before it reads as a pale dot; the dark marks grow bolder with distance
-			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3)); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;
+			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3)); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffFace = FF_SHADE3.ffFace;
 		};
 		headMat.customProgramCacheKey = () => "ff-face4";
 		// The hair: the skull's surface lifted along its normal by the style's thickness (aHairA: over the top,
@@ -946,7 +946,7 @@
 		skinMat.customProgramCacheKey = () => "ff-skin2";
 		// The nose and the ears: the same skin, with the face's floor of light close in (faceFill3D), so they match the face.
 		const faceSkinMat = new T.MeshLambertMaterial({ color: 0xffffff });
-		faceSkinMat.onBeforeCompile = sh => { sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3)); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; };
+		faceSkinMat.onBeforeCompile = sh => { sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3)); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffFace = FF_SHADE3.ffFace; };
 		faceSkinMat.customProgramCacheKey = () => "ff-skin2f";
 		// The limbs bend: a vertex near the joint follows the upper bone (the instance's matrix) and the lower
 		// one (aLo, the elbow's or knee's matrix in the upper bone's frame) in proportion, so the skin
@@ -1189,7 +1189,7 @@
 		// At night the real shadow is one of four (the bank behind the near-left corner): as faint as the
 		// three drawn ones from the other masts, never one dark sun shadow.
 		S.light.shadow.intensity = dayK ? 1 : 0.5;
-		FF_SHADE3.ffNight.value = dayK ? 0 : 1; FF_SHADE3.ffOn.value = window.__ffShadeOff ? 0 : 1;
+		FF_SHADE3.ffNight.value = dayK ? 0 : 1; FF_SHADE3.ffOn.value = window.__ffShadeOff ? 0 : 1; FF_SHADE3.ffFace.value = gfx3().feet ? 1 : 0;
 		if (!size) { return; }
 		if (S.size !== size) { S.size = size; S.light.shadow.mapSize.set(size, size); if (S.light.shadow.map) { S.light.shadow.map.dispose(); S.light.shadow.map = null; } }
 		const c = G3.cam, d = G3.v.set(0, 0, -1).applyQuaternion(c.quaternion), t = d.y < -0.05 ? -c.position.y / d.y : 900;
@@ -2166,7 +2166,7 @@
 	// matte with a soft sheen at the edges and a fine knit close up (the shorts smoother and shinier than the
 	// shirt), skin that lets the light wrap round past the edge with a warm tint, glossier boots, and at night a
 	// thin edge of floodlight from the lamps behind him. Region numbers as paintBody3D's colours.
-	const FF_SHADE3 = { ffNight: { value: 1 }, ffOn: { value: 1 } };   // ffOn 0: the light as before (test hook window.__ffShadeOff, for comparisons)
+	const FF_SHADE3 = { ffNight: { value: 1 }, ffOn: { value: 1 }, ffFace: { value: 1 } };   // ffOn 0: the light as before (test hook window.__ffShadeOff, for comparisons)
 	function bodyShade3D (sh) {
 		sh.uniforms.ffNight = FF_SHADE3.ffNight; sh.uniforms.ffOn = FF_SHADE3.ffOn;
 		sh.vertexShader = sh.vertexShader
@@ -2737,7 +2737,7 @@
 				const ga = mesh.geometry.attributes, e = (name === "leg" ? rig.kn : rig.el)[side].matrix.elements;
 				for (let c = 0; c < 4; c++) { ga[`aLo${c}`].setXYZW(k, e[c * 4], e[c * 4 + 1], e[c * 4 + 2], e[c * 4 + 3]); }
 				if (name === "leg") { C.set(kit.socks); ga.aCol2.setXYZ(k, C.r, C.g, C.b); }
-			} else if (name === "head") { const ga = mesh.geometry.attributes; ga.aFace.setX(k, faceCell3D(lk, rig)); ga.aJaw.setX(k, lk.shape[3]); C.set(lk.hair || "#1b1410"); ga.aBrow.setXYZ(k, C.r, C.g, C.b); }
+			} else if (name === "head") { const ga = mesh.geometry.attributes; ga.aFace.setX(k, faceCell3D(lk, rig)); ga.aJaw.setX(k, lk.shape[3]); if (!lk.brow3 || lk.brow3h !== lk.hair) { C.set(lk.hair || "#1b1410"); lk.brow3 = [ C.r, C.g, C.b ]; lk.brow3h = lk.hair; } ga.aBrow.setXYZ(k, lk.brow3[0], lk.brow3[1], lk.brow3[2]); }   // (the colour read once per look)
 			else if (name === "hair") { const ga = mesh.geometry.attributes, hs = hairCut3(hairStyle, lk); ga.aHairA.setXYZW(k, hs[0], hs[1], hs[2], hs[3]); ga.aHairB.setX(k, hs[4] + lk.shape[4]); ga.aJaw.setX(k, lk.shape[3]); C.set(rig.shirtHead ? kit.shirt : skin); ga.aSkin.setXYZ(k, C.r, C.g, C.b); }   // celebrating: the open-mouthed face
 		}
 		const V = F.V.setFromMatrixPosition(rig.root.matrixWorld), x = V.x, z = V.z, air = Math.max(0, V.y);
