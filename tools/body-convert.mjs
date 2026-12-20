@@ -7,7 +7,8 @@
 //   - maps the model's 65 joints onto the rig's 17 (fingers into the hand, clavicles into the chest...);
 //   - moves every vertex from the model's bones onto the rig's bones in the rig's T-pose (arms out), joint
 //     by joint (each joint's own scale, so the limbs take the rig's lengths), blended by the skin weights;
-//   - marks each vertex as skin, shirt, shorts, sock or boot from where it sits on the body.
+//   - marks each vertex as skin, shirt, shorts, sock or boot from where it sits on the body;
+//   - closes and curls the fingers into a relaxed hand, and evens out the skin weights round the shoulders.
 // Output (little endian): "FFB1", u32 vertex count, u32 index count, then float32 positions (3), float32
 // normals (3), uint8 joints (4), uint8 weights (4, sum 255), uint8 region, then uint16 indices.
 import fs from "node:fs";
@@ -88,11 +89,60 @@ function rigOf (n) {
 	return `ha${i}`;   // the hand and fingers
 }
 const jointRig = names.map(rigOf);
-if (process.env.DEBUG) { for (const n of [ "pelvis", "spine_03", "upperarm_l", "thigh_l", "foot_l" ]) { console.log(n, jpos[n].map(x => x.toFixed(3))); } }
+// Relaxed hands: the model's fingers are straight out and spread (its T-pose). Each finger is closed a little toward
+// the middle one and curled down toward the palm (the palm faces down in the T-pose) at each of its three knuckles,
+// more toward the little finger; the thumb comes in under the index finger. Each model joint gets the turn of its
+// knuckles (applied in the model's bind pose, before the move onto the rig), so the skin weights bend the skin with them.
+const CURL = { index: [ 0.5, 0.7, 0.45 ], middle: [ 0.58, 0.78, 0.5 ], ring: [ 0.66, 0.84, 0.52 ], pinky: [ 0.74, 0.88, 0.55 ], thumb: [ 0, 0.3, 0.3 ] };
+const SPREAD = 0.55;   // how much of each finger's spread from the middle finger is taken out
+function rotAbout (q, c, u, a) {   // q turned by a about the line through c along unit u
+	const x = q[0] - c[0], y = q[1] - c[1], z = q[2] - c[2], co = Math.cos(a), si = Math.sin(a), d = u[0] * x + u[1] * y + u[2] * z;
+	const cx = u[1] * z - u[2] * y, cy = u[2] * x - u[0] * z, cz = u[0] * y - u[1] * x;
+	return [ c[0] + x * co + cx * si + u[0] * d * (1 - co), c[1] + y * co + cy * si + u[1] * d * (1 - co), c[2] + z * co + cz * si + u[2] * d * (1 - co) ];
+}
+const unit = v => { const l = Math.hypot(...v) || 1; return v.map(c => c / l); };
+const cross = (a, b) => [ a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] ];
+// For each model joint, the list of turns [centre, axis, angle] to apply in order (outermost knuckle last).
+const curlOf = names.map(n => {
+	const m = /^(index|middle|ring|pinky|thumb)_0(\d)(_leaf)?_(l|r)$/.exec(n);
+	if (!m) { return null; }
+	const f = m[1], lvl = Math.min(3, +m[2]), sd = m[4], J1 = jpos[`${f}_01_${sd}`], J2 = jpos[`${f}_02_${sd}`];
+	const dir = unit(J2.map((v, k) => v - J1[k])), turns = [];
+	if (f !== "thumb") {
+		const M1 = jpos[`middle_01_${sd}`], md = unit(jpos[`middle_02_${sd}`].map((v, k) => v - M1[k]));
+		const ax = cross(dir, md), sa = Math.asin(Math.max(-1, Math.min(1, Math.hypot(...ax))));
+		if (sa > 1e-4) { turns.push([ J1, unit(ax), sa * SPREAD ]); }
+	}
+	if (f === "thumb") {   // the thumb swung in toward the index finger's middle knuckle, then bent a little at its tip
+		const to = unit(jpos[`index_02_${sd}`].map((v, k) => v - J1[k])), ax = cross(dir, to), a = Math.asin(Math.max(-1, Math.min(1, Math.hypot(...ax))));
+		if (a > 1e-4) { turns.push([ J1, unit(ax), a * 0.6 ]); }
+		const bend = unit(cross(dir, [ 0, -1, 0 ]));
+		for (let k = 2; k <= lvl; k++) { turns.push([ jpos[`${f}_0${k}_${sd}`], bend, CURL[f][k - 1] ]); }
+		return turns;
+	}
+	const axis = unit(cross(dir, [ 0, -1, 0 ]));
+	for (let k = 1; k <= lvl; k++) { turns.push([ jpos[`${f}_0${k}_${sd}`], axis, CURL[f][k - 1] ]); }
+	return turns;
+});
+const curlPoint = (q, turns) => { let r = q; for (const [ c, u, a ] of turns) { r = rotAbout(r, c, u, a); } return r; };
+const curlDir = (q, turns) => { let r = q; for (const [ , u, a ] of turns) { r = rotAbout(r, [ 0, 0, 0 ], u, a); } return r; };
+if (process.env.DEBUG) { for (const n of [ "pelvis", "upperarm_l", "hand_l", "index_01_l", "index_02_l", "index_03_l", "middle_01_l", "pinky_01_l", "thumb_01_l", "thumb_02_l", "thumb_03_l" ]) { console.log(n, jpos[n].map(x => x.toFixed(3))); } }
 const nv = P.length / 3, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), jo = new Uint8Array(nv * 4), we = new Uint8Array(nv * 4), reg = new Uint8Array(nv), topOf = new Array(nv).fill("hips");
 const headW = new Float64Array(nv);
 for (let v = 0; v < nv; v++) {
-	const p = toRig(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]), n = toRig(Nn[v * 3], Nn[v * 3 + 1], Nn[v * 3 + 2]);
+	let p = toRig(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]), n = toRig(Nn[v * 3], Nn[v * 3 + 1], Nn[v * 3 + 2]);
+	{   // the relaxed fingers (above): the point moved by each of its joints' knuckle turns, blended by the weights
+		let wc = 0, q = [ 0, 0, 0 ], nq = [ 0, 0, 0 ], wt = 0;
+		for (let c = 0; c < 4; c++) {
+			const w = W[v * 4 + c], t = curlOf[J[v * 4 + c]];
+			if (w <= 0) { continue; }
+			wt += w;
+			const a = t ? curlPoint(p, t) : p, b = t ? curlDir(n, t) : n;
+			if (t) { wc += w; }
+			for (let k = 0; k < 3; k++) { q[k] += w * a[k]; nq[k] += w * b[k]; }
+		}
+		if (wc > 0 && wt > 0) { p = q.map(x => x / wt); n = unit(nq); }
+	}
 	const acc4 = new Map();
 	for (let c = 0; c < 4; c++) { const w = W[v * 4 + c]; if (w > 0) { const r = jointRig[J[v * 4 + c]]; acc4.set(r, (acc4.get(r) || 0) + w); } }
 	headW[v] = acc4.get("head") || 0;
@@ -134,6 +184,47 @@ for (let v = 0; v < nv; v++) {
 	else if (R === 3 && y > 0.43) { R = 7; }
 	if (top === "sh0" && armD >= 0.14 && armD <= 0.21) { R = 8; }
 	reg[v] = R;
+}
+// The shoulders: in the model the skin goes from the chest to the upper arm over a narrow band, and unevenly (two
+// points side by side can carry 0.2 and 0.7 of the arm). With the arm hanging down that band folded into soft points
+// at the outer corners of the shoulders, seen from behind. The arm's share is evened out over the mesh round the
+// shoulder (each point the mean of its neighbours, a few times over), so the turn spreads over the whole deltoid.
+{
+	const ch = RIG.indexOf("chest"), key = v => `${P[v * 3].toFixed(5)},${P[v * 3 + 1].toFixed(5)},${P[v * 3 + 2].toFixed(5)}`;
+	const grp = new Map(), gOf = new Int32Array(nv);
+	for (let v = 0; v < nv; v++) { const k = key(v); if (!grp.has(k)) { grp.set(k, grp.size); } gOf[v] = grp.get(k); }
+	const ng = grp.size, nb = Array.from({ length: ng }, () => new Set());
+	for (let t = 0; t < I.length; t += 3) { const a = gOf[I[t]], b = gOf[I[t + 1]], c = gOf[I[t + 2]]; nb[a].add(b).add(c); nb[b].add(a).add(c); nb[c].add(a).add(b); }
+	for (const i of [ 0, 1 ]) {
+		const sh = RIG.indexOf(`sh${i}`), share = new Float64Array(ng), cnt = new Float64Array(ng), zone = new Uint8Array(ng);
+		for (let v = 0; v < nv; v++) {
+			let a = 0, c = 0, other = 0;
+			for (let k = 0; k < 4; k++) { const j = jo[v * 4 + k], w = we[v * 4 + k]; if (j === sh) { a += w; } else if (j === ch) { c += w; } else { other += w; } }
+			const y = pos[v * 3 + 1], z = pos[v * 3 + 2] * S[i], g = gOf[v];
+			share[g] += a + c > 0 ? a / (a + c) : 0; cnt[g]++;
+			if (y > 20.2 && z > 1.5 && z < 8.5 && a + c > 0 && other < 40) { zone[g] |= 1; } else { zone[g] |= 2; }
+		}
+		for (let g = 0; g < ng; g++) { share[g] /= cnt[g]; }
+		for (let it = 0; it < 40; it++) {
+			const nx = share.slice();
+			for (let g = 0; g < ng; g++) { if (zone[g] !== 1) { continue; } let sm = share[g], n = 1; for (const h of nb[g]) { sm += share[h]; n++; } nx[g] = sm / n; }
+			share.set(nx);
+		}
+		for (let v = 0; v < nv; v++) {
+			const g = gOf[v];
+			if (zone[g] !== 1) { continue; }
+			let a = 0, c = 0, ka = -1, kc = -1;
+			for (let k = 0; k < 4; k++) { const j = jo[v * 4 + k]; if (j === sh) { a += we[v * 4 + k]; ka = k; } else if (j === ch) { c += we[v * 4 + k]; kc = k; } }
+			const t = a + c, wa = Math.round(share[g] * t);
+			if (ka < 0 || kc < 0) {   // one of the two missing from its four: put it in the weakest slot (other joints carry under 40/255 here)
+				let lo = 0; for (let k = 1; k < 4; k++) { if (we[v * 4 + k] < we[v * 4 + lo]) { lo = k; } }
+				const k0 = ka < 0 ? (kc === lo ? (lo + 1) % 4 : lo) : ka, k1 = kc < 0 ? (ka === lo ? (lo + 1) % 4 : lo) : kc;
+				const lost = (ka < 0 && k0 !== ka ? we[v * 4 + k0] : 0) + (kc < 0 && k1 !== kc ? we[v * 4 + k1] : 0);
+				ka = k0; kc = k1; jo[v * 4 + ka] = sh; jo[v * 4 + kc] = ch;
+				const T2 = t + lost, wa2 = Math.round(share[g] * T2); we[v * 4 + ka] = wa2; we[v * 4 + kc] = T2 - wa2;
+			} else { we[v * 4 + ka] = wa; we[v * 4 + kc] = t - wa; }
+		}
+	}
 }
 // The kit sits off the skin: the shirt a little, the shorts more (loose, and wider toward the hem).
 for (let v = 0; v < nv; v++) {

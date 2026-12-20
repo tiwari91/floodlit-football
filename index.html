@@ -27654,7 +27654,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	function bindPose3D (r) { resetRig3D(r); r.sh[0].rotation.x = OUT3(0) * Math.PI / 2; r.sh[1].rotation.x = OUT3(1) * Math.PI / 2; r.root.updateMatrixWorld(true); }
 	function loadBody3D (rigs) {
 		if (typeof fetch !== "function") { return; }
-		fetch("assets/body.bin?v=fd5a7596").then(r => (r.ok ? r.arrayBuffer() : null)).then(buf => {
+		fetch("assets/body.bin?v=f2458c3a").then(r => (r.ok ? r.arrayBuffer() : null)).then(buf => {
 			if (!buf || !G3.fig || G3.fig.rigs !== rigs) { return; }
 			const dv = new DataView(buf);
 			if (dv.getUint32(0, true) !== 0x31424646) { return; }   // "FFB1"
