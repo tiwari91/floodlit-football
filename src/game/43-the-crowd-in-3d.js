@@ -1373,7 +1373,7 @@
 		try {
 			if (typeof ceremony3D === "function" && ceremony3D()) { return true; }   // a trophy presentation draws its own frame (44a)
 			if (replayOn()) { restore = applyReplay(); }
-			try { sync3D(); if (window.__ffCam3D) { window.__ffCam3D(G3, THREE); } shadowFollow3D(); const q = gpuBegin3D(); G3.renderer.render(G3.scene, G3.cam); tlcRender3D(); gpuEnd3D(q); } finally { if (restore) { restore(); } }
+			try { sync3D(); if (window.__ffCam3D) { window.__ffCam3D(G3, THREE); } G3.camSeen = [ G3.cam.position.x, G3.cam.position.y, G3.cam.position.z, G3.cam.fov ]; shadowFollow3D(); const q = gpuBegin3D(); G3.renderer.render(G3.scene, G3.cam); tlcRender3D(); gpuEnd3D(q); } finally { if (restore) { restore(); } }
 			hud3D();
 			if (threeToldLoading) { threeToldLoading = false; fx = fx.filter(f => !(f.toast && f.label === "Loading 3D view")); }
 		} catch (e) {

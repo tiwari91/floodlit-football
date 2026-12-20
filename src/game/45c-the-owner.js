@@ -112,7 +112,7 @@
 		const F = G3.fig;
 		if (!F || !ownerRig3 || G3.showNear) { return; }
 		for (const k in F.parts) { F.parts[k].count = on ? F.cnt[k] : OWNER_CNT3[k]; }
-		if (ownerRig3.body) { ownerRig3.body.visible = on; }
+		if (ownerRig3.body) { ownerRig3.body.visible = on; if (F.hi) { for (const h of F.hi.pool.slice(0, F.hi.used)) { if (h.m.skeleton === ownerRig3.body.skeleton) { h.m.visible = on; } } } }   // (a finer body standing in for his: 41 wantHi3D)
 	}
 	// The touchline cam's camera on him (45a's tlcRender3D): out over the front of the stand and above him, looking
 	// down past the tunnel's roof (from his own height it hid all but his head). Returns false with nobody to film.
