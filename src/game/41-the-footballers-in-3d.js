@@ -92,13 +92,14 @@
 			const at = t => [ (1 - t) * (1 - t) * p0[0] + 2 * t * (1 - t) * p1[0] + t * t * p2[0], (1 - t) * (1 - t) * p0[1] + 2 * t * (1 - t) * p1[1] + t * t * p2[1] ];
 			const thick = (brow === 2 ? 3.6 : 2.7) * bw;
 			// a soft bed of colour under it, thinning to the tail, so it reads at a distance on any skin
-			g.fillStyle = "rgba(24, 14, 9, 0.5)"; g.filter = `blur(${0.5 * FACE_PX3}px)`;
-			for (let k = 0; k <= 10; k++) { const t = k / 10, [ px, py ] = at(t); g.beginPath(); g.ellipse(px, py, 1.6, thick * (0.62 - 0.3 * t * t), 0, 0, Math.PI * 2); g.fill(); }
+			// (one unbroken band: drawn as a few dabs it read close up as a dotted line, like stitching)
+			g.fillStyle = "rgba(24, 14, 9, 0.6)"; g.filter = `blur(${0.6 * FACE_PX3}px)`;
+			for (let k = 0; k <= 24; k++) { const t = k / 24, [ px, py ] = at(t); g.beginPath(); g.ellipse(px, py, 1.5, thick * (0.6 - 0.32 * t * t), 0, 0, Math.PI * 2); g.fill(); }
 			g.filter = "none";
-			// then the hairs: short strokes leaning out along the brow, steeper at the inner end
-			g.strokeStyle = "rgba(18, 10, 6, 0.72)"; g.lineWidth = 0.75 * bw;
-			for (let k = 0; k < 22; k++) {
-				const t = (k + 0.5) / 22, [ px, py ] = at(t), j = ((k * 37 + v * 11) % 7) / 7 - 0.5, h = thick * (0.95 - 0.45 * t) * (0.85 + 0.3 * ((k * 13) % 5) / 5);
+			// then the hairs: short strokes leaning out along the brow, steeper at the inner end, two rows deep
+			g.strokeStyle = "rgba(18, 10, 6, 0.66)"; g.lineWidth = 0.7 * bw;
+			for (let k = 0; k < 40; k++) {
+				const t = (k + 0.5) / 40, [ px, py ] = at(t), j = ((k * 37 + v * 11) % 7) / 7 - 0.5, h = thick * (0.95 - 0.45 * t) * (0.85 + 0.3 * ((k * 13) % 5) / 5);
 				const lean = sgn * (0.55 + 0.9 * t), up = -(1.1 - 0.6 * t);
 				g.beginPath(); g.moveTo(px + j * 0.8, py + h * 0.5); g.lineTo(px + j * 0.8 + lean * h * 0.55, py + h * 0.5 + up * h); g.stroke();
 			}
@@ -392,7 +393,7 @@
 		const ring = (dy, w, df) => { const y = HEAD_C3[1] + dy * HEAD_R3[1], sx = surf(y); return [ y, w, df, 0.25, sx - 0.25 ]; };
 		// (Sixteen sides and a rounded tip with the underside tucked back in: at ten sides, ending on a flat ring, the
 		// close-up camera saw a block with a hard edge under it.)
-		const g = loft3D([ ring(0.23, 0.12, 0.2), ring(0.14, 0.15, 0.26), ring(0.03, 0.18, 0.35), ring(-0.09, 0.21, 0.46), ring(-0.18, 0.29, 0.56), ring(-0.245, 0.39, 0.6), ring(-0.295, 0.4, 0.52), ring(-0.33, 0.31, 0.36), ring(-0.352, 0.17, 0.16), ring(-0.36, 0.08, 0.05) ], 18, 2.0)   /* a narrow bridge swelling to the ball of the nose and the wings; it was a broad wedge the length of the face */;
+		const g = loft3D([ ring(0.23, 0.11, 0.18), ring(0.14, 0.13, 0.24), ring(0.03, 0.15, 0.33), ring(-0.09, 0.18, 0.44), ring(-0.17, 0.24, 0.54), ring(-0.225, 0.31, 0.59), ring(-0.27, 0.36, 0.56), ring(-0.305, 0.34, 0.45), ring(-0.333, 0.26, 0.3), ring(-0.352, 0.15, 0.14), ring(-0.36, 0.07, 0.04) ], 20, 1.8)   /* (a rounder ball at the tip and slimmer wings: the last shape read as a wedge close up) */   /* a narrow bridge swelling to the ball of the nose and the wings; it was a broad wedge the length of the face */;
 		return g;
 	}
 	// Hair styles drawn by the hair shader on a copy of the skull surface: [ thickness over the top, at the
@@ -400,6 +401,26 @@
 	// to nothing at the hairline, where the hair dips under the skin, so there is never a helmet's edge.
 	const HAIR_STYLES3 = { short: [ 0.2, 0.12, 0.16, 0, 0 ], crop: [ 0.42, 0.08, 0.42, 0, 0 ], curly: [ 0.42, 0.26, 0.3, 1, 0 ], afro: [ 0.95, 0.75, 0.7, 1, -0.04 ], long: [ 0.26, 0.24, 0.2, 0, 0 ], tied: [ 0.16, 0.12, 0.1, 0, 0 ], buzz: [ 0.05, 0.04, 0.04, 0, 0.02 ], shaved: [ -1, -1, -1, 0, 0.03 ] };   // shaved: no hair at all, only the shadow of it on the scalp (the hair shader reads the -1)
 	const HAIR_IDS3 = Object.keys(HAIR_STYLES3);
+	// Within each style, a cut of his own, fixed by his look: [ top, sides, brow, curl, hairline ] in place of the style's.
+	// A curl below zero is no curl but hair swept to one side by that much (to his left; 2 lower still, to his right).
+	// short: as it is, a quiff, swept to the side, a receding line; crop: a flat top, a high fade; curly: tighter, a
+	// curly top over faded sides; long: fuller; buzz: receding; afro: smaller or bigger.
+	const HAIR_CUTS3 = {
+		short: [ null, [ 0.26, 0.1, 0.4, 0, 0 ], [ 0.22, 0.1, 0.24, -1, 0 ], [ 0.17, 0.11, 0.06, 0, 0.09 ] ],
+		crop: [ null, [ 0.5, 0.05, 0.46, 0, 0 ], [ 0.4, 0.02, 0.36, 0, 0 ] ],
+		curly: [ null, [ 0.3, 0.16, 0.22, 1, 0 ], [ 0.48, 0.05, 0.34, 1, 0 ] ],
+		long: [ null, [ 0.32, 0.3, 0.16, -0.8, 0 ] ],
+		buzz: [ null, [ 0.05, 0.04, 0.02, 0, 0.1 ] ],
+		afro: [ null, [ 0.8, 0.62, 0.58, 1, -0.03 ], [ 1.08, 0.86, 0.78, 1, -0.05 ] ]
+	};
+	function hairCut3 (style, lk) {
+		const cuts = HAIR_CUTS3[style];
+		if (!cuts) { return HAIR_STYLES3[style]; }
+		if (lk.cut3 === undefined || lk.cut3s !== style) { const h = hashStr(`${lk.skin}|${lk.hair}|${lk.face}|${lk.name || ""}cut`); lk.cut3s = style; lk.cut3 = h % cuts.length; lk.cut3side = (h >>> 8) & 1 ? 1 : -1; }
+		const c = cuts[lk.cut3];
+		if (!c) { return HAIR_STYLES3[style]; }
+		return c[3] < 0 ? [ c[0], c[1], c[2], lk.cut3side > 0 ? c[3] - 2 : c[3], c[4] ] : c;   // (to the right: 2 below the sweep)
+	}
 	// Painted face detail by distance: the pale parts (whites of the eyes, teeth) go by 190 units; the dark
 	// marks (brows, the shade of the eye sockets, the mouth, facial hair) grow bolder from the first pair of
 	// distances to the second, so the mipmapped face still reads as brows over eyes and a mouth at the
@@ -853,7 +874,11 @@
 					float body = smoothstep(0.0, 0.22, vCov);
 					float th = mix(aHairA.y, aHairA.x, smoothstep(0.05, 0.75, d.y));
 					th = mix(th, aHairA.z, smoothstep(0.25, 0.75, d.x) * smoothstep(0.25, 0.6, d.y));
-					th += aHairA.w * 0.1 * sin(d.x * 23.0) * sin(d.y * 21.0) * sin(d.z * 25.0);
+					th += max(aHairA.w, 0.0) * 0.1 * sin(d.x * 23.0) * sin(d.y * 21.0) * sin(d.z * 25.0);
+					if (aHairA.w < 0.0) {   // swept to one side (hairCut3): more hair over that side of the brow, less over the other
+						float right = step(aHairA.w, -1.5), amt = mix(-aHairA.w, -aHairA.w - 2.0, right);
+						th += amt * (0.14 * (2.0 * right - 1.0) * d.z - 0.03) * smoothstep(0.1, 0.65, d.x) * smoothstep(0.15, 0.6, d.y);
+					}
 					th *= 0.72 + 0.56 * tuft;
 					transformed += objectNormal * (0.03 + (0.05 * step(aHairA.x, -0.5) + max(th, 0.0)) * body);   // (a shaved scalp: just clear of the skull)
 					transformed.z *= mix(1.0, aJaw, pow(clamp((2.25 - transformed.y) / 2.4, 0.0, 1.0), 2.0));
@@ -888,7 +913,7 @@
 					if (vShave > 0.5) { diffuseColor.rgb = mix(vSkin, mix(vSkin, vec3(dot(vSkin, vec3(0.3, 0.59, 0.11))), 0.65) * 0.36, 0.6 * smoothstep(0.02, 0.4, vCov) * (0.8 + 0.2 * hGr)); } }`);
 			sh.fragmentShader = skinLight3D(sh.fragmentShader, HAIR_LIGHT3, "vShave"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;   // a shaved scalp takes the light as skin does
 		};
-		hairMat.customProgramCacheKey = () => "ff-hair10";
+		hairMat.customProgramCacheKey = () => "ff-hair11";
 		// The neck, ears and nose take the head's light, so there is no seam where they meet it.
 		const skinMat = new T.MeshLambertMaterial({ color: 0xffffff });
 		skinMat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; };
@@ -2667,7 +2692,7 @@
 				: name === "collar" || name === "cuff" || name === "band" ? trim3D(kit) : name === "sole" ? (lum(kit.boots) > 0.5 ? "#26292c" : "#e4e6e8")
 				: name === "shorts" || name === "shortLeg" ? kit.shorts : name === "boot" ? kit.boots
 				: name === "hair" || name === "tail" ? lk.hair : name === "hand" && kit.gloves ? kit.gloves : skin;
-			mesh.setColorAt(k, C.set(c));
+			mesh.setColorAt(k, name === "nose" ? C.set(c).multiplyScalar(0.93) : C.set(c));   // (the nose a shade down: the face's paint darkens the skin round it, and a nose in the plain skin tone stood out pale)
 			if (name === "torso") {
 				const g = mesh.geometry, pat = g.attributes.aPat, c2 = g.attributes.aCol2;
 				pat.setX(k, kit.pattern); C.set(kit.second); c2.setXYZ(k, C.r, C.g, C.b);
@@ -2676,7 +2701,7 @@
 				for (let c = 0; c < 4; c++) { ga[`aLo${c}`].setXYZW(k, e[c * 4], e[c * 4 + 1], e[c * 4 + 2], e[c * 4 + 3]); }
 				if (name === "leg") { C.set(kit.socks); ga.aCol2.setXYZ(k, C.r, C.g, C.b); }
 			} else if (name === "head") { const ga = mesh.geometry.attributes; ga.aFace.setX(k, faceCell3D(lk, rig)); ga.aJaw.setX(k, lk.shape[3]); }
-			else if (name === "hair") { const ga = mesh.geometry.attributes, hs = HAIR_STYLES3[hairStyle]; ga.aHairA.setXYZW(k, hs[0], hs[1], hs[2], hs[3]); ga.aHairB.setX(k, hs[4] + lk.shape[4]); ga.aJaw.setX(k, lk.shape[3]); C.set(rig.shirtHead ? kit.shirt : skin); ga.aSkin.setXYZ(k, C.r, C.g, C.b); }   // celebrating: the open-mouthed face
+			else if (name === "hair") { const ga = mesh.geometry.attributes, hs = hairCut3(hairStyle, lk); ga.aHairA.setXYZW(k, hs[0], hs[1], hs[2], hs[3]); ga.aHairB.setX(k, hs[4] + lk.shape[4]); ga.aJaw.setX(k, lk.shape[3]); C.set(rig.shirtHead ? kit.shirt : skin); ga.aSkin.setXYZ(k, C.r, C.g, C.b); }   // celebrating: the open-mouthed face
 		}
 		const V = F.V.setFromMatrixPosition(rig.root.matrixWorld), x = V.x, z = V.z, air = Math.max(0, V.y);
 		const [ sux, suz ] = sunDir3D();
