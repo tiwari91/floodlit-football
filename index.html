@@ -27517,6 +27517,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			G3.fig.body = true; G3.fig.bodyMat = mat; G3.fig.bodyV2 = !!v2; G3.fig.bodyAO = v2 ? aAO : null;
 			G3.bodyRaw = { nv, pos: posN, rest: pos, nor: norA, restNor: nor, jo, we, reg, idx };
 			if (G3.stadium) { crewInto3D(G3.stadium); }   // the photographers behind the goals are this body too
+			if (gfx3().feet) { hiBody3D(); }   // the finer bodies made now (about 20 ms), not on the first close-up of the match
 			// The shaders for the body (and anything else not yet drawn) are built now, in the background, rather than
 			// on the first frame of the match.
 			if (G3.renderer && G3.renderer.compileAsync && G3.cam) { G3.renderer.compileAsync(G3.scene, G3.cam).catch(() => { /* drawn as before */ }); }
