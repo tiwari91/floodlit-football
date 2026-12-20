@@ -8,6 +8,13 @@
 	const tickerUp = () => ($("bcTicker").hidden ? 0 : 24);   // canvas hints sit above the ticker
 	const ROLE_WORD = { gk: "Goalkeeper", def: "Defender", mid: "Midfielder", fwd: "Forward" };   // an unnamed side (a friendly) still reads as a team sheet
 	function hideLineups () { clearTimeout(bcLineT); $("bcLineups").hidden = true; }
+	// The card is for the countdown: once the ball is live it makes way, or it would sit over the centre circle.
+	let lineupsEl = null;
+	function lineupsTick () {   // (each step: 47)
+		if (state !== "play" || freeze > 0) { return; }
+		lineupsEl = lineupsEl || $("bcLineups");
+		if (!lineupsEl.hidden) { hideLineups(); }
+	}
 	function showLineups () {
 		if (bulkSim || mode === "tutorial" || mode === "corners") { return; }
 		const box = $("bcLineups");

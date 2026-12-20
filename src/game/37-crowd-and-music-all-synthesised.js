@@ -778,12 +778,12 @@
 			// A direct free kick with a wall in front of it (in range of goal, 30) is the only one W lifts over
 			// the wall (22): further out there is no wall, and it is played like any other free kick.
 			items = setPiece.kind === "throw"
-				? [ [ P ? "Stick" : "Arrows", "Aim" ], [ P ? "A" : "S", "Short throw" ], [ P ? "RB" : "Q", "Long throw" ] ]
-				: setPiece.kind === "pen" ? [ [ P ? "Stick" : "↑ ↓", "Pick a side" ], [ P ? "B" : "D", "Take the penalty" ] ]
+				? [ [ P ? "A" : "S", "Short throw" ], [ P ? "RB" : "Q", "Long throw" ], [ P ? "Stick" : "Arrows", "Aim" ] ]
+				: setPiece.kind === "pen" ? [ [ P ? "B" : "D", "Take the penalty" ], [ P ? "Stick" : "↑ ↓", "Pick a side" ] ]
 				: setPiece.kind === "free" && setPiece.indirect ? [ [ P ? "A" : "S", setPiece.layoff ? "Lay it off (indirect)" : "Pass (indirect)" ], [ P ? "RB" : "Q", longLabel(me) ], [ P ? "B" : "D", "Shoot: needs a touch first" ] ]
 				: setPiece.kind === "free" ? (fkOverWall()
-					? [ [ P ? "Stick" : "↑ ↓", "Pick a side of the goal" ], [ P ? "Y" : "W", "Curl it over the wall" ], [ P ? "B" : "D", "Drive it low" ], [ P ? "A" : "S", setPiece.layoff ? "Lay it off" : "Pass" ] ]
-					: [ [ P ? "Stick" : "Arrows", "Aim" ], [ P ? "A" : "S", "Pass" ], [ P ? "RB" : "Q", longLabel(me) ], [ P ? "B" : "D", "Shoot" ] ])
+					? [ [ P ? "A" : "S", setPiece.layoff ? "Lay it off" : "Pass" ], [ P ? "B" : "D", "Drive it low" ], [ P ? "Y" : "W", "Curl it over the wall" ], [ P ? "Stick" : "↑ ↓", "Pick a side of the goal" ] ]
+					: [ [ P ? "A" : "S", setPiece.layoff ? "Lay it off" : "Pass" ], [ P ? "B" : "D", "Shoot" ], [ P ? "RB" : "Q", longLabel(me) ], [ P ? "Stick" : "Arrows", "Aim" ] ])
 				: setPiece.kind === "corner" ? [ [ P ? "A" : "S", "Near post (in-swinger)" ], [ P ? "RB" : "Q", "Far post (out-swinger)" ], [ P ? "Y" : "W", "Penalty spot" ] ]
 				: [ [ P ? "A" : "S", "Short" ], [ P ? "RB" : "Q", "Long" ] ];
 		} else if (setPiece && setPiece.kind === "pen" && setPiece.team === 1) {
@@ -791,7 +791,7 @@
 		} else if (ball.owner === me && charging && aimY !== null && shotInRange(me)) {
 			items = [ [ P ? "Stick" : "↑ ↓", "Aim in the goal" ], [ P ? "Release B" : "Release D", "Shoot (harder = wider)" ] ];
 		} else if (ball.owner === me) {
-			items = [ [ P ? "A" : "S", "Pass" ], [ P ? "Y" : "W", "Through ball" ], [ P ? "B" : "D", "Shoot, hold for power" ], [ P ? "RB" : "Q", longLabel(me) ], [ P ? "X" : "X", "Trick" ], [ P ? "RT" : "E", "Sprint" ] ];
+			items = [ [ P ? "A" : "S", "Pass" ], [ P ? "B" : "D", "Shoot, hold for power" ], [ P ? "Y" : "W", "Through ball" ], [ P ? "RB" : "Q", longLabel(me) ], [ P ? "RT" : "E", "Sprint" ], [ P ? "X" : "X", "Trick" ] ];
 		} else if (ball.owner && ball.owner.team === 0) {
 			items = [ [ P ? "A" : "S", "Switch" ], [ P ? "RT" : "E", "Sprint" ] ];
 		} else {
@@ -801,51 +801,68 @@
 		}
 		return items;
 	}
+	// Your set piece, before you may take it (the pause over the ball): the hints show greyed, with how long is left.
+	// A press made now is kept and taken the moment the wait ends (49, bufferedPress).
+	const setPieceWait = () => state === "play" && freeze > 0 && freezeKind === "free" && !!setPiece && setPiece.taker === human() && ball.owner === human();
+	const HINT_KEY_FONT = "800 13px Barlow, Arial, sans-serif", HINT_FONT = "600 12px Barlow, Arial, sans-serif";
 	function drawHints (proj) {
 		const cm = $("coachMark");
-		if (!hintsOn || coarse || state !== "play" || freeze > 0 || (cm && !cm.hidden)) { hintsBox = null; return; }
+		const waiting = setPieceWait();
+		if (!hintsOn || coarse || state !== "play" || (freeze > 0 && !waiting) || (cm && !cm.hidden)) { hintsBox = null; return; }
 		const items = hintItems();
 		if (!items) { return; }
-		ctx.font = "600 12px Barlow, Arial, sans-serif";
 		ctx.textBaseline = "middle";
 		ctx.textAlign = "left";
-		let x = 12;
-		const y = SH - 22 - tickerUp(), maxX = radarShown() ? (SW - RADAR_W) / 2 - 16 : SW - 12;   // stay clear of the minimap when it's shown
+		// Most important first (hintItems' order). One row left of the minimap; what doesn't fit goes on a second row
+		// above it, so nothing is dropped (the wide screen keeps one row).
+		const ROW = 28, x0 = 12, maxX = radarShown() ? (SW - RADAR_W) / 2 - 16 : SW - 12;
+		const yBase = SH - 22 - tickerUp();
+		const pills = [];
+		if (waiting) {
+			const q = typeof bufferedPress === "function" && bufferedPress();
+			pills.push({ key: q || "…", label: q ? `Kept: taken in ${(freeze / 60).toFixed(1)} s` : `Ready in ${(freeze / 60).toFixed(1)} s`, wait: true });
+		}
+		for (const [ key, label ] of items) { pills.push({ key, label }); }
+		let x = x0, row = 0;
+		for (const pl of pills) {
+			ctx.font = HINT_KEY_FONT; pl.kw = ctx.measureText(pl.key).width + 10;
+			ctx.font = HINT_FONT; pl.lw = ctx.measureText(pl.label).width;
+			const w = pl.kw + pl.lw + 20;
+			if (x > x0 && x + w - 10 > maxX) { if (row === 1) { pl.drop = true; continue; } row = 1; x = x0; }
+			pl.x = x; pl.y = yBase - row * ROW;
+			x += w;
+		}
+		const shown = pills.filter(p => !p.drop), top = Math.min(...shown.map(p => p.y)), right = Math.max(...shown.map(p => p.x + p.kw + p.lw + 12));
 		let under = false;
 		if (proj && hintsBox) {
 			for (const q of players) { const s = proj(q.x, q.y); if (s && s.x > -10 && s.x < hintsBox.x1 + 10 && s.y > hintsBox.y0 - 4 && s.y < SH + 60) { under = true; break; } }
 		}
 		hintsFade += ((under ? 0.28 : 1) - hintsFade) * (reduceMotion ? 1 : 0.2);
-		ctx.save(); ctx.globalAlpha = hintsFade;
-		for (const [ key, label ] of items) {
-			ctx.font = "800 11px Barlow, Arial, sans-serif";
-			const kw = ctx.measureText(key).width + 10;
-			ctx.font = "600 12px Barlow, Arial, sans-serif";
-			const lw = ctx.measureText(label).width;
-			if (x + kw + lw + 10 > maxX) { break; }
+		ctx.save();
+		for (const { key, label, kw, lw, x: px, y, wait } of shown) {
+			ctx.globalAlpha = hintsFade * (waiting && !wait ? 0.5 : 1);
 			const pillW = kw + lw + 12;
-			ctx.fillStyle = "rgba(7, 12, 10, 0.72)";
-			ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+			ctx.fillStyle = wait ? "rgba(40, 30, 6, 0.8)" : "rgba(7, 12, 10, 0.72)";
+			ctx.strokeStyle = wait ? "rgba(242, 181, 46, 0.6)" : "rgba(255, 255, 255, 0.12)";
 			ctx.lineWidth = 1;
 			if (ctx.roundRect) {
-				ctx.beginPath(); ctx.roundRect(x - 3, y - 11, pillW, 22, 4); ctx.fill(); ctx.stroke();
-				ctx.fillStyle = "#eef6ea";
-				ctx.beginPath(); ctx.roundRect(x, y - 8, kw, 16, 3); ctx.fill();
+				ctx.beginPath(); ctx.roundRect(px - 3, y - 11, pillW, 22, 4); ctx.fill(); ctx.stroke();
+				ctx.fillStyle = wait ? "#f2b52e" : "#eef6ea";
+				ctx.beginPath(); ctx.roundRect(px, y - 8, kw, 16, 3); ctx.fill();
 			} else {
-				ctx.fillRect(x - 3, y - 11, pillW, 22);
-				ctx.fillStyle = "#eef6ea";
-				ctx.fillRect(x, y - 8, kw, 16);
+				ctx.fillRect(px - 3, y - 11, pillW, 22);
+				ctx.fillStyle = wait ? "#f2b52e" : "#eef6ea";
+				ctx.fillRect(px, y - 8, kw, 16);
 			}
 			ctx.fillStyle = "#13211a";
-			ctx.font = "800 11px Barlow, Arial, sans-serif";
-			ctx.fillText(key, x + 5, y + 0.5);
+			ctx.font = HINT_KEY_FONT;
+			ctx.fillText(key, px + 5, y + 0.5);
 			ctx.fillStyle = "rgba(238, 246, 234, 0.92)";
-			ctx.font = "600 12px Barlow, Arial, sans-serif";
-			ctx.fillText(label, x + kw + 5, y + 0.5);
-			x += kw + lw + 20;
+			ctx.font = HINT_FONT;
+			ctx.fillText(label, px + kw + 5, y + 0.5);
 		}
 		ctx.restore();
-		hintsBox = { x1: x - 8, y0: y - 11 };
+		hintsBox = { x1: right, y0: top - 11, rows: row + 1, keys: shown.map(p => p.key), dropped: pills.filter(p => p.drop).map(p => p.key), waiting };
 	}
 
 	// Shot power, big enough to read from any camera: a bar along the bottom while you hold Shoot.

@@ -1115,7 +1115,7 @@
 	/* First matches: the keys, right on the kick-off card. */
 	.keystrip { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 12px; font-size: 13px; color: var(--text); }
 	.keystrip span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-	.keystrip kbd { font-size: 11px; }
+	.keystrip kbd { font-size: 13px; }   /* (at 11px a bold Q reads as a 0) */
 
 	/* How to play: a sheet over the page. */
 	.sheet { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(7, 12, 10, 0.72); }

@@ -37,7 +37,7 @@
 		if (testHold) { acc = 0; }
 		last = now;
 		while (acc >= STEP) {
-			if (odr) { stepOdr(); } else { snapshotPrev(); update(); if (slowMo > 0) { slowMo--; } }
+			if (odr) { stepOdr(); } else { snapshotPrev(); update(); bufferedTick(); lineupsTick(); if (slowMo > 0) { slowMo--; } }
 			acc -= STEP;
 		}
 		if (odr && state !== "play") { endOdr(); }

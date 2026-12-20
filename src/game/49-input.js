@@ -44,6 +44,7 @@
 		}
 		if ((state === "play" || state === "goal") && e.code === "KeyT") { setMentality(0, mentality[0] >= 2 ? -1 : mentality[0] + 1); }
 		if (state === "goal" && GAME_KEYS.has(e.code)) { skipCelebration(); }
+		if (state === "play" && freeze > 0 && QUEUE_KEYS[e.code] && setPieceWait()) { queued = { code: e.code, sp: setPiece }; return; }   // taken when the wait ends
 		if (state !== "play" || freeze > 0) { return; }
 		if (e.code === "KeyS" || e.code === "Space") { passPress("pass"); }
 		if (e.code === "KeyD") { humanShootPress(); }
@@ -53,6 +54,23 @@
 		if (e.code === "KeyQ") { passPress("long"); }
 		if (e.code === "Tab" && ball.owner !== human()) { switchToNearest(true); }   // switch player: cycles to the next best placed
 	});
+
+	// A press over your set piece during the pause before you may take it (37, setPieceWait) is kept, the last one
+	// only, and taken the moment the wait ends: as a tap if you let go meanwhile, held if you still hold the key.
+	const QUEUE_KEYS = { KeyS: "S", Space: "Space", KeyD: "D", KeyW: "W", KeyQ: "Q" };
+	let queued = null;
+	const bufferedPress = () => (queued ? QUEUE_KEYS[queued.code] : null);   // the key kept (the hints show it)
+	function bufferedTick () {   // (each step, after the update: 47)
+		if (!queued) { return; }
+		if (state !== "play" || setPiece !== queued.sp || !setPiece || setPiece.taker !== human()) { queued = null; return; }
+		if (freeze > 0) { return; }
+		const { code } = queued;
+		queued = null;
+		if (code === "KeyS" || code === "Space") { passPress("pass"); if (!keys.has(code)) { passRelease("pass"); } }
+		if (code === "KeyW") { passPress("through"); if (!keys.has(code)) { passRelease("through"); } }
+		if (code === "KeyQ") { passPress("long"); if (!keys.has(code)) { passRelease("long"); } }
+		if (code === "KeyD") { humanShootPress(); if (!keys.has(code)) { humanShootRelease(); } }
+	}
 
 	window.addEventListener("keyup", e => {
 		keys.delete(e.code);
