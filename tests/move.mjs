@@ -568,7 +568,7 @@ const lean = await page.evaluate(() => {
 	calm(p); F.freeze = 30; out.standCalm = M(p); F.freeze = fz;   // (in open play he stands in a ready crouch, leaning in: the reactions are measured against his upright stance)
 	calm(p); p.runAmt = 1; p.vx = 2.6; p.stride = 1; out.run = M(p);
 	calm(p); p.runAmt = 1; p.vx = 3.4; p.sprintAmt = 1; p.stride = 1; out.sprint = M(p);
-	calm(p); p.plant = 10; out.plant = M(p);
+	calm(p); p.plant = 10; out.plant = M(p, 8);   // (the plant grows over a few frames rather than snapping on)
 	calm(p); p.sta = 0.2; F.freeze = 30; out.tired = M(p); F.freeze = fz;
 	calm(p); p.celebA = 1; p.kneel = 1; out.kneel = M(p);
 	calm(p); p.headHands = 60; out.near = M(p);

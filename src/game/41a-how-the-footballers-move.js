@@ -17,6 +17,7 @@
 	const animNow3 = () => (animBase === null ? frame : animBase) - animLag;
 	let probeTick = 0;   // test hooks only (51): each probed pose is its own moment
 	const PROBE3 = { prevDir: new Map(), yawSt: new Map(), rigOf: new Map() };
+	const IK_SOFT3 = 0.48;   // legIK3's soft reach (rig units)
 	const LEG_A3 = 7.3, LEG_B3 = 6.5, ANK3 = 0.8, HIP_W3 = 2.45, LEG3 = LEG_A3 + LEG_B3;
 	const GRAV_FIG3 = 0.07;   // a man in the air: rig units a frame, a frame (a touch over real gravity, for snap)
 	// A figure's size against the rig (drawFigures3D scales each player: taller and broader men).
@@ -59,7 +60,10 @@
 	// z to his right). The thigh swings forward on hip z and out on hip x, the knee folds the shin back,
 	// and the ankle lays the foot flat (plus toe: + lifts the toes, - points them).
 	function legIK3 (r, i, Dx, Dy, Dz, toe = 0, roll = 0) {
-		const A = LEG_A3, B = LEG_B3, d = clamp(Math.hypot(Dx, Dy, Dz), 4, A + B - 0.02), lc = Math.hypot(Dy, Dz) || 1e-6;
+		// (a soft reach: within the last 3.5% of the leg's length the ankle comes short of its target smoothly rather than
+		// the knee snapping straight. The knee's bend changes fastest of all as the leg straightens, so a foot passing in
+		// and out of reach (a push-off, a long stride, a lean) flicked the knee open and shut in a picture.)
+		const A = LEG_A3, B = LEG_B3, L = A + B - 0.02, d0 = Math.hypot(Dx, Dy, Dz), ds = L - IK_SOFT3, d = clamp(d0 > ds ? ds + IK_SOFT3 * (1 - Math.exp(-(d0 - ds) / IK_SOFT3)) : d0, 4, L), lc = Math.hypot(Dy, Dz) || 1e-6;
 		const ax = Math.atan2(-Dz, -Dy), fold = Math.PI - Math.acos(clamp((A * A + B * B - d * d) / (2 * A * B), -1, 1));
 		const az = Math.atan2(Dx, lc) + Math.acos(clamp((A * A + d * d - B * B) / (2 * A * d), -1, 1));
 		r.hip[i].rotation.x = ax; r.hip[i].rotation.z = az;
@@ -93,7 +97,17 @@
 		const T = dph > 1e-4 ? Math.PI * 2 / dph : 1e9;
 		let vr = Math.hypot(vf, vl);
 		const ux = vr > 1e-4 ? vf / vr : 1, uz = vr > 1e-4 ? vl / vr : 0;
-		const back = clamp(-ux, 0, 1), side = Math.abs(uz);
+		let back = clamp(-ux, 0, 1), side = Math.abs(uz), sgn0 = clamp(uz * 3, -1, 1);
+	// How far he is going backwards or sideways (and which side) shapes the stride: eased over a few frames from one
+	// drawn picture to the next (gs, gaitState3), as the simulation can swing his run round against his facing in a
+	// frame, and the stride's shape followed it in one picture: the gallop's second foot thrown half a stride along its
+	// cycle, the feet set wide or narrow, the swinging boot jumping.
+	const gs = o.gs;
+	if (gs) {
+		if (gs.ok && gs.dts > 0) { const k = 1 - Math.exp(-gs.dts / 4); gs.back += (back - gs.back) * k; gs.side += (side - gs.side) * k; gs.sg += (sgn0 - gs.sg) * k; }
+		else if (!(gs.ok && gs.dts === 0 && gs.side !== undefined)) { gs.back = back; gs.side = side; gs.sg = sgn0; }
+		back = gs.back; side = gs.side; sgn0 = gs.sg;
+	}
 		// Running he is in the air between footfalls (each foot down for under a third of the cycle at a
 		// sprint); walking there is a moment on both feet. Backwards and sideways, shorter and quicker.
 		const jogK = smooth3(clamp((vr - 0.4) / 0.45, 0, 1)), runK = clamp((vr - 1.0) / 1.8, 0, 1);   // a walk turns to a jog (a moment in the air) by 0.85, a jog to a sprint by 2.8
@@ -112,7 +126,7 @@
 		const feet = [];
 		// Sideways he gallops rather than crossing his feet: the leading foot steps out and the other
 		// follows it in a moment later, instead of the two alternating half a stride apart.
-		const sideK = smooth3(clamp((side - 0.45) / 0.35, 0, 1)) * (1 - back), off1 = Math.PI + sideK * (uz >= 0 ? -0.7 : 0.7) * Math.PI;
+		const sideK = smooth3(clamp((side - 0.45) / 0.35, 0, 1)) * (1 - back), off1 = Math.PI - sideK * 0.7 * Math.PI * (gs ? sgn0 : uz >= 0 ? 1 : -1);
 		// The swinging foot's height: a shuffle, a jog, a sprinter's heel up under him. Sideways the feet skim the
 		// grass however fast he goes (heels flung up as in a sprint had a keeper hopping across his goal like a frog).
 		const lift = (0.9 * (1 - 0.45 * sideK) + 2.8 * jogK * (1 - 0.92 * sideK) + 5 * runK * runK * (1 - sideK) + 0.6 * shuf * (1 - 0.7 * sideK)) * mov;
@@ -129,7 +143,7 @@
 			} else {
 				// Through the air: a curve from where it left to where it lands, leaving at the ground's pace
 				// and slowing to meet it; up high behind him at a sprint (the heel to the hip), low at a walk.
-				const Tsw = (1 - beta) * T, p0 = -L * (1 - land), p1 = L * land, m0 = -vr * Math.min(Tsw, 60) * 0.6, m1 = -vr * Math.min(Tsw, 60) * 0.25;
+				const Tsw = (1 - beta) * T, p0 = -L * (1 - land), p1 = L * land, m0 = -vr * Math.min(Tsw, 60) * 0.6, m1 = -vr * Math.min(Tsw, 60) * 0.55;   // (coming down already sweeping back toward the ground's pace: at a quarter of it, the boot stopped dead in the air then jumped back at the footfall)
 				const s2 = sv * sv, s3 = s2 * sv;
 				al = (2 * s3 - 3 * s2 + 1) * p0 + (s3 - 2 * s2 + sv) * m0 + (-2 * s3 + 3 * s2) * p1 + (s3 - s2) * m1;
 				const peak = 0.5 - 0.1 * jogK - 0.12 * runK, k = Math.log(0.5) / Math.log(peak);
@@ -142,7 +156,15 @@
 			feet.push({ x, y, z, toe, st, sv, hz: sgn * HIP_W3 });
 		}
 		// Side-stepping, the feet never cross: the travelling foot stops short of the planted one.
-		if (feet[1].z - feet[0].z < 1.6 && !(feet[0].st && feet[1].st)) { const f = feet[0].st ? feet[1] : feet[1].st ? feet[0] : uz >= 0 ? feet[0] : feet[1], o2 = f === feet[0] ? feet[1] : feet[0]; f.z = o2.z + (f === feet[1] ? 1.6 : -1.6); }
+		// (the gap shared between the two by how free each is: none for a planted foot, most for one just off the grass,
+		// little for one about to land, so the share never changes hands in a picture and neither boot jumps across)
+		{
+			const over = 1.6 - (feet[1].z - feet[0].z);
+			if (over > 0 && !(feet[0].st && feet[1].st)) {
+				const fr = f => (f.st ? 0 : 0.05 + (1 - f.sv) * (1 - f.sv)), w0 = fr(feet[0]), w1 = fr(feet[1]);
+				feet[0].z -= over * w0 / (w0 + w1); feet[1].z += over * w1 / (w0 + w1);
+			}
+		}
 		// How high the hips can ride: no higher than lets every planted foot (before its heel rises) reach
 		// the grass with the knee a touch bent; in the air between footfalls, eased from one to the next.
 		const reachAt = f => { const kk = 1 - 0.01 * still - comp * Math.sin(Math.PI * clamp(f.sv / 0.8, 0, 1)), dz = f.z - f.hz; return Math.sqrt(Math.max(0, (LEG3 * kk) ** 2 - f.x * f.x - dz * dz)) + f.y; };
@@ -153,15 +175,19 @@
 		const L0 = L * (1 - land), L1 = L * land, fl = feet.reduce((m, f) => (f.st ? (f.sv < 0.12 ? 1 : m) : Math.max(m, f.sv)), 0);
 		const hOff = Math.sqrt(Math.max(0, (LEG3 * (1 - comp * 0.3)) ** 2 - L0 * L0 * 0.4)) + ANK3 + hr0, hOn = Math.sqrt(Math.max(0, (LEG3 * (1 - 0.01 * still)) ** 2 - L1 * L1)) + ANK3;
 		const hAir = lerp3(hOff, hOn, smooth3(fl)) + 0.3 * runK * Math.sin(Math.PI * fl);
-		const sup = feet.filter(f => f.st && f.sv < 0.8);
+		const sup = feet.filter(f => f.st);
 		let h = hAir;
 		if (sup.length) {
-			// The weighted feet set the height; one just landing takes the weight over a frame or two
-			// rather than snapping the hips down.
-			for (const f of sup) { f.need = reachAt(f); f.ramp = smooth3(clamp(f.sv / 0.12, 0, 1)); }
-			const set = sup.filter(f => f.ramp >= 1);
-			h = set.length ? Math.min(...set.map(f => f.need)) : hAir;
-			for (const f of sup) { if (f.ramp < 1) { h = Math.min(h, lerp3(h, f.need, f.ramp)); } }
+			// The weighted feet set the height; one just landing takes the weight over a frame or two rather than snapping
+			// the hips down, and one late in its step gives it up as gradually (it used to drop out of the count at 80% of
+			// the step, and the hips stood up by as much as 1.6 in a picture). A foot only part weighted asks for less
+			// (its need eased up by up to 3), so as one takes over from the other the height runs on from one to the other.
+			let m = Infinity, W = 0;
+			for (const f of sup) {
+				f.need = reachAt(f); f.ramp = smooth3(clamp(f.sv / 0.12, 0, 1)) * (1 - smooth3(clamp((f.sv - 0.6) / 0.35, 0, 1)));
+				m = Math.min(m, f.need + 3 * (1 - f.ramp)); W = Math.max(W, f.ramp);
+			}
+			h = lerp3(hAir, m, W);
 		}
 		h = Math.min(h, LEG3 * (1 - 0.01 * still) + ANK3) - (o.crouch || 0);
 		// Late in a step the heel comes up as far as it must to keep the toes on the grass.
@@ -196,7 +222,19 @@
 	   The body may also be leaning from the feet (root tilted: driving off, braking, banking into a turn): the
 	   ankles are then set so each sole still lies on the grass, and the hips come down as far as the planted leg
 	   needs. x, z, dir: where he is drawn; lock: 0 for none (reduced motion, an action that sets its own feet). */
-	const FEET3 = new WeakMap(), FEETP3 = new WeakMap();
+	const HIP_W3S = 0.55;   // the hips' spring (plantFeet3): its natural rate, a radian a frame
+	const FEET3 = new WeakMap(), FEETP3 = new WeakMap(), GST3 = new WeakMap(), GSTP3 = new WeakMap();
+	// The drawn stride's own state for one man (gait3's eased shape, and how far into a plant he is), and how many
+	// frames on (on the drawing's clock) from when it was last drawn; ok false: start again from this picture.
+	function gaitState3 (r, p) {
+		const M = r.probe ? GSTP3 : GST3, now = animNow3();
+		let S = M.get(p);
+		if (!S) { S = {}; M.set(p, S); }
+		S.dts = S.t === undefined ? -1 : now - S.t;
+		S.ok = S.dts >= 0 && S.dts < 6 && Math.hypot(p.x - (S.x ?? 1e9), p.y - (S.y ?? 1e9)) < 40;
+		S.t = now; S.x = p.x; S.y = p.y;
+		return S;
+	}
 	function plantFeet3 (r, p, G, x, z, dir, lock) {
 		const bt = bodyType3(p), sc = bt[0] * bt[1], c = Math.cos(dir), s = Math.sin(dir), now = animNow3(), M = r.probe ? FEETP3 : FEET3;
 		let S = M.get(p);
@@ -210,12 +248,14 @@
 			// stride's share of time on the grass moves with his speed, and as it shrank and grew back a foot near the end
 			// of its step flicked off the grass and back for one picture (and its boot jumped to where the stride alone had it).
 			if (held && dts > 0 && f.st && !F.st && f.sv > 0.6) { f.st = false; f.sv = 0; }
-			if (!held) { F.ox = F.oz = 0; }
+			if (!held) { F.ox = F.oz = F.oy = F.ot = 0; }
 			else if (dts === 0) { wx = F.x; wz = F.z; }   // the same moment drawn again
 			else if (f.st) {
 				if (F.st) { const ex = F.x - nx, ez = F.z - nz, e = Math.hypot(ex, ez), k = e > R ? R / e : 1; wx = nx + ex * k; wz = nz + ez * k; }   // (just landed: where the stride put it)
 			} else {
-				if (F.st) { F.ox = F.x - nx; F.oz = F.z - nz; }   // leaving the grass: from where it was held
+				// leaving the grass: from where it was held, and (height and toe) from how it was last drawn, heel up and toes
+				// down at the push-off; the swing's own start is a lower heel, and the boot dropped and flattened in a picture
+				if (F.st) { F.ox = F.x - nx; F.oz = F.z - nz; f.leave = true; }
 				const k = 1 - smooth3(clamp(f.sv / 0.7, 0, 1));
 				wx = nx + F.ox * k; wz = nz + F.oz * k;
 			}
@@ -230,6 +270,15 @@
 			const sz = Math.sin(tz), cz = Math.cos(tz), sx = Math.sin(tx), cx = Math.cos(tx);
 			for (const f of G.feet) { f.y = ((f.y + f.z * sx) / cx - f.x * sz) / cz; f.toe -= tz; f.roll = -tx; }
 		}
+		// (the boot leaving the grass: its height and toe eased from how they were last drawn, after the lean, below)
+		for (let i = 0; i < 2; i++) {
+			const f = G.feet[i], F = S.f[i];
+			if (!held || f.st || !(dts > 0)) { continue; }
+			if (f.leave) { F.oy = (F.ly ?? f.y) - f.y; F.ot = (F.lt ?? f.toe) - f.toe; }
+			else { const d = Math.exp(-dts / 5); F.oy = (F.oy || 0) * d; F.ot = (F.ot || 0) * d; }   // (and gone in time when the swing stalls, as he stops)
+			const ky = 1 - smooth3(clamp(f.sv / 0.4, 0, 1));
+			f.y += (F.oy || 0) * ky; f.toe += (F.ot || 0) * ky;
+		}
 		// The hips no higher than a planted leg can reach from; what is left over, the heel comes up.
 		r.hips.position.y = G.h + 1;
 		let drop = 0;
@@ -243,11 +292,26 @@
 		// in one picture as he pushed off a boot held behind him in a turn)
 		if (held && S.drop > 0) { drop = Math.max(drop, S.drop * Math.exp(-dts / 2.5)); }
 		S.drop = Math.min(drop, 2.6);
-		if (drop > 0) {
-			G.h -= Math.min(drop, 2.6); r.hips.position.y = G.h + 1;
-			const up = Math.min(drop - 2.6, 3);
-			if (up > 0) { for (const f of G.feet) { if (f.st) { const hj = hipAt3(r, f.hz > 0 ? 1 : 0), h2 = (f.x - hj[0]) ** 2 + (f.z - hj[2]) ** 2, mx = LEG3 - 0.05, need = hj[1] - Math.sqrt(Math.max(0, mx * mx - h2)) - f.y; if (need > 0) { const u = Math.min(need, 3); f.y += u; f.toe -= Math.asin(clamp(u / 3.2, 0, 0.9)); } } } }
+		if (drop > 0) { G.h -= Math.min(drop, 2.6); r.hips.position.y = G.h + 1; }
+		// The hips ride on a spring toward that height rather than going straight to it: the height the stride asks for
+		// steps at a footfall (a foot taking his weight, or one late in its step letting go of it), at a plant and as
+		// he starts or stops shuffling, and drawn straight from it the hips dropped or rose up to 1.6 in one picture,
+		// a pop of both knees. A spring (critically damped, settling in about six frames) keeps their speed smooth.
+		// Where it leaves them higher than a planted leg reaches, that heel comes up instead (below), the toes on the grass.
+		if (held && lock > 0 && S.hy !== undefined && dts > 0) {
+			const w = HIP_W3S, n = Math.min(4, Math.ceil(dts)), h = dts / n;
+			for (let k = 0; k < n; k++) { const a = w * w * (G.h - S.hy) - 2 * w * S.hv; S.hv += a * h; S.hy += S.hv * h; }
+			G.h = S.hy;
+		} else if (!(held && dts === 0 && S.hy !== undefined)) { S.hy = G.h; S.hv = 0; }
+		else { G.h = S.hy; }
+		r.hips.position.y = G.h + 1;
+		for (let i = 0; i < 2; i++) {
+			const f = G.feet[i];
+			if (!f.st) { continue; }
+			const hj = hipAt3(r, i), h2 = (f.x - hj[0]) ** 2 + (f.z - hj[2]) ** 2, mx = LEG3 - 0.05, need = hj[1] - Math.sqrt(Math.max(0, mx * mx - h2)) - f.y;
+			if (need > 0) { const u = Math.min(need, 3); f.y += u; f.toe -= Math.asin(clamp(u / 3.2, 0, 0.9)); }
 		}
+		if (!(held && dts === 0)) { for (let i = 0; i < 2; i++) { S.f[i].ly = G.feet[i].y; S.f[i].lt = G.feet[i].toe; } }
 	}
 	/* The strike. kickClock3: frames from the moment the ball leaves his boot, at the drawn moment
 	   (negative while he winds up: the simulation holds the ball at his feet windUp frames, then lets

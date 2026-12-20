@@ -17,6 +17,7 @@ SUITES.push("captions");   // the commentary line and the momentum word are big 
 SUITES.push("switchdir");   // switching, part two: S with a direction, quieter assisted switching, earlier handover, the flash (22)
 SUITES.push("switchmove");   // switching, part three: the new man runs on, the old one eases back to his job (27)
 SUITES.push("aiplay");   // how the computer plays: shot choice, the counter-press, marking at crosses (25, 26, 30a)
+SUITES.push("legsnap");   // one-frame jumps in the drawn legs (41, 41a)
 SUITES.push("playux");   // twelve player-experience fixes from the live audit: confirm buttons, set-piece presses, hints, cameras, marks (22, 37, 43, 45, 49)
 SUITES.push("play2");   // round two: presses on the walk-up, the 3D pass framing, playing to the score, defending crosses (22, 28, 30a, 43, 49)
 const JOBS = Math.max(1, Number(process.env.FF_JOBS || 4));

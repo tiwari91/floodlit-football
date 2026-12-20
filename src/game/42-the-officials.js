@@ -225,7 +225,7 @@
 			if (typeof plPose3D === "function") { plPose3D(rig, p); }   // a miss, a goal, the end (45e)
 		}
 		if (p.stageY) { rig.root.position.y += p.stageY; }   // up on the trophy stage or the bus (44a)
-		blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100 || !!p.cerP);   // (a ceremony's poses ease themselves)
+		blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100 || !!p.cerP, p);   // (a ceremony's poses ease themselves)
 		// Tall and short, broad and slight: his height scales all of him, his breadth only a little of his width (or a
 		// broad man had a broad head and wide feet); the rest of it is in his limbs and sides (buildKit3D, kitLine3D).
 		{ build(p); const [ ht, br ] = bodyType3(p), bw = 1 + 0.4 * (br - 1); rig.root.scale.set(ht * bw, ht, ht * bw); }

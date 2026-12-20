@@ -1097,13 +1097,23 @@
 		a[k] = x; a[k + 1] = y; a[k + 2] = z;
 		return k + 3;
 	}
-	function blendUpper3D (r, st, free) {
+	function blendUpper3D (r, st, free, p) {
 		let a = st.blend;
 		if (!a) { a = st.blend = new Float32Array(30); free = true; }
 		const lim = 18 * Math.min(frameDt, 50) / 1000;
 		let k = blendJoint3(r.spine, a, 0, lim, free);
 		k = blendJoint3(r.chest, a, k, lim, free); k = blendJoint3(r.neck, a, k, lim, free); k = blendJoint3(r.head, a, k, lim, free);
 		for (let i = 0; i < 2; i++) { k = blendJoint3(r.sh[i], a, k, lim, free); k = blendJoint3(r.el[i], a, k, lim, free); k = blendJoint3(r.ha[i], a, k, lim, free); }
+		// A leg in the air too, at a looser limit than the body: a knee or a hip that would jump from one shape to
+		// another between two pictures swings there over two or three instead. (A boot on the grass is left exactly
+		// where the stride put it, or it slid or sank into the turf.)
+		let b = st.blendL;
+		if (!b) { b = st.blendL = new Float32Array(18); free = true; }
+		const limL = 15 * Math.min(frameDt, 50) / 1000, ft = r.gait && r.gait.feet, kick = p && (p.kickA > 0 || p.windUp > 0);
+		for (let i = 0, k = 0; i < 2; i++) {
+			const fr = free || kick || !ft || ft[i].st || ft[i].sv > 0.8 || (ft[i].sv < 0.06 && (r.gait.mov ?? 1) < 0.7);
+			k = blendJoint3(r.hip[i], b, k, limL, fr); k = blendJoint3(r.kn[i], b, k, limL, fr); k = blendJoint3(r.an[i], b, k, limL, fr);
+		}
 	}
 	// Which way shadows fall on the grass: away from the main key light (high over the near stand,
 	// toward the far side of the pitch), as a unit (x, z).
@@ -1149,7 +1159,8 @@
 		const rm = reduceMotion;
 		const spd = Math.hypot(p.vx || 0, p.vy || 0);
 		// (all but still, drifting a hair one way then the other: he is drawn standing, no lean and no step taken from it)
-		if (spd < 0.11 && Math.abs(acc) + Math.abs(lat) < 0.2) { acc = 0; lat = 0; }
+		// (eased out rather than cut at a line: cut, the lean from the feet went in one picture as he came to a stand)
+		{ const k = Math.max(smooth3(clamp((spd - 0.06) / 0.1, 0, 1)), smooth3(clamp((Math.abs(acc) + Math.abs(lat) - 0.1) / 0.2, 0, 1))); acc *= k; lat *= k; }
 		const a = clamp(p.runAmt || 0, 0, 1), ph = rm ? 0 : p.stride || 0, jump = rm ? 0 : jumpAmt(p);
 		r.expr = p.team >= 0 ? expr3D(p) : 0;
 		const shuf = clamp(p.shuf || 0, 0, 1), cel = r.cel = clamp(p.celebA || 0, 0, 1), kneel = clamp(p.kneel || 0, 0, 1), sulk = clamp(p.sulk || 0, 0, 1);
@@ -1257,7 +1268,10 @@
 		if (!rm && !acting && a > 0.05) { r.neck.rotation.z += 0.05 * gv.head * gv.bounce * Math.cos(2 * ph) * a * (1 - 0.5 * shuf); r.neck.rotation.x += 0.07 * gv.roll * Math.cos(ph) * a * (1 - 0.5 * shuf); }
 		if (a < 0.2) { r.chest.rotation.y = Math.sin(idle * 0.5) * 0.05; r.sh[0].rotation.z += Math.sin(idle) * 0.03; r.sh[1].rotation.z -= Math.sin(idle) * 0.03; r.head.rotation.y = Math.sin(idle * 0.37) * 0.25; }
 		// Planting to stop or cut: knees bent, weight back, feet wide for a few frames.
-		const plant = !rm && p.plant > 0 && !down && jump <= 0 ? Math.min(1, p.plant / 10) : 0;   // a longer plant (turning back at speed) holds the full crouch, never deeper
+		const gs = go.gs = gaitState3(r, p), plant0 = !rm && p.plant > 0 && !down && jump <= 0 ? Math.min(1, p.plant / 10) : 0;
+		// (eased in over a few frames: the simulation starts a plant at full strength, and the crouch and the feet set
+		// ahead of him came in one picture)
+		const plant = gs.ok && gs.dts > 0 ? (gs.plant = (gs.plant || 0) + (plant0 - (gs.plant || 0)) * (plant0 > (gs.plant || 0) ? 1 - Math.exp(-gs.dts / 2.5) : 1)) : gs.ok && gs.dts === 0 && gs.plant !== undefined ? gs.plant : (gs.plant = plant0);   // a longer plant (turning back at speed) holds the full crouch, never deeper
 		if (plant > 0) {
 			r.spine.rotation.z += 0.28 * plant; go.crouch += 1.6 * plant; go.wide += 0.5 * plant;
 			for (let i = 0; i < 2; i++) { go.fwd[i] += 2.2 * plant; }   // the feet dug in ahead of him, weight back over them
@@ -1437,7 +1451,10 @@
 		if (go.back) { r.hips.position.x -= go.back; r.hips.rotation.z -= 0.11 * go.back; }
 		// The legs: each foot set down and carried through (see gait3), the hips as high as the planted feet allow.
 		const lk = p.legK === undefined ? 1 : p.legK;   // held back by a man or on the ring: the legs show where he really went
-		const G = r.gait = gait3(rm || spd < 0.11 ? Object.assign(Object.create(p), { vx: 0, vy: 0 }) : lk < 1 ? Object.assign(Object.create(p), { vx: (p.vx || 0) * lk, vy: (p.vy || 0) * lk }) : p, ph, dir, r.mir || 1, go);
+		// (all but still, his feet still: the speed the stride is drawn from eases to nothing under 0.14 rather than being cut
+		// off at 0.11, where the boots were thrown a step out or back in one picture as he set off or came to a stand)
+		const gk0 = rm ? 0 : lk * smooth3(clamp((spd - 0.06) / 0.08, 0, 1));
+		const G = r.gait = gait3(gk0 < 1 ? Object.assign(Object.create(p), { vx: (p.vx || 0) * gk0, vy: (p.vy || 0) * gk0 }) : p, ph, dir, r.mir || 1, go);
 		plantFeet3(r, p, G, x, z, dir, rm || p.cerP || thr >= 0 || kneel > 0 ? 0 : lockF);   // (lockF: a player in the match, not a medic, a mascot or a man on the bench)
 		legsTo3(r, G);
 		// Each touch on the run: the left boot, coming through low (the touch is timed to it, 27 syncOwnedBall),
@@ -2517,7 +2534,7 @@
 		for (let j = 0; j < 17; j++) {
 			animQ3(k[0], u, j, q0);
 			if (k[2] > 0) { q0.slerp(animQ3(k[1], u, j, q1), k[2]); }
-			const side = j >= 14 ? 1 : 0, ft = j >= 11 && G && G.feet ? G.feet[side] : null, wj = w * ANIM_W3[j] * (j < 11 ? 1 : (0.45 + (ANIM_LEG3 - 0.45) * straight) / ANIM_LEG3) * (j < 11 ? 1 : !ft || ft.st ? 0 : Math.sin(Math.PI * clamp(ft.sv || 0, 0, 1)));   // the swinging leg only, faded in after it lifts and out before it lands
+			const side = j >= 14 ? 1 : 0, ft = j >= 11 && G && G.feet ? G.feet[side] : null, wj = w * ANIM_W3[j] * (j < 11 ? 1 : (0.45 + (ANIM_LEG3 - 0.45) * straight) / ANIM_LEG3) * (j < 11 ? 1 : !ft || ft.st ? 0 : Math.sin(Math.PI * clamp(ft.sv || 0, 0, 1)) * (G.mov ?? 1));   // the swinging leg only, faded in after it lifts and out before it lands (and only as he gets moving: stood still with his run not yet died away, the recording lifted a knee)
 			bones[j].quaternion.slerp(q0, wj);
 		}
 		r.neck.rotation.z -= (r.spine.rotation.z + r.chest.rotation.z - lean0) * 0.85;   // the head stays up: the neck takes back most of any extra lean
