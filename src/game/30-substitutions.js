@@ -459,12 +459,18 @@
 		gkRelease(p, pl);
 	}
 
+	// The man a free kick's S (or W) goes to when p stands over it with a team-mate set beside him to lay it off:
+	// that team-mate, and the pass ring shows him (45d passHint). null: no lay-off man, the usual pass.
+	function fkLayoff (p) {
+		const sp = setPiece;
+		return sp && sp.kind === "free" && sp.taker === p && sp.layoff && players.includes(sp.layoff.p) ? sp.layoff.p : null;
+	}
 	// Taking whatever set piece you are standing over.
 	function takeSetPiece (p, long, via) {
 		if (setPiece.kind === "pen") { takePenalty(p); return; }
 		if (setPiece.kind === "free") {
 			// A free kick is open play from a dead ball: S plays it short, Q goes long, D shoots.
-			const lay = setPiece.layoff && players.includes(setPiece.layoff.p) ? setPiece.layoff.p : null;
+			const lay = fkLayoff(p);
 			setPiece = null;
 			if (long) { humanLong(); return; }
 			const m = lay || passTarget(p);

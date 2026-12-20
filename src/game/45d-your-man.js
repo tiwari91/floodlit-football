@@ -78,7 +78,8 @@
 		if (ux6.pickD !== drawn || ux6.pickK !== k) { ux6.pickD = drawn; ux6.pickK = k; ux6.pick = passPick(me, k); }
 		return ux6.pick;
 	}
-	const passHint = me => (passCharge && !uxOff ? heldPick(me) : passTarget(me));
+	// Over a free kick with a lay-off man beside you, S lays it off to him (30, takeSetPiece): the ring is on him.
+	const passHint = me => fkLayoff(me) || (passCharge && !uxOff ? heldPick(me) : passTarget(me));
 	const holdingPass = me => !uxOff && !!passCharge && !!me && ball.owner === me && state === "play" && freeze <= 0;
 	function passGlow3D (mk, me, t) {
 		if (!t || !holdingPass(me)) { return; }
