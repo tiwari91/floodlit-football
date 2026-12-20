@@ -177,6 +177,9 @@
 
 	// Your man (45d): his marker, the pass hint, his warnings, the subs screen, action notes; a switch to leave it all out.
 	if (window.__ff) { Object.assign(window.__ff, { ux6, drawTest: () => draw(1), un, actionNote, passTest: (p, m) => startPass(p, m, false), NOTE, notesOn: () => notesOn, ratingNow, openSubs, closeSubs, passPick, passHint, passTarget, throughTarget, strikerTarget, crossMan }); Object.defineProperty(window.__ff, "uxOff", { get: () => uxOff, set: v => { uxOff = !!v; } }); }
+	// Player-experience checks (tests/playux.mjs): the hint bar's last layout, the radar's fade, the close camera's ease,
+	// the marks over a man's head, and the press kept over a set piece.
+	if (window.__ff) { Object.assign(window.__ff, { hintsBoxNow: () => hintsBox, radarNow: () => ({ fade: radarFade, under: radarUnder }), proj3D, headTop3, overHead3, coneY3, fkLayoff, bufferedPress, FOL3, hintKeyFont: HINT_KEY_FONT }); }
 	// Young prospects (18t): the assistant's list.
 	if (window.__ff) { Object.assign(window.__ff, { prospectList, potRange, yearGain, scoutProspects, prospectTip, tipText, tipEntry, signProspect, prospectPremium, assistBuyProspect, recentGain, ratingRange, genMarket, setMkTab (k) { mkTab = k; renderClub(); } }); }
 	// The match record (18v): one entry per match, the summary and the Club tab card.
