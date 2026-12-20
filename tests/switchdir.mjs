@@ -121,6 +121,50 @@ for (const D of [ 150, 260, 380 ]) {
 }
 check("a ball rolling to a team-mate, your man out of the race: you get the team-mate well before his first touch (a third of a second or more), and he gets it", hs.every(h => h.who === "d" && h.lead >= 20 && h.kind === "near"), JSON.stringify(hs.map(h => ({ D: h.D, steer: h.steer, sw: h.sw, touch: h.touch, who: h.who, kind: h.kind }))));
 
+// Scripted, in the air: a long ball of theirs coming down on a team-mate (d) standing near where it lands, your man (m) far
+// out of the race. You should get d while it comes down (nearEarly, judged from the landing spot), well before his first
+// touch (a header or the ball at his feet), not at the touch.
+const aerialHand = (o) => page.evaluate((o) => {
+	const F = window.__ff, FW = F.FW, FH = F.FH;
+	F.hold = true; F.state = "play"; F.calm(); F.timeLeft = 1e9; F.freeze = 0; F.autoSwitchMode = "assisted"; F.manualLock = 0; F.switchCd = 0; F.autoHold = 0; F.steerSwitchDone = false;
+	const mine = F.outfield(0), them = F.outfield(1), m = mine[2], d = mine[5], q = them[4];
+	for (const p of F.players) { p.vx = p.vy = 0; p.lunge = 0; p.lungeCd = 0; p.kickCd = 0; p.sta = 1; p.run = null; p.reactAt = 0; }
+	them.forEach((p, i) => { p.x = FW - 60; p.y = 40 + 30 * i; });
+	mine.forEach((p, i) => { if (p !== m && p !== d) { p.x = 60; p.y = 40 + 30 * i; } });
+	d.x = FW * 0.42; d.y = FH / 2 + (o.dy || 0);
+	m.x = d.x + (o.mx || -60); m.y = d.y + (o.my || 300);
+	q.x = d.x + o.D; q.y = d.y - 60; q.dir = Math.PI;
+	F.ball.owner = null; F.ball.z = 0; F.ball.vz = 0; F.ball.vx = F.ball.vy = 0; F.ball.x = q.x - 10; F.ball.y = q.y;
+	F.loftTo(q, d.x + (o.off || 0), d.y + 10, 0, 1);
+	q.x = FW - 60;   // (he jogs off: nobody of theirs near where it drops)
+	F.ctrl = F.players.indexOf(m); F.possTeam = 1; F.lastSwitchKind = ""; F.steerAt = -1000; F.receiver = null;
+	F.autoHold = 9999;   // only the ball-arriving ("near") rules may move control
+	const f0 = F.frame, T = F.ball.landT; let sw = -1, kind = "", touch = -1, who = null, how = "";
+	for (let i = 0; i < 240; i++) {
+		// Steering: your man toward the team-mate, then, once you have the team-mate, him toward where the ball comes down
+		// (and after it, as a player would).
+		if (o.steer) {
+			const h = F.human(), [ tx, ty ] = h === d ? (F.ball.z > 4 && F.ball.landT > 0 ? [ F.ball.landX, F.ball.landY ] : [ F.ball.x, F.ball.y ]) : [ d.x, d.y ];
+			F.key("ArrowRight", tx > h.x + 8); F.key("ArrowLeft", tx < h.x - 8); F.key("ArrowUp", ty < h.y - 8); F.key("ArrowDown", ty > h.y + 8); F.steerAt = F.frame;
+		}
+		F.lastSwitchKind = "";
+		F.step(1);
+		if (sw < 0 && F.human() === d) { sw = F.frame - f0; kind = F.lastSwitchKind || "touch"; }
+		const by = F.ball.lastBy;
+		if (F.ball.owner || (by && by !== q)) { touch = F.frame - f0; const w = F.ball.owner || by; who = w === d ? "d" : w === m ? "m" : w.team === 0 ? "mine" : "theirs"; how = F.ball.owner ? "feet" : "head"; break; }
+	}
+	for (const k of [ "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight" ]) { F.key(k, false); }
+	F.hold = false;
+	return { T, sw, kind, touch, who, how, lead: sw >= 0 && touch >= 0 ? touch - sw : null };
+}, o);
+const ah = [];
+for (const [ D, off, steer ] of [ [ 420, 0, false ], [ 520, 30, false ], [ 420, -25, true ], [ 600, 0, true ] ]) {
+	const r = await aerialHand({ D, off, steer });
+	ah.push({ D, off, steer, ...r });
+	if (MEASURE) { console.log("AERIAL HANDOVER", JSON.stringify({ D, off, steer, ...r })); }
+}
+check("a high ball coming down on a team-mate, your man out of the race: you get him as it drops (about a third to two-thirds of a second before his first touch, not as it is struck), and he gets it", ah.every(h => h.who === "d" && h.lead >= 18 && h.lead <= 48 && h.sw > 5 && h.kind === "near"), JSON.stringify(ah.map(h => ({ D: h.D, steer: h.steer, T: h.T, sw: h.sw, touch: h.touch, who: h.who, how: h.how, kind: h.kind }))));
+
 // Direction switching. A carrier (q) on the right; your man (m) in the middle; team-mates: u straight up the screen from m,
 // w down and well wide of straight down (outside the cone), b behind the carrier's line on the left (the best defender).
 const dirScene = (o) => page.evaluate((o) => {

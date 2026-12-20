@@ -475,7 +475,7 @@
 	// (at NEAR_BALL it came a fifth of a second before it, or never: he was not moving to meet it, being the computer's).
 	function nearEarly (near, nt, ct) {
 		if (ball.owner || receiver || nt > NEAR_EARLY || ct - nt <= OUT_OF_RACE) { return false; }
-		if (ball.z > 4 && !(ball.vz <= 0 && ball.landT > 0)) { return false; }   // in the air: only once it is coming down, to where it lands
+		if ((ball.z > 4 || ball.vz > 0) && !(ball.vz <= 0 && ball.landT > 0 && ball.landT <= NEAR_EARLY)) { return false; }   // in the air: only once it is coming down, to where it lands, and no sooner than two-thirds of a second before it does
 		for (const q of players) { if (q.team === 1 && timeToBall(q) < nt + 8) { return false; } }   // clearly first of everyone, not a race with them
 		return true;
 	}
@@ -528,7 +528,10 @@
 			// off you mid-run, a fifth of a second before the ball got to the team-mate. He is yours when he touches it
 			// (gainBall). Well behind, you still get the team-mate early.
 			const racing = steeringNow() && ct - nt < 36;
-			if (near && !racing && ((nt <= NEAR_BALL && ct >= 14 && ct - nt > 10) || nearEarly(near, nt, ct))) {
+			// (A ball high in the air is judged from where it lands, so a man standing there read as "on it" the moment a
+			// long ball was struck, a second or more before it came down: in the air only nearEarly hands it over.)
+			const aloft = !ball.owner && (ball.z > 4 || ball.vz > 0) && ball.landT > 0;
+			if (near && !racing && ((nt <= NEAR_BALL && ct >= 14 && ct - nt > 10 && !aloft) || nearEarly(near, nt, ct))) {
 				best = near; hold = AUTO_HOLD; kind = "near";
 			} else if (autoSwitchMode === "aggressive") {
 				if (cs0 < 14) { return; }         // they are about to get there: leave them be
