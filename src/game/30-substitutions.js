@@ -979,6 +979,7 @@
 		}
 		return false;
 	}
+	const AIR_SET = 4;   // (see set in aerial)
 	function aerial () {
 		if (!ball.owner && keeperClaim()) { return true; }
 		if (!(ball.z > 8 && ball.z < 50 && ball.vz < 0) || frame - (ball.kickedAt || -99) < 6) { return false; }
@@ -987,13 +988,16 @@
 		for (const p of players) {
 			if (p.kickCd > 0 || p.jump > 0) { continue; }
 			const d = dist(p, ball);
-			if (p.role === "gk") { if (d < 30 && rel(p.team, p.x) < FMT.box + 20 && p.team !== lastTouch) { return false; } continue; }
+			if (p.role === "gk" && rel(p.team, p.x) < FW * 0.5) { if (d < 30 && rel(p.team, p.x) < FMT.box + 20 && p.team !== lastTouch) { return false; } continue; }   // (a keeper up for a corner at the other end goes up for it like the others)
 			if (d > 26) { continue; }
 			if (d < da) { b = a; db = da; a = p; da = d; } else if (d < db) { b = p; db = d; }
 		}
 		if (!a) { if (ball.z < 30 && ball.landT < 3) { tally.air.none++; } return false; }
 		// Attacking a ball is easier than defending it: the runner knows where he's going.
-		const air = (p, d) => (24 - d) * 0.5 + (Math.max(A(p, "def"), A(p, "sho")) - 65) * 0.08 + phyD(p) * 2 + Math.random() * 6 + (p.team === lastTouch ? (shoot ? 3.5 : 1.5) : 0) + (tr(p, "target") ? 5 : 0);
+		// A defender in his own box who is goal-side of the ball (between it and his goal, facing it) has the better of
+		// it: he attacks it coming onto him, the runner has to turn his neck (crosses: 30a, crossMen).
+		const set = p => p.team !== lastTouch && !shoot && inOwnBox(p) && rel(p.team, p.x) < rel(p.team, ball.x) - 3 ? AIR_SET : 0;
+		const air = (p, d) => (24 - d) * 0.5 + (Math.max(A(p, "def"), A(p, "sho")) - 65) * 0.08 + phyD(p) * 2 + Math.random() * 6 + (p.team === lastTouch ? (shoot ? 3.5 : 1.5) : 0) + (tr(p, "target") ? 5 : 0) + set(p);
 		let w = a, l = b && b.team !== a.team && db < 28 ? b : null;
 		if (l && air(l, db) > air(a, da)) { w = l; l = a; }
 		const isYou = w.team === 0 && players.indexOf(w) === ctrl;

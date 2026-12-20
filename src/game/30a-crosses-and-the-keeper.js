@@ -130,6 +130,7 @@
 	   before it does. He goes if he can make it and nobody of theirs gets his head to it first (above their heads it
 	   is his alone), and the traffic is not too thick, except in his six-yard box, which is his. Otherwise he stays
 	   on his line, shading across toward where it drops. p.crossCall: { key, go, x, y, k, punch, stay }. */
+	const GK_BRAVE = 0.6;   // how often he comes for one in the near half of his box that one of theirs could reach first
 	const GK_REACH = 62;   // arms up, off one foot (keeperClaim takes a ball up to 64)
 	function gkCrossCall (p) {
 		if (ball.owner || ball.shot || lastTouch === p.team || !(ball.z > 4 || ball.vz > 0) || !(ball.landT > 0) || setPiece) { p.crossCall = null; return null; }
@@ -157,7 +158,10 @@
 		const theirs = pts.some(q => q.k <= best.k + 1 && q.vz < 0 && q.z <= HEAD_REACH && q.z >= 8 && opp.some(o => Math.hypot(q.x - o.x, q.y - o.y) - 14 <= q.k * BASE_SPD * 1.08));
 		const crowd = players.filter(q => q !== p && Math.hypot(q.x - best.x, q.y - best.y) < 45).length;
 		const six = rel(t, best.x) < FMT.box * 0.34 && Math.abs(best.y - FH / 2) < FMT.goal / 2 + 25;
-		const go = six || (!theirs && (crowd <= 3 || Math.random() < 0.35 * defMul(p)));
+		// (With one of theirs able to get there first he used to stay every time, and four crosses in ten fell to the
+		// attackers: now, in the near half of his box with little traffic, he backs himself a fair part of the time.)
+		const near = rel(t, best.x) < FMT.box * 0.5 && Math.abs(best.y - FH / 2) < FMT.goal / 2 + FMT.box * 0.3;
+		const go = six || (!theirs && (crowd <= 3 || Math.random() < 0.35 * defMul(p))) || (theirs && near && crowd <= 2 && Math.random() < GK_BRAVE * defMul(p));
 		return { key, go, x: best.x, y: best.y, k: best.k, punch: crowd >= 3 || Math.hypot(ball.vx, ball.vy) > 12, stay };
 	}
 	// A keeper meeting a cross (keeperClaim): his chance to hold it, and, if not, whether he punches it.

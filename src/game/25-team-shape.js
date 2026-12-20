@@ -4,6 +4,20 @@
 	   flattened trace of his formation stagger inside his line. So the back four slides as a back
 	   four, the gaps between the lines open with the ball and close without it, and the whole side
 	   shifts across towards the ball by the same amount. */
+	// Playing to the score: the computer's side in the last quarter-hour (eased in over the 72nd to 78th minute, added
+	// time in). hold (0 to 1) when it leads: it keeps the ball (safer, slower passing, fewer balls forward on the off
+	// chance, its back line deeper); chase (0 to 1) when it trails: its back line and full-backs push up, it crosses
+	// more and shoots sooner, and in the last minutes its keeper goes up for a corner (28). Your side plays the way you
+	// set it. (Before this, only the tactics changed late on, and the passing, shooting and crossing did not.)
+	const SM_NONE = { hold: 0, chase: 0, late: 0 }, smCache = { frame: -1, v: SM_NONE };
+	function scoreMode (t) {
+		if (t !== 1 || tut || shoot || state !== "play" || !halfDone) { return SM_NONE; }
+		if (smCache.frame === frame) { return smCache.v; }
+		const min = 90 * (1 - timeLeft / Math.max(1e-6, matchLen)), k = clamp((min - 72) / 6, 0, 1), d = score[1] - score[0];
+		smCache.frame = frame;
+		smCache.v = k <= 0 || d === 0 ? SM_NONE : { hold: d > 0 ? k : 0, chase: d < 0 ? k : 0, late: min };
+		return smCache.v;
+	}
 	const shapeCache = [ { frame: -1 }, { frame: -1 } ];
 	function teamShapeInfo (t) {
 		const c = shapeCache[t];
@@ -25,9 +39,10 @@
 			const back = oc ? (t === 0 ? oc.vx > 0.8 : oc.vx < -0.8) : !ball.owner && (t === 0 ? ball.vx > 3 : ball.vx < -3) && lastTouch !== t;
 			if (back) { squeeze = 45; } else if (oc && frame - (oc.gotAt || 0) > 14 && openness(oc) > 60 * Math.sqrt(S) && rel(t, oc.x) < FW * 0.62) { squeeze = -30; }
 		}
-		const up = squeeze + (inPoss ? { possession: 40, balanced: 70, direct: 95, counter: 105 }[st]
+		const sm = scoreMode(t);
+		const up = sm.chase * (inPoss ? 80 : 45) - sm.hold * (inPoss ? 20 : 40) + squeeze + (inPoss ? { possession: 40, balanced: 70, direct: 95, counter: 105 }[st]
 			: { high: 40, mid: -30, low: -100 }[pr] - (st === "counter" ? 20 : 0)) + ment * 55 + 20 * edge(t) - 15 * edge(1 - t) + LINE_UP[line[t]] * (inPoss ? 0.5 : 1);
-		const defLo = FW * (ment < 0 || line[t] === "deep" ? 0.06 : line[t] === "high" ? 0.14 : 0.09), defHi = FW * clamp(0.5 + ment * 0.06 + (inPoss ? 0.06 : 0) + (line[t] === "high" ? 0.06 : line[t] === "deep" ? -0.08 : 0), 0.36, 0.72);
+		const defLo = FW * (ment < 0 || line[t] === "deep" ? 0.06 : line[t] === "high" ? 0.14 : 0.09), defHi = FW * clamp(0.5 + ment * 0.06 + (inPoss ? 0.06 : 0) + (line[t] === "high" ? 0.06 : line[t] === "deep" ? -0.08 : 0) + 0.07 * sm.chase, 0.36, 0.72);
 		let defX;
 		if (inPoss) {
 			defX = clamp(base.def + (bx - FW * 0.5) * 0.5 + up * S, defLo, defHi);
@@ -89,6 +104,9 @@
 		// Without the ball a forward waits level with their last defender, not beyond him: their line no longer has a
 		// man dropping off to keep him onside, and the first ball forward after winning it back was offside by yards.
 		if (!sh.inPoss && p.role === "fwd" && offsideOn()) { r = Math.min(r, offsideLine(p.team) - 10); }
+		// Chasing the game late on, the full-backs go up with the attack (25, scoreMode).
+		const ch = sh.inPoss && p.role === "def" && Math.abs(p.by - FH / 2) > FH * 0.22 ? scoreMode(p.team).chase : 0;
+		if (ch) { r = Math.min(r + 130 * S * ch, offsideOn() ? offsideLine(p.team) - 30 : FW); }
 		const ty = FH / 2 + (p.by - FH / 2) * (!sh.inPoss && p.role === "def" ? clamp(sh.width * 0.9, 0.68, 0.74) : sh.width) + sh.shiftY;
 		return [ p.team === 0 ? r : FW - r, clamp(ty, 40, FH - 40) ];
 	}
@@ -132,7 +150,7 @@
 		// one), never where it starts: a club that likes to sit deep plays a mid block until then.
 		let st = b.style, pr = b.press === "low" ? "mid" : b.press;
 		if ((lead < 0 && left < 0.4) || lead < -1) { pr = "high"; st = lead < -1 || st === "counter" ? "direct" : st; }   // chasing late, or two down at any time
-		else if (lead > 0 && left < 0.3) { pr = "low"; st = "counter"; }
+		else if (lead > 0 && left < 0.3) { pr = "low"; st = "counter"; }   // (not "possession" late on as well: with scoreMode on top it kept 85-89% of the ball and barely shot; tests/play2stats)
 		else if (gap < -8 && lead >= 0) { pr = "low"; st = st === "possession" ? "balanced" : "counter"; }
 		else if (gap < -4 && lead >= 0 && pr === "high") { pr = "mid"; }
 		else if (gap > 5 && lead <= 0 && left < 0.6) { pr = "high"; }

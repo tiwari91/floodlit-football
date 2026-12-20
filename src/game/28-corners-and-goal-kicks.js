@@ -119,6 +119,17 @@
 			const q = spare.shift(), spot = [ corner.x + inward * 70 * GH, corner.y - sy * 34 * GH ];
 			q.x = spot[0]; q.y = spot[1]; plan.role.set(q, { kind: "short", spot }); plan.short = q;
 		}
+		// A goal down in the last minutes (the computer's side): its keeper goes up for it, a big man in the box; the
+		// defending side marks him like the others (he is the man at the far post). He runs back when it is over (gkTarget).
+		const agk = team(att).find(q => q.role === "gk");
+		if (agk && att === 1 && score[0] - score[1] === 1 && halfDone && minuteNow() >= 88 && !shoot && !tut) {
+			const st = [ gx + inward * FMT.box * 0.78, FH / 2 - sy * FMT.box * 0.3 ];
+			agk.x = st[0]; agk.y = st[1];
+			plan.role.set(agk, { kind: "run", start: st, aim: Z.far });
+			const m = markers.shift();
+			if (m) { m.x = st[0] - inward * 16; m.y = st[1] + 6 * sy; plan.role.set(m, { kind: "mark", man: agk }); }
+			plan.keeperUp = agk; tally.keeperUp = (tally.keeperUp || 0) + 1;
+		}
 		// Nobody stands still in a crowded box, and each runner bends his run a different way.
 		for (const r of plan.role.values()) { r.ph = Math.random() * 6; r.curl = Math.random() < 0.5 ? 1 : -1; }
 		cornerPlan = plan;

@@ -16,6 +16,7 @@ process.on("exit", () => server.stop());
 const { check, done } = tally();
 const errs = [];
 const MEASURE = !!process.env.FF_P2_MEASURE;
+const ONLY = process.env.FF_P2_ONLY ? process.env.FF_P2_ONLY.split(",") : null, want = k => !ONLY || ONLY.includes(k);   // (FF_P2_ONLY=0,2: only those parts)
 const say = (name, r) => { if (MEASURE) { console.log("MEASURE", name, JSON.stringify(r)); } };
 
 async function match ({ w = 1280, h = 800, cam = "tv" } = {}) {
@@ -31,25 +32,26 @@ async function match ({ w = 1280, h = 800, cam = "tv" } = {}) {
 }
 
 // ---------- 0. slide tackles always end (the owner: "he stays in the slide and keeps dragging along") ----------
-{
+if (want("0")) {
 	const { ctx, page } = await match();
 	// Your defender 60 behind their forward on the ball; a recorder of your man's slide (frames in a row with lunge > 0,
 	// and on the grass at all: sliding or getting up), slides started, and frames drawn sliding while moving.
-	const setup = async () => {
+	const setup = async (gap = 60) => {
 		await page.evaluate(() => window.__ff.calm());
 		await page.waitForFunction(() => { const F = window.__ff; return F.state === "play" && F.freeze <= 0 && !F.setPiece; }, null, { timeout: 15000 }).catch(() => {});
-		return page.evaluate(() => {
-		const F = window.__ff; F.calm();
+		return page.evaluate(gap => {
+		const F = window.__ff; F.calm(); F.autoSwitchMode = "manual";   // (no auto switch takes him away before he slides)
 		const me = F.players.find(p => p.team === 0 && p.role === "def"), o = F.players.find(p => p.team === 1 && p.role === "fwd");
-		o.x = F.FW * 0.4; o.y = F.FH * 0.5; F.gainBallTest(o); me.x = o.x - 60; me.y = o.y + 20; F.ctrl = F.players.indexOf(me); me.lungeCd = 0; me.upT = 0;
+		o.x = F.FW * 0.4; o.y = F.FH * 0.5; F.gainBallTest(o); me.x = o.x - gap; me.y = o.y + 20; F.ctrl = F.players.indexOf(me); me.lungeCd = 0; me.upT = 0;
 		const R = window.__rec = { run: 0, maxRun: 0, down: 0, maxDown: 0, slides: 0, prev: false, man: me };
 		const f = () => { const h = R.man, l = h.lunge > 0; R.run = l ? R.run + 1 : 0; R.maxRun = Math.max(R.maxRun, R.run); if (l && !R.prev) { R.slides++; } R.prev = l;
 			R.down = l || h.upT > 0 ? R.down + 1 : 0; R.maxDown = Math.max(R.maxDown, R.down); if (!R.stop) { requestAnimationFrame(f); } };
 		requestAnimationFrame(f);
-	});
+	}, gap);
 	};
-	// Slide with X; played again (up to three times) if the slide did not start (a stoppage got in the way)
-	const slideNow = async () => { for (let k = 0; k < 3; k++) { await setup(); await sleep(200); await page.keyboard.press("KeyX"); await sleep(30); if (await page.evaluate(() => window.__rec.man.lunge > 0)) { return true; } await page.evaluate(() => { window.__rec.stop = true; }); } return false; };
+	// Slide with X, well short of their man (so no tackle or foul ends it early); played again (up to three times) if the
+	// slide did not start (a stoppage got in the way)
+	const slideNow = async () => { for (let k = 0; k < 3; k++) { await setup(170); await sleep(200); await page.keyboard.press("KeyX"); await sleep(30); const st = await page.evaluate(() => { const F = window.__ff, h = window.__rec.man; return { lunge: h.lunge, cd: h.lungeCd, upT: h.upT, fz: F.freeze, fk: F.freezeKind, state: F.state, own: F.ball.owner === h, ctrl: F.players[F.ctrl] === h, rcv: F.receiver === h, sp: F.setPieceKind }; }); if (st.lunge > 0) { return true; } if (process.env.FF_DEBUG) { console.log("no slide", JSON.stringify(st)); } await page.evaluate(() => { window.__rec.stop = true; }); } return false; };
 	const rec = () => page.evaluate(() => { const R = window.__rec; R.stop = true; return { maxRun: R.maxRun, maxDown: R.maxDown, slides: R.slides, lunge: R.man.lunge }; });
 	const out = {};
 	// Tapping A over and over for two seconds
@@ -80,7 +82,7 @@ async function match ({ w = 1280, h = 800, cam = "tv" } = {}) {
 	// A throw-in given while he slides: the slide is over at the restart
 	await slideNow();
 	out.restart = await page.evaluate(() => { const F = window.__ff, h = F.players[F.ctrl], was = h.lunge; F.throwTest(1, F.FW * 0.5, true); window.__rec.stop = true; return { was, lunge: h.lunge, any: F.players.filter(p => p.lunge > 0 || p.slideAI > 0).length }; });
-	await page.evaluate(() => window.__ff.calm());
+	await page.evaluate(() => { window.__ff.calm(); window.__ff.autoSwitchMode = "assisted"; });
 	say("slides", out);
 	check("0. slide: tapping A over and over does not chain slides (at most 3 in 2 s, one every 45 frames; before: 6)", out.mash.slides >= 1 && out.mash.slides <= 3, JSON.stringify(out.mash));
 	check("0. slide: every slide ends on time (14 frames) and he is up within half a second", out.mash.maxRun <= 15 && out.mash.maxDown <= 30, JSON.stringify(out.mash));
@@ -93,7 +95,7 @@ async function match ({ w = 1280, h = 800, cam = "tv" } = {}) {
 }
 
 // ---------- 1. presses on the walk-up ----------
-{
+if (want("1")) {
 	const { ctx, page } = await match();
 	// A throw-in for you with the nearest man a long walk from the ball.
 	const throwWalk = () => page.evaluate(() => {
@@ -167,7 +169,7 @@ async function match ({ w = 1280, h = 800, cam = "tv" } = {}) {
 }
 
 // ---------- 2. 3D close camera: the man a long ball or through ball is for stays in the picture ----------
-{
+if (want("2")) {
 	const { ctx, page } = await match({ cam: "3d" });
 	// [ passer's role, x, y (fractions of the pitch), key, the man it is for: role and x, y ]
 	const scenes = [
@@ -211,6 +213,80 @@ async function match ({ w = 1280, h = 800, cam = "tv" } = {}) {
 	}
 	say("3d pass framing (ms off the picture)", offs);
 	check("2. 3D close: while a long ball or through ball travels, its man is off the picture no more than a tenth of a second or so (before: up to 0.4 s)", offs.every(o => o >= 0 && o <= 140), JSON.stringify(offs));
+	await ctx.close();
+}
+
+// ---------- 3. playing to the score; 4. defending crosses (scripted, the clock held) ----------
+if (want("3")) {
+	const { ctx, page } = await match();
+	const SEED = "const r0 = Math.random; let sd = seed >>> 0; Math.random = () => { sd = (sd + 0x6D2B79F5) >>> 0; let t = sd; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; return () => { Math.random = r0; };";
+	const sm = await page.evaluate(() => {
+		const F = window.__ff, out = {}, keep = { s: F.score.slice(), t: F.timeLeft, h: F.halfDone };
+		F.hold = true;
+		const at = (min, s0, s1) => { F.score[0] = s0; F.score[1] = s1; F.halfDone = min > 45; F.timeLeft = F.matchLen * (1 - min / 90); F.step(1); return F.scoreMode(1); };
+		out.lead85 = at(85, 0, 1); out.trail85 = at(85, 1, 0); out.level85 = at(85, 1, 1); out.lead60 = at(60, 0, 1); out.lead75 = at(75, 0, 1);
+		out.mine = (at(85, 1, 0), F.scoreMode(0));
+		// The shape with the ball: the back line and a full-back, a goal up and a goal down at 85
+		const shape = () => { const me = F.players.find(p => p.team === 1 && p.role === "mid"); F.calm(); F.gainBallTest(me); me.x = F.FW / 2; me.y = F.FH / 2; F.ball.x = me.x; F.ball.y = me.y; F.step(1);
+			const sh = F.teamShapeInfo(1), fb = F.players.filter(p => p.team === 1 && p.role === "def").sort((a, b) => Math.abs(b.by - F.FH / 2) - Math.abs(a.by - F.FH / 2))[0], rel = x => (F.attackX(1) === 0 ? F.FW - x : x);
+			return { defX: Math.round(sh.defX), fb: Math.round(rel(F.slotTarget(fb)[0])) }; };
+		at(85, 0, 1); out.shapeLead = shape(); at(85, 1, 0); out.shapeTrail = shape(); at(30, 0, 0); out.shapeEarly = shape();
+		F.score[0] = keep.s[0]; F.score[1] = keep.s[1]; F.timeLeft = keep.t; F.halfDone = keep.h; F.hold = false;
+		return out;
+	});
+	say("score mode", sm);
+	check("3. play to the score: the computer's side a goal up at 85 holds (1), a goal down chases (1); level, at 60, or your side: neither", sm.lead85.hold === 1 && sm.trail85.chase === 1 && !sm.level85.hold && !sm.level85.chase && !sm.lead60.hold && sm.lead75.hold > 0 && sm.lead75.hold < 1 && !sm.mine.hold && !sm.mine.chase, JSON.stringify(sm));
+	check("3. chasing it late, the back line stands higher with the ball than holding a lead (by 60+), the full-backs higher still", sm.shapeTrail.defX - sm.shapeLead.defX >= 60 && sm.shapeTrail.fb - sm.shapeTrail.defX >= 60, JSON.stringify({ lead: sm.shapeLead, trail: sm.shapeTrail, early: sm.shapeEarly }));
+	// The keeper goes up for a corner a goal down in the 89th minute (not a goal up, not at 70)
+	const kup = await page.evaluate(() => {
+		const F = window.__ff, keep = { s: F.score.slice(), t: F.timeLeft, h: F.halfDone }, out = {};
+		F.hold = true;
+		for (const [ k, min, s0, s1 ] of [ [ "down89", 89, 1, 0 ], [ "up89", 89, 0, 1 ], [ "down70", 70, 1, 0 ] ]) {
+			F.calm(); F.score[0] = s0; F.score[1] = s1; F.halfDone = true; F.timeLeft = F.matchLen * (1 - min / 90);
+			const gk = F.players.find(p => p.team === 1 && p.role === "gk"), own = F.attackX(1) === 0 ? F.FW : 0;
+			gk.x = own === 0 ? 30 : F.FW - 30; gk.y = F.FH / 2;   // (in his goal to start with)
+			F.awardCorner(1, F.attackX(1) === 0, true);
+			out[k] = Math.round(Math.abs(gk.x - own));
+			F.calm();
+		}
+		out.FW = F.FW;
+		F.score[0] = keep.s[0]; F.score[1] = keep.s[1]; F.timeLeft = keep.t; F.halfDone = keep.h; F.hold = false;
+		for (const p of F.players) { if (p.role === "gk") { p.x = p.team === 0 ? (F.attackX(0) === F.FW ? 30 : F.FW - 30) : (F.attackX(1) === 0 ? F.FW - 30 : 30); p.y = F.FH / 2; } }
+		return out;
+	});
+	say("keeper up", kup);
+	check("3. a goal down in the 89th minute the computer's keeper goes up for its corner; a goal up, or at 70, he stays in his goal", kup.down89 > 0.6 * kup.FW && kup.up89 < 120 && kup.down70 < 120, JSON.stringify(kup));
+
+	// 4. A cross to the near half of his box with one of theirs able to get there first: the keeper comes for it a fair
+	// part of the time now (he never did); over 40 seeds.
+	const kc = await page.evaluate(SEED => {
+		const F = window.__ff, B = F.ball, FW = F.FW, FH = F.FH;
+		F.hold = true; F.state = "play"; F.timeLeft = 1e9; F.freeze = 0;
+		let go = 0, n = 0;
+		for (let sd = 1; sd <= 40; sd++) {
+			const unseed = new Function("seed", SEED)(sd * 977);
+			try {
+				F.calm(); F.autoPilot = true;
+				const g = F.attackX(0), s = g === FW ? -1 : 1, P = (dx, dy) => [ g + s * dx, FH / 2 + dy ];
+				const put = (q, [ x, y ]) => { Object.assign(q, { vx: 0, vy: 0, kickCd: 0, run: null, reactAt: 0 }); q.x = x; q.y = y; };
+				F.players.forEach((q, i) => put(q, P(900 + (i % 4) * 40, -300 + (i * 53) % 600)));
+				const gk = F.players.find(q => q.role === "gk" && q.team === 1), A0 = F.outfield(0), D1 = F.outfield(1);
+				put(gk, P(14, 0));
+				const fw = A0.find(q => q.role === "fwd"), carrier = A0.find(q => q.role === "mid");
+				put(fw, P(95 + (sd % 5) * 6, -20 + (sd % 3) * 10)); put(D1[0], P(70, 40)); put(D1[1], P(150, 60));
+				F.offside.team = -1; F.offside.set = new Set();
+				put(carrier, P(120, -330)); B.owner = null; B.x = carrier.x; B.y = carrier.y + 10; B.z = 0; B.vz = 0;
+				F.loftTo(carrier, ...P(62, -25), 0, 1);
+				F.step(2);
+				F.gkCrossCall(gk); n++;
+				if (gk.crossCall && gk.crossCall.go) { go++; }
+			} finally { unseed(); }
+		}
+		F.autoPilot = false; F.hold = false; F.calm();
+		return { go, n };
+	}, SEED);
+	say("keeper comes", kc);
+	check("4. a cross into the near half of his box that one of theirs could reach first: the keeper comes for it most times but not every time (15-90% of 40; before: never)", kc.n === 40 && kc.go >= 6 && kc.go <= 36, JSON.stringify(kc));
 	await ctx.close();
 }
 

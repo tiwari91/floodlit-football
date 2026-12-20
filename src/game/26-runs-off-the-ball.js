@@ -268,6 +268,7 @@
 
 	function gkTarget (p) {
 		const ownLine = p.team === 0 ? 0 : FW;
+		if (cornerPlan && cornerPlan.keeperUp === p) { const c = cornerTarget(p); if (c) { return c; } }   // up for a last-minute corner (28)
 		// A cross coming down in front of his goal: his call (30a), before it could be read as a shot.
 		const cc = crossLive() && rel(p.team, ball.landX) > 8 ? gkCrossCall(p) : null;
 		if (cc) { return cc; }
@@ -462,7 +463,7 @@
 	// The teammate to lay it off to, or null. In the last third with no one on him, it goes sideways or
 	// forward, never back: a man running at the box does not turn round.
 	function layOffTarget (p, pressure, noBack) {
-		const late = noBack || (!pressure && rel(p.team, p.x) > FW * 0.66);
+		const late = noBack || (!pressure && rel(p.team, p.x) > FW * 0.66), sm = scoreMode(p.team);   // (sm: playing to the score late on, 25)
 		let best = null, bs = -Infinity;
 		for (const m of outfield(p.team)) {
 			if (m === p || (late && rel(p.team, m.x) - rel(p.team, p.x) < -40 * Math.sqrt(S))) { continue; }
@@ -474,20 +475,21 @@
 			// (the risk of it being cut out, graded: a man near the lane with time to close it counts nearly as one in it)
 			// (a flair player rates the forward ball higher and its risk lower; a careful one the other way)
 			const fl = flairOf(p), runBonus = (m.oneTwo > frame ? 0.45 : m.run ? 0.32 : 0);
-			const s = adv * (1 + 0.25 * fl) + runBonus + Math.min(openness(m), 160 * Math.sqrt(S)) / 120 - laneRisk(p, m, 1 - p.team) * (adv > 0 ? 1.2 : 0.7) * (1 - 0.3 * fl) - d / (style[p.team] === "possession" ? 400 : 800);
+			const s = adv * (1 + 0.25 * fl) * (1 - 0.35 * sm.hold + 0.4 * sm.chase) + runBonus + Math.min(openness(m), 160 * Math.sqrt(S)) / 120 - laneRisk(p, m, 1 - p.team) * (adv > 0 ? 1.2 : 0.7) * (1 - 0.3 * fl) * (1 + 0.8 * sm.hold) - d / (style[p.team] === "possession" ? 400 : 800);
 			if (offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))) { continue; }   // (judged by his eye for the line)
 			// (A man ahead needs a little more room than one behind: a ball forward to a man with a defender
 			// on his back is the one that gets cut out.)
 			if (openness(m) > (adv > 0 ? 80 * Math.sqrt(S) : 40) && s > bs) { bs = s; best = m; }
 		}
 		layOffTarget.score = bs;
-		return best && (pressure || bs > (style[p.team] === "possession" ? 0.5 : 0.9)) ? best : null;
+		return best && (pressure || bs > (style[p.team] === "possession" ? 0.5 : 0.9) - 0.2 * sm.hold) ? best : null;
 	}
-	// Playing to the score at a restart, the last ten minutes: the computer's side, ahead, takes its time over a
+	// Playing to the score at a restart, the last quarter-hour: the computer's side, ahead, takes its time over a
 	// free kick, a throw or a goal kick (one to three seconds more, fixed per restart); behind, it hurries them.
 	// Returns how many frames to add (negative: fewer).
+	const LONG_THROW = 0.35;   // how often a throw level with their box goes long into it (see the computer's throw)
 	function restartPace (p, base) {
-		if (p.team !== 1 || minuteNow() < 80 || score[1] === score[0]) { return 0; }
+		if (p.team !== 1 || minuteNow() < 76 || score[1] === score[0]) { return 0; }   // (from the 76th minute: the last quarter-hour, scoreMode)
 		if (score[1] < score[0]) { return -Math.round(base * 0.45); }
 		if (p.wasteFor !== setPiece) { p.wasteFor = setPiece; p.wasteH = 60 + Math.floor(Math.random() * 120); }
 		return p.wasteH;
@@ -579,6 +581,17 @@
 			const TH = 25 + restartPace(p, 25);
 			if (++p.hold < TH) { prepRelease(p, TH - p.hold, "throw-in"); return null; }
 			prepDone(p);
+			// Level with the box or past it, a long throw into it now and then (no offside from a throw), to the best in
+			// the air of the men there; more often chasing a game late on (scoreMode).
+			if (rel(p.team, p.x) > FW * 0.76) {
+				const box = outfield(p.team).filter(m => m !== p && inAttackBox(m) && dist(m, p) < 320 * Math.sqrt(S));
+				if (box.length && Math.random() < LONG_THROW + 0.3 * scoreMode(p.team).chase) {
+					const airS = m => phyD(m) * 10 + (tr(m, "target") ? 20 : 0) + openness(m) * 0.1;
+					const m = box.sort((a, b) => airS(b) - airS(a))[0];
+					throwIn(p, m, true); aiHandOff(p, m, 140); tally.longThrows = (tally.longThrows || 0) + 1;
+					return null;
+				}
+			}
 			const mates = outfield(p.team).filter(m => m !== p && dist(m, p) < 330 * Math.sqrt(S));
 			const m = mates.sort((a, b) => (openness(b) - dist(b, p) * 0.2) - (openness(a) - dist(a, p) * 0.2))[0];
 			throwIn(p, m || null, m ? dist(m, p) > 190 * Math.sqrt(S) : false); aiHandOff(p, m, 140);
@@ -600,8 +613,8 @@
 		if (p.role === "gk") {
 			p.hold++;
 			// A second or so with the ball, so the team can spread out before he plays it. The computer's
-			// keeper wastes time when his side leads in the last ten minutes: four to ten seconds.
-			const wasting = p.team === 1 && score[1] > score[0] && minuteNow() >= 80 && !setPiece;
+			// keeper wastes time when his side leads in the last quarter-hour: four to ten seconds.
+			const wasting = p.team === 1 && score[1] > score[0] && minuteNow() >= 76 && !setPiece;
 			if (!p.holdFor) {
 				p.gkPlan = gkPlan(p, wasting); p.holdFor = p.gkPlan.H;   // a look, then short or long (30a)
 				if (setPiece && setPiece.kind === "goalkick") { p.holdFor = Math.max(30, Math.min(KEEPER_LIMIT - 120, p.holdFor + restartPace(p, p.holdFor))); }   // (a goal kick taken slowly or quickly; never near the eight seconds, which are for the ball in his hands)
@@ -629,9 +642,10 @@
 		if (sk) { const t = skillStep(p, sk, goal); if (t) { return t; } }
 		else if (p.skill) { p.skill = null; }
 		if (--p.think <= 0) {
-			p.think = Math.max(2, thinkOf(p) + (p.team === 1 ? lvNow().think : 0) + Math.round(6 * edge(1 - p.team) - 2 * edge(p.team)));   // rattled players dither; confident ones play quicker
+			const sm = scoreMode(p.team);
+			p.think = Math.max(2, thinkOf(p) + (p.team === 1 ? lvNow().think : 0) + Math.round(6 * edge(1 - p.team) - 2 * edge(p.team) + 4 * sm.hold - 3 * sm.chase));   // rattled players dither; confident ones play quicker (and keeping a lead late, he takes his time)
 			// Wide in the final third: look for an open low cut-back first, otherwise cross into the box (30a).
-			if (crossFrom(p) && Math.random() < 0.48) {
+			if ((crossFrom(p) || (sm.chase > 0 && rel(p.team, p.x) > FW * 0.58 && isWide(p.y, CROSS_WIDE))) && Math.random() < 0.48 + 0.3 * sm.chase - 0.25 * sm.hold) {   // (chasing it late: more crosses, from deeper too)
 				const goalX = attackX(p.team), range0 = Math.sqrt(S);
 				const cutback = outfield(p.team).filter(m => m !== p && dist(p, m) < 260 * range0 && rel(p.team, m.x) > FW - FMT.box * 1.15 && Math.abs(m.y - FH / 2) < FMT.goal * 0.75 && openness(m) > 55 * range0 && laneRisk(p, m, 1 - p.team) < 0.35 && !(offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))))
 					.sort((a, b) => (openness(b) - dist(b, goal) * 0.4) - (openness(a) - dist(a, goal) * 0.4))[0];
@@ -652,11 +666,12 @@
 			// Before a shot from outside close range he weighs it (shotWorth): closed down from distance, or two of theirs in
 			// the way of it, and he more often passes it on (below) instead.
 			const worth = dg < 170 * range ? 1 : shotWorth(p, goal.x, dg);
-			const longShot = ((dg < 400 * range && (crowded || edge(p.team) > 0.5) && Math.random() < 0.18 + 0.1 * edge(p.team)) || (dg < 330 * range && !crowded && Math.random() < 0.08)) && Math.random() < worth;   // on top, they fancy one from range; given room on the edge of the area, anyone might
+			const lsK = (1 + 1.2 * sm.chase) * (1 - 0.5 * sm.hold);   // (chasing it late: one from range sooner; keeping a lead: seldom)
+			const longShot = ((dg < 400 * range && (crowded || edge(p.team) > 0.5) && Math.random() < (0.18 + 0.1 * edge(p.team)) * lsK) || (dg < 330 * range && !crowded && Math.random() < 0.08 * lsK)) && Math.random() < worth;   // on top, they fancy one from range; given room on the edge of the area, anyone might
 			// One on one with the keeper off his line: sometimes dink it over him.
 			const keeper = players.find(q => q.team !== p.team && q.role === "gk");
 			if (keeper && dg < 330 * range && dg > 110 * range && rel(keeper.team, keeper.x) > 55 * GH && dist(keeper, p) < dg * 0.75 && Math.random() < 0.3) { chipShot(p); return null; }
-			if (dg < 170 * range || (dg < 270 * range && Math.random() < (crowded ? 0.2 : 0.4) * worth) || longShot) {
+			if (dg < 170 * range * (1 + 0.15 * sm.chase) || (dg < 270 * range * (1 + 0.15 * sm.chase) && Math.random() < (crowded ? 0.2 : 0.4) * worth * (1 + 0.8 * sm.chase) * (1 - 0.25 * sm.hold)) || longShot) {
 				// Before he shoots he looks up: from a hopeless angle, or with a mate clearly better placed (free,
 				// nearer, a much wider view of the goal, a clean ball to him), he gives it to him instead. From a
 				// hopeless angle with no one on, he does not shoot at all; he plays on (a through ball, a lay-off, or carries it in).
@@ -676,12 +691,12 @@
 			}
 			// A runner bursting in behind (or a forward on the shoulder): slide the through ball into the
 			// space beyond the line. How often he sees it, and how well he weights it, is his passing.
-			if (offsideOn()) {
+			if (offsideOn() && !(sm.hold && Math.random() < 0.5 * sm.hold)) {   // (keeping a lead: the ball in behind seldom, it is the one most often lost)
 				const thru = throughBall(p);
 				if (thru) { return null; }
 			}
 			// Now and then a defender or midfielder hits one over the top to a forward.
-			const longRate = { possession: 0.015, balanced: 0.05, direct: 0.12, counter: 0.1 }[style[p.team]];
+			const longRate = { possession: 0.015, balanced: 0.05, direct: 0.12, counter: 0.1 }[style[p.team]] * (1 + sm.chase) * (1 - 0.6 * sm.hold);
 			if ((p.role === "def" || p.role === "mid") && Math.random() < longRate * (tr(p, "playmaker") ? 1.6 : 1) * (outfield(p.team).some(m => tr(m, "target")) ? 1.4 : 1)) {
 				const f = outfield(p.team).filter(m => m.role === "fwd" && rel(p.team, m.x) - rel(p.team, p.x) > 300 && !(offsideOn() && isOffside(m, offsideLine(p.team) + lineEye(p))))
 					.sort((a, b) => (openness(b) + (tr(b, "target") ? 70 : 0)) - (openness(a) + (tr(a, "target") ? 70 : 0)))[0];
@@ -697,16 +712,16 @@
 			// (men chasing him from behind, with open grass in front, are not pressure: he runs on. Only one right on his
 			// heels, about to take it, makes him move it, and then not backwards into them: clearRun)
 			const clearRun = roomAhead(p) && rel(p.team, p.x) > FW * 0.25;
-			const dd = driD(p), fl = flairOf(p), pressure = openness(p) < (clearRun ? 20 : 55 - 10 * dd), carry = dd > 0 && rel(p.team, p.x) > FW * 0.3 && Math.random() < 0.2 * dd * (1 + 0.5 * Math.max(0, fl));
+			const dd = driD(p), fl = flairOf(p), pressure = openness(p) < (clearRun ? 20 : 55 - 10 * dd), carry = dd > 0 && rel(p.team, p.x) > FW * 0.3 && Math.random() < 0.2 * dd * (1 + 0.5 * Math.max(0, fl)) * (1 - 0.4 * sm.hold);
 			// Possession sides move it on short and often; direct sides look forward. A man with open grass in
 			// front of him in their half keeps going until someone comes to him.
 			const running = (rel(p.team, p.x) > FW * 0.5 && roomAhead(p)) || (clearRun && openness(p) < 90);
-			if (!carry && (pressure || (!running && Math.random() < (style[p.team] === "possession" ? 0.14 : 0.06) * (1 - 0.4 * dd) * (1 - 0.35 * fl)))) {   // (a careful man moves it on sooner)
+			if (!carry && (pressure || ((!running || sm.hold) && Math.random() < ((style[p.team] === "possession" ? 0.14 : 0.06) * (1 - 0.4 * dd) * (1 - 0.35 * fl) + 0.06 * sm.hold)))) {   // (a careful man moves it on sooner; keeping a lead late, he moves it on short rather than running with it)
 				// He weighs his options: the best ball along the grass (progress, the receiver's room, the risk of it
 				// being cut out) against a switch to an open man on the far side. The switch has to be clearly
 				// better (it is in the air a long time); under pressure, with no short ball on, it is the way out.
 				const best = layOffTarget(p, pressure, clearRun), ls = best ? layOffTarget.score : -Infinity, sw = switchTarget(p);
-				if (sw && sw[1] > ls + (pressure ? 0.1 : 0.35 - 0.2 * flairOf(p)) && (pressure || sw[1] > 1.0 - 0.25 * flairOf(p))) {   // (a flair player sees the switch sooner)
+				if (sw && sw[1] > ls + (pressure ? 0.1 : 0.35 - 0.2 * flairOf(p)) + 0.3 * sm.hold && (pressure || sw[1] > 1.0 - 0.25 * flairOf(p))) {   // (a flair player sees the switch sooner)
 					const far = sw[0];
 					loftTo(p, far.x + (attackX(p.team) === FW ? 30 : -30), far.y); aiHandOff(p, far, 170); tally.switches = (tally.switches || 0) + 1; return null;
 				}
@@ -737,7 +752,7 @@
 			ty = p.y + (scoreSide(1) >= scoreSide(-1) ? 1 : -1) * step;
 		}
 		// Squared up to a man: a flair player, a good dribbler most of all, tries a trick on him (skillMove).
-		if (block && !(p.skillCd > 0) && Math.random() < 0.012 * clamp(0.25 + 1.2 * flairOf(p), 0, 1.2) * (0.6 + driD(p))) { const t = skillMove(p, block, goal); if (t) { return t; } }
+		if (block && !(p.skillCd > 0) && Math.random() < 0.012 * clamp(0.25 + 1.2 * flairOf(p), 0, 1.2) * (0.6 + driD(p)) * (1 - scoreMode(p.team).hold)) { const t = skillMove(p, block, goal); if (t) { return t; } }
 		if (p.skillCd > 0) { p.skillCd--; }
 		return [ goal.x, clamp(ty, 30, FH - 30) ];
 	}
