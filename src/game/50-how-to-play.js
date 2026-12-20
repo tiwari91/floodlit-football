@@ -237,9 +237,10 @@
 		fmtSel.blur();
 	});
 
-	// A clicked button keeps focus, and Space (pass) would then press it again.
+	// A clicked button keeps focus, and Space (pass) would then press it again. (Not while it asks for a second press
+	// (49, confirmPress): a keyboard user's Enter must reach it again, and Space in play never presses it.)
 	for (const b of [ ovButton, pauseBtn, restartBtn, soundBtn ]) {
-		b.addEventListener("click", () => b.blur());
+		b.addEventListener("click", () => { if (!b.classList.contains("armed")) { b.blur(); } });
 	}
 
 	// Browsers only allow sound after the viewer does something: start it on the first touch or key.

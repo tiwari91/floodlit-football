@@ -144,9 +144,36 @@
 		toast(rested.length ? `Rested ${rested.join(", ")}` : "No fresher players on the bench", "#f2b52e");
 		if (!tiredStarters().length) { e.currentTarget.hidden = true; }
 	});
+	// Simulating the rest or abandoning a match under way can't be undone, so mid-match each takes a second press
+	// within a few seconds (like New season). The button says so, and so does the live region for a screen reader.
+	const CONFIRM_MS = 4000;
+	const confirmAt = {};
+	function matchLive () { return state === "play" || state === "paused" || state === "goal" || state === "half"; }
+	function confirmArmed (b) { return performance.now() - (confirmAt[b.id] || -1e9) < CONFIRM_MS; }
+	function disarmConfirm (b) {
+		if (!b.classList.contains("armed")) { return; }
+		confirmAt[b.id] = 0;
+		b.classList.remove("armed");
+		b.textContent = b.dataset.label || b.textContent;
+		if (typeof renderSimBtn === "function") { renderSimBtn(); }
+	}
+	// True: go ahead now. False: this press only armed the button (no match on: always true).
+	function confirmPress (b, text) {
+		if (!matchLive()) { disarmConfirm(b); return true; }
+		if (confirmArmed(b)) { disarmConfirm(b); return true; }
+		confirmAt[b.id] = performance.now();
+		if (!b.classList.contains("armed")) { b.dataset.label = b.textContent; }
+		b.classList.add("armed");
+		b.textContent = text;
+		$("announce").textContent = `${text}.`;
+		setTimeout(() => { if (!confirmArmed(b)) { disarmConfirm(b); } }, CONFIRM_MS + 50);
+		return false;
+	}
 	// The bar's Simulate button: the whole match before kick-off, the rest of it once it's on.
 	$("simBtn").addEventListener("click", e => {
-		e.currentTarget.blur();
+		const b = e.currentTarget;
+		if (!confirmPress(b, "Click again to simulate")) { return; }   // (keeps the focus, so Enter again confirms)
+		b.blur();
 		if (state === "play") { state = "paused"; charging = false; }
 		simulateMine();
 	});
@@ -188,10 +215,12 @@
 		const on = mode === "league" && typeof intlNoClub === "function" && intlNoClub() && league;
 		const live = state === "play" || state === "paused" || state === "half";
 		const label = !on ? "New match" : live ? "Restart match" : seasonDone() && !(typeof intlSummerBlocked === "function" && intlSummerBlocked()) ? `Start season ${league.season + 1}` : "Next international";
+		if (restartBtn.classList.contains("armed")) { restartBtn.dataset.label = label; return; }   // asking for the second press
 		if (restartBtn.textContent !== label) { restartBtn.textContent = label; }
 		restartBtn.classList.toggle("primary", !!on && !live);
 	}
 	restartBtn.addEventListener("click", () => {
+		if (!confirmPress(restartBtn, "Click again to abandon")) { return; }
 		if (mode === "league" && typeof intlNoClub === "function" && intlNoClub() && league && seasonDone() && (typeof intlSummerSettle !== "function" || intlSummerSettle())) { newSeason(league.fmt); renderLeague(); renderShapes(); }
 		clearLive();
 		state = "intro";
