@@ -1251,7 +1251,7 @@
 			r.el[i].rotation.z = lerp3(0.45 + gv.elbow + 0.5 * a, clamp(fore - r.sh[i].rotation.z, 0.75, 1.75), run);
 		}
 		// The legs are placed once the crouches below are known (go: lower the hips, feet wider, one foot eased forward...).
-		const go = { crouch: 0.35 * a, wide: 0, back: 0, fwd: [ 0, 0 ], lift: [ 0, 0 ], toe: [ 0, 0 ] };   // (running, the knees stay a little bent through the stride, never locked); back: the hips set back behind the feet (a real crouch: seat back, chest over the knees)
+		const go = { crouch: 0.35 * a, wide: 0, back: 0, fwd: [ 0, 0 ], lift: [ 0, 0 ], toe: [ 0, 0 ], out: [ 0, 0 ] };   // (running, the knees stay a little bent through the stride, never locked); back: the hips set back behind the feet (a real crouch: seat back, chest over the knees)
 		r.spine.rotation.z = -(0.08 + 0.3 * a * a + gv.lean * a);   // (a real forward lean running: about 10 degrees jogging, 18 flat out)   // measured on the rig: -z on the spine leans him forward (forward is +x, the toe and the nose)
 		// The pelvis turns with the leading leg and the shoulders against it; the head stays steady.
 		// A little roll and sideways shift of the hips onto the standing leg.
@@ -1313,6 +1313,13 @@
 		const free = !rm && !acting && kneel <= 0 && !p.cerP;   // nothing else has his feet or his balance
 		const bank = rm ? 0 : clamp(turn * 2.4 * clamp(spd / 2, 0, 1.5) + (free ? 0.44 * Math.tanh(lat * 5) * clamp(spd / 0.8, 0, 1) : 0), -0.46, 0.46);
 		r.root.rotation.x = 0.8 * bank; r.hips.rotation.x += 0.2 * bank; r.neck.rotation.x -= 0.45 * bank;
+		// and his weight goes onto the outside foot, which pushes off wider, while the head and the shoulders turn into
+		// the new line ahead of the hips (bank above 0: turning to his right, the outside foot his left, side 0).
+		if (free && Math.abs(bank) > 0.02) {
+			const bk = bank / 0.46, fast = clamp(spd / 1.2, 0, 1);
+			go.out[0] -= 1.5 * Math.max(bk, 0) * fast; go.out[1] += 1.5 * Math.max(-bk, 0) * fast;
+			r.chest.rotation.y -= 0.16 * bk * fast; r.neck.rotation.y -= 0.3 * bk * fast;
+		}
 		if (free && leanF) {
 			r.root.rotation.z = -0.7 * leanF;   // the whole body from the feet (plantFeet3 keeps the soles on the grass)
 			go.crouch += 1.1 * drive + 0.9 * brake * (p.plant > 0 ? 0 : 1);
@@ -2595,7 +2602,7 @@
 		for (let j = 0; j < 17; j++) {
 			animQ3(k[0], u, j, q0);
 			if (k[2] > 0) { q0.slerp(animQ3(k[1], u, j, q1), k[2]); }
-			const side = j >= 14 ? 1 : 0, ft = j >= 11 && G && G.feet ? G.feet[side] : null, wj = w * ANIM_W3[j] * (j < 11 ? 1 : (0.45 + (ANIM_LEG3 - 0.45) * straight) / ANIM_LEG3) * (j < 11 ? 1 : !ft || ft.st ? 0 : Math.sin(Math.PI * clamp(ft.sv || 0, 0, 1)) * (G.mov ?? 1));   // the swinging leg only, faded in after it lifts and out before it lands (and only as he gets moving: stood still with his run not yet died away, the recording lifted a knee)
+			const side = j >= 14 ? 1 : 0, ft = j >= 11 && G && G.feet ? G.feet[side] : null, wj = w * ANIM_W3[j] * (j < 11 ? 1 : (0.45 + (ANIM_LEG3 - 0.45) * straight) / ANIM_LEG3) * (j < 11 ? 1 : !ft || ft.st ? 0 : Math.sin(Math.PI * clamp(ft.sv || 0, 0, 1)) * (G.mov ?? 1) * (0.25 + 0.75 * Math.max(G.runK || 0, 1 - (G.jogK || 0))));   // the swinging leg only, faded in after it lifts and out before it lands (and only as he gets moving: stood still with his run not yet died away, the recording lifted a knee)
 			bones[j].quaternion.slerp(q0, wj);
 		}
 		r.neck.rotation.z -= (r.spine.rotation.z + r.chest.rotation.z - lean0) * 0.85;   // the head stays up: the neck takes back most of any extra lean

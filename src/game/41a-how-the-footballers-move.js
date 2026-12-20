@@ -129,7 +129,7 @@
 		const sideK = smooth3(clamp((side - 0.45) / 0.35, 0, 1)) * (1 - back), off1 = Math.PI - sideK * 0.7 * Math.PI * (gs ? sgn0 : uz >= 0 ? 1 : -1);
 		// The swinging foot's height: a shuffle, a jog, a sprinter's heel up under him. Sideways the feet skim the
 		// grass however fast he goes (heels flung up as in a sprint had a keeper hopping across his goal like a frog).
-		const lift = (0.9 * (1 - 0.45 * sideK) + 2.8 * jogK * (1 - 0.92 * sideK) + 5 * runK * runK * (1 - sideK) + 0.6 * shuf * (1 - 0.7 * sideK)) * mov;
+		const lift = (0.9 * (1 - 0.45 * sideK) + 2.0 * jogK * (1 - 0.92 * sideK) + 5 * runK * runK * (1 - sideK) + 1.6 * clamp(p.sprintAmt || 0, 0, 1) * (1 - sideK) + 0.6 * shuf * (1 - 0.7 * sideK)) * mov;   // (a jog keeps the heel low; a flat-out sprint drives it up to the seat)
 		const wide = wide0 + 2.6 * sideK * mov;   // and wider, so the following foot comes in beside the leading one, not onto it
 		for (let i = 0; i < 2; i++) {
 			const sgn = i ? 1 : -1, phi = ph + (i ? off1 : 0);
@@ -151,7 +151,7 @@
 				toe = lerp3(-0.3 - 0.2 * jogK - 0.3 * runK, 0.08 + 0.22 * (1 - jogK), smooth3(sv)) * mov;
 				if (toe < 0) { y = Math.max(y, ANK3 - 3.4 * Math.sin(toe)); }
 			}
-			let x = al * ux + (o.fwd ? o.fwd[i] : 0), z = sgn * (HIP_W3 + wide) + al * uz;
+			let x = al * ux + (o.fwd ? o.fwd[i] : 0), z = sgn * (HIP_W3 + wide) + al * uz + (o.out ? o.out[i] : 0);   // (out: a foot set wider, the outside one in a turn)
 			y += o.lift ? o.lift[i] : 0; if (o.toe) { toe += o.toe[i]; }
 			feet.push({ x, y, z, toe, st, sv, hz: sgn * HIP_W3 });
 		}
