@@ -94,7 +94,7 @@
 	function signProspect (i, how = "") {
 		const c = league && league.club, pl = c && c.market[i];
 		if (!pl || !windowOpen()) { return false; }
-		if (how === "b" && ensureBTeam(c).length >= BTEAM_MAX) { lastDeal = `Your B-team is full (${BTEAM_MAX}/${BTEAM_MAX}). Promote or release someone first.`; afterClubChange(); return false; }
+		if (how === "b" && ensureBTeam(c).length >= BTEAM_MAX) { lastDeal = `Your B-team is full (${BTEAM_MAX} of ${BTEAM_MAX}). Move someone to the first team or release him first.`; afterClubChange(); return false; }
 		const before = c.budget, was = assistBatch;
 		assistBatch = true;
 		try { bidFor(i, false); } finally { assistBatch = was; }
@@ -119,12 +119,12 @@
 	function signButtons (c, x, long = false) {
 		const mk = (text, fn, off, title) => { const b = el("button", "", text); b.type = "button"; b.disabled = off; b.title = title; b.addEventListener("click", fn); return b; };
 		const poor = c.budget < 0 || c.budget + 1e-9 < x.ask, btFull = ensureBTeam(c).length >= BTEAM_MAX;
-		if (Number.isInteger(x.find)) { return [ mk(`Sign for the B-team (${money(x.ask)})`, () => signBTeamFind(x.find), poor || btFull, btFull ? "Your B-team is full: promote someone first" : "He joins your B-team") ]; }
+		if (Number.isInteger(x.find)) { return [ mk(`Sign for the B-team (${money(x.ask)})`, () => signBTeamFind(x.find), poor || btFull, btFull ? "Your B-team is full: move a player up or release one first" : "He joins your B-team") ]; }
 		const full = c.bench.length >= BENCH_MAX, few = c.squad.length + c.bench.length < LOAN_MIN_SQUAD;
 		const out = [
 			mk(long ? `Sign him (${money(x.ask)})` : `Sign ${money(x.ask)}`, () => signProspect(x.i), poor || full, full ? "Your squad is full: sell or release someone first" : "He joins your bench"),
 			mk(long ? "Sign and loan him out" : "Sign, loan out", () => signProspect(x.i, "loan"), poor || full || few, few ? `Keep at least ${LOAN_MIN_SQUAD} players` : "Another club pays his wages for the season; he comes back next summer improved"),
-			mk(long ? "Sign for the B-team" : "Sign for B-team", () => signProspect(x.i, "b"), poor || full || btFull, btFull ? "Your B-team is full: promote someone first" : "He plays for your reserves every week")
+			mk(long ? "Sign for the B-team" : "Sign for B-team", () => signProspect(x.i, "b"), poor || full || btFull, btFull ? "Your B-team is full: move a player up or release one first" : "He plays for your reserves every week")
 		];
 		if (long && typeof clubAssistStyle === "function" && clubAssistStyle(c) === "dealer") {
 			const low = round1(x.ask * 0.8);

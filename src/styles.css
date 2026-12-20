@@ -934,17 +934,39 @@
 	.lg-extras ul { list-style: none; margin: 4px 0; padding: 0; font-size: 13px; }
 	.lg-extras li { padding: 3px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 	.lg-extras li.mine { font-weight: 600; }
-	.lg-extras .academy li, .lg-academy .academy li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-	.lg-extras .academy .who, .lg-academy .academy .who { flex: 1 1 14em; }
-	.lg-academy .acad-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
-	.lg-academy .acad-hdr h4 { margin: 0; }
-	.lg-academy .acad-bulk { display: inline-flex; gap: 6px; flex-wrap: wrap; }
-	.lg-academy .acad-bulk button { padding: 3px 10px; font-size: 12px; }
+	/* The academy: one row per youngster: the name and facts, then his actions on one line under them,
+	   so every row lines up the same way in the narrow Club column. */
+	.lg-academy ul.academy { list-style: none; margin: 4px 0 0; padding: 0; font-size: 13px; }
+	.lg-academy .academy li + li { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+	.lg-academy .academy li { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); grid-template-areas: "pos who" ". acts" ". ask"; column-gap: 10px; row-gap: 6px; align-items: start; padding: 8px 0; }
+	.lg-academy .academy li > .pos { grid-area: pos; align-self: start; justify-self: stretch; margin: 0; min-width: 0; text-align: center; }
+	.lg-academy .academy li > .who { grid-area: who; }
+	.lg-academy .academy li > .acts { grid-area: acts; }
+	.lg-academy .academy li > .ask { grid-area: ask; }
+	.lg-academy .academy .who { display: flex; flex-direction: column; min-width: 0; }
+	.lg-academy .acad-hdr { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 2px; }
+	.lg-academy .acad-hdr h4 { margin: 0; font-size: 1em; font-weight: 700; letter-spacing: normal; text-transform: none; color: inherit; }   /* the same heading as the B-team card under it */
+	.lg-academy .acad-count { font-size: 12px; color: var(--muted); }
+	.lg-academy .acad-bulk { display: inline-flex; gap: 6px; margin-left: auto; }
+	.lg-academy .acad-bulk button { padding: 4px 10px; font-size: 12px; }
+	.lg-academy .acad-help { margin: 2px 0 6px; font-size: 13px; color: var(--muted); }
 	.lg-academy .acad-meta { font-size: 12px; color: var(--muted); }
-	.lg-academy .acad-focus { padding: 2px 6px; font-size: 12px; background: rgba(255, 255, 255, 0.06); color: inherit; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 4px; }
-	.lg-extras .academy .acts, .lg-academy .academy .acts { display: inline-flex; gap: 6px; margin-left: auto; flex-wrap: wrap; align-items: center; }
-	.lg-extras .academy .ask, .lg-academy .academy .ask { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--amber); padding: 4px 0 2px; }
-	.lg-extras .academy button, .lg-academy .academy button { padding: 2px 8px; font-size: 12px; }
+	.lg-academy .acad-train { display: inline-flex; gap: 4px; align-items: center; }
+	.lg-academy .acad-focus-l { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: var(--muted); }
+	.lg-academy .acad-focus { padding: 2px 6px; font-size: 12px; background: rgba(255, 255, 255, 0.06); color: var(--text); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 4px; }
+	.lg-academy .academy .acts { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; white-space: nowrap; }
+	.lg-academy .academy .acad-train { margin-right: auto; }
+	.lg-academy .ask { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--amber); padding: 6px 0 2px; }
+	.lg-academy .acad-bulk-ask { margin: 0 0 6px; padding: 8px 10px; border: 1px solid rgba(242, 181, 46, 0.4); border-radius: 6px; }
+	.lg-academy .ask > span { flex: 1 1 100%; }
+	.lg-academy .academy button { padding: 3px 9px; font-size: 12px; }
+	/* How young players move up: two short lines above the academy and the B-team. */
+	.youth-ladder { margin: 0 0 14px; padding: 0 0 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+	.youth-ladder h4 { margin: 0 0 6px; }
+	.youth-ladder .yl-row { margin: 2px 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+	.youth-ladder .yl-arrow { color: var(--amber); font-weight: 700; }
+	.youth-ladder .yl-note { color: var(--muted); font-size: 12px; }
+	.youth-ladder .yl-note::before { content: "\00b7 "; }
 	.lg-extras .nat-list summary { cursor: pointer; overflow-wrap: anywhere; }
 	.lg-extras .nat-list summary .detail { font-size: 12px; color: var(--muted); }
 	.lg-extras .nat-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; margin-right: 6px; vertical-align: -1px; }

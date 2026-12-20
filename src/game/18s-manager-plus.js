@@ -142,7 +142,7 @@
 		const c = league && league.club;
 		if (!c || !Array.isArray(c.bFinds) || !c.bFinds[idx]) { return false; }
 		const bt = ensureBTeam(c);
-		if (bt.length >= BTEAM_MAX) { lastDeal = `Your B-team is full (${BTEAM_MAX}/${BTEAM_MAX}). Promote or release someone first.`; afterClubChange(); return false; }
+		if (bt.length >= BTEAM_MAX) { lastDeal = `Your B-team is full (${BTEAM_MAX} of ${BTEAM_MAX}). Move someone to the first team or release him first.`; afterClubChange(); return false; }
 		const item = c.bFinds[idx];
 		if (c.budget + 1e-9 < item.fee) { lastDeal = `Need ${money(item.fee)} to sign ${item.pl.name} from ${item.from}.`; afterClubChange(); return false; }
 		c.budget = round1(c.budget - item.fee);
@@ -198,14 +198,14 @@
 		if (i < 0) { return false; }
 		const cap = typeof BENCH_MAX === "number" ? BENCH_MAX : BENCH;
 		if (c.bench.length >= cap) {
-			lastDeal = `First-team bench is full (${c.bench.length}/${cap}): sell or release someone before promoting ${pl.name}.`;
+			lastDeal = `The first-team squad is full (${c.bench.length} of ${cap} on the bench): sell or release someone before you move ${pl.name} up.`;
 			afterClubChange();
 			return false;
 		}
 		bt.splice(i, 1);
 		delete pl.bCallup;
 		c.bench.push(pl);
-		lastDeal = `Promoted ${pl.name} (${POS_LABEL[pl.pos]}, ${pl.age}, OVR ${ovrOf(pl)}) permanently from the B-team.`;
+		lastDeal = `${pl.name} (${POS_LABEL[pl.pos]}, ${pl.age}, OVR ${ovrOf(pl)}) moved up from the B-team to the first team for good.`;
 		c.log = [ ...(c.log || []), lastDeal ].slice(-10);
 		afterClubChange();
 		return true;
@@ -407,7 +407,7 @@
 		const bCard = el("div", "lg-bteam mp-card");
 		const bh = el("div", "mp-hdr");
 		bh.append(el("h4", "", "B-Team (Under-21s)"), el("span", "mp-count", `${bt.length} of ${BTEAM_MAX} places`));
-		bCard.append(bh, el("p", "mp-help", "Your reserve side plays a match every week. Bring a player into the first-team squad for one match, or promote him for good."));
+		bCard.append(bh, el("p", "mp-help", "Young players you sign or scout. They play a reserve match every week. Call one up for the next match only (he comes back after it), or move him to the first team for good."));
 		const rec = c.bRec || { w: 0, d: 0, l: 0, last: "" };
 		const ys = c.youthStats || { apps: 0, goals: 0, debuts: 0 };
 		const stats = el("div", "mp-stats");
@@ -432,13 +432,13 @@
 		const bul = el("ul", "mp-list");
 		for (const pl of bt) {
 			const avgR = pl.bApps ? (pl.bRsum / pl.bApps).toFixed(1) : "–";
-			const cu = el("button", "", "Call up for 1 match"); cu.type = "button";
+			const cu = el("button", "", "Call up for next match"); cu.type = "button";
 			cu.title = "He joins the first-team bench for the next match, then goes back to the B-team";
 			cu.addEventListener("click", () => callUpBTeam(pl.id));
-			const pr = el("button", "", "Promote"); pr.type = "button";
+			const pr = el("button", "", "To first team"); pr.type = "button";
 			pr.title = "He joins the first-team squad for good";
 			pr.addEventListener("click", () => promoteBTeam(pl.id));
-			bul.append(mpRow(POS_LABEL[pl.pos], `${pl.name}, ${pl.age}`, `OVR ${ovrOf(pl)} · Potential ${pl.bScouted ? Math.round(pl.pot) : "?"} · ${pl.bApps || 0} games, ${pl.bGoals || 0} goals, rating ${avgR}`, [ cu, pr ], pl.age > 21 ? "Over 21: ready to promote" : ""));
+			bul.append(mpRow(POS_LABEL[pl.pos], `${pl.name}, ${pl.age}`, `OVR ${ovrOf(pl)} · Potential ${pl.bScouted ? Math.round(pl.pot) : "?"} · ${pl.bApps || 0} games, ${pl.bGoals || 0} goals, rating ${avgR}`, [ cu, pr ], pl.age > 21 ? "Over 21: ready for the first team" : ""));
 		}
 		bCard.append(bul);
 		if (Array.isArray(c.bFinds) && c.bFinds.length) {
@@ -447,7 +447,7 @@
 			c.bFinds.forEach((f, idx) => {
 				const sb = el("button", "", `Sign for ${money(f.fee)}`); sb.type = "button";
 				sb.disabled = c.budget + 1e-9 < f.fee || bt.length >= BTEAM_MAX;
-				sb.title = bt.length >= BTEAM_MAX ? "Your B-team is full: promote someone first" : c.budget + 1e-9 < f.fee ? "Not enough money" : "Sign him into your B-team";
+				sb.title = bt.length >= BTEAM_MAX ? "Your B-team is full: move a player up or release one first" : c.budget + 1e-9 < f.fee ? "Not enough money" : "Sign him into your B-team";
 				sb.addEventListener("click", () => signBTeamFind(idx));
 				finds.append(mpRow(POS_LABEL[f.pl.pos], `${f.pl.name}, ${f.pl.age}`, `${f.from} · OVR ${ovrOf(f.pl)} · Potential ${Math.round(f.pl.pot)}`, [ sb ]));
 			});

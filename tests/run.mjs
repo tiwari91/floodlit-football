@@ -25,6 +25,7 @@ SUITES.push("faceclean");   // close faces at night read as clean skin; brows in
 SUITES.push("gaitlook");   // a jog and a sprint read differently; weight on the outside foot and head into a cut (41, 41a)
 SUITES.push("playux");   // twelve player-experience fixes from the live audit: confirm buttons, set-piece presses, hints, cameras, marks (22, 37, 43, 45, 49)
 SUITES.push("play2");   // round two: presses on the walk-up, the 3D pass framing, playing to the score, defending crosses (22, 28, 30a, 43, 49)
+SUITES.push("youthux");   // the Club tab's youth area: labels that say where a player goes, Move all asks before releasing (18d, 18s)
 const JOBS = Math.max(1, Number(process.env.FF_JOBS || 4));
 // One Chrome and one static HTTP server for every suite (each suite still gets fresh browser contexts).
 // FF_SHARED=0 gives each suite its own Chrome and Python server again.
