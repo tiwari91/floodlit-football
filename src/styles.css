@@ -207,6 +207,9 @@
 	.replaytag { position: absolute; top: 46px; right: 10px; z-index: 3; padding: 3px 10px 4px; font-family: var(--display); font-weight: 900; font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; background: #f2b52e; color: #10140f; border-radius: 3px; pointer-events: none; }
 	.replaytag[hidden] { display: none; }
 	.replaytag small { font-weight: 700; font-size: 11px; letter-spacing: 0.1em; margin-left: 8px; opacity: 0.75; }
+	/* From the goal itself, before the replay starts: the same small note that a key skips it. */
+	.skiptag { position: absolute; top: 46px; right: 10px; z-index: 3; padding: 4px 10px; font-family: var(--display); font-weight: 700; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; background: rgba(9, 13, 16, 0.72); color: #eef6ea; border-radius: 3px; pointer-events: none; }
+	.skiptag[hidden] { display: none; }
 	@media (prefers-reduced-motion: reduce) { .lower.in, .scorebug b.flash { animation: none; } }
 	.scoreboard {
 		display: grid;

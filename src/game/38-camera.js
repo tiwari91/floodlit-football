@@ -43,7 +43,7 @@
 		}
 	}
 
-	const replayTagEl = $("replayTag"), wipeEl = $("replayWipe");
+	const replayTagEl = $("replayTag"), wipeEl = $("replayWipe"), skipTagEl = $("skipTag");
 	// A band sweeps across the picture as a replay starts and as it ends (a skip too). It is pure CSS and
 	// clears itself; with reduced motion there is none.
 	let wipeT = 0;
@@ -58,6 +58,9 @@
 		// The REPLAY tag over the picture while one runs (and no GOAL banner over the replay).
 		const rp = (view3D() && replayOn()) || !!odr;
 		if (replayTagEl && replayTagEl.hidden === rp) { replayTagEl.hidden = !rp; if (rp) { banner.hidden = true; } replayWipe(); }
+		// Before that (a goal for either side, any camera): "Any key skips" as soon as the ball is in, while a key still can.
+		const sk = state === "goal" && !rp && goalTimer > 70 && !bulkSim;
+		if (skipTagEl && skipTagEl.hidden === sk) { skipTagEl.hidden = !sk; }
 		if (view3D() && drawScene3D()) { return; }   // while three.js loads, the painted TV camera stands in
 		if ((camMode === "tv" || camMode === "3d") && !benchCam()) { drawSceneTV(); return; }
 		drawSceneTop();
