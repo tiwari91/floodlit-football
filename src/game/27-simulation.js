@@ -617,6 +617,23 @@
 			if (p.held > 0) { p.held--; p.vx *= 0.965; p.vy *= 0.965; }   // his shirt pulled: held back a little each frame
 			if (p.jump > 0) { p.jump--; }
 			if (p.lungeCd > 0) { p.lungeCd--; }
+			// Your slide runs its course, whatever else is going on: it used to be stepped only where your arrows steer him,
+			// so a man who mid-slide became the man a pass was meant for, was sold by a trick or had a tackle miss on him
+			// was run about by that instead, drawn in the slide pose all the while (over a second as a pass reached him).
+			if (p.lunge > 0 && p.team === 0 && players.indexOf(p) === ctrl && !autoPilot && p !== receiver) {
+				p.sold = 0; p.missT = 0;
+				slideStep(p, p.lunge === 14);
+				if (--p.lunge <= 0) { p.upT = SLIDE_UP; }
+				continue;
+			}
+			// The same for a computer-run man's slide (the receiving run below used to take him over too).
+			if (p.slideAI > 0 && !(p.team === 0 && players.indexOf(p) === ctrl && !autoPilot)) {
+				if (p.slideCd > 0) { p.slideCd--; }
+				p.sold = 0; p.missT = 0;
+				slideStep(p, p.slideAI === 12);
+				if (--p.slideAI <= 0) { p.upT = SLIDE_UP; }
+				continue;
+			}
 			if (p.windUp > 0 && !windUpStep(p)) { continue; }
 			// A standing tackle that missed (contest): his weight is on the leg that went in. He carries on that way for
 			// a moment, slowing, before he can turn and go after the man who has gone past him.
@@ -740,16 +757,11 @@
 					spd *= 0.35;
 					inp.y = 0;
 				}
-				if (p.lunge > 0) {
-					slideStep(p, p.lunge === 14);
-					if (--p.lunge <= 0) { p.upT = SLIDE_UP; }
-				} else {
-					// Your player answers the keys a little faster than the AI, and stops when you let go:
-					// from a run that is a plant, weight back, before he is still.
-					if (inp.m < 0.1 && Math.hypot(p.vx, p.vy) > 1.6 && !(p.plant > 0)) { p.plant = 8; }
-					const grip = Math.max(cond.grip, 0.18) * (inp.m > 0.1 ? 1.3 : 1.7);
-					movePlayer(p, inp.x * spd, inp.y * spd, Math.min(0.45, grip), ACC_YOU, ball.owner === p ? 0.64 : 0.85);
-				}
+				// Your player answers the keys a little faster than the AI, and stops when you let go:
+				// from a run that is a plant, weight back, before he is still. (A slide of yours is stepped above.)
+				if (inp.m < 0.1 && Math.hypot(p.vx, p.vy) > 1.6 && !(p.plant > 0)) { p.plant = 8; }
+				const grip = Math.max(cond.grip, 0.18) * (inp.m > 0.1 ? 1.3 : 1.7);
+				movePlayer(p, inp.x * spd, inp.y * spd, Math.min(0.45, grip), ACC_YOU, ball.owner === p ? 0.64 : 0.85);
 				continue;
 			}
 

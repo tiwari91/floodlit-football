@@ -1,4 +1,6 @@
 // Run: node tests/play2.mjs   Gameplay gaps closed in round two (each checked through the page as it plays):
+//  0. A slide tackle always ends on time and he gets up: tapping A over and over does not chain slides, and nothing
+//     (a pass meant for him, a trick that sells him, a switch, a restart) leaves him dragged along in the slide pose.
 //  1. A press on the walk to the ball before your throw-in or goal kick is kept and taken when the taker is ready;
 //     the hints show greyed meanwhile, with the time left. At your goal kick S or Q tells your keeper short or long.
 //  2. 3D close camera: after a long ball or a through ball your new man is never off the picture (the framing is
@@ -26,6 +28,68 @@ async function match ({ w = 1280, h = 800, cam = "tv" } = {}) {
 	await page.waitForSelector("#ovButton"); await page.click("#ovButton");
 	await kickedOff(page, { need3D: cam === "3d" });
 	return { ctx, page };
+}
+
+// ---------- 0. slide tackles always end (the owner: "he stays in the slide and keeps dragging along") ----------
+{
+	const { ctx, page } = await match();
+	// Your defender 60 behind their forward on the ball; a recorder of your man's slide (frames in a row with lunge > 0,
+	// and on the grass at all: sliding or getting up), slides started, and frames drawn sliding while moving.
+	const setup = async () => {
+		await page.evaluate(() => window.__ff.calm());
+		await page.waitForFunction(() => { const F = window.__ff; return F.state === "play" && F.freeze <= 0 && !F.setPiece; }, null, { timeout: 15000 }).catch(() => {});
+		return page.evaluate(() => {
+		const F = window.__ff; F.calm();
+		const me = F.players.find(p => p.team === 0 && p.role === "def"), o = F.players.find(p => p.team === 1 && p.role === "fwd");
+		o.x = F.FW * 0.4; o.y = F.FH * 0.5; F.gainBallTest(o); me.x = o.x - 60; me.y = o.y + 20; F.ctrl = F.players.indexOf(me); me.lungeCd = 0; me.upT = 0;
+		const R = window.__rec = { run: 0, maxRun: 0, down: 0, maxDown: 0, slides: 0, prev: false, man: me };
+		const f = () => { const h = R.man, l = h.lunge > 0; R.run = l ? R.run + 1 : 0; R.maxRun = Math.max(R.maxRun, R.run); if (l && !R.prev) { R.slides++; } R.prev = l;
+			R.down = l || h.upT > 0 ? R.down + 1 : 0; R.maxDown = Math.max(R.maxDown, R.down); if (!R.stop) { requestAnimationFrame(f); } };
+		requestAnimationFrame(f);
+	});
+	};
+	// Slide with X; played again (up to three times) if the slide did not start (a stoppage got in the way)
+	const slideNow = async () => { for (let k = 0; k < 3; k++) { await setup(); await sleep(200); await page.keyboard.press("KeyX"); await sleep(30); if (await page.evaluate(() => window.__rec.man.lunge > 0)) { return true; } await page.evaluate(() => { window.__rec.stop = true; }); } return false; };
+	const rec = () => page.evaluate(() => { const R = window.__rec; R.stop = true; return { maxRun: R.maxRun, maxDown: R.maxDown, slides: R.slides, lunge: R.man.lunge }; });
+	const out = {};
+	// Tapping A over and over for two seconds
+	await setup();
+	for (let i = 0; i < 28; i++) { await page.keyboard.press("KeyA"); await sleep(70); }
+	await sleep(600); out.mash = await rec();
+	// A slide, then a pass is meant for him mid-slide
+	await slideNow();
+	await page.evaluate(() => { const F = window.__ff, h = F.players[F.ctrl]; F.ball.owner = null; F.ball.x = h.x + 200; F.ball.y = h.y; F.ball.z = 0; F.ball.vx = -3; F.ball.vy = 0; F.ball.intended = h; });
+	await sleep(1400); out.intended = await rec();
+	// A slide, then sold by a trick mid-slide
+	await slideNow();
+	await page.evaluate(() => { const F = window.__ff, h = F.players[F.ctrl]; h.sold = 16; h.soldY = 0.7; });
+	await sleep(900); out.sold = await rec();
+	// A computer man's slide, then a pass meant for him: the slide ends on time
+	out.ai = await page.evaluate(async () => {
+		const F = window.__ff; F.calm();
+		const q = F.players.find(p => p.team === 1 && p.role === "mid"); q.x = F.FW * 0.5; q.y = F.FH * 0.3; q.slideAI = 12; q.slideCd = 120;
+		F.ball.owner = null; F.ball.x = q.x - 220; F.ball.y = q.y; F.ball.z = 0; F.ball.vx = 3; F.ball.vy = 0; F.ball.intended = q;
+		let n = 0; while (q.slideAI > 0 && n < 120) { await new Promise(r => requestAnimationFrame(r)); n++; }
+		return { frames: n };
+	});
+	// Switching away mid-slide (Tab): the man you left is up, not left lying in the slide
+	await slideNow();
+	const left = await page.evaluate(() => window.__ff.ctrl);
+	await page.keyboard.press("Tab"); await sleep(400);
+	out.switched = await page.evaluate(l => { const F = window.__ff, p = F.players[l]; window.__rec.stop = true; return { moved: F.ctrl !== l, lunge: p.lunge, upT: p.upT }; }, left);
+	// A throw-in given while he slides: the slide is over at the restart
+	await slideNow();
+	out.restart = await page.evaluate(() => { const F = window.__ff, h = F.players[F.ctrl], was = h.lunge; F.throwTest(1, F.FW * 0.5, true); window.__rec.stop = true; return { was, lunge: h.lunge, any: F.players.filter(p => p.lunge > 0 || p.slideAI > 0).length }; });
+	await page.evaluate(() => window.__ff.calm());
+	say("slides", out);
+	check("0. slide: tapping A over and over does not chain slides (at most 3 in 2 s, one every 45 frames; before: 6)", out.mash.slides >= 1 && out.mash.slides <= 3, JSON.stringify(out.mash));
+	check("0. slide: every slide ends on time (14 frames) and he is up within half a second", out.mash.maxRun <= 15 && out.mash.maxDown <= 30, JSON.stringify(out.mash));
+	check("0. slide: a pass meant for him mid-slide does not leave him sliding along (before: 82 frames)", out.intended.slides === 1 && out.intended.maxRun <= 15 && out.intended.lunge === 0, JSON.stringify(out.intended));
+	check("0. slide: sold by a trick mid-slide, the slide still ends on time (before: 29 frames)", out.sold.slides === 1 && out.sold.maxRun <= 15, JSON.stringify(out.sold));
+	check("0. slide: a computer man's slide ends on time with a pass meant for him", out.ai.frames <= 14, JSON.stringify(out.ai));
+	check("0. slide: switching away mid-slide leaves no one in the slide", out.switched.moved && out.switched.lunge === 0, JSON.stringify(out.switched));
+	check("0. slide: a restart given mid-slide ends it", out.restart.was > 0 && out.restart.lunge === 0 && out.restart.any === 0, JSON.stringify(out.restart));
+	await ctx.close();
 }
 
 // ---------- 1. presses on the walk-up ----------

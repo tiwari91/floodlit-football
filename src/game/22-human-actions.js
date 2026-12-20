@@ -339,7 +339,7 @@
 		if (odr) { endOdr(); return; }
 		if (frame - lastTapAt <= DTAP_FRAMES) {
 			const p = human();
-			if (p && p.lunge <= 0) { p.lungeCd = 0; }
+			if (p && p.lunge <= 0 && !p.lungeSlid) { p.lungeCd = 0; }   // (straight after a shoulder challenge; never straight after a slide: tapping A over and over chained slide after slide, his man dragged along the grass on his backside)
 			lastTapAt = -1e9; slidOnTap = true; tackleDownAt = -1;
 			humanSlide();
 			return;
@@ -372,13 +372,13 @@
 		if (odr) { endOdr(); return; }
 		const p = human();
 		if (ball.owner === p) { if (key) { humanTrick(); } return; }   // (the trick is on X only, not on a double tap of A)
-		if (state !== "play" || freeze > 0 || ball.owner === p || p === receiver || p.lunge > 0 || p.lungeCd > 0) { return; }
+		if (state !== "play" || freeze > 0 || ball.owner === p || p === receiver || p.lunge > 0 || p.lungeCd > 0 || p.upT > 0) { return; }   // (not while he is still getting up)
 		const o = ball.owner, target = o && o.team === 1 && !inHands(o) && dist(p, o) < 125 ? o : null;
 		if (target) { p.dir = Math.atan2(target.y + target.vy * 6 - p.y, target.x + target.vx * 6 - p.x); }
 		else if (!o && dist(p, ball) < 110) { p.dir = Math.atan2(ball.y - p.y, ball.x - p.x); }
 		else if (Math.hypot(p.vx, p.vy) > 0.2) { p.dir = Math.atan2(p.vy, p.vx); }
 		p.lunge = 14;
-		p.lungeCd = LUNGE_CD;
+		p.lungeCd = LUNGE_CD; p.lungeSlid = true;
 		p.slideHit = false;
 	}
 	function humanTackle () {
@@ -390,7 +390,7 @@
 			// Right alongside the carrier: a shoulder challenge. You stay on your feet;
 			// win it and you come away with the ball, lose it and you are knocked off stride.
 			if (o && o.team === 1 && !inHands(o) && dist(p, o) < 36) {
-				p.lungeCd = LUNGE_CD;
+				p.lungeCd = LUNGE_CD; p.lungeSlid = false;
 				p.dir = Math.atan2(o.y - p.y, o.x - p.x);
 				if (Math.random() < 0.35 * defMul(p) * mood(0, 0.4)) {
 					o.kickCd = 40;
@@ -415,7 +415,7 @@
 			if (target ? dist(p, target) >= 95 : dist(p, ball) > 70) { if (target) { burst(p.x, p.y, "Too far to slide"); } return; }
 			if (target) { p.dir = Math.atan2(target.y + target.vy * 6 - p.y, target.x + target.vx * 6 - p.x); }
 			p.lunge = 14;
-			p.lungeCd = LUNGE_CD;
+			p.lungeCd = LUNGE_CD; p.lungeSlid = true;
 			p.slideHit = false;
 		}
 	}
