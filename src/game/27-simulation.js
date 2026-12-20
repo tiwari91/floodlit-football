@@ -291,6 +291,40 @@
 	// Frames your man has been left alone (no arrows, no A) while the other side has the ball.
 	let handsOff = 0, statsPop = new Set();
 	const HANDS_OFF = 20;
+	/* ---------- switching men without a jolt ----------
+	   When control moves to another of your men he takes over from where he is: he turns into the arrows over a
+	   quarter of a second (TAKE_TURN; his run itself bends round as his weight allows, movePlayer),
+	   and running on the way he was going he keeps his pace, easing down to yours over half a second (TAKE_PACE).
+	   With nothing held a man on the move does not stop dead (p.carry, until you touch the arrows or CARRY_T is up):
+	   against their ball he defends by himself at once (the hands-off defending), and otherwise he goes on with his
+	   job: the loose ball, or his place in the side's shape. (On the ball he pulls up as when you let go.)
+	   The man you leave goes back to the computer from his own run (handBack), not from wherever it last sent him. */
+	const TAKE_TURN = 15, TAKE_PACE = 30, CARRY_T = 90;
+	let takenBy = null;   // the man the arrows last moved (takeOver)
+	// The first frame you have him: note when, and the pace he had. Returns the frames since.
+	function takeOver (p, inp) {
+		if (takenBy !== p) { takenBy = p; p.ctrlAt = frame; p.carryV = Math.hypot(p.vx, p.vy); p.carry = state === "play" && !setPiece && p.role !== "gk" && p.carryV > 0.8; }   // (a man standing when you get him stays put until you move him)
+		const since = frame - p.ctrlAt;
+		if (inp.m >= 0.1 || since > CARRY_T || setPiece || p.lunge > 0) { p.carry = false; }
+		return since;
+	}
+	// Nothing held yet on a man just given to you: what he does by himself (inp is filled in as the arrows would be).
+	function carryOn (p, inp, since, spdMul, theirs) {
+		const set = (dx, dy, m) => { const L = Math.hypot(dx, dy); if (L > 0.01) { inp.x = dx / L * m; inp.y = dy / L * m; inp.m = m; } };
+		if (ball.owner === p) { p.carry = false; return; }   // (on the ball he pulls up over a couple of strides, as when you let go: a carrier running on by himself ran into men and out of play)
+		if (theirs) { handsOff = Math.max(handsOff, HANDS_OFF - 1); return; }   // he defends as when you leave him alone (below), from the first frame
+		const t = ball.owner ? spreadTarget(p, formationTarget(p)) : ball.z > 0 && ball.landX != null ? [ ball.landX, ball.landY ] : interceptPoint(p);
+		const dx = t[0] - p.x, dy = t[1] - p.y;
+		set(dx, dy, clamp(Math.hypot(dx, dy) / 14, 0, 1) * 0.9);
+	}
+	// Back to the computer: he heads on from his own run (where he will be in a fifth of a second), at the pace he
+	// had, and every idea after that eases in from there (formationTarget's blend, the target smoothing below).
+	function handBack (p, spdMul) {
+		p.tx = p.x + p.vx * 12; p.ty = p.y + p.vy * 12;
+		p.tRaw = [ p.tx, p.ty ]; p.tRawF = frame; p.tKind = "handback"; p.tFrom = null;
+		p.effort = clamp(Math.hypot(p.vx, p.vy) / (BASE_SPD * spdMul), 0.58, 1.05);
+		p.carry = false;
+	}
 	function update () {
 		windUpBegin();   // a kick from a key press since the last frame
 		frame++;
@@ -602,6 +636,7 @@
 				if (Number.isFinite(p.sprintFuel)) { p.sprintFuel = Math.min(1, p.sprintFuel + SPRINT_FILL); p.sprintOut = p.sprintOut && p.sprintFuel < 0.25; }
 			}
 			const spdMul = (p.team === 1 ? diff.spd : 1) * (ball.owner === p ? 0.88 + 0.04 * driD(p) : 1) * (p.injured ? 0.8 : 1) * mood(p.team, 0.07) * paceMul(p) * cond.speed * (0.8 + 0.2 * staOf(p)) * (tr(p, "pace") ? 1.05 : 1);
+			if (isHuman) { p.humanAt = frame; } else if (p.team === 0) { if (p.humanAt > (p.aiAt ?? -1)) { handBack(p, spdMul); } p.aiAt = frame; }
 
 			// The man a pass is for runs onto it by himself, on either side; for yours the arrows take over on the first touch.
 			if ((p === receiver || p === ball.intended) && !ball.owner) {
@@ -614,6 +649,8 @@
 
 			if (isHuman) {
 				const inp = humanInput();
+				// Just given this man (S, the auto switch, a pass of yours reaching him, a loose ball): see takeOver.
+				const since = takeOver(p, inp);
 				// A trick of your own (22 humanTrick) runs its course: he goes where the trick takes him, slower while he works it.
 				if (p.trickCd > 0) { p.trickCd--; }
 				if (p.skill) {
@@ -633,6 +670,7 @@
 				// and after a loose ball of theirs), a touch under full pace. Any arrow or A gives him
 				// straight back to you.
 				const theirs = state === "play" && !setPiece && p !== receiver && p.lunge <= 0 && (o ? o.team === 1 && !inHands(o) : possTeam === 1);
+				if (p.carry && inp.m < 0.1) { carryOn(p, inp, since, spdMul, theirs); }
 				handsOff = theirs && inp.m < 0.1 && !(pressHeld || touchPress || padPressBtn) ? handsOff + 1 : 0;
 				if (handsOff >= HANDS_OFF) {
 					const dp = dist(p, ball);
@@ -676,7 +714,7 @@
 					p.dir = turnToward(p.dir, Math.atan2(aimY - ball.y, FW + 20 - ball.x), 0.12);
 				} else if (faceX !== null && Math.hypot(faceX - p.x, faceY - p.y) < 80) {
 					p.dir = turnToward(p.dir, Math.atan2(faceY - p.y, faceX - p.x), 0.35);   // jockeying: eyes on the carrier
-				} else if (inp.m > 0.1) { p.dir = turnToward(p.dir, Math.atan2(inp.y, inp.x), ball.owner === p ? 0.34 : 0.5); }
+				} else if (inp.m > 0.1) { p.dir = turnToward(p.dir, Math.atan2(inp.y, inp.x), (ball.owner === p ? 0.34 : 0.5) * (since < TAKE_TURN ? 0.35 + 0.65 * since / TAKE_TURN : 1)); }   // (a man just given to you turns into the arrows over a quarter of a second)
 				// Sprint builds up and eases off rather than switching, and runs on a tank that empties
 				// in about four and a half seconds; run it dry and you jog until it has partly refilled.
 				const sprinting = sprintUpdate(p, inp.sprint, inp.m);
@@ -686,6 +724,11 @@
 				const onBall = ball.owner === p ? (0.88 + 0.04 * p.sprintAmt) / 0.88 : 1;
 				// Calm broadcast pace when jogging, with a clear sprint gear when holding sprint.
 				let spd = BASE_SPD * ((ball.owner === p ? 0.88 : 0.92) + (ball.owner === p ? 0.34 : 0.36) * p.sprintAmt) * spdMul * onBall;
+				// Running on the way he was going, a man just given to you keeps his pace and eases down to yours (no sudden stride shorter).
+				if (since < TAKE_PACE && inp.m > 0.1 && p.carryV > spd) {
+					const v = Math.hypot(p.vx, p.vy) || 1, along = (inp.x * p.vx + inp.y * p.vy) / (inp.m * v), k = since / TAKE_PACE;
+					if (along > 0.3) { spd = Math.min(BASE_SPD * 1.28 * spdMul, p.carryV * (1 - k) + spd * k); }
+				}
 				if (setPiece && setPiece.taker === p && ball.owner === p) { spd = 0; }   // at a set piece the arrows only aim
 				if (p.role === "gk" && ball.owner === p) {
 					spd = 0;   // keeper with the ball: aim with the arrows, then S / W / Q / D
