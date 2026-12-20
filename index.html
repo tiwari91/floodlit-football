@@ -25708,6 +25708,11 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const g = loft3D([ ring(0.23, 0.11, 0.18), ring(0.14, 0.13, 0.24), ring(0.03, 0.15, 0.33), ring(-0.09, 0.18, 0.44), ring(-0.17, 0.24, 0.54), ring(-0.225, 0.31, 0.59), ring(-0.27, 0.36, 0.56), ring(-0.305, 0.34, 0.45), ring(-0.333, 0.26, 0.3), ring(-0.352, 0.15, 0.14), ring(-0.36, 0.07, 0.04) ], 20, 1.8)   /* (a rounder ball at the tip and slimmer wings: the last shape read as a wedge close up) */   /* a narrow bridge swelling to the ball of the nose and the wings; it was a broad wedge the length of the face */;
 		return g;
 	}
+	// What the 3D pass works out from a look (head shape, shade of skin, haircut, brow colour, face cell) and the
+	// finer-body switch, kept beside the look and not on it: the look itself stays only what his name fixes, the same
+	// whichever camera drew him last or whether he last had his shirt over his head.
+	const LOOK3 = new WeakMap();
+	function look3 (lk) { let c = LOOK3.get(lk); if (!c) { c = {}; LOOK3.set(lk, c); } return c; }
 	// Hair styles drawn by the hair shader on a copy of the skull surface: [ thickness over the top, at the
 	// sides, over the brow (a fringe or a quiff), curl, hairline lift (a receding line) ]. Thickness tapers
 	// to nothing at the hairline, where the hair dips under the skin, so there is never a helmet's edge.
@@ -25728,10 +25733,11 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	function hairCut3 (style, lk) {
 		const cuts = HAIR_CUTS3[style];
 		if (!cuts) { return HAIR_STYLES3[style]; }
-		if (lk.cut3 === undefined || lk.cut3s !== style) { const h = hashStr(`${lk.skin}|${lk.hair}|${lk.face}|${lk.name || ""}cut`); lk.cut3s = style; lk.cut3 = h % cuts.length; lk.cut3side = (h >>> 8) & 1 ? 1 : -1; }
-		const c = cuts[lk.cut3];
+		const L3 = look3(lk);
+		if (L3.cut === undefined || L3.cutS !== style) { const h = hashStr(`${lk.skin}|${lk.hair}|${lk.face}|${lk.name || ""}cut`); L3.cutS = style; L3.cut = h % cuts.length; L3.cutSide = (h >>> 8) & 1 ? 1 : -1; }
+		const c = cuts[L3.cut];
 		if (!c) { return HAIR_STYLES3[style]; }
-		return c[3] < 0 ? [ c[0], c[1], c[2], lk.cut3side > 0 ? c[3] - 2 : c[3], c[4] ] : c;   // (to the right: 2 below the sweep)
+		return c[3] < 0 ? [ c[0], c[1], c[2], L3.cutSide > 0 ? c[3] - 2 : c[3], c[4] ] : c;   // (to the right: 2 below the sweep)
 	}
 	// Painted face detail by distance: the pale parts (whites of the eyes, teeth) go by 190 units; the dark
 	// marks (brows, the shade of the eye sockets, the mouth, facial hair) grow bolder from the first pair of
@@ -27384,12 +27390,13 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	// A dark-skinned man gets one of the brown-eyed faces (every third one): a pale blue iris on dark skin read as wrong.
 	const BROWN_EYES3 = Array.from({ length: FACES3 }, (_, v) => v).filter(v => v % 3 === 0);
 	function faceOf3D (lk) {
-		if (lk.faceV === undefined || lk.faceFor !== lk.skin + "|" + lk.face) {
+		const L3 = look3(lk);
+		if (L3.faceV === undefined || L3.faceFor !== lk.skin + "|" + lk.face) {
 			const f = ((lk.face || 0) % FACES3 + FACES3) % FACES3, m = /^#?([0-9a-f]{6})$/i.exec(lk.skin || ""), n = m ? parseInt(m[1], 16) : 0xffffff;
 			const lum = (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255;   // the three darker tones of six (#9c6a44 and darker)
-			lk.faceV = lum < 0.5 ? BROWN_EYES3[f % BROWN_EYES3.length] : f; lk.faceFor = lk.skin + "|" + lk.face;
+			L3.faceV = lum < 0.5 ? BROWN_EYES3[f % BROWN_EYES3.length] : f; L3.faceFor = lk.skin + "|" + lk.face;
 		}
-		return lk.faceV;
+		return L3.faceV;
 	}
 	const faceCell3D = (lk, rig) => (rig.shirtHead ? -1 : faceOf3D(lk) + FACES3 * ((rig.cel || 0) > 0.3 ? 1 : rig.expr || 0));
 	// What his face shows this moment, from what he is doing: joy celebrating; pain or dismay when he is brought
@@ -27763,8 +27770,9 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		// its picture as a close man fills the main one gets a finer body too (where it filmed from last).
 		const t = G3.tlcSeen;
 		if (t) { px = Math.max(px, seen(t, hPx)); }
-		lk.hiOn = px > HI_PX3[lk.hiOn ? 0 : 1];
-		if (!lk.hiOn) { return null; }
+		const L3 = look3(lk);
+		L3.hiOn = px > HI_PX3[L3.hiOn ? 0 : 1];
+		if (!L3.hiOn) { return null; }
 		const H = hiBody3D();
 		if (!H || H.used >= H.pool.length) { return null; }
 		return H.pool[H.used++];
@@ -27979,12 +27987,13 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		rig.root.updateMatrixWorld(true);
 		if (!HM3) { HM3 = [ new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4() ]; }
 		// His head's own proportions (longer or rounder, a broader or narrower jaw), fixed by his look.
-		if (!lk.shape) { const h = hashStr(`${lk.skin}|${lk.hair}|${lk.style}|${lk.face}|${lk.name || ""}`), u = k => ((h >>> (k * 6)) % 41) / 40; lk.shape = [ 0.95 + 0.09 * u(0), 0.97 + 0.06 * u(1), 0.95 + 0.08 * u(2), 0.9 + 0.17 * u(3) ]; const h2 = hashStr(`${h}nose`), v = k => ((h2 >>> (k * 6)) % 41) / 40; lk.shape.push(-0.03 + 0.08 * v(0), 0.86 + 0.32 * v(1), 0.93 + 0.16 * v(2), 0.84 + 0.4 * v(3)); }   // and his hairline (higher or lower), his nose (how far it stands out, how long, how broad)
-		const HS = HM3[2].makeTranslation(HEAD_C3[0], HEAD_C3[1], 0).multiply(HM3[0].makeScale(lk.shape[0], lk.shape[1], lk.shape[2])).multiply(HM3[1].makeTranslation(-HEAD_C3[0], -HEAD_C3[1], 0));
+		const L3 = look3(lk);
+		if (!L3.shape) { const h = hashStr(`${lk.skin}|${lk.hair}|${lk.style}|${lk.face}|${lk.name || ""}`), u = k => ((h >>> (k * 6)) % 41) / 40; L3.shape = [ 0.95 + 0.09 * u(0), 0.97 + 0.06 * u(1), 0.95 + 0.08 * u(2), 0.9 + 0.17 * u(3) ]; const h2 = hashStr(`${h}nose`), v = k => ((h2 >>> (k * 6)) % 41) / 40; L3.shape.push(-0.03 + 0.08 * v(0), 0.86 + 0.32 * v(1), 0.93 + 0.16 * v(2), 0.84 + 0.4 * v(3)); }   // and his hairline (higher or lower), his nose (how far it stands out, how long, how broad)
+		const HS = HM3[2].makeTranslation(HEAD_C3[0], HEAD_C3[1], 0).multiply(HM3[0].makeScale(L3.shape[0], L3.shape[1], L3.shape[2])).multiply(HM3[1].makeTranslation(-HEAD_C3[0], -HEAD_C3[1], 0));
 		const hairStyle = rig.shirtHead ? "afro" : HAIR_STYLES3[lk.style] ? lk.style : "short";
 		// His own shade of skin within his tone (a little warmer or cooler, lighter or darker), fixed by his look.
-		if (!lk.skin3) { const h = hashStr(`${lk.skin}|${lk.face}|${lk.hair}|${lk.name || ""}skin`), u = k => ((h >>> (k * 7)) % 101) / 100 - 0.5; lk.skin3 = "#" + new THREE.Color(lk.skin).offsetHSL(u(0) * 0.03, u(1) * 0.12, u(2) * 0.07).getHexString(); }
-		const skin = skinLit3D(lk.skin3, FF_SHADE3.ffNight.value > 0.5);
+		if (!L3.skin3) { const h = hashStr(`${lk.skin}|${lk.face}|${lk.hair}|${lk.name || ""}skin`), u = k => ((h >>> (k * 7)) % 101) / 100 - 0.5; L3.skin3 = "#" + new THREE.Color(lk.skin).offsetHSL(u(0) * 0.03, u(1) * 0.12, u(2) * 0.07).getHexString(); }
+		const skin = skinLit3D(L3.skin3, FF_SHADE3.ffNight.value > 0.5);
 		const body = rig.body || null;
 		if (body) {
 			body.visible = true;
@@ -28019,7 +28028,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			} else if (name === "head") {
 				mtx = M.copy(HS).premultiply(node.matrixWorld);
 			} else if (name === "nose") {
-				mtx = M.makeTranslation(NOSE_ROOT3[0], NOSE_ROOT3[1], 0).multiply(HM3[0].makeScale(lk.shape[5], lk.shape[6], lk.shape[7])).multiply(HM3[1].makeTranslation(-NOSE_ROOT3[0], -NOSE_ROOT3[1], 0)).premultiply(HS).premultiply(node.matrixWorld);
+				mtx = M.makeTranslation(NOSE_ROOT3[0], NOSE_ROOT3[1], 0).multiply(HM3[0].makeScale(L3.shape[5], L3.shape[6], L3.shape[7])).multiply(HM3[1].makeTranslation(-NOSE_ROOT3[0], -NOSE_ROOT3[1], 0)).premultiply(HS).premultiply(node.matrixWorld);
 			} else if (name === "tail") {
 				const t = rig.shirtHead ? null : TAIL3[lk.style];
 				if (!t) { continue; }
@@ -28046,8 +28055,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				const ga = mesh.geometry.attributes, e = (name === "leg" ? rig.kn : rig.el)[side].matrix.elements;
 				for (let c = 0; c < 4; c++) { ga[`aLo${c}`].setXYZW(k, e[c * 4], e[c * 4 + 1], e[c * 4 + 2], e[c * 4 + 3]); }
 				if (name === "leg") { C.set(kit.socks); ga.aCol2.setXYZ(k, C.r, C.g, C.b); }
-			} else if (name === "head") { const ga = mesh.geometry.attributes; ga.aFace.setX(k, faceCell3D(lk, rig)); ga.aJaw.setX(k, lk.shape[3]); if (!lk.brow3 || lk.brow3h !== lk.hair) { C.set(lk.hair || "#1b1410"); lk.brow3 = [ C.r, C.g, C.b ]; lk.brow3h = lk.hair; } ga.aBrow.setXYZ(k, lk.brow3[0], lk.brow3[1], lk.brow3[2]); }   // (the colour read once per look)
-			else if (name === "hair") { const ga = mesh.geometry.attributes, hs = hairCut3(hairStyle, lk); ga.aHairA.setXYZW(k, hs[0], hs[1], hs[2], hs[3]); ga.aHairB.setX(k, hs[4] + lk.shape[4]); ga.aJaw.setX(k, lk.shape[3]); C.set(rig.shirtHead ? kit.shirt : skin); ga.aSkin.setXYZ(k, C.r, C.g, C.b); }   // celebrating: the open-mouthed face
+			} else if (name === "head") { const ga = mesh.geometry.attributes; ga.aFace.setX(k, faceCell3D(lk, rig)); ga.aJaw.setX(k, L3.shape[3]); if (!L3.brow || L3.browFor !== lk.hair) { C.set(lk.hair || "#1b1410"); L3.brow = [ C.r, C.g, C.b ]; L3.browFor = lk.hair; } ga.aBrow.setXYZ(k, L3.brow[0], L3.brow[1], L3.brow[2]); }   // (the colour read once per look)
+			else if (name === "hair") { const ga = mesh.geometry.attributes, hs = hairCut3(hairStyle, lk); ga.aHairA.setXYZW(k, hs[0], hs[1], hs[2], hs[3]); ga.aHairB.setX(k, hs[4] + L3.shape[4]); ga.aJaw.setX(k, L3.shape[3]); C.set(rig.shirtHead ? kit.shirt : skin); ga.aSkin.setXYZ(k, C.r, C.g, C.b); }   // celebrating: the open-mouthed face
 		}
 		const V = F.V.setFromMatrixPosition(rig.root.matrixWorld), x = V.x, z = V.z, air = Math.max(0, V.y);
 		const [ sux, suz ] = sunDir3D();
@@ -31542,7 +31551,7 @@ function blockTry3 (p, dir, m) {
 			out.kind = "replayGoal";
 			const off = (replay.shotY > FH / 2 ? -1 : 1) * 95;
 			out.eye.set(gx + side * (NET + 78), 88, FH / 2 + off);
-			if (reduceMotion) { out.look.set(gx - side * 120, 8, FH / 2); out.fov = 36; } else { frame(0.42, 12, 95); }
+			if (reduceMotion) { out.look.set(gx - side * 120, 8, FH / 2); out.fov = 36; } else { frame(0.42, 12, 95); keepBallIn(out, bx, bh, by); }
 			return out;
 		}
 		if (replay.angle === 0) {
@@ -31558,7 +31567,17 @@ function blockTry3 (p, dir, m) {
 			out.eye.set(clamp(bx - side * 195, 30, FW - 30), 56, clamp(by + offY, 60, FH - 60));
 			if (reduceMotion) { out.look.set(gx, 14, FH / 2); out.fov = 34; } else { frame(0.32, 12, 85); }
 		}
+		if (!reduceMotion) { keepBallIn(out, bx, bh, by); }
 		return out;
+	}
+	// The lens hardly tilts up after a ball in the air (or a high ball gave half a screen of sky), but a ball lofted
+	// close to a low lens (behind the striker, at the side of the goal) went off the top of the picture: tilt it up,
+	// or down, only as far as keeps the ball inside the middle 70% of the picture's height.
+	function keepBallIn (out, bx, bh, by) {
+		const e = out.eye, l = out.look, half = (out.fov || 36) * Math.PI / 360 * 0.7;
+		const dL = Math.max(1, Math.hypot(l.x - e.x, l.z - e.z)), dBl = Math.max(1, Math.hypot(bx - e.x, by - e.z));
+		const aB = Math.atan2(bh - e.y, dBl), aL = Math.atan2(l.y - e.y, dL);
+		if (aB - aL > half) { l.y = e.y + dL * Math.tan(Math.min(1.2, aB - half)); } else if (aL - aB > half) { l.y = e.y + dL * Math.tan(Math.max(-1.2, aB + half)); }
 	}
 
 	/* ---------- the trophy ceremony ----------

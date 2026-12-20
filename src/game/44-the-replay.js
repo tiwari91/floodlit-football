@@ -116,7 +116,7 @@
 			out.kind = "replayGoal";
 			const off = (replay.shotY > FH / 2 ? -1 : 1) * 95;
 			out.eye.set(gx + side * (NET + 78), 88, FH / 2 + off);
-			if (reduceMotion) { out.look.set(gx - side * 120, 8, FH / 2); out.fov = 36; } else { frame(0.42, 12, 95); }
+			if (reduceMotion) { out.look.set(gx - side * 120, 8, FH / 2); out.fov = 36; } else { frame(0.42, 12, 95); keepBallIn(out, bx, bh, by); }
 			return out;
 		}
 		if (replay.angle === 0) {
@@ -132,6 +132,16 @@
 			out.eye.set(clamp(bx - side * 195, 30, FW - 30), 56, clamp(by + offY, 60, FH - 60));
 			if (reduceMotion) { out.look.set(gx, 14, FH / 2); out.fov = 34; } else { frame(0.32, 12, 85); }
 		}
+		if (!reduceMotion) { keepBallIn(out, bx, bh, by); }
 		return out;
+	}
+	// The lens hardly tilts up after a ball in the air (or a high ball gave half a screen of sky), but a ball lofted
+	// close to a low lens (behind the striker, at the side of the goal) went off the top of the picture: tilt it up,
+	// or down, only as far as keeps the ball inside the middle 70% of the picture's height.
+	function keepBallIn (out, bx, bh, by) {
+		const e = out.eye, l = out.look, half = (out.fov || 36) * Math.PI / 360 * 0.7;
+		const dL = Math.max(1, Math.hypot(l.x - e.x, l.z - e.z)), dBl = Math.max(1, Math.hypot(bx - e.x, by - e.z));
+		const aB = Math.atan2(bh - e.y, dBl), aL = Math.atan2(l.y - e.y, dL);
+		if (aB - aL > half) { l.y = e.y + dL * Math.tan(Math.min(1.2, aB - half)); } else if (aL - aB > half) { l.y = e.y + dL * Math.tan(Math.max(-1.2, aB + half)); }
 	}
 
