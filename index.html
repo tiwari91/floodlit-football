@@ -28046,7 +28046,10 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		// the grass with the knee a touch bent; in the air between footfalls, eased from one to the next.
 		const reachAt = f => { const kk = 1 - 0.01 * still - comp * Math.sin(Math.PI * clamp(f.sv / 0.8, 0, 1)), dz = f.z - f.hz; return Math.sqrt(Math.max(0, (LEG3 * kk) ** 2 - f.x * f.x - dz * dz)) + f.y; };
 		// Neither foot down: between the last footfall's height and the next's.
-		const L0 = L * (1 - land), L1 = L * land, fl = feet.reduce((m, f) => (f.st ? m : Math.max(m, f.sv)), 0);
+		// (a foot that has just come down still counts as the end of the air time: the height eases from there onto it.
+		// Read from the other foot's swing alone, the landing frame put the hips back up toward take-off height for one
+		// picture, a flick of both knees at every footfall of a run)
+		const L0 = L * (1 - land), L1 = L * land, fl = feet.reduce((m, f) => (f.st ? (f.sv < 0.12 ? 1 : m) : Math.max(m, f.sv)), 0);
 		const hOff = Math.sqrt(Math.max(0, (LEG3 * (1 - comp * 0.3)) ** 2 - L0 * L0 * 0.4)) + ANK3 + hr0, hOn = Math.sqrt(Math.max(0, (LEG3 * (1 - 0.01 * still)) ** 2 - L1 * L1)) + ANK3;
 		const hAir = lerp3(hOff, hOn, smooth3(fl)) + 0.3 * runK * Math.sin(Math.PI * fl);
 		const sup = feet.filter(f => f.st && f.sv < 0.8);
@@ -28102,6 +28105,10 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		for (let i = 0; i < 2; i++) {
 			const f = G.feet[i], F = S.f[i], nx = x + (f.x * c - f.z * s) * sc, nz = z + (f.x * s + f.z * c) * sc;
 			let wx = nx, wz = nz;
+			// A foot carried through that the stride puts back down near the end of a footfall is still in the air: the
+			// stride's share of time on the grass moves with his speed, and as it shrank and grew back a foot near the end
+			// of its step flicked off the grass and back for one picture (and its boot jumped to where the stride alone had it).
+			if (held && dts > 0 && f.st && !F.st && f.sv > 0.6) { f.st = false; f.sv = 0; }
 			if (!held) { F.ox = F.oz = 0; }
 			else if (dts === 0) { wx = F.x; wz = F.z; }   // the same moment drawn again
 			else if (f.st) {
@@ -28131,6 +28138,10 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			const hj = hipAt3(r, i), h2 = (f.x - hj[0]) ** 2 + (f.z - hj[2]) ** 2, mx = LEG3 - 0.05;
 			drop = Math.max(drop, hj[1] - (f.y + Math.sqrt(Math.max(0, mx * mx - h2))));
 		}
+		// (and let go of over a few frames once that foot is off the grass: dropped at once, the hips jumped up to 2.6
+		// in one picture as he pushed off a boot held behind him in a turn)
+		if (held && S.drop > 0) { drop = Math.max(drop, S.drop * Math.exp(-dts / 2.5)); }
+		S.drop = Math.min(drop, 2.6);
 		if (drop > 0) {
 			G.h -= Math.min(drop, 2.6); r.hips.position.y = G.h + 1;
 			const up = Math.min(drop - 2.6, 3);
