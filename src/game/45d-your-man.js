@@ -31,10 +31,10 @@
 	function yourRingFlat () {
 		const me = human();
 		if (uxOff || !me || state === "intro") { return; }
-		const X = MX + me.x, Y = MY + me.y;
-		ctx.fillStyle = "rgba(242, 181, 46, 0.2)"; ctx.beginPath(); ctx.arc(X, Y, 21, 0, Math.PI * 2); ctx.fill();
-		yourRing2D(X, Y, 21);
-		ctx.strokeStyle = "#f2b52e"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X, Y, 21, 0, Math.PI * 2); ctx.stroke();
+		const X = MX + me.x, Y = MY + me.y, R = 21 * (1 + 0.35 * switchPulse(me));   // (swells just after a switch)
+		ctx.fillStyle = "rgba(242, 181, 46, 0.2)"; ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2); ctx.fill();
+		yourRing2D(X, Y, R);
+		ctx.strokeStyle = "#f2b52e"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2); ctx.stroke();
 	}
 	// The arrow at the screen's edge when he is out of the picture. (sx, sy): where he is on the screen; w, h: the
 	// picture. Amber with a dark edge, nudging towards him (still with reduced motion), his number beside it.

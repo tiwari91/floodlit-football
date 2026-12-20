@@ -1177,7 +1177,7 @@
 			p.vx = 0; p.vy = 0; p.hold = 0; p.holdFor = 0;
 			if (human() === p) { const m = bestDefender(null); if (m) { ctrl = players.indexOf(m); } }
 		} else if (p.team === 0) {
-			const idx = players.indexOf(p);
+			const idx = players.indexOf(p), was = ctrl;
 			if (idx >= 0) { ctrl = idx; }
 			if (queuedPass && frame - queuedPass.at <= 24 && p.role !== "gk" && !setPiece && state === "play") {
 				const qk = queuedPass.kind; queuedPass = null;
@@ -1185,7 +1185,7 @@
 				if (m && m !== p) { startPass(p, m, qk === "through"); return; }
 			}
 			queuedPass = null;
-			if (idx !== ctrl && p !== receiver) { flashPlayer(p); }
+			if (idx >= 0 && idx !== was && p !== receiver) { flashPlayer(p); }   // (it read ctrl after setting it: never flashed)
 			ctrl = idx;
 			p.hold = 0;
 		}

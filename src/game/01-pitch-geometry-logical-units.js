@@ -13,6 +13,11 @@
 	const NEAR_BALL = 12;               // frames: a teammate this close to the ball is on it, and control goes to him
 	const NEAR_GUARD = 30;              // frames before a near-ball switch may hand back to the man it just left
 	const STEER_RECENT = 24;            // frames since the last direction input that still count as steering (0.4 s)
+	const NEAR_EARLY = 40;              // frames: a loose ball this soon at a teammate, your man out of the race, and control goes to him (two-thirds of a second early)
+	const OUT_OF_RACE = 30;             // frames behind the teammate to the ball that count as out of the race for it
+	const IDLE_QUIET = 60;              // frames since you last steered before an idle "better man" switch may fire (1 s)
+	const DIR_CONE = 0.6;               // S or Tab with a direction held: teammates within ~53 degrees of it are in the running
+	const SWITCH_FLASH = 40;            // frames the pulse on the man you have just been given lasts
 	const GOAL_CELEB = 480;             // frames of goal celebration (8 s: a second longer, so his team-mates are seen reaching him); any key or tap skips it
 	const FALL_T = 55, DIVE_T = 26, THROW_T = 20;   // frames: a fouled player down and up, a keeper's dive, a throw-in's arms
 	const ASSIST_ANGLE = 0.62;          // ~35 degrees either side of the goal

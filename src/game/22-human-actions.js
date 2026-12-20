@@ -37,9 +37,27 @@
 
 	// Who S would switch you to while you defend: the other player best placed to reach the ball.
 	// Pressing S again straight away moves on to the next best, so a few presses cycle the back line.
+	// With a direction held (arrows, stick, pad), it is the teammate that way from your man instead: of those within
+	// DIR_CONE of it, the nearest, a man off to one side counting as further away. Nobody that way: the usual pick.
 	let cycleSeen = new Set(), cycleAt = -1000;
+	function dirSwitchTarget (cur) {
+		if (!cur || !dirHeld()) { return null; }
+		const v = inputVec(), vl = Math.hypot(v.x, v.y);
+		if (vl < 0.2) { return null; }
+		let best = null, bs = Infinity;
+		for (const m of outfield(0)) {
+			if (m === cur) { continue; }
+			const dx = m.x - cur.x, dy = m.y - cur.y, d = Math.hypot(dx, dy) || 1, c = (dx * v.x + dy * v.y) / (d * vl);
+			if (c < DIR_CONE) { continue; }
+			const s = d * (1 + 2.5 * (1 - c));
+			if (s < bs) { bs = s; best = m; }
+		}
+		return best;
+	}
 	function nextSwitchTarget () {
 		const cur = human();
+		const dp = dirSwitchTarget(cur);
+		if (dp) { return dp; }
 		const recent = frame - cycleAt < 75 ? cycleSeen : null;
 		return bestDefender(m => m === cur || (recent && recent.has(m))) || bestDefender(cur);
 	}
@@ -452,6 +470,16 @@
 		return best;
 	}
 
+	// A loose ball (or one coming down) about to reach a teammate who will be first to it by a distance, and your man
+	// out of the race for it: control goes to the teammate up to two-thirds of a second early, so he is yours before his first touch
+	// (at NEAR_BALL it came a fifth of a second before it, or never: he was not moving to meet it, being the computer's).
+	function nearEarly (near, nt, ct) {
+		if (ball.owner || receiver || nt > NEAR_EARLY || ct - nt <= OUT_OF_RACE) { return false; }
+		if (ball.z > 4 && !(ball.vz <= 0 && ball.landT > 0)) { return false; }   // in the air: only once it is coming down, to where it lands
+		for (const q of players) { if (q.team === 1 && timeToBall(q) < nt + 8) { return false; } }   // clearly first of everyone, not a race with them
+		return true;
+	}
+
 	let leftPlayer = null, leftAt = -1000;
 	let supporter = [ null, null ];
 	// Direction input held right now (arrows, touch stick or pad), so a fresh press counts at once.
@@ -459,11 +487,13 @@
 	const steeringNow = () => dirHeld() || frame - steerAt < STEER_RECENT || pressHeld || touchPress || padPressBtn;
 	// Who you control while defending. S (force) always wins and holds for MANUAL_LOCK.
 	// Otherwise the Auto switch setting decides:
-	//   assisted   one switch when the ball is lost, then held; while you steer or press, only an
-	//              out-of-the-play rescue (once a spell, with a message); idle, a clearly better man,
-	//              at most twice a second and never straight back to the man just left. In every
-	//              mode but manual: the ball at a teammate's feet while your man is well off it
-	//              hands you that teammate at once, whatever you are doing.
+	//   assisted   one switch when the ball is lost, then held (while you steer or press, only if your man was
+	//              left out of the play); while you steer or press, only an out-of-the-play rescue (once a
+	//              spell, with a message); idle (a second after your last steer, and not while your man is
+	//              running in at the ball), a clearly better man, never straight back to the man just left.
+	//              In every mode but manual: the ball at a teammate's feet while your man is well off it
+	//              hands you that teammate at once, whatever you are doing; a loose ball that will reach
+	//              him first by a distance, up to two-thirds of a second before it does (nearEarly).
 	//   manual     no auto-switch at all (restarts, send-offs and subs are handled elsewhere).
 	//   aggressive the quick rules: any clearly better-placed defender, whatever you are doing.
 	function switchToNearest (force) {
@@ -498,7 +528,7 @@
 			// off you mid-run, a fifth of a second before the ball got to the team-mate. He is yours when he touches it
 			// (gainBall). Well behind, you still get the team-mate early.
 			const racing = steeringNow() && ct - nt < 36;
-			if (near && !racing && nt <= NEAR_BALL && ct >= 14 && ct - nt > 10) {
+			if (near && !racing && ((nt <= NEAR_BALL && ct >= 14 && ct - nt > 10) || nearEarly(near, nt, ct))) {
 				best = near; hold = AUTO_HOLD; kind = "near";
 			} else if (autoSwitchMode === "aggressive") {
 				if (cs0 < 14) { return; }         // they are about to get there: leave them be
@@ -509,9 +539,13 @@
 				hold = 0; kind = "aggressive";
 			} else if (turnover) {
 				// The ball has just been lost: once, to the best goal-side defender, then hold that choice.
+				// While you steer or press, only when the turnover left your man out of the play (far from the ball,
+				// or well past it toward their goal); a man you are driving at the ball near the play stays yours.
 				best = bestDefender(null);
 				const bs = best ? switchScore(best) : Infinity;
-				if (!best || best === cur || !(bs < cs0 * 0.85 && cs0 - bs > 4)) { autoHold = AUTO_HOLD; return; }
+				const bp = ball.owner || ball, dc = dist(cur, bp);
+				const outOfPlay = (dc > 260 && best && dist(best, bp) < dc * 0.5) || cur.x > bp.x + 140 * Math.sqrt(S);
+				if (!best || best === cur || !(bs < cs0 * 0.85 && cs0 - bs > 4) || (steeringNow() && !outOfPlay)) { autoHold = AUTO_HOLD; return; }
 				hold = AUTO_HOLD_TURNOVER; kind = "turnover";
 			} else {
 				if (autoHold > 0) { return; }
@@ -531,7 +565,17 @@
 					if (!far) { steerSwitchDone = true; }
 					hold = AUTO_HOLD_TURNOVER;
 					cue = far ? "Switched: your man was far from the ball" : "Switched: your man was out of the play"; kind = "rescue";
-				} else if (!(bs < cs0 * 0.85 && cs0 - bs > 4)) { return; }   // clearly better placed: sooner by a sixth and a fifteenth of a second
+				} else {
+					// Idle: a clearly better man, sooner by a quarter and by an eighth of a second (it was a sixth and a
+					// fifteenth: it fired many times a minute and took men off you between runs). Not within a second of
+					// your last steer (a short let-go between two runs is still a run), nor while your man is still
+					// running in at the ball by himself.
+					if (frame - steerAt < IDLE_QUIET) { return; }
+					const bp = ball.owner || ball, dc = dist(cur, bp) || 1;
+					const closing = ((bp.x - cur.x) * cur.vx + (bp.y - cur.y) * cur.vy) / dc;
+					if (closing > 1.2 && dc < 300) { return; }
+					if (!(bs < cs0 * 0.75 && cs0 - bs > 8)) { return; }
+				}
 			}
 		}
 		if (!best || best === cur) { return; }
@@ -544,3 +588,7 @@
 		if (cue) { toast(cue, "#eef6ea"); }
 		flashPlayer(best);
 	}
+	// Test hooks: a kick-off to start a measured stretch from, who S would give you, and the flash after a switch.
+	queueMicrotask(() => { if (window.__ff) { Object.assign(window.__ff, { kickoff, nextSwitchTarget, timeToBall, switchNow: () => switchToNearest(true), turnover: () => { turnoverPending = true; },
+		switchFlashOf: () => ({ p: switchFlash.p, age: frame - switchFlash.at, ring: fx.some(f => f.sw && f.p === switchFlash.p), pulse: switchPulse(switchFlash.p) }),
+		plateFull: () => plate3.ctrl === ctrl && frame - plate3.at <= PLATE_FULL3 }); } });

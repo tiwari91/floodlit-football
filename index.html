@@ -2604,6 +2604,11 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	const NEAR_BALL = 12;               // frames: a teammate this close to the ball is on it, and control goes to him
 	const NEAR_GUARD = 30;              // frames before a near-ball switch may hand back to the man it just left
 	const STEER_RECENT = 24;            // frames since the last direction input that still count as steering (0.4 s)
+	const NEAR_EARLY = 40;              // frames: a loose ball this soon at a teammate, your man out of the race, and control goes to him (two-thirds of a second early)
+	const OUT_OF_RACE = 30;             // frames behind the teammate to the ball that count as out of the race for it
+	const IDLE_QUIET = 60;              // frames since you last steered before an idle "better man" switch may fire (1 s)
+	const DIR_CONE = 0.6;               // S or Tab with a direction held: teammates within ~53 degrees of it are in the running
+	const SWITCH_FLASH = 40;            // frames the pulse on the man you have just been given lasts
 	const GOAL_CELEB = 480;             // frames of goal celebration (8 s: a second longer, so his team-mates are seen reaching him); any key or tap skips it
 	const FALL_T = 55, DIVE_T = 26, THROW_T = 20;   // frames: a fouled player down and up, a keeper's dive, a throw-in's arms
 	const ASSIST_ANGLE = 0.62;          // ~35 degrees either side of the goal
@@ -12939,9 +12944,27 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 
 	// Who S would switch you to while you defend: the other player best placed to reach the ball.
 	// Pressing S again straight away moves on to the next best, so a few presses cycle the back line.
+	// With a direction held (arrows, stick, pad), it is the teammate that way from your man instead: of those within
+	// DIR_CONE of it, the nearest, a man off to one side counting as further away. Nobody that way: the usual pick.
 	let cycleSeen = new Set(), cycleAt = -1000;
+	function dirSwitchTarget (cur) {
+		if (!cur || !dirHeld()) { return null; }
+		const v = inputVec(), vl = Math.hypot(v.x, v.y);
+		if (vl < 0.2) { return null; }
+		let best = null, bs = Infinity;
+		for (const m of outfield(0)) {
+			if (m === cur) { continue; }
+			const dx = m.x - cur.x, dy = m.y - cur.y, d = Math.hypot(dx, dy) || 1, c = (dx * v.x + dy * v.y) / (d * vl);
+			if (c < DIR_CONE) { continue; }
+			const s = d * (1 + 2.5 * (1 - c));
+			if (s < bs) { bs = s; best = m; }
+		}
+		return best;
+	}
 	function nextSwitchTarget () {
 		const cur = human();
+		const dp = dirSwitchTarget(cur);
+		if (dp) { return dp; }
 		const recent = frame - cycleAt < 75 ? cycleSeen : null;
 		return bestDefender(m => m === cur || (recent && recent.has(m))) || bestDefender(cur);
 	}
@@ -13354,6 +13377,16 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		return best;
 	}
 
+	// A loose ball (or one coming down) about to reach a teammate who will be first to it by a distance, and your man
+	// out of the race for it: control goes to the teammate up to two-thirds of a second early, so he is yours before his first touch
+	// (at NEAR_BALL it came a fifth of a second before it, or never: he was not moving to meet it, being the computer's).
+	function nearEarly (near, nt, ct) {
+		if (ball.owner || receiver || nt > NEAR_EARLY || ct - nt <= OUT_OF_RACE) { return false; }
+		if (ball.z > 4 && !(ball.vz <= 0 && ball.landT > 0)) { return false; }   // in the air: only once it is coming down, to where it lands
+		for (const q of players) { if (q.team === 1 && timeToBall(q) < nt + 8) { return false; } }   // clearly first of everyone, not a race with them
+		return true;
+	}
+
 	let leftPlayer = null, leftAt = -1000;
 	let supporter = [ null, null ];
 	// Direction input held right now (arrows, touch stick or pad), so a fresh press counts at once.
@@ -13361,11 +13394,13 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	const steeringNow = () => dirHeld() || frame - steerAt < STEER_RECENT || pressHeld || touchPress || padPressBtn;
 	// Who you control while defending. S (force) always wins and holds for MANUAL_LOCK.
 	// Otherwise the Auto switch setting decides:
-	//   assisted   one switch when the ball is lost, then held; while you steer or press, only an
-	//              out-of-the-play rescue (once a spell, with a message); idle, a clearly better man,
-	//              at most twice a second and never straight back to the man just left. In every
-	//              mode but manual: the ball at a teammate's feet while your man is well off it
-	//              hands you that teammate at once, whatever you are doing.
+	//   assisted   one switch when the ball is lost, then held (while you steer or press, only if your man was
+	//              left out of the play); while you steer or press, only an out-of-the-play rescue (once a
+	//              spell, with a message); idle (a second after your last steer, and not while your man is
+	//              running in at the ball), a clearly better man, never straight back to the man just left.
+	//              In every mode but manual: the ball at a teammate's feet while your man is well off it
+	//              hands you that teammate at once, whatever you are doing; a loose ball that will reach
+	//              him first by a distance, up to two-thirds of a second before it does (nearEarly).
 	//   manual     no auto-switch at all (restarts, send-offs and subs are handled elsewhere).
 	//   aggressive the quick rules: any clearly better-placed defender, whatever you are doing.
 	function switchToNearest (force) {
@@ -13400,7 +13435,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			// off you mid-run, a fifth of a second before the ball got to the team-mate. He is yours when he touches it
 			// (gainBall). Well behind, you still get the team-mate early.
 			const racing = steeringNow() && ct - nt < 36;
-			if (near && !racing && nt <= NEAR_BALL && ct >= 14 && ct - nt > 10) {
+			if (near && !racing && ((nt <= NEAR_BALL && ct >= 14 && ct - nt > 10) || nearEarly(near, nt, ct))) {
 				best = near; hold = AUTO_HOLD; kind = "near";
 			} else if (autoSwitchMode === "aggressive") {
 				if (cs0 < 14) { return; }         // they are about to get there: leave them be
@@ -13411,9 +13446,13 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				hold = 0; kind = "aggressive";
 			} else if (turnover) {
 				// The ball has just been lost: once, to the best goal-side defender, then hold that choice.
+				// While you steer or press, only when the turnover left your man out of the play (far from the ball,
+				// or well past it toward their goal); a man you are driving at the ball near the play stays yours.
 				best = bestDefender(null);
 				const bs = best ? switchScore(best) : Infinity;
-				if (!best || best === cur || !(bs < cs0 * 0.85 && cs0 - bs > 4)) { autoHold = AUTO_HOLD; return; }
+				const bp = ball.owner || ball, dc = dist(cur, bp);
+				const outOfPlay = (dc > 260 && best && dist(best, bp) < dc * 0.5) || cur.x > bp.x + 140 * Math.sqrt(S);
+				if (!best || best === cur || !(bs < cs0 * 0.85 && cs0 - bs > 4) || (steeringNow() && !outOfPlay)) { autoHold = AUTO_HOLD; return; }
 				hold = AUTO_HOLD_TURNOVER; kind = "turnover";
 			} else {
 				if (autoHold > 0) { return; }
@@ -13433,7 +13472,17 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 					if (!far) { steerSwitchDone = true; }
 					hold = AUTO_HOLD_TURNOVER;
 					cue = far ? "Switched: your man was far from the ball" : "Switched: your man was out of the play"; kind = "rescue";
-				} else if (!(bs < cs0 * 0.85 && cs0 - bs > 4)) { return; }   // clearly better placed: sooner by a sixth and a fifteenth of a second
+				} else {
+					// Idle: a clearly better man, sooner by a quarter and by an eighth of a second (it was a sixth and a
+					// fifteenth: it fired many times a minute and took men off you between runs). Not within a second of
+					// your last steer (a short let-go between two runs is still a run), nor while your man is still
+					// running in at the ball by himself.
+					if (frame - steerAt < IDLE_QUIET) { return; }
+					const bp = ball.owner || ball, dc = dist(cur, bp) || 1;
+					const closing = ((bp.x - cur.x) * cur.vx + (bp.y - cur.y) * cur.vy) / dc;
+					if (closing > 1.2 && dc < 300) { return; }
+					if (!(bs < cs0 * 0.75 && cs0 - bs > 8)) { return; }
+				}
 			}
 		}
 		if (!best || best === cur) { return; }
@@ -13446,6 +13495,10 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		if (cue) { toast(cue, "#eef6ea"); }
 		flashPlayer(best);
 	}
+	// Test hooks: a kick-off to start a measured stretch from, who S would give you, and the flash after a switch.
+	queueMicrotask(() => { if (window.__ff) { Object.assign(window.__ff, { kickoff, nextSwitchTarget, timeToBall, switchNow: () => switchToNearest(true), turnover: () => { turnoverPending = true; },
+		switchFlashOf: () => ({ p: switchFlash.p, age: frame - switchFlash.at, ring: fx.some(f => f.sw && f.p === switchFlash.p), pulse: switchPulse(switchFlash.p) }),
+		plateFull: () => plate3.ctrl === ctrl && frame - plate3.at <= PLATE_FULL3 }); } });
 	/* ---------- striking the ball ----------
 	   How a shot flies once it is struck. Every shot from open play used to run along the grass in a
 	   straight line, whatever the technique. Now the technique decides the flight:
@@ -13554,9 +13607,19 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	}
 	function toastClear () { toastNext = null; fx = fx.filter(f => !f.toast); }
 
-	// White pulse that follows a player, so your eye finds who you now control.
+	// White pulse that follows a player, so your eye finds who you now control: a ring that closes in on him from
+	// wide (36, 43), and his ring under him swells for a moment (switchPulse). His name is on his plate meanwhile.
+	let switchFlash = { p: null, at: -1000 };
 	function flashPlayer (p) {
-		fx.push({ p, x: p.x, y: p.y, t: 0, label: null, color: "#ffffff" });
+		fx = fx.filter(f => !f.sw);   // one at a time: a quick second switch moves it on
+		fx.push({ p, x: p.x, y: p.y, t: 0, life: SWITCH_FLASH, label: null, color: "#ffffff", sw: true });
+		switchFlash = { p, at: frame };
+	}
+	// 0 to 1: how far through the swell of the ring under the man you were just given (0: none).
+	function switchPulse (p) {
+		if (reduceMotion || switchFlash.p !== p) { return 0; }
+		const k = (frame - switchFlash.at) / 24;
+		return k >= 0 && k < 1 ? Math.sin(k * Math.PI) : 0;
 	}
 
 	/* ---------- AI ---------- */
@@ -14952,7 +15015,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		ctx.fillRect(x - w / 2, y, w * f, h);
 	}
 
-	function humanInput () {
+	// The direction held (arrows, touch stick, pad), turned from the screen onto the pitch. Reads only.
+	function inputVec () {
 		let x = 0, y = 0;
 		if (keys.has("ArrowLeft")) { x -= 1; }
 		if (keys.has("ArrowRight")) { x += 1; }
@@ -14961,6 +15025,10 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		x += stickVec.x + padVec.x; y += stickVec.y + padVec.y;
 		if (rotTop) { const t = x; x = y; y = -t; }   // the picture is on its side: down the screen is along the pitch
 		if (endsSwapped()) { x = -x; }   // right on screen is towards the other goal now
+		return { x, y };
+	}
+	function humanInput () {
+		let { x, y } = inputVec();
 		const m = Math.hypot(x, y);
 		if (m > 0.2) { steerAt = frame; }
 		if (m > 1) { x /= m; y /= m; }
@@ -15147,7 +15215,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		// Once your keeper has played it, control leaves him at once: you never run him out of goal by accident.
 		if (human().role === "gk" && ball.owner !== human() && !receiver) {
 			const b = bestDefender(human());
-			if (b) { ctrl = players.indexOf(b); switchCd = 20; autoHold = AUTO_HOLD; lastSwitchKind = "gk"; }
+			if (b) { ctrl = players.indexOf(b); switchCd = 20; autoHold = AUTO_HOLD; lastSwitchKind = "gk"; flashPlayer(b); }
 		}
 		// A loose ball arriving at one of yours: you get him (the same "near" switch as in switchToNearest, but
 		// also during a switch cooldown or a manual hold, which is when it used to be missed), so you're the one who takes the touch. He has
@@ -17776,7 +17844,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			p.vx = 0; p.vy = 0; p.hold = 0; p.holdFor = 0;
 			if (human() === p) { const m = bestDefender(null); if (m) { ctrl = players.indexOf(m); } }
 		} else if (p.team === 0) {
-			const idx = players.indexOf(p);
+			const idx = players.indexOf(p), was = ctrl;
 			if (idx >= 0) { ctrl = idx; }
 			if (queuedPass && frame - queuedPass.at <= 24 && p.role !== "gk" && !setPiece && state === "play") {
 				const qk = queuedPass.kind; queuedPass = null;
@@ -17784,7 +17852,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				if (m && m !== p) { startPass(p, m, qk === "through"); return; }
 			}
 			queuedPass = null;
-			if (idx !== ctrl && p !== receiver) { flashPlayer(p); }
+			if (idx >= 0 && idx !== was && p !== receiver) { flashPlayer(p); }   // (it read ctrl after setting it: never flashed)
 			ctrl = idx;
 			p.hold = 0;
 		}
@@ -18265,7 +18333,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				ball.owner = c; tut.carrier = c;
 			},
 			check: () => stats.tackles > tut.base.tackles || (ball.owner && ball.owner.team === 0 && ball.owner.role !== "gk") },
-		{ title: "Switch player", text: `When you don't have the ball, press ${k("S")} to switch to the teammate under the S marker.`,
+		{ title: "Switch player", text: `When you don't have the ball, press ${k("S")} to switch to the teammate under the S marker. Hold an arrow as you press to pick the teammate that way.`,
 			setup () { const c = outfield(1)[0]; ball.owner = c; receiver = null; manualLock = 0; },
 			check: () => !!tut.flags.switched },
 		{ title: "Tactics", text: `Change your tactic at any time: ${k("1")} Defensive, ${k("2")} Balanced, ${k("3")} Attacking, ${k("4")} All-out attack. Try one now.`,
@@ -19900,12 +19968,14 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 
 		if (isHuman) {
 			// A lit disc under your player's feet, and an arrow the way they face.
+			// Just after a switch it swells and comes back (switchPulse), so the eye goes to him.
+			const R = 22 * (1 + 0.35 * switchPulse(p));
 			ctx.fillStyle = "rgba(242, 181, 46, 0.22)";
-			ctx.beginPath(); ctx.arc(X, Y, 22, 0, Math.PI * 2); ctx.fill();
-			yourRing2D(X, Y, 22);   // its dark edge (45d)
+			ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2); ctx.fill();
+			yourRing2D(X, Y, R);   // its dark edge (45d)
 			ctx.strokeStyle = "rgba(242, 181, 46, 0.95)";
-			ctx.lineWidth = 2.5;
-			ctx.beginPath(); ctx.arc(X, Y, 22, 0, Math.PI * 2); ctx.stroke();
+			ctx.lineWidth = 3;
+			ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2); ctx.stroke();
 			const ax = Math.cos(p.dir), ay = Math.sin(p.dir);
 			ctx.fillStyle = "#f2b52e";
 			ctx.beginPath();
@@ -20068,6 +20138,23 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		}
 	}
 
+	// The man you have just been given: a white ring closing in on him from wide, with a dark edge so it shows on any
+	// grass, and an amber one following it in. (Reduced motion: one ring that fades where it is.)
+	function switchFlash2D (X, Y, k, sy = 1, sc = 1) {
+		const ease = 1 - (1 - k) * (1 - k), r = (reduceMotion ? 30 : 56 - 30 * ease) * sc, a = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85;
+		ctx.save();
+		ctx.globalAlpha = 0.5 * a; ctx.strokeStyle = "#070b09"; ctx.lineWidth = 7;
+		ctx.beginPath(); ctx.ellipse(X, Y, r, r * sy, 0, 0, Math.PI * 2); ctx.stroke();
+		ctx.globalAlpha = a; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3.5;
+		ctx.beginPath(); ctx.ellipse(X, Y, r, r * sy, 0, 0, Math.PI * 2); ctx.stroke();
+		if (!reduceMotion) {
+			const r2 = r * 1.35;
+			ctx.globalAlpha = 0.7 * a; ctx.strokeStyle = "#f2b52e"; ctx.lineWidth = 2.5;
+			ctx.beginPath(); ctx.ellipse(X, Y, r2, r2 * sy, 0, 0, Math.PI * 2); ctx.stroke();
+		}
+		ctx.restore();
+	}
+
 	function drawFx (labels = true) {
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
@@ -20075,6 +20162,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			const k = f.t / (f.life || 40);
 			const X = MX + (f.p ? f.p.x : f.x), Y = MY + (f.p ? f.p.y : f.y);
 			if (f.toast) { continue; }
+			if (f.sw) { switchFlash2D(X, Y, k); continue; }
 			ctx.globalAlpha = 1 - k;
 			ctx.strokeStyle = f.color;
 			ctx.lineWidth = 3;
@@ -21024,7 +21112,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		} else {
 			const close = ball.owner && ball.owner.team === 1 && dist(me, ball.owner) < 36;
 			const far = !ball.owner || ball.owner.team !== 1 || dist(me, ball.owner) >= 95;
-			items = [ [ P ? "X" : "A", close ? "Shoulder tackle" : far ? "Hold: close him down" : "Slide tackle" ], [ P ? "A" : "S", "Switch player" ], [ P ? "RT" : "E", "Sprint" ] ];
+			items = [ [ P ? "X" : "A", close ? "Shoulder tackle" : far ? "Hold: close him down" : "Slide tackle" ], [ P ? "A" : "S", P ? "Switch (+ stick: that way)" : "Switch (+ arrow: that way)" ], [ P ? "RT" : "E", "Sprint" ] ];
 		}
 		return items;
 	}
@@ -30223,10 +30311,11 @@ function blockTry3 (p, dir, m) {
 			const x = WX(me.x), z = me.y;
 			const chg = charging && ball.owner === me ? clamp((frame - chargeStart) / 50, 0, 1) : 0;
 			mk.me.visible = mk.meFill.visible = mk.arrow.visible = mk.cone.visible = true;
-			mk.me.position.set(x, 0.45, z); mk.me.scale.set(22 + chg * 10, 1, 22 + chg * 10);
+			const sw = 1 + 0.35 * switchPulse(me);   // swells for a moment just after a switch
+			mk.me.position.set(x, 0.45, z); mk.me.scale.set((22 + chg * 10) * sw, 1, (22 + chg * 10) * sw);
 			if (mk.me.material && mk.me.material.color) { mk.me.material.color.setHex(chg > 0.75 ? 0xff453a : chg > 0.35 ? 0xff8c2e : 0xf2b52e); }
-			mk.meFill.position.set(x, 0.4, z); mk.meFill.scale.set(22 + chg * 6, 1, 22 + chg * 6);
-			yourRing3D(mk, x, z, 22 + chg * 10);   // its dark edge (45d)
+			mk.meFill.position.set(x, 0.4, z); mk.meFill.scale.set((22 + chg * 6) * sw, 1, (22 + chg * 6) * sw);
+			yourRing3D(mk, x, z, (22 + chg * 10) * sw);   // its dark edge (45d)
 			mk.arrow.position.set(x, 0.5, z); mk.arrow.rotation.y = -WD(me.dir);
 			mk.cone.position.set(x, MARK_UP3 - MARK_DROP3 * markLow3(me) + (reduceMotion ? 0 : Math.sin(frame * 0.15) * 1.5), z);
 		}
@@ -30512,6 +30601,7 @@ function blockTry3 (p, dir, m) {
 			if (f.toast) { continue; }
 			const k = f.t / (f.life || 40), q = proj3D(f.p ? f.p.x : f.x, f.p ? f.p.y : f.y, 0);
 			if (!q) { continue; }
+			if (f.sw) { switchFlash2D(q.x, q.y, k, 0.42, q.k); ctx.globalAlpha = 1; continue; }
 			const r = (20 + (reduceMotion ? 0 : k * 26)) * q.k;
 			ctx.globalAlpha = 1 - k;
 			ctx.strokeStyle = f.color; ctx.lineWidth = 3;
@@ -33038,10 +33128,10 @@ function blockTry3 (p, dir, m) {
 	function yourRingFlat () {
 		const me = human();
 		if (uxOff || !me || state === "intro") { return; }
-		const X = MX + me.x, Y = MY + me.y;
-		ctx.fillStyle = "rgba(242, 181, 46, 0.2)"; ctx.beginPath(); ctx.arc(X, Y, 21, 0, Math.PI * 2); ctx.fill();
-		yourRing2D(X, Y, 21);
-		ctx.strokeStyle = "#f2b52e"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X, Y, 21, 0, Math.PI * 2); ctx.stroke();
+		const X = MX + me.x, Y = MY + me.y, R = 21 * (1 + 0.35 * switchPulse(me));   // (swells just after a switch)
+		ctx.fillStyle = "rgba(242, 181, 46, 0.2)"; ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2); ctx.fill();
+		yourRing2D(X, Y, R);
+		ctx.strokeStyle = "#f2b52e"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2); ctx.stroke();
 	}
 	// The arrow at the screen's edge when he is out of the picture. (sx, sy): where he is on the screen; w, h: the
 	// picture. Amber with a dark edge, nudging towards him (still with reduced motion), his number beside it.
@@ -34182,7 +34272,7 @@ function blockTry3 (p, dir, m) {
 			sec("Without the ball", [
 				row(K.tackle, "Tackle", `Tap it: alongside the carrier a shoulder challenge, from further out a slide. ${cap(hold)} it and your man closes him down and jockeys him for you, from any distance, until you let go.`),
 				K.slide ? row(K.slide, "Slide tackle", "Tap A twice quickly (X does it too). Always a slide: at where the carrier is heading if he is in reach, otherwise straight ahead. Mistime it from behind and it's a foul.") : "",
-				row(K.switch, "Switch player", `To the teammate under the S marker (the defender best placed to win it). Press again for the next best.${howScheme === "keys" ? " Tab does the same at any moment; with the ball in the air it picks whoever is nearest where it will land." : ""}`),
+				row(K.switch, "Switch player", `To the teammate under the S marker (the defender best placed to win it). Press again for the next best. Hold a direction as you press to pick the teammate that way instead; the S marker shows who you will get.${howScheme === "keys" ? " Tab does the same at any moment; with the ball in the air it picks whoever is nearest where it will land." : ""}`),
 				row(K.sprint, "Sprint", "Close the carrier down faster; the same bar drains."),
 				row(`${K.shoot} / ${K.pass} / ${K.long}`, "A ball in the air", "Coming down to your man: head it at goal, nod it on to a teammate, or head it clear.")
 			]),
@@ -34257,7 +34347,7 @@ function blockTry3 (p, dir, m) {
 			? [ [ "Stick", "Move" ], [ "A", "Pass" ], [ "Y", "Through" ], [ "B", "Shoot, hold" ], [ "RB", "Long" ], [ "X", "Tackle" ], [ "RT", "Sprint" ] ]
 			: coarse
 				? [ [ "Joystick", "Move" ], [ "Pass", "to the ringed teammate" ], [ "Shoot", "hold for power" ], [ "Tackle", "tap or hold" ], [ "Through", "runner" ], [ "Long", "striker" ], [ "Sprint", "hold" ] ]
-				: [ [ "← ↑ → ↓", "Move" ], [ "S", "Pass" ], [ "W", "Through" ], [ "D", "Shoot, hold" ], [ "Q", "Long" ], [ "A", "Tackle" ], [ "A A", "Slide" ], [ "Tab", "Switch" ], [ "E", "Sprint" ], [ "H", "How to play" ] ];
+				: [ [ "← ↑ → ↓", "Move" ], [ "S", "Pass" ], [ "W", "Through" ], [ "D", "Shoot, hold" ], [ "Q", "Long" ], [ "A", "Tackle" ], [ "A A", "Slide" ], [ "Tab", "Switch (+ arrow: that way)" ], [ "E", "Sprint" ], [ "H", "How to play" ] ];
 		el.replaceChildren(...items.map(([ key, label ]) => {
 			const s = document.createElement("span"), kb = document.createElement("kbd");
 			kb.textContent = key; s.append(kb, document.createTextNode(label));

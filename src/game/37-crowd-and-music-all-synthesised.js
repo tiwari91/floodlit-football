@@ -797,7 +797,7 @@
 		} else {
 			const close = ball.owner && ball.owner.team === 1 && dist(me, ball.owner) < 36;
 			const far = !ball.owner || ball.owner.team !== 1 || dist(me, ball.owner) >= 95;
-			items = [ [ P ? "X" : "A", close ? "Shoulder tackle" : far ? "Hold: close him down" : "Slide tackle" ], [ P ? "A" : "S", "Switch player" ], [ P ? "RT" : "E", "Sprint" ] ];
+			items = [ [ P ? "X" : "A", close ? "Shoulder tackle" : far ? "Hold: close him down" : "Slide tackle" ], [ P ? "A" : "S", P ? "Switch (+ stick: that way)" : "Switch (+ arrow: that way)" ], [ P ? "RT" : "E", "Sprint" ] ];
 		}
 		return items;
 	}

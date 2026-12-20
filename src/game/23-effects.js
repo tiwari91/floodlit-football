@@ -26,8 +26,18 @@
 	}
 	function toastClear () { toastNext = null; fx = fx.filter(f => !f.toast); }
 
-	// White pulse that follows a player, so your eye finds who you now control.
+	// White pulse that follows a player, so your eye finds who you now control: a ring that closes in on him from
+	// wide (36, 43), and his ring under him swells for a moment (switchPulse). His name is on his plate meanwhile.
+	let switchFlash = { p: null, at: -1000 };
 	function flashPlayer (p) {
-		fx.push({ p, x: p.x, y: p.y, t: 0, label: null, color: "#ffffff" });
+		fx = fx.filter(f => !f.sw);   // one at a time: a quick second switch moves it on
+		fx.push({ p, x: p.x, y: p.y, t: 0, life: SWITCH_FLASH, label: null, color: "#ffffff", sw: true });
+		switchFlash = { p, at: frame };
+	}
+	// 0 to 1: how far through the swell of the ring under the man you were just given (0: none).
+	function switchPulse (p) {
+		if (reduceMotion || switchFlash.p !== p) { return 0; }
+		const k = (frame - switchFlash.at) / 24;
+		return k >= 0 && k < 1 ? Math.sin(k * Math.PI) : 0;
 	}
 

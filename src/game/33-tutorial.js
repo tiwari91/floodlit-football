@@ -28,7 +28,7 @@
 				ball.owner = c; tut.carrier = c;
 			},
 			check: () => stats.tackles > tut.base.tackles || (ball.owner && ball.owner.team === 0 && ball.owner.role !== "gk") },
-		{ title: "Switch player", text: `When you don't have the ball, press ${k("S")} to switch to the teammate under the S marker.`,
+		{ title: "Switch player", text: `When you don't have the ball, press ${k("S")} to switch to the teammate under the S marker. Hold an arrow as you press to pick the teammate that way.`,
 			setup () { const c = outfield(1)[0]; ball.owner = c; receiver = null; manualLock = 0; },
 			check: () => !!tut.flags.switched },
 		{ title: "Tactics", text: `Change your tactic at any time: ${k("1")} Defensive, ${k("2")} Balanced, ${k("3")} Attacking, ${k("4")} All-out attack. Try one now.`,

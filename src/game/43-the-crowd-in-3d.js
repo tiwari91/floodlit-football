@@ -1033,10 +1033,11 @@
 			const x = WX(me.x), z = me.y;
 			const chg = charging && ball.owner === me ? clamp((frame - chargeStart) / 50, 0, 1) : 0;
 			mk.me.visible = mk.meFill.visible = mk.arrow.visible = mk.cone.visible = true;
-			mk.me.position.set(x, 0.45, z); mk.me.scale.set(22 + chg * 10, 1, 22 + chg * 10);
+			const sw = 1 + 0.35 * switchPulse(me);   // swells for a moment just after a switch
+			mk.me.position.set(x, 0.45, z); mk.me.scale.set((22 + chg * 10) * sw, 1, (22 + chg * 10) * sw);
 			if (mk.me.material && mk.me.material.color) { mk.me.material.color.setHex(chg > 0.75 ? 0xff453a : chg > 0.35 ? 0xff8c2e : 0xf2b52e); }
-			mk.meFill.position.set(x, 0.4, z); mk.meFill.scale.set(22 + chg * 6, 1, 22 + chg * 6);
-			yourRing3D(mk, x, z, 22 + chg * 10);   // its dark edge (45d)
+			mk.meFill.position.set(x, 0.4, z); mk.meFill.scale.set((22 + chg * 6) * sw, 1, (22 + chg * 6) * sw);
+			yourRing3D(mk, x, z, (22 + chg * 10) * sw);   // its dark edge (45d)
 			mk.arrow.position.set(x, 0.5, z); mk.arrow.rotation.y = -WD(me.dir);
 			mk.cone.position.set(x, MARK_UP3 - MARK_DROP3 * markLow3(me) + (reduceMotion ? 0 : Math.sin(frame * 0.15) * 1.5), z);
 		}
@@ -1322,6 +1323,7 @@
 			if (f.toast) { continue; }
 			const k = f.t / (f.life || 40), q = proj3D(f.p ? f.p.x : f.x, f.p ? f.p.y : f.y, 0);
 			if (!q) { continue; }
+			if (f.sw) { switchFlash2D(q.x, q.y, k, 0.42, q.k); ctx.globalAlpha = 1; continue; }
 			const r = (20 + (reduceMotion ? 0 : k * 26)) * q.k;
 			ctx.globalAlpha = 1 - k;
 			ctx.strokeStyle = f.color; ctx.lineWidth = 3;

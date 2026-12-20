@@ -268,7 +268,8 @@
 		ctx.fillRect(x - w / 2, y, w * f, h);
 	}
 
-	function humanInput () {
+	// The direction held (arrows, touch stick, pad), turned from the screen onto the pitch. Reads only.
+	function inputVec () {
 		let x = 0, y = 0;
 		if (keys.has("ArrowLeft")) { x -= 1; }
 		if (keys.has("ArrowRight")) { x += 1; }
@@ -277,6 +278,10 @@
 		x += stickVec.x + padVec.x; y += stickVec.y + padVec.y;
 		if (rotTop) { const t = x; x = y; y = -t; }   // the picture is on its side: down the screen is along the pitch
 		if (endsSwapped()) { x = -x; }   // right on screen is towards the other goal now
+		return { x, y };
+	}
+	function humanInput () {
+		let { x, y } = inputVec();
 		const m = Math.hypot(x, y);
 		if (m > 0.2) { steerAt = frame; }
 		if (m > 1) { x /= m; y /= m; }
@@ -463,7 +468,7 @@
 		// Once your keeper has played it, control leaves him at once: you never run him out of goal by accident.
 		if (human().role === "gk" && ball.owner !== human() && !receiver) {
 			const b = bestDefender(human());
-			if (b) { ctrl = players.indexOf(b); switchCd = 20; autoHold = AUTO_HOLD; lastSwitchKind = "gk"; }
+			if (b) { ctrl = players.indexOf(b); switchCd = 20; autoHold = AUTO_HOLD; lastSwitchKind = "gk"; flashPlayer(b); }
 		}
 		// A loose ball arriving at one of yours: you get him (the same "near" switch as in switchToNearest, but
 		// also during a switch cooldown or a manual hold, which is when it used to be missed), so you're the one who takes the touch. He has

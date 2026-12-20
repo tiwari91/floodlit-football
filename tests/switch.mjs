@@ -90,7 +90,7 @@ check("Both close to the ball: your man is left alone (no near switch)", !r.kind
 // 6. The earlier guarantees still hold: a carrier standing 70 from a teammate, you 200 away steering.
 // (Or the teammate wins it himself with a slide that knocks it on: he is yours by the first-touch rule.)
 r = await scene({ mode: "assisted", kind: "carrier", steer: true, frames: 120 });
-check("Assisted + steering toward a carrier: no yank until a teammate is on the ball, then he is yours (at once when he wins it)", ((r.involuntary === 1 && r.kinds[0] === "near" && r.firstAt <= 60 && r.firstAt > 10) || (r.involuntary === 0 && r.firstWon && r.to === "d" && r.firstAt > 10) || (r.firstAt < 0 && r.owner === "theirs")) && r.state === "play", JSON.stringify(r));
+check("Assisted + steering toward a carrier: no yank until a teammate is on the ball, then he is yours (at once when he wins it)", ((r.involuntary === 1 && r.kinds[0] === "near" && r.firstAt <= 60 && r.firstAt > 10) || (r.involuntary === 0 && r.firstWon && r.to === "d" && r.firstAt > 10) || (r.firstAt < 0 && (r.owner === "theirs" || r.owner === "m"))) && r.state === "play", JSON.stringify(r));   // (or your own man gets there and wins it: no yank either)
 r = await scene({ mode: "assisted", kind: "carrier", steer: false, frames: 120 });
 check("Assisted idle: the clearly better defender is picked", r.involuntary === 1 && r.kinds[0] === "idle", JSON.stringify(r));
 r = await scene({ mode: "manual", kind: "carrier", steer: false, frames: 120 });

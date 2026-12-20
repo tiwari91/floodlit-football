@@ -1032,12 +1032,14 @@
 
 		if (isHuman) {
 			// A lit disc under your player's feet, and an arrow the way they face.
+			// Just after a switch it swells and comes back (switchPulse), so the eye goes to him.
+			const R = 22 * (1 + 0.35 * switchPulse(p));
 			ctx.fillStyle = "rgba(242, 181, 46, 0.22)";
-			ctx.beginPath(); ctx.arc(X, Y, 22, 0, Math.PI * 2); ctx.fill();
-			yourRing2D(X, Y, 22);   // its dark edge (45d)
+			ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2); ctx.fill();
+			yourRing2D(X, Y, R);   // its dark edge (45d)
 			ctx.strokeStyle = "rgba(242, 181, 46, 0.95)";
-			ctx.lineWidth = 2.5;
-			ctx.beginPath(); ctx.arc(X, Y, 22, 0, Math.PI * 2); ctx.stroke();
+			ctx.lineWidth = 3;
+			ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2); ctx.stroke();
 			const ax = Math.cos(p.dir), ay = Math.sin(p.dir);
 			ctx.fillStyle = "#f2b52e";
 			ctx.beginPath();
@@ -1200,6 +1202,23 @@
 		}
 	}
 
+	// The man you have just been given: a white ring closing in on him from wide, with a dark edge so it shows on any
+	// grass, and an amber one following it in. (Reduced motion: one ring that fades where it is.)
+	function switchFlash2D (X, Y, k, sy = 1, sc = 1) {
+		const ease = 1 - (1 - k) * (1 - k), r = (reduceMotion ? 30 : 56 - 30 * ease) * sc, a = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85;
+		ctx.save();
+		ctx.globalAlpha = 0.5 * a; ctx.strokeStyle = "#070b09"; ctx.lineWidth = 7;
+		ctx.beginPath(); ctx.ellipse(X, Y, r, r * sy, 0, 0, Math.PI * 2); ctx.stroke();
+		ctx.globalAlpha = a; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3.5;
+		ctx.beginPath(); ctx.ellipse(X, Y, r, r * sy, 0, 0, Math.PI * 2); ctx.stroke();
+		if (!reduceMotion) {
+			const r2 = r * 1.35;
+			ctx.globalAlpha = 0.7 * a; ctx.strokeStyle = "#f2b52e"; ctx.lineWidth = 2.5;
+			ctx.beginPath(); ctx.ellipse(X, Y, r2, r2 * sy, 0, 0, Math.PI * 2); ctx.stroke();
+		}
+		ctx.restore();
+	}
+
 	function drawFx (labels = true) {
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
@@ -1207,6 +1226,7 @@
 			const k = f.t / (f.life || 40);
 			const X = MX + (f.p ? f.p.x : f.x), Y = MY + (f.p ? f.p.y : f.y);
 			if (f.toast) { continue; }
+			if (f.sw) { switchFlash2D(X, Y, k); continue; }
 			ctx.globalAlpha = 1 - k;
 			ctx.strokeStyle = f.color;
 			ctx.lineWidth = 3;
