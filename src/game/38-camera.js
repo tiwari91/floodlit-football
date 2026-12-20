@@ -122,7 +122,7 @@
 		ctx.setTransform(scale, 0, 0, scale, 0, 0);
 		drawFog2D(false); drawRain();
 		drawOffscreenMarker();
-		drawMinimap(); drawTouchlineCam();
+		drawMinimap((x, y) => { let sx = MX + x - camX, sy = MY + y - camY; if (endsSwapped()) { sx = VW - sx; } if (rotTop) { [ sx, sy ] = [ SW - sy, sx ]; } return { x: sx, y: sy }; }); drawTouchlineCam();
 		drawHints();
 		drawPowerMeter();
 		drawToasts();

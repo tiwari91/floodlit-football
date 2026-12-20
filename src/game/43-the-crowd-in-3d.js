@@ -1340,7 +1340,7 @@
 			const q = proj3D(me.x, me.y, 16);
 			drawEdgeArrow(q ? q.x : VW / 2, q ? q.y : VH + 100, VW, VH, me);   // (45d)
 		}
-		drawMinimap(); drawTouchlineCam();
+		drawMinimap((x, y) => proj3D(x, y, 0)); drawTouchlineCam();
 		drawPenAim(true);
 		drawReview(true);
 		drawHints((x, y) => proj3D(x, y, 0));

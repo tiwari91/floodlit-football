@@ -21291,10 +21291,22 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	const RADAR_W = 168;
 	// (not over a cutaway, a goal and its replay, a replay on demand or the pause card: the radar is for live play)
 	const radarShown = () => minimapOn && state !== "intro" && state !== "paused" && state !== "goal" && !odr && !(view3D() && cutaway3D()) && (camMode !== "top" || WW > VW || WH > VH);
-	function drawMinimap () {
-		if (!radarShown()) { return; }
+	// proj (x, y) -> screen point, from the camera drawing them: like the hints, the radar fades back while a man or
+	// the ball is under it (judged on the feet, with a body's height below its box), and while a set piece waits.
+	let radarFade = 1, radarUnder = false;
+	function drawMinimap (proj) {
+		if (!radarShown()) { radarUnder = false; return; }
 		const w = RADAR_W, k = w / FW, h = FH * k, x0 = (SW - w) / 2, y0 = SH - h - 12 - tickerUp();
+		let under = false;
+		if (proj) {
+			const hit = (px, py) => { const q = proj(px, py); return q && q.x > x0 - 18 && q.x < x0 + w + 18 && q.y > y0 - 6 && q.y < y0 + h + 70; };
+			under = hit(ball.x, ball.y) || players.some(q => hit(q.x, q.y));
+		}
+		radarUnder = under;
+		const want = under ? 0.22 : setPiece ? 0.45 : 1;
+		radarFade += (want - radarFade) * (reduceMotion ? 1 : 0.2);
 		ctx.save();
+		ctx.globalAlpha = radarFade;
 		ctx.fillStyle = "rgba(10, 16, 14, 0.42)";
 		ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0 - 6, y0 - 6, w + 12, h + 12, 6) : ctx.rect(x0 - 6, y0 - 6, w + 12, h + 12); ctx.fill();
 		ctx.fillStyle = "rgba(60, 120, 70, 0.16)"; ctx.fillRect(x0, y0, w, h);
@@ -22475,7 +22487,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		ctx.setTransform(scale, 0, 0, scale, 0, 0);
 		drawFog2D(false); drawRain();
 		drawOffscreenMarker();
-		drawMinimap(); drawTouchlineCam();
+		drawMinimap((x, y) => { let sx = MX + x - camX, sy = MY + y - camY; if (endsSwapped()) { sx = VW - sx; } if (rotTop) { [ sx, sy ] = [ SW - sy, sx ]; } return { x: sx, y: sy }; }); drawTouchlineCam();
 		drawHints();
 		drawPowerMeter();
 		drawToasts();
@@ -22679,7 +22691,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		ctx.setTransform(scale, 0, 0, scale, 0, 0);
 		drawFog2D(true); drawRain();
 		edgeArrowTV();   // (45d)
-		drawMinimap(); drawTouchlineCam();
+		drawMinimap((x, y) => tvProj(x, y, 0)); drawTouchlineCam();
 		drawHints((x, y) => tvProj(x, y, 0));
 		drawPowerMeter();
 		drawToasts();
@@ -30856,7 +30868,7 @@ function blockTry3 (p, dir, m) {
 			const q = proj3D(me.x, me.y, 16);
 			drawEdgeArrow(q ? q.x : VW / 2, q ? q.y : VH + 100, VW, VH, me);   // (45d)
 		}
-		drawMinimap(); drawTouchlineCam();
+		drawMinimap((x, y) => proj3D(x, y, 0)); drawTouchlineCam();
 		drawPenAim(true);
 		drawReview(true);
 		drawHints((x, y) => proj3D(x, y, 0));

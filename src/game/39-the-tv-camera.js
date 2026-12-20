@@ -195,7 +195,7 @@
 		ctx.setTransform(scale, 0, 0, scale, 0, 0);
 		drawFog2D(true); drawRain();
 		edgeArrowTV();   // (45d)
-		drawMinimap(); drawTouchlineCam();
+		drawMinimap((x, y) => tvProj(x, y, 0)); drawTouchlineCam();
 		drawHints((x, y) => tvProj(x, y, 0));
 		drawPowerMeter();
 		drawToasts();
