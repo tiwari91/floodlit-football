@@ -120,8 +120,11 @@ if (n >= 60) {
 	// The game keeps goals near one a match on purpose (short matches), so the rest is judged as rates. The bounds are
 	// wide enough for 200 matches' chance, and some sit short of the real figure where the game still is.
 	const { check, done } = tally();
-	// (1.30 from 1.10: with the side going up the pitch together there are more shots, 11 or 12 a match from 8, at the same shots a goal)
-	check("goals stay a little over one a match (0.85-1.30)", m.goals >= 0.85 && m.goals <= 1.3, m.goals.toFixed(2));
+	// (1.30 from 1.10: with the side going up the pitch together there are more shots, 11 or 12 a match from 8, at the same shots a goal.
+	// 1.70 from 1.30: the smarter computer of December 2026 (long shots weighed, the counter-press, the far post marked) scores
+	// about 1.4-1.5 a match; the owner's band for a short match is 1 to 3, so 1.70 keeps it well inside that and still
+	// catches a jump in scoring.)
+	check("goals stay a little over one a match (0.85-1.70)", m.goals >= 0.85 && m.goals <= 1.7, m.goals.toFixed(2));
 	check("it takes 7-13 shots to score a goal (real: about 10)", rates.shotsPerGoal >= 7 && rates.shotsPerGoal <= 13, rates.shotsPerGoal.toFixed(1));
 	check("about a third of shots on target (28-42%)", rates.onTargetShare >= 28 && rates.onTargetShare <= 42, rates.onTargetShare.toFixed(0) + "%");
 	check("a fifth to a third of shots blocked (real: about a quarter)", rates.blockedShare >= 18 && rates.blockedShare <= 35, rates.blockedShare.toFixed(0) + "%");
