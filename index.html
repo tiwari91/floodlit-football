@@ -30245,6 +30245,7 @@ function blockTry3 (p, dir, m) {
 	// the ground and comes down to the broadcast position while the 3-2-1 runs, arriving with the
 	// whistle. Not with reduced motion.
 	let introSweep = null;
+	const FOL3 = { pull: 1, lean: 0, lift: 0, side: 0, at: -1e9 };   // the close camera's step back and lean (eased: see the follow shot)
 	function shot3D (out) {
 		const wideDrift = reduceMotion ? 0 : Math.sin(performance.now() / 9000) * FW * 0.1;
 		if (window.__ffShot) { const q = window.__ffShot; out.kind = "test"; out.eye.set(q[0], q[1], q[2]); out.look.set(q[3], q[4], q[5]); return out; }   // test harness only: a fixed camera for captures
@@ -30339,20 +30340,47 @@ function blockTry3 (p, dir, m) {
 		}
 		const fx0 = o ? o.x : ball.x, fy0 = o ? o.y : ball.y, vx = o ? o.vx : ball.vx, vy = o ? o.vy : ball.vy;
 		if (camMode === "tv") { return tvShot3D(out, fx0 + vx * 14, fy0 + vy * 14, WX); }
-		let tx = fx0 + vx * 14;
-		const ty = clamp(fy0 + vy * 14, FH * 0.22, FH * 0.78);
+		let tx = fx0 + vx * 14, ty0 = fy0 + vy * 14;
+		// Your pass on its way (no one on the ball yet): the picture holds the ball and the man it is meant for, who is
+		// the man you now control (a long or through ball would otherwise leave him off the screen for a while).
+		const rcv = !o && pendingPass && receiver && receiver.team === 0 && players.includes(receiver) ? receiver : null;
+		if (rcv) { tx = (tx + rcv.x) / 2; ty0 = (ty0 + rcv.y) / 2; }
+		const ty = clamp(ty0, FH * 0.22, FH * 0.78);
 		// The near touchline is closest to the lens, so the view is narrowest there. Clamp the camera
 		// against that width, not the mid-pitch width, so it can travel far enough to keep the near
 		// corner flags and both goals in shot.
 		// A gameplay camera in the main stand, close enough that the players read as people: it looks at a
 		// point that follows the ball part of the way across the pitch, and stands that far back from it.
-		const zk = camZoomK(), lookZ = FH / 2 + (ty - FH / 2) * FOLLOW_DEPTH3, eyeH = FH * FOLLOW_H3 * zk, eyeZ = lookZ + FH * FOLLOW_BACK3 * zk;   // (zk: the player's camera distance)
-		const tanX = Math.tan(FOLLOW_FOV * Math.PI / 360) * G3.cam.aspect;
-		const half = Math.hypot(eyeH, eyeZ - lookZ) * tanX, halfNear = Math.hypot(eyeH, Math.max(1, eyeZ - FH)) * tanX;
+		const lookZ = FH / 2 + (ty - FH / 2) * FOLLOW_DEPTH3, tanX = Math.tan(FOLLOW_FOV * Math.PI / 360) * G3.cam.aspect;
+		const geo = zk => { const eyeH = FH * FOLLOW_H3 * zk, eyeZ = lookZ + FH * FOLLOW_BACK3 * zk; return { eyeH, eyeZ, half: Math.hypot(eyeH, eyeZ - lookZ) * tanX, halfNear: Math.hypot(eyeH, Math.max(1, eyeZ - FH)) * tanX }; };
+		const zk0 = camZoomK(), g0 = geo(zk0);   // (zk: the player's camera distance)
+		// Two things ease the picture (FOL3, eased over a third of a second, so it never jumps): it steps back a little
+		// to fit a pass and its man, or a ball in the air; and in the attacking third it leans toward the goal being
+		// attacked (and steps back a touch) so the goal mouth stays in view with the man on the ball.
+		const atk = o ? o.team : possTeam, side = atk === 0 ? 1 : atk === 1 ? -1 : 0;
+		let pullW = 1, leanW = 0;
+		const halfAt = (g, z) => Math.hypot(g.eyeH, g.eyeZ - z) * tanX;   // (half the width the picture shows at depth z)
+		if (rcv) { pullW = Math.max((Math.abs(fx0 + vx * 14 - rcv.x) / 2 + 70) / g0.halfNear, 1 + (ball.z || 0) / 200); }
+		else if (side) {
+			const into = side > 0 ? fx0 : FW - fx0, k = smooth3(clamp((into - FW * 0.6) / (FW * 0.1), 0, 1));
+			leanW = k; pullW = 1 + k * Math.max(0, (FW - into) / (1.5 * Math.min(g0.half, halfAt(g0, FH / 2))) - 1);
+		}
+		const nowF = performance.now(), cut = G3.shot !== "follow" || nowF - FOL3.at > 1000 || reduceMotion;
+		if (side && side !== FOL3.side) { if (FOL3.lean < 0.03 || cut) { FOL3.side = side; } else { leanW = 0; } }   // (the other way: ease out first)
+		const ef = cut ? 1 : 1 - Math.exp(-Math.min(frameDt, 50) / (rcv ? 180 : 330));
+		FOL3.pull += (Math.min(1.7, pullW) - FOL3.pull) * ef; FOL3.lean += (leanW - FOL3.lean) * ef; FOL3.lift += ((rcv ? (ball.z || 0) * 0.4 : 0) - FOL3.lift) * ef; FOL3.at = nowF;
+		const g = geo(zk0 * FOL3.pull), { eyeH, eyeZ, halfNear } = g, half = Math.min(g.half, halfAt(g, FH / 2));
+		if (rcv) { tx = clamp(tx, rcv.x - halfNear * 0.75, rcv.x + halfNear * 0.75); }   // (too far apart for both even so: the man first)
+		if (FOL3.lean > 0.001 && FOL3.side) {
+			const s = FOL3.side, gx = s > 0 ? FW : 0;
+			const want = gx - s * half * 0.72, lim = fx0 + s * half * 0.78;   // the goal line 72% of the way to the edge; the man no further out than 78%
+			const lean = s > 0 ? Math.max(tx, Math.min(want, lim)) : Math.min(tx, Math.max(want, lim));
+			tx += (lean - tx) * FOL3.lean;
+		}
 		tx = half * 2 >= FW ? FW / 2 : clamp(tx, halfNear - MX * 0.55, FW - halfNear + MX * 0.55);
-		out.kind = "follow";
+		out.kind = "follow"; out.ease = rcv ? 130 : 0;   // (your pass under way: the picture gets to the man quicker)
 		out.eye.set(WX(tx), eyeH, eyeZ);
-		out.look.set(WX(tx), 4, lookZ + (ty - lookZ) * 0.5);
+		out.look.set(WX(tx), 4 + FOL3.lift, lookZ + (ty - lookZ) * 0.5);   // (lift: a lofted pass of yours, looked up to)
 		return out;
 	}
 	// The TV camera: high in the main stand on the halfway side with a longer lens, like the broadcast
@@ -30422,7 +30450,7 @@ function blockTry3 (p, dir, m) {
 	function camera3D () {
 		if (!shotWant.eye) { shotWant.eye = new THREE.Vector3(); shotWant.look = new THREE.Vector3(); }
 		G3.cam.aspect = VW / VH;
-		shotWant.fov = 0; shot3D(shotWant);
+		shotWant.fov = 0; shotWant.ease = 0; shot3D(shotWant);
 		// Open play uses a wider lens so the near touchline and corner flags fit; a shot may ask for its own; others keep 36.
 		G3.cam.fov = shotWant.fov || (shotWant.kind === "follow" ? FOLLOW_FOV : 36);
 		G3.cam.updateProjectionMatrix();
@@ -30430,7 +30458,7 @@ function blockTry3 (p, dir, m) {
 		// The TV shot does its own gliding (along the line, and slower in depth), so it is taken as it is.
 		if (shotWant.kind !== G3.shot || shotWant.kind === "tv") { G3.shot = shotWant.kind; G3.eye.copy(shotWant.eye); G3.look.copy(shotWant.look); }
 		else {
-			const ease = reduceMotion ? 1 : 1 - Math.exp(-frameDt / 240);
+			const ease = reduceMotion ? 1 : 1 - Math.exp(-frameDt / (shotWant.ease || 240));
 			G3.eye.lerp(shotWant.eye, ease); G3.look.lerp(shotWant.look, ease);
 		}
 		G3.cam.position.copy(G3.eye);
