@@ -111,13 +111,13 @@
 		if (eff) { g.strokeStyle = "rgba(40, 20, 12, 0.42)"; g.lineWidth = 1.5; for (const sgn of [ -1, 1 ]) { g.beginPath(); g.moveTo(cx + sgn * 2.5, ey - 13); g.lineTo(cx + sgn * 3.5, ey - 6); g.stroke(); } }
 		if (sad) { g.strokeStyle = "rgba(40, 20, 12, 0.3)"; g.lineWidth = 1.3; g.beginPath(); g.moveTo(cx - 9, ey - 21); g.quadraticCurveTo(cx, ey - 24, cx + 9, ey - 21); g.stroke(); }
 		// nostrils and the underside of the nose
-		g.fillStyle = "rgba(50, 20, 12, 0.3)"; g.filter = `blur(${0.8 * FACE_PX3}px)`;
+		g.fillStyle = "rgba(50, 20, 12, 0.2)"; g.filter = `blur(${0.8 * FACE_PX3}px)`;
 		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 3.8, ey + 20, 1.8, 1.1, 0, 0, Math.PI * 2); g.fill(); }
 		g.filter = "none";
 		// Depth: the shadow under the nose, the folds from its wings down to the corners of the mouth, the dip under
 		// the lower lip, and a little light on the cheekbones and the forehead.
 		g.filter = `blur(${1.2 * FACE_PX3}px)`;
-		g.fillStyle = "rgba(50, 22, 14, 0.16)"; g.beginPath(); g.ellipse(cx, ey + 22, 6.5, 1.7, 0, 0, Math.PI * 2); g.fill();
+		g.fillStyle = "rgba(50, 22, 14, 0.1)"; g.beginPath(); g.ellipse(cx, ey + 22, 6.5, 1.7, 0, 0, Math.PI * 2); g.fill();
 		g.fillStyle = "rgba(50, 22, 14, 0.15)"; g.beginPath(); g.ellipse(cx, ey + 38.5, 7.5, 2, 0, 0, Math.PI * 2); g.fill();
 		g.strokeStyle = `rgba(60, 28, 18, ${open ? 0.22 : eff ? 0.18 : 0.11})`; g.lineWidth = 1.8;
 		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.moveTo(cx + sgn * 7.5, ey + 18); g.quadraticCurveTo(cx + sgn * 14.5, ey + 23, cx + sgn * 16, ey + 32); g.stroke(); }
@@ -152,8 +152,11 @@
 						a = Math.max(a, 0.66 * sm(22 + dr, 24.5 + dr, dy) * (1 - sm(24.5 + dr + 2.6 * th, 27 + dr + 2.6 * th, dy)) * (1 - sm(12, 17, ax)));
 					}
 					if (fh === "goatee") { const r = Math.hypot(ax / 11, (dy - 39) / 8); a = Math.max(a, 0.66 * (1 - sm(0.7, 1.05, r)) * sm(31.5, 33.5, dy)); }   // and a rounded tuft on the chin
-					a *= n;
-					const fhTone = v % 3 === 1 ? [ 46, 28, 16 ] : v % 3 === 2 ? [ 20, 15, 12 ] : [ 28, 17, 11 ];
+					// Stubble is hairs, not a tint: a scatter of fine dark points (about two in five) over a much fainter shadow,
+					// in a cool grey-brown. As an even brown wash the lower face read close up as a dirty patch.
+					const stub = stubble && !(fh === "mstub" && a > A * 1.01);
+					a *= stub ? (n > 0.9 ? 1.25 : 0.32) : n;
+					const fhTone = stub ? [ 44, 38, 36 ] : v % 3 === 1 ? [ 46, 28, 16 ] : v % 3 === 2 ? [ 20, 15, 12 ] : [ 28, 17, 11 ];
 					const o = (qy * bc.width + qx) * 4; im.data[o] = fhTone[0]; im.data[o + 1] = fhTone[1]; im.data[o + 2] = fhTone[2]; im.data[o + 3] = Math.round(255 * a);
 				}
 			}
@@ -430,7 +433,7 @@
 	// surfaces facing down (under the brow, nose and chin), a warm band where the key light turns to shadow,
 	// a rim of floodlight on the edge turned to the light, and a faint sheen. All of it fades out by
 	// distance, so the broadcast camera sees the figures as before. k: [ fill, warmth, rim, sheen ].
-	const SKIN_LIGHT3 = [ 0.55, 1, 1, 1 ],   /* the face: less of the fill taken off underneath, or the cheeks and under the nose go black */ HAIR_LIGHT3 = [ 0.6, 0, 0.45, 0.35 ], BODY_LIGHT3 = [ 1, 0, 0.8, 0 ], SHIRT_LIGHT3 = [ 1, 0, 0.9, 0.7 ];   // the shirt: a soft fabric sheen
+	const SKIN_LIGHT3 = [ 0.3, 1, 1, 1 ],   /* the face: less of the fill taken off underneath, or the cheeks and under the nose go dark (and see faceFill3D) */ HAIR_LIGHT3 = [ 0.6, 0, 0.45, 0.35 ], BODY_LIGHT3 = [ 1, 0, 0.8, 0 ], SHIRT_LIGHT3 = [ 1, 0, 0.9, 0.7 ];   // the shirt: a soft fabric sheen
 	// The neck, in the neck joint's frame (25.2 up from the ground): [ height, half width, depth in front, depth
 	// behind, how far forward its middle is ]. A round column a little narrower than the jaw, leaning forward as a neck
 	// does; its foot (the first ring) is small and sits inside the body, and the ring above it is
@@ -625,6 +628,25 @@
 	// warm wrap of light through skin, the edge light, the sheen). nk (the body only): a GLSL float, 0 to 1, for how
 	// far this pixel is the skin of the neck: there it takes the light exactly as the neck's column (SKIN_LIGHT3)
 	// does, so the two are one surface with no change of shine or shade where they meet.
+	// The face close up at night: the hemisphere light's ground colour is the dark green of the grass, and the floodlights
+	// come from above, so the chin, the skin under the nose and the side of the face turned from the key light were lit
+	// mostly green-dark and read as a brown patch, like dirt. Close in, those parts are given a floor of light: the sky
+	// colour and a fifth of the floodlights, as the light bouncing about a lit stadium would, fading out by 300 units.
+	function faceFill3D (fs) {
+		return fs.replace("vec3 outgoingLight =", `{
+				float fFl = 1.0 - smoothstep(70.0, 300.0, length(vViewPosition));
+				vec3 fRef = ambientLightColor;
+				#if NUM_HEMI_LIGHTS > 0
+				for (int i = 0; i < NUM_HEMI_LIGHTS; i++) { fRef += 0.5 * hemisphereLights[i].skyColor; }
+				#endif
+				#if NUM_DIR_LIGHTS > 0
+				for (int i = 0; i < NUM_DIR_LIGHTS; i++) { fRef += 0.2 * directionalLights[i].color; }
+				#endif
+				vec3 fFloor = fRef * BRDF_Lambert(diffuseColor.rgb), fNow = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+				reflectedLight.indirectDiffuse += max(fFloor - fNow, vec3(0.0)) * 0.8 * fFl;
+			}
+			vec3 outgoingLight =`);
+	}
 	function skinLight3D (fs, k, nk) {
 		const f = i => (nk ? `mix(${k[i].toFixed(3)}, ${SKIN_LIGHT3[i].toFixed(3)}, sNk)` : k[i].toFixed(3)), skin = k[1] > 0 || !!nk;
 		// (skin: ffSkinNight, 1 under the floodlights, bound by the material: FF_SHADE3.ffNight)
@@ -829,12 +851,12 @@
 		const headMat = new T.MeshLambertMaterial({ color: 0xffffff, map: faceTex });
 		headMat.onBeforeCompile = sh => {
 			sh.vertexShader = sh.vertexShader
-				.replace("#include <common>", "#include <common>\nattribute float aFace; attribute float aJaw; attribute vec3 aDir; varying float vFaceD; varying float vFaceI; varying vec3 vFaceDir;")
-				.replace("#include <uv_vertex>", `#include <uv_vertex>\nvMapUv = (uv + vec2(mod(max(aFace, 0.0), ${FACE_COLS3}.0), ${FACE_COLS3 - 1}.0 - floor(max(aFace, 0.0) / ${FACE_COLS3}.0))) / ${FACE_COLS3}.0; vFaceI = aFace;`)
+				.replace("#include <common>", "#include <common>\nattribute float aFace; attribute float aJaw; attribute vec3 aDir; attribute vec3 aBrow; varying float vFaceD; varying float vFaceI; varying vec3 vFaceDir; varying vec3 vBrow; varying float vCellV;")
+				.replace("#include <uv_vertex>", `#include <uv_vertex>\nvBrow = aBrow; vCellV = uv.y;\nvMapUv = (uv + vec2(mod(max(aFace, 0.0), ${FACE_COLS3}.0), ${FACE_COLS3 - 1}.0 - floor(max(aFace, 0.0) / ${FACE_COLS3}.0))) / ${FACE_COLS3}.0; vFaceI = aFace;`)
 				.replace("#include <begin_vertex>", "#include <begin_vertex>\nvFaceDir = aDir;\ntransformed.z *= mix(1.0, aJaw, pow(clamp((2.25 - transformed.y) / 2.4, 0.0, 1.0), 2.0));")
 				.replace("#include <project_vertex>", "#include <project_vertex>\nvFaceD = -mvPosition.z;");
 			sh.fragmentShader = sh.fragmentShader
-				.replace("#include <common>", "#include <common>\nvarying float vFaceD; varying float vFaceI; varying vec3 vFaceDir;\nfloat ffSkinGrain (vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }")
+				.replace("#include <common>", "#include <common>\nvarying float vFaceD; varying float vFaceI; varying vec3 vFaceDir; varying vec3 vBrow; varying float vCellV;\nfloat ffSkinGrain (vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }")
 				.replace("#include <map_fragment>", "")
 				.replace("#include <color_fragment>", `#include <color_fragment>
 				// subtle close-up skin micro-grain (fades out before broadcast distance so no shimmer) + soft hairline AO
@@ -842,10 +864,14 @@
 				diffuseColor.rgb *= 1.0 + (ffSkinGrain(vFaceDir * 140.0) - 0.5) * 0.032 * fGrainFade;
 				float fHairAO = smoothstep(0.42, 0.68, vFaceDir.y) * smoothstep(-0.2, 0.4, vFaceDir.x);
 				diffuseColor.rgb *= 1.0 - 0.08 * fHairAO;
-				vec4 fx = vFaceI < -0.5 ? vec4(0.0) : texture2D(map, vMapUv); float fxL = dot(fx.rgb - diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); float fxP = smoothstep(0.0, 0.08, fxL); diffuseColor.rgb = mix(diffuseColor.rgb, fx.rgb, min(0.94, fx.a * (1.0 + ${FACE_BOLD3.toFixed(2)} * (1.0 - fxP) * smoothstep(${FACE_FADE3[0].toFixed(1)}, ${FACE_FADE3[1].toFixed(1)}, vFaceD))) * (1.0 - smoothstep(mix(${FACE_FADE3[2].toFixed(1)}, ${FACE_PALE3[0].toFixed(1)}, fxP), mix(${FACE_FADE3[3].toFixed(1)}, ${FACE_PALE3[1].toFixed(1)}, fxP), vFaceD)));`);   // anything lighter than the skin (the whites of the eyes, teeth) goes first, before it reads as a pale dot; the dark marks grow bolder with distance
-			sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;
+				vec4 fx = vFaceI < -0.5 ? vec4(0.0) : texture2D(map, vMapUv); float fxL = dot(fx.rgb - diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); float fxP = smoothstep(0.0, 0.08, fxL); diffuseColor.rgb = mix(diffuseColor.rgb, fx.rgb, min(0.94, fx.a * (1.0 + ${FACE_BOLD3.toFixed(2)} * (1.0 - fxP) * smoothstep(${FACE_FADE3[0].toFixed(1)}, ${FACE_FADE3[1].toFixed(1)}, vFaceD))) * (1.0 - smoothstep(mix(${FACE_FADE3[2].toFixed(1)}, ${FACE_PALE3[0].toFixed(1)}, fxP), mix(${FACE_FADE3[3].toFixed(1)}, ${FACE_PALE3[1].toFixed(1)}, fxP), vFaceD)));
+				// The brows in his own hair colour (a shade darker): the atlas paints them in one dark ink for every face. Only
+				// dark marks in the band of the cell where the brows are (above the lids), so the eyes keep their lines.
+				{ float bT = 1.0 - vCellV, bBand = smoothstep(0.17, 0.22, bT) * (1.0 - smoothstep(0.405, 0.43, bT)), bInk = 1.0 - smoothstep(0.1, 0.3, dot(fx.rgb, vec3(0.3, 0.59, 0.11)));
+				diffuseColor.rgb = mix(diffuseColor.rgb, mix(vBrow * 0.62, fx.rgb, 0.3) * (0.75 + 2.5 * dot(fx.rgb, vec3(0.3, 0.59, 0.11))), bBand * bInk * clamp(fx.a * 1.4, 0.0, 1.0) * 0.8); }   // (the ink's own light and dark kept, so the hairs still show)`);   // anything lighter than the skin (the whites of the eyes, teeth) goes first, before it reads as a pale dot; the dark marks grow bolder with distance
+			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3)); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;
 		};
-		headMat.customProgramCacheKey = () => "ff-face2";
+		headMat.customProgramCacheKey = () => "ff-face4";
 		// The hair: the skull's surface lifted along its normal by the style's thickness (aHairA: over the top,
 		// at the sides, over the brow, curl; aHairB: how far the hairline is raised), tapering to nothing at the
 		// hairline and dipping under the skin beyond it. A little strand-to-strand variation in the shade.
@@ -918,6 +944,10 @@
 		const skinMat = new T.MeshLambertMaterial({ color: 0xffffff });
 		skinMat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; };
 		skinMat.customProgramCacheKey = () => "ff-skin2";
+		// The nose and the ears: the same skin, with the face's floor of light close in (faceFill3D), so they match the face.
+		const faceSkinMat = new T.MeshLambertMaterial({ color: 0xffffff });
+		faceSkinMat.onBeforeCompile = sh => { sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3)); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; };
+		faceSkinMat.customProgramCacheKey = () => "ff-skin2f";
 		// The limbs bend: a vertex near the joint follows the upper bone (the instance's matrix) and the lower
 		// one (aLo, the elbow's or knee's matrix in the upper bone's frame) in proportion, so the skin
 		// stretches round the joint instead of two pieces passing through each other. The leg is skin above
@@ -961,11 +991,11 @@
 				g.setAttribute("aCol2", new T.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(T.DynamicDrawUsage));
 			}
 			const ia = (n, k) => g.setAttribute(n, new T.InstancedBufferAttribute(new Float32Array(cap * k), k).setUsage(T.DynamicDrawUsage));
-			if (name === "head") { ia("aFace", 1); ia("aJaw", 1); }
+			if (name === "head") { ia("aFace", 1); ia("aJaw", 1); ia("aBrow", 3); }
 			if (name === "hair") { ia("aHairA", 4); ia("aHairB", 1); ia("aJaw", 1); ia("aSkin", 3); }
 			if (name === "leg" || name === "arm") { for (let c = 0; c < 4; c++) { ia(`aLo${c}`, 4); } }
 			if (name === "leg") { ia("aCol2", 3); }
-			const m = new T.InstancedMesh(g, name === "leg" ? legMat : name === "arm" ? armMat : name === "torso" ? shirtMat : name === "head" ? headMat : name === "hair" ? hairMat : name === "neck" || name === "throat" || name === "ear" || name === "nose" ? skinMat : plain, cap);
+			const m = new T.InstancedMesh(g, name === "leg" ? legMat : name === "arm" ? armMat : name === "torso" ? shirtMat : name === "head" ? headMat : name === "hair" ? hairMat : name === "ear" || name === "nose" ? faceSkinMat : name === "neck" || name === "throat" ? skinMat : plain, cap);
 			m.instanceMatrix.setUsage(T.DynamicDrawUsage);
 			m.setColorAt(0, white);   // so the colour buffer exists before the first frame
 			m.frustumCulled = false; m.count = 0;
@@ -2700,7 +2730,7 @@
 				const ga = mesh.geometry.attributes, e = (name === "leg" ? rig.kn : rig.el)[side].matrix.elements;
 				for (let c = 0; c < 4; c++) { ga[`aLo${c}`].setXYZW(k, e[c * 4], e[c * 4 + 1], e[c * 4 + 2], e[c * 4 + 3]); }
 				if (name === "leg") { C.set(kit.socks); ga.aCol2.setXYZ(k, C.r, C.g, C.b); }
-			} else if (name === "head") { const ga = mesh.geometry.attributes; ga.aFace.setX(k, faceCell3D(lk, rig)); ga.aJaw.setX(k, lk.shape[3]); }
+			} else if (name === "head") { const ga = mesh.geometry.attributes; ga.aFace.setX(k, faceCell3D(lk, rig)); ga.aJaw.setX(k, lk.shape[3]); C.set(lk.hair || "#1b1410"); ga.aBrow.setXYZ(k, C.r, C.g, C.b); }
 			else if (name === "hair") { const ga = mesh.geometry.attributes, hs = hairCut3(hairStyle, lk); ga.aHairA.setXYZW(k, hs[0], hs[1], hs[2], hs[3]); ga.aHairB.setX(k, hs[4] + lk.shape[4]); ga.aJaw.setX(k, lk.shape[3]); C.set(rig.shirtHead ? kit.shirt : skin); ga.aSkin.setXYZ(k, C.r, C.g, C.b); }   // celebrating: the open-mouthed face
 		}
 		const V = F.V.setFromMatrixPosition(rig.root.matrixWorld), x = V.x, z = V.z, air = Math.max(0, V.y);
