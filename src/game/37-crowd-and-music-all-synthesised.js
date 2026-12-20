@@ -774,7 +774,9 @@
 		let items;
 		if (me.role === "gk" && ball.owner === me) {
 			items = [ [ P ? "Stick" : "Arrows", "Aim" ], [ P ? "A" : "S", "Roll it out" ], [ P ? "Y" : "W", "Into a runner" ], [ P ? "RB" : "Q", "Kick long" ] ];
-		} else if (setPiece && setPiece.taker === me && ball.owner === me) {
+		} else if (keeperGoalKick(true)) {
+			items = [ [ P ? "A" : "S", "Goal kick short" ], [ P ? "RB" : "Q", "Goal kick long" ] ];
+		} else if (setPiece && setPiece.taker === me && (ball.owner === me || setPieceWait())) {
 			// A direct free kick with a wall in front of it (in range of goal, 30) is the only one W lifts over
 			// the wall (22): further out there is no wall, and it is played like any other free kick.
 			items = setPiece.kind === "throw"
@@ -801,9 +803,24 @@
 		}
 		return items;
 	}
-	// Your set piece, before you may take it (the pause over the ball): the hints show greyed, with how long is left.
-	// A press made now is kept and taken the moment the wait ends (49, bufferedPress).
-	const setPieceWait = () => state === "play" && freeze > 0 && freezeKind === "free" && !!setPiece && setPiece.taker === human() && ball.owner === human();
+	// Your set piece, before you may take it: the walk to the ball (a throw-in, a goal kick) and then the pause over it.
+	// The hints show greyed, with how long is left; a press made now is kept and taken the moment the wait ends
+	// (49, bufferedPress). A goal kick is your keeper's to take: S or Q tells him short or long (30a, gkGoalKickAs).
+	const myRestart = () => !!setPiece && setPiece.team === 0 && (setPiece.taker === human() || setPiece.kind === "goalkick");
+	const setPieceWait = () => state === "play" && freeze > 0 && myRestart()
+		&& (freezeKind === "free" ? ball.owner === setPiece.taker : freezeKind === "walk" && !!restartWalk && restartWalk.p === setPiece.taker);
+	// Your goal kick with your keeper over the ball (wait: during the walk and the pause too).
+	const keeperGoalKick = wait => !!setPiece && setPiece.kind === "goalkick" && setPiece.team === 0 && setPiece.taker !== human()
+		&& (wait && setPieceWait() || (state === "play" && freeze <= 0 && ball.owner === setPiece.taker));
+	// Frames until it may be taken: the rest of the walk (stepWalk's pace, 28) and then the pause over the ball.
+	function setPieceLeft () {
+		const W = typeof WASTE !== "undefined" ? WASTE : null, extra = W && W.on && W.sp === setPiece && !W.added ? W.extra : 0;   // (the side ahead late on takes its time: 45e)
+		if (freezeKind !== "walk" || !restartWalk) { return freeze + extra; }
+		const w = restartWalk, slow = w.slow || 1;
+		let d = Math.hypot(w.x - w.p.x, w.y - w.p.y), n = w.n, k = 0;
+		while (d > 0 && n <= 150 / slow) { d -= BASE_SPD * clamp(0.75 + d / 250, 0.75, 1.5) * slow; n++; k++; }
+		return k + w.frames + extra;
+	}
 	const HINT_KEY_FONT = "800 13px Barlow, Arial, sans-serif", HINT_FONT = "600 12px Barlow, Arial, sans-serif";
 	function drawHints (proj) {
 		const cm = $("coachMark");
@@ -820,7 +837,8 @@
 		const pills = [];
 		if (waiting) {
 			const q = typeof bufferedPress === "function" && bufferedPress();
-			pills.push({ key: q || "…", label: q ? `Kept: taken in ${(freeze / 60).toFixed(1)} s` : `Ready in ${(freeze / 60).toFixed(1)} s`, wait: true });
+			const left = (setPieceLeft() / 60).toFixed(1);
+			pills.push({ key: q || "…", label: q ? `Kept: taken in ${left} s` : `Ready in ${left} s`, wait: true });
 		}
 		for (const [ key, label ] of items) { pills.push({ key, label }); }
 		let x = x0, row = 0;
@@ -862,7 +880,7 @@
 			ctx.fillText(label, px + kw + 5, y + 0.5);
 		}
 		ctx.restore();
-		hintsBox = { x1: right, y0: top - 11, rows: row + 1, keys: shown.map(p => p.key), dropped: pills.filter(p => p.drop).map(p => p.key), waiting };
+		hintsBox = { x1: right, y0: top - 11, rows: row + 1, keys: shown.map(p => p.key), dropped: pills.filter(p => p.drop).map(p => p.key), waiting, waitLabel: waiting && pills[0] ? pills[0].label : null };
 	}
 
 	// Shot power, big enough to read from any camera: a bar along the bottom while you hold Shoot.

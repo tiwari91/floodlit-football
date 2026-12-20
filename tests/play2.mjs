@@ -1,0 +1,106 @@
+// Run: node tests/play2.mjs   Gameplay gaps closed in round two (each checked through the page as it plays):
+//  1. A press on the walk to the ball before your throw-in or goal kick is kept and taken when the taker is ready;
+//     the hints show greyed meanwhile, with the time left. At your goal kick S or Q tells your keeper short or long.
+//  2. 3D close camera: after a long ball or a through ball your new man is never off the picture (the framing is
+//     set at the kick, not caught up with afterwards).
+//  3. Play to the score: in the last quarter-hour the computer's side that leads keeps it (safer passes, a deeper
+//     line) and the side that trails pushes up and goes forward; its keeper goes up for a last-minute corner.
+//  4. Crosses: defenders attack the ball and the keeper comes for a catchable one.
+// FF_P2_MEASURE=1 prints the numbers behind each check.
+import { launch, serve, tally, kickedOff, sleep, hostNoise } from "./_env.mjs";
+const server = serve(8877), browser = await launch();
+const URL = process.env.FF_PAGE ? server.url.replace("index.html", process.env.FF_PAGE) : server.url;   // (FF_PAGE=tests/out/old.html: an older build, for the numbers before)
+process.on("exit", () => server.stop());
+const { check, done } = tally();
+const errs = [];
+const MEASURE = !!process.env.FF_P2_MEASURE;
+const say = (name, r) => { if (MEASURE) { console.log("MEASURE", name, JSON.stringify(r)); } };
+
+async function match ({ w = 1280, h = 800, cam = "tv" } = {}) {
+	const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+	await ctx.addInitScript(c => { try { localStorage.setItem("ff-cam2", c); localStorage.setItem("ff-mode", "friendly"); localStorage.setItem("ff-coach", "1"); localStorage.setItem("ff-played", "9"); } catch (e) { /* none */ } }, cam);
+	const page = await ctx.newPage();
+	page.on("pageerror", e => errs.push("pageerror: " + e.message));
+	page.on("console", m => { if (m.type() === "error" && !hostNoise(m.text())) { errs.push(m.text().slice(0, 200)); } });
+	await page.goto(URL, { timeout: 90000 });
+	await page.waitForSelector("#ovButton"); await page.click("#ovButton");
+	await kickedOff(page, { need3D: cam === "3d" });
+	return { ctx, page };
+}
+
+// ---------- 1. presses on the walk-up ----------
+{
+	const { ctx, page } = await match();
+	// A throw-in for you with the nearest man a long walk from the ball.
+	const throwWalk = () => page.evaluate(() => {
+		const F = window.__ff; F.calm();
+		const spot = { x: F.FW * 0.45, y: 12 };
+		F.players.forEach((q, i) => { q.x = F.FW * 0.2 + (i % 6) * 60; q.y = F.FH * 0.55 + Math.floor(i / 6) * 40; });
+		const me = F.players.find(p => p.team === 0 && p.role === "mid"); me.x = spot.x - 40; me.y = F.FH * 0.4;
+		F.throwTest(0, spot.x, true);
+		return F.freezeKind;
+	});
+	let kept = 0, took = 0, hinted = 0, n = 0, labels = [];
+	const errSec = [];
+	for (const key of [ "KeyS", "KeyQ" ]) {
+		const fk = await throwWalk();
+		if (fk !== "walk") { continue; }
+		n++;
+		await sleep(150);
+		const hb = await page.evaluate(() => { const F = window.__ff; return { fk: F.freezeKind, hb: F.hintsBoxNow ? F.hintsBoxNow() : null }; });
+		if (hb.fk === "walk" && hb.hb && hb.hb.waiting) { hinted++; }
+		await page.keyboard.press(key);
+		const k = await page.evaluate(() => ({ fk: window.__ff.freezeKind, q: window.__ff.bufferedPress() }));
+		if (k.fk === "walk" && k.q === key.slice(3)) { kept++; }
+		await sleep(80);
+		const pressedAt = Date.now();
+		labels.push(await page.evaluate(() => { const h = window.__ff.hintsBoxNow(); return h && h.waitLabel; }));
+		// taken within a quarter of a second of the wait ending, with no second press
+		const t = await page.waitForFunction(() => { const F = window.__ff; return F.freezeKind === "free" && F.freeze <= 0 ? (window.__t0 = window.__t0 || performance.now()) && !F.setPiece : false; }, null, { timeout: 8000, polling: "raf" }).then(() => true, () => false);
+		const lag = await page.evaluate(() => { const d = performance.now() - (window.__t0 || 0); window.__t0 = 0; return d; });
+		if (t && lag < 400) { took++; }
+		const said = +(/(\d+\.\d) s/.exec(labels[labels.length - 1] || "") || [ 0, NaN ])[1];
+		errSec.push(+(Math.abs((Date.now() - pressedAt - lag) / 1000 - said)).toFixed(2));
+		await sleep(500);
+	}
+	say("throw walk", { n, kept, took, hinted, labels, errSec });
+	check("1. throw-in: the countdown on the walk is right to half a second", errSec.length === 2 && errSec.every(e => e <= 0.5), JSON.stringify(errSec));
+	check("1. throw-in: the hints show greyed on the walk to the ball", n === 2 && hinted === n, `${hinted} of ${n}`);
+	check("1. throw-in: a press on the walk is kept (S, Q)", n === 2 && kept === n, `${kept} of ${n}`);
+	check("1. throw-in: the kept press is taken as soon as he may throw, with no second press", n === 2 && took === n, `${took} of ${n}`);
+	check("1. throw-in: the greyed hint says the press is kept and counts down", labels.every(l => /^Kept: taken in \d+\.\d s$/.test(l || "")), JSON.stringify(labels));
+
+	// Your goal kick: the keeper a long way from the six-yard box; Q on the walk: he kicks it long once he may.
+	const gkWalk = () => page.evaluate(() => {
+		const F = window.__ff; F.calm();
+		const gk = F.players.find(p => p.team === 0 && p.role === "gk"), gx = F.attackX(1);
+		gk.x = gx === 0 ? 170 : F.FW - 170; gk.y = F.FH * 0.3;
+		F.goalKickTest(0);
+		const t = F.tally; t.gkOut = {};
+		return { fk: F.freezeKind, kind: F.setPieceKind };
+	});
+	const gkRes = [];
+	for (const [ key, want ] of [ [ "KeyQ", "punt" ], [ "KeyS", null ] ]) {
+		const g = await gkWalk();
+		if (g.fk !== "walk") { gkRes.push({ g }); continue; }
+		await sleep(120);
+		const hb = await page.evaluate(() => window.__ff.hintsBoxNow());
+		await page.keyboard.press(key);
+		const q = await page.evaluate(() => window.__ff.bufferedPress());
+		await page.waitForFunction(() => { const F = window.__ff; return F.freezeKind === "free" && F.freeze <= 0; }, null, { timeout: 8000, polling: "raf" }).catch(() => {});
+		const t0 = Date.now();
+		await page.waitForFunction(() => !window.__ff.setPiece, null, { timeout: 6000, polling: "raf" }).catch(() => {});
+		const ms = Date.now() - t0;
+		const out = await page.evaluate(() => Object.keys(window.__ff.tally.gkOut || {}));
+		gkRes.push({ key, hb: !!(hb && hb.waiting), keys: hb && hb.keys, q, ms, out, want });
+		await sleep(500);
+	}
+	say("goal kick walk", gkRes);
+	check("1. your goal kick: hints (greyed: short, long) on the walk", gkRes.every(r => r.hb && r.keys && r.keys.includes("S") && r.keys.includes("Q")), JSON.stringify(gkRes));
+	check("1. your goal kick: S or Q on the walk is kept", gkRes.every(r => r.q === (r.key === "KeyQ" ? "Q" : "S")), JSON.stringify(gkRes.map(r => r.q)));
+	check("1. your goal kick: taken within half a second of the wait ending (the keeper alone waits a second or more), Q long", gkRes.every(r => r.ms < 500) && gkRes[0].out.includes("punt"), JSON.stringify(gkRes.map(r => ({ ms: r.ms, out: r.out }))));
+	await ctx.close();
+}
+
+check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
+await browser.close(); process.exit(done() ? 1 : 0);

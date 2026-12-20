@@ -186,11 +186,12 @@
 	   a free man near him (nobody of theirs close to him or in the way) gets it at once, rolled along the grass or
 	   thrown; with nobody free he walks it to the edge of his area and kicks it long, a punt or a lower drop-kick
 	   to a man up the pitch. p.gkPlan: { kind: "roll" | "throw" | "punt" | "drop", m, H, at }. */
-	function gkPlan (p, wasting) {
+	// The free man near him he would play it short to (null: nobody free).
+	function gkShortMan (p) {
 		const t = p.team, line = offsideLine(t);
-		const mates = outfield(t).filter(m => !(offsideOn() && isOffside(m, line)));
 		let best = null, bs = -Infinity;
-		for (const m of mates) {
+		for (const m of outfield(t)) {
+			if (offsideOn() && isOffside(m, line)) { continue; }
 			const d = dist(m, p);
 			if (d < 70 || d > 330 * Math.sqrt(S)) { continue; }
 			const o = openness(m);
@@ -198,6 +199,20 @@
 			const s = o / 100 - d / 400 + (rel(t, m.x) - rel(t, p.x)) / 600;
 			if (s > bs) { bs = s; best = m; }
 		}
+		return best;
+	}
+	// Your goal kick: S (short) or Q (long), pressed on the walk to the ball, over it or while he waits, tells your
+	// keeper how to play it; he plays it that way after a moment to set (short with nobody free: long after all).
+	function gkGoalKickAs (p, long) {
+		const m = long ? null : gkShortMan(p);
+		const H = (p.hold || 0) + PREP_N + 2;
+		p.gkPlan = m ? { kind: "short", m, H, at: frame } : { ...gkPlan(p, true), H, at: frame };
+		p.holdFor = H;
+	}
+	function gkPlan (p, wasting) {
+		const t = p.team, line = offsideLine(t);
+		const mates = outfield(t).filter(m => !(offsideOn() && isOffside(m, line)));
+		const best = gkShortMan(p);
 		const gkick = !!(setPiece && setPiece.kind === "goalkick");
 		if (best && !wasting && !gkick) {
 			return { kind: dist(best, p) < 200 * Math.sqrt(S) ? "roll" : "throw", m: best, H: 46 + Math.floor(Math.random() * 30), at: frame };
