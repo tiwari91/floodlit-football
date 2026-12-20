@@ -17,6 +17,7 @@ SUITES.push("captions");   // the commentary line and the momentum word are big 
 SUITES.push("switchdir");   // switching, part two: S with a direction, quieter assisted switching, earlier handover, the flash (22)
 SUITES.push("switchmove");   // switching, part three: the new man runs on, the old one eases back to his job (27)
 SUITES.push("aiplay");   // how the computer plays: shot choice, the counter-press, marking at crosses (25, 26, 30a)
+SUITES.push("autoxi");   // Pick best XI keeps every man in his own position when a fit one is there (17)
 SUITES.push("legsnap");   // one-frame jumps in the drawn legs (41, 41a)
 SUITES.push("bodyskin");   // smooth shoulder weights and relaxed hands in assets/body.bin (tools/body-convert.mjs)
 SUITES.push("tlchi");   // the touchline box films the manager with a finer body on Medium and High (41, 45a)

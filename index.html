@@ -5193,7 +5193,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		if (t && t !== d.b) { swapSlots({ list: d.b.dataset.list, i: Number(d.b.dataset.i) }, { list: t.dataset.list, i: Number(t.dataset.i) }); }
 	}
 
-	// Best XI: fill each starting slot with the strongest fit player for it.
+	// Best XI: fill each starting slot with the strongest fit player for it, in his own position.
+	const LINE_OF = { def: 0, mid: 1, fwd: 2 };
 	function autoPick (rest = false, quiet = false) {
 		const c = league.club, pool = [ ...c.squad, ...c.bench ], order = league.fmt !== "11" ? [ ...slotsFor(league.fmt), ...POS_OF_SLOT.map((_, i) => i).filter(i => !slotsFor(league.fmt).includes(i)) ] : [ 0, 9, 10, 2, 3, 6, 7, 1, 4, 5, 8 ];
 		const xi = [];
@@ -5203,7 +5204,11 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			// Rotating: the more tired a player, the more he counts against him (65% a little, 45% a lot),
 			// so a worn-out starter is rested even for a somewhat weaker fresh one.
 			const score = pl => matchOvr(pl, role) - (rest && fitOf(pl) < TIRED ? (TIRED - fitOf(pl)) * 0.8 + 6 : 0) - (pl.inj > 0 || pl.ban > 0 ? 200 : 0);
-			pool.forEach((pl, k) => { if (score(pl) > score(pool[bi])) { bi = k; } });
+			// Each player plays his own position when a fit one is there: a strong defender scored higher in
+			// goal than a weak keeper, so the keeper was dropped (12-20). Only with no fit man for the place does
+			// the pick go to the next line (never a keeper outfield, never an outfielder in goal), then anyone.
+			const tier = pl => (pl.inj > 0 || pl.ban > 0 ? 3 : pl.pos === role ? 0 : role !== "gk" && pl.pos !== "gk" && Math.abs(LINE_OF[role] - LINE_OF[pl.pos]) === 1 ? 1 : 2);
+			pool.forEach((pl, k) => { const t = tier(pl), tb = tier(pool[bi]); if (t < tb || (t === tb && score(pl) > score(pool[bi]))) { bi = k; } });
 			xi[slot] = pool.splice(bi, 1)[0];
 		}
 		c.squad = xi;
