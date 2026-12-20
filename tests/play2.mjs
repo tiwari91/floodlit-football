@@ -102,5 +102,53 @@ async function match ({ w = 1280, h = 800, cam = "tv" } = {}) {
 	await ctx.close();
 }
 
+// ---------- 2. 3D close camera: the man a long ball or through ball is for stays in the picture ----------
+{
+	const { ctx, page } = await match({ cam: "3d" });
+	// [ passer's role, x, y (fractions of the pitch), key, the man it is for: role and x, y ]
+	const scenes = [
+		[ "def", 0.3, 0.5, "KeyQ", "fwd", 0.72, 0.25 ],
+		[ "def", 0.28, 0.75, "KeyQ", "fwd", 0.7, 0.2 ],
+		[ "mid", 0.42, 0.5, "KeyW", "fwd", 0.66, 0.2 ],
+		[ "mid", 0.45, 0.8, "KeyW", "fwd", 0.68, 0.35 ],
+		[ "mid", 0.4, 0.2, "KeyQ", "fwd", 0.75, 0.8 ]
+	];
+	const offs = [];
+	for (const sc of scenes) for (let tries = 0; tries < 2; tries++) {   // (a scene where the pass never went is played again)
+		const [ role, fx, fy, key, rrole, rx, ry ] = sc;
+		await page.evaluate(([ role, fx, fy, rrole, rx, ry ]) => {
+			const F = window.__ff; F.calm();
+			const me = F.players.find(p => p.team === 0 && p.role === role), to = F.players.filter(p => p.team === 0 && p.role === rrole);
+			const sw = F.attackX(0) === 0, X = f => (sw ? 1 - f : f) * F.FW;
+			for (const q of F.players) { if (q.team === 1 && q.role !== "gk") { q.x = X(0.2) + (q.y % 7) * 4; } }   // theirs out of the way, behind the ball
+			for (const q of F.players) { if (q.team === 0 && q !== me && q.role !== "gk") { q.x = X(0.35); q.y = F.FH * (0.1 + 0.8 * ((q.num || 1) % 9) / 9); } }
+			to.forEach((q, i) => { q.x = X(rx) - i * 90; q.y = F.FH * (ry + i * 0.35); q.vx = q.vy = 0; });
+			me.x = X(fx); me.y = F.FH * fy; me.dir = sw ? Math.PI : 0; F.ctrl = F.players.indexOf(me); F.gainBallTest(me);
+		}, [ role, fx, fy, rrole, rx, ry ]);
+		await sleep(1300);
+		await page.evaluate(() => { const F = window.__ff, me = F.players[F.ctrl]; if (F.ball.owner !== me) { F.gainBallTest(me); } });   // (on the ball as he plays it)
+		await page.evaluate(() => {
+			const F = window.__ff, G = F.G3; window.__vis = []; window.__c0 = F.ctrl;
+			const vis = (x, y, z) => { const sw = F.endsSwapped(), v = G.v.clone(); v.set(sw ? F.FW - x : x, z, y); v.project(G.cam); return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 && v.z < 1; };
+			const f = () => { const me = F.players[F.ctrl]; window.__vis.push({ m: vis(me.x, me.y, 30), sw: F.ctrl !== window.__c0, own: !!F.ball.owner && F.ball.owner.windUp <= 0, t: performance.now() }); if (window.__vis.length < 150) { requestAnimationFrame(f); } };
+			requestAnimationFrame(f);
+		});
+		await page.keyboard.press(key);
+		await sleep(2700);
+		const v = await page.evaluate(() => window.__vis);
+		let off = 0, first = -1;
+		// (while the ball travels to him: from the press, when control goes to him, until someone has it)
+		for (let i = 1; i < v.length; i++) { if (v[i].sw && first < 0) { first = i; } if (first >= 0 && i > first && v[i].own) { break; } if (first >= 0 && !v[i].m) { off += v[i].t - v[i - 1].t; } }
+		if (first < 0 && tries === 0) { continue; }
+		offs.push(first < 0 ? -1 : Math.round(off));
+		if (process.env.FF_DEBUG) { console.log(key, v.map(x => (x.m ? "." : "x") + (x.sw ? "" : "-")).join("")); }
+		await sleep(300);
+		break;
+	}
+	say("3d pass framing (ms off the picture)", offs);
+	check("2. 3D close: while a long ball or through ball travels, its man is off the picture no more than a tenth of a second or so (before: up to 0.4 s)", offs.every(o => o >= 0 && o <= 140), JSON.stringify(offs));
+	await ctx.close();
+}
+
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close(); process.exit(done() ? 1 : 0);

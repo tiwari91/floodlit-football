@@ -710,7 +710,7 @@
 	// the ground and comes down to the broadcast position while the 3-2-1 runs, arriving with the
 	// whistle. Not with reduced motion.
 	let introSweep = null;
-	const FOL3 = { pull: 1, lean: 0, lift: 0, side: 0, at: -1e9 };   // the close camera's step back and lean (eased: see the follow shot)
+	const FOL3 = { pull: 1, lean: 0, lift: 0, side: 0, at: -1e9, rcv: null, rcvAt: -1e9 };   // the close camera's step back and lean (eased: see the follow shot)
 	function shot3D (out) {
 		const wideDrift = reduceMotion ? 0 : Math.sin(performance.now() / 9000) * FW * 0.1;
 		if (window.__ffShot) { const q = window.__ffShot; out.kind = "test"; out.eye.set(q[0], q[1], q[2]); out.look.set(q[3], q[4], q[5]); return out; }   // test harness only: a fixed camera for captures
@@ -808,7 +808,9 @@
 		let tx = fx0 + vx * 14, ty0 = fy0 + vy * 14;
 		// Your pass on its way (no one on the ball yet): the picture holds the ball and the man it is meant for, who is
 		// the man you now control (a long or through ball would otherwise leave him off the screen for a while).
-		const rcv = !o && pendingPass && receiver && receiver.team === 0 && players.includes(receiver) ? receiver : null;
+		// It sets off the moment you play it: while the passer winds up the ball is still at his feet.
+		const winding = !!o && o.team === 0 && o.windUp > 0 && o !== receiver;
+		const rcv = (!o || winding) && pendingPass && receiver && receiver.team === 0 && players.includes(receiver) ? receiver : null;
 		if (rcv) { tx = (tx + rcv.x) / 2; ty0 = (ty0 + rcv.y) / 2; }
 		const ty = clamp(ty0, FH * 0.22, FH * 0.78);
 		// The near touchline is closest to the lens, so the view is narrowest there. Clamp the camera
@@ -832,7 +834,11 @@
 		}
 		const nowF = performance.now(), cut = G3.shot !== "follow" || nowF - FOL3.at > 1000 || reduceMotion;
 		if (side && side !== FOL3.side) { if (FOL3.lean < 0.03 || cut) { FOL3.side = side; } else { leanW = 0; } }   // (the other way: ease out first)
-		const ef = cut ? 1 : 1 - Math.exp(-Math.min(frameDt, 50) / (rcv ? 180 : 330));
+		// A new pass of yours: a quick swing out to take in its man for the first third of a second (he was often off the
+		// side of the picture for a fifth of a second while the usual easing caught up), then the usual easing.
+		if (rcv !== FOL3.rcv) { FOL3.rcv = rcv; FOL3.rcvAt = nowF; }
+		const fresh = !!rcv && nowF - FOL3.rcvAt < 350;
+		const ef = cut ? 1 : 1 - Math.exp(-Math.min(frameDt, 50) / (fresh ? 40 : rcv ? 180 : 330));
 		FOL3.pull += (Math.min(1.7, pullW) - FOL3.pull) * ef; FOL3.lean += (leanW - FOL3.lean) * ef; FOL3.lift += ((rcv ? (ball.z || 0) * 0.4 : 0) - FOL3.lift) * ef; FOL3.at = nowF;
 		const g = geo(zk0 * FOL3.pull), { eyeH, eyeZ, halfNear } = g, half = Math.min(g.half, halfAt(g, FH / 2));
 		if (rcv) { tx = clamp(tx, rcv.x - halfNear * 0.75, rcv.x + halfNear * 0.75); }   // (too far apart for both even so: the man first)
@@ -843,7 +849,7 @@
 			tx += (lean - tx) * FOL3.lean;
 		}
 		tx = half * 2 >= FW ? FW / 2 : clamp(tx, halfNear - MX * 0.55, FW - halfNear + MX * 0.55);
-		out.kind = "follow"; out.ease = rcv ? 130 : 0;   // (your pass under way: the picture gets to the man quicker)
+		out.kind = "follow"; out.ease = fresh ? 40 : rcv ? 130 : 0;   // (your pass under way: the picture gets to the man quicker)
 		out.eye.set(WX(tx), eyeH, eyeZ);
 		out.look.set(WX(tx), 4 + FOL3.lift, lookZ + (ty - lookZ) * 0.5);   // (lift: a lofted pass of yours, looked up to)
 		return out;
