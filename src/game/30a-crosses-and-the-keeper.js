@@ -67,11 +67,21 @@
 			};
 			const first = take(hp.x, hp.y, reach + 60);
 			if (first) { men.set(first, [ hp.x + back * 6, hp.y ]); crossPace.set(first, 1.05); }
-			for (const r of runners) {
-				if (Math.hypot(r.x - hp.x, r.y - hp.y) < 40) { continue; }
-				const m = take(r.q.x, r.q.y, 130);
-				if (m) { men.set(m, [ r.x + back * 10, r.y + (FH / 2 - r.y) * 0.1 ]); crossPace.set(m, 1.05); }
+			// Every runner is picked up, the man coming in at the far post too: the defender who can get goal-side of the
+			// spot he is running to soonest (not only one already beside him: most far-post runs started well away from
+			// any defender, and he met the ball unmarked), and the man it was played to as well if he is not going to
+			// the drop. With one spare, he takes the far post, the gap a cross is aimed at.
+			const marks = runners.filter(r => Math.hypot(r.x - hp.x, r.y - hp.y) >= 40);
+			const it = ball.intended && ball.intended.team === att && players.includes(ball.intended) ? ball.intended : null;
+			if (it && !runners.some(r => r.q === it) && Math.hypot(it.x - hp.x, it.y - hp.y) > 60) { marks.push({ q: it, x: it.x, y: it.y }); }
+			const goalSideOf = (x, y) => [ x + back * 12, y + (FH / 2 - y) * 0.1 ];
+			for (const r of marks.sort((a, b) => Math.abs(b.y - ball.y) - Math.abs(a.y - ball.y))) {   // (the far side first: it is the one left open)
+				const [ gx, gy ] = goalSideOf(r.x, r.y);
+				const m = take(gx, gy, Math.max(130, reach * 0.9));
+				if (m) { men.set(m, [ gx, gy ]); crossPace.set(m, 1.05); }
 			}
+			const spare = dpool.filter(q => !men.has(q) && Math.hypot(q.x - Z.far[0], q.y - Z.far[1]) < reach)[0];
+			if (spare && ![ ...men.values() ].some(([ x, y ]) => Math.hypot(x - Z.far[0], y - Z.far[1]) < 50)) { men.set(spare, goalSideOf(Z.far[0], Z.far[1])); crossPace.set(spare, 1); }
 			return men;
 		}
 		// A cross coming: a wide man on the ball near their byline. The forwards take up their spots round the box,

@@ -104,8 +104,13 @@
 	function pressTrigger (o) {
 		if (!o || o.role === "gk" || inHands(o)) { return false; }
 		const t = o.team;
-		return (frame - (o.gotAt || 0) < 24 && dist(o, ball) > 22) || (t === 0 ? o.vx < -0.8 : o.vx > 0.8) || isWide(o.y, 0.42);
+		return (frame - (o.gotAt || 0) < 24 && dist(o, ball) > 22) || (t === 0 ? o.vx < -0.8 : o.vx > 0.8) || isWide(o.y, 0.42) || counterPress(1 - t, o);
 	}
+	// The counter-press: for two seconds after losing the ball in the other half, the side that lost it hunts it at once
+	// (the nearest man goes, the men round him step onto the short passes, defendPlan), before the other side can look up.
+	// Further back it drops into shape instead. A careful (low) press skips it.
+	const CPRESS_T = 120;
+	const counterPress = (t, o) => press[t] !== "low" && frame - wonAt[o.team] < CPRESS_T && rel(t, o.x) > FW * 0.5;
 	// How far out a side's nearest man goes to the ball (its press), with the trigger on top.
 	function pressReach (t, o) {
 		const pr = press[t], trig = pressTrigger(o), own = o ? rel(t, o.x) : FW;

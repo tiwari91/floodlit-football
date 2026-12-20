@@ -7,6 +7,7 @@
 	let autoPilot = false, dribbleTest = false, lastCarrier = null;   // test harness: the computer drives your player too (batch sims)
 	let pressHeld = false, touchPress = false, padPressBtn = false;   // A / Tackle button / X held: the press assist
 	let possLostAt = -1000;  // frame your side last lost the ball
+	const wonAt = [ -1000, -1000 ];   // frame each side last won the ball in open play (the other side's counter-press, 25)
 	let autoSwitchMode = "assisted";   // assisted | manual | aggressive (the Auto switch setting)
 	let steerAt = -1000;      // frame of the last direction input from you
 	let autoHold = 0;         // frames before the next auto-switch may happen

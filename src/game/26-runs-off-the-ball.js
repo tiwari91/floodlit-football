@@ -527,6 +527,29 @@
 		if (best && !hopeless && Math.random() > (tr(p, "poacher") ? 0.35 : tr(p, "playmaker") ? 0.9 : 0.7)) { return null; }
 		return best;
 	}
+	// How much a shot from out here is worth taking, 0..1 (1: as before; it scales his chance of shooting). Closed down from
+	// distance he would only snatch at it (shotStray), and with two of theirs in the way of it (between him and the goal,
+	// inside the angle of the posts) it would be blocked: he more often moves it on instead, a fine shooter less so.
+	function shotWorth (p, gx, dg) {
+		const range = Math.sqrt(S);
+		let w = 1;
+		if (dg > 270 * range && openness(p) < 70) { w *= A(p, "sho") > 78 ? 0.8 : 0.6; }
+		const bl = shotBlockers(p, gx);
+		if (bl >= 2) { w *= 0.6; }
+		return w;
+	}
+	// Their outfield men between him and the goal, inside the angle of the posts (a stride's leeway either side).
+	function shotBlockers (p, gx) {
+		const dx = gx - p.x, dy = FH / 2 - p.y, L = Math.hypot(dx, dy) || 1;
+		let n = 0;
+		for (const q of players) {
+			if (q.team === p.team || q.role === "gk") { continue; }
+			const t = ((q.x - p.x) * dx + (q.y - p.y) * dy) / L;
+			if (t < 8 || t > L) { continue; }
+			if (Math.abs(((q.x - p.x) * dy - (q.y - p.y) * dx) / L) < 12 + FMT.goal / 2 * t / L) { n++; }
+		}
+		return n;
+	}
 	function aiHandOff (p, m, t) { if (m && m !== p) { ball.intended = m; } if (p.team === 0 && m && m !== p) { handOff(m, t); } }
 	function aiOwnerAct (p) {
 		const cfg = DIFF.normal;   // (how sharp each man is comes from his ratings now, for either side)
@@ -626,11 +649,14 @@
 			const range = Math.sqrt(S);
 			// Close in: shoot. Further out and crowded: sometimes try one from distance.
 			const crowded = openness(p) < 70;
-			const longShot = (dg < 400 * range && (crowded || edge(p.team) > 0.5) && Math.random() < 0.18 + 0.1 * edge(p.team)) || (dg < 330 * range && !crowded && Math.random() < 0.08);   // on top, they fancy one from range; given room on the edge of the area, anyone might
+			// Before a shot from outside close range he weighs it (shotWorth): closed down from distance, or two of theirs in
+			// the way of it, and he more often passes it on (below) instead.
+			const worth = dg < 170 * range ? 1 : shotWorth(p, goal.x, dg);
+			const longShot = ((dg < 400 * range && (crowded || edge(p.team) > 0.5) && Math.random() < 0.18 + 0.1 * edge(p.team)) || (dg < 330 * range && !crowded && Math.random() < 0.08)) && Math.random() < worth;   // on top, they fancy one from range; given room on the edge of the area, anyone might
 			// One on one with the keeper off his line: sometimes dink it over him.
 			const keeper = players.find(q => q.team !== p.team && q.role === "gk");
 			if (keeper && dg < 330 * range && dg > 110 * range && rel(keeper.team, keeper.x) > 55 * GH && dist(keeper, p) < dg * 0.75 && Math.random() < 0.3) { chipShot(p); return null; }
-			if (dg < 170 * range || (dg < 270 * range && Math.random() < (crowded ? 0.2 : 0.4)) || longShot) {
+			if (dg < 170 * range || (dg < 270 * range && Math.random() < (crowded ? 0.2 : 0.4) * worth) || longShot) {
 				// Before he shoots he looks up: from a hopeless angle, or with a mate clearly better placed (free,
 				// nearer, a much wider view of the goal, a clean ball to him), he gives it to him instead. From a
 				// hopeless angle with no one on, he does not shoot at all; he plays on (a through ball, a lay-off, or carries it in).
@@ -754,3 +780,5 @@
 		toast("Over eight seconds: corner", "#f2b52e");
 		awardCorner(att, leftEnd, k.y < FH / 2);
 	}
+	// Test hooks: the counter-press clock and how a shot from out there is weighed.
+	queueMicrotask(() => { if (window.__ff) { Object.assign(window.__ff, { wonAt, counterPress, shotWorth, shotBlockers }); } });

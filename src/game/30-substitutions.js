@@ -1169,6 +1169,7 @@
 		// A change of possession is a new situation, so drop any manual-switch hold.
 		if (p.team !== possTeam) {
 			manualLock = 0;
+			if (possTeam >= 0 && p.role !== "gk") { wonAt[p.team] = frame; }
 			if (p.team === 1) { possLostAt = frame; switchCd = 0; autoHold = 0; turnoverPending = true; steerSwitchDone = false; }
 			possTeam = p.team;
 		}

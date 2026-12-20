@@ -14,9 +14,9 @@ SUITES.push("matchrecord");   // the match record on the Club tab (18v)
 SUITES.push("matchlen");   // the match length setting
 SUITES.push("celebcam");   // the goal celebration camera sees faces, not backs (27, 43)
 SUITES.push("captions");   // the commentary line and the momentum word are big enough to read (styles.css)
-SUITES.push("switchdir");
-SUITES.push("switchmove");   // switching, part three: the new man runs on, the old one eases back to his job (27)   // switching, part two: S with a direction, quieter assisted switching, earlier handover, the flash (22)
 SUITES.push("switchdir");   // switching, part two: S with a direction, quieter assisted switching, earlier handover, the flash (22)
+SUITES.push("switchmove");   // switching, part three: the new man runs on, the old one eases back to his job (27)
+SUITES.push("aiplay");   // how the computer plays: shot choice, the counter-press, marking at crosses (25, 26, 30a)
 SUITES.push("playux");   // twelve player-experience fixes from the live audit: confirm buttons, set-piece presses, hints, cameras, marks (22, 37, 43, 45, 49)
 const JOBS = Math.max(1, Number(process.env.FF_JOBS || 4));
 // One Chrome and one static HTTP server for every suite (each suite still gets fresh browser contexts).
