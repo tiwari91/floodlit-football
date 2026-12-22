@@ -2244,7 +2244,7 @@
 					// Light thrown back off the bright grass and the stands onto the side no lamp faces: without it the front of a
 					// white shirt turned away from the lamps was a dark blue-green patch with an edge to it.
 					float dLit = dot(reflectedLight.directDiffuse, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.02);
-					reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.06, 1.0, 0.9) * exp(-3.0 * dLit) * mix(0.12, 0.31, ffNight) * mix(0.3, 1.0, bAO) * mix(0.45, 1.0, clamp(fShirt + fSock, 0.0, 1.0));
+					reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.06, 1.0, 0.9) * exp(-3.0 * dLit) * mix(0.12, 0.31, ffNight) * mix(0.3, 1.0, bAO) * fCloth * mix(0.45, 1.0, clamp(fShirt + fSock, 0.0, 1.0));   // cloth only: on the skin it showed a ring where the neck's own piece meets the body
 					reflectedLight.directDiffuse *= 1.0 - 0.24 * clamp(fShirt + fSock, 0.0, 1.0) * smoothstep(0.45, 0.9, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));   // white cloth held short of pure white, or its folds are lost
 					reflectedLight.directSpecular *= bAO * mix(1.0, 0.45, fCloth);
 					#if NUM_DIR_LIGHTS > 0
