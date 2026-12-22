@@ -68,21 +68,28 @@
 			const x = cx + sgn * 16;
 			// The eye, life-size rather than a cartoon's: a narrow almond of off-white mostly covered by the
 			// upper lid, a small iris and pupil half under it, a soft lid shadow, a faint lower lid, and a crisp catchlight.
-			const eh = (open ? 4.5 : eff ? 2.5 : sad ? 2.8 : 3.7) * (narrow ? 0.82 : 1), ew = 7.3;
+			// (smaller and calmer than they were: at 7.3 by 3.7, with a hard black rim, they read as a doll's wide-open eyes)
+			const eh = (open ? 3.6 : eff ? 2.0 : sad ? 2.3 : 2.9) * (narrow ? 0.84 : 1), ew = 6.5;
 			g.save(); g.beginPath(); g.ellipse(x, ey, ew, eh, 0, 0, Math.PI * 2); g.clip();
-			g.fillStyle = "#cec4b7"; g.fillRect(x - ew, ey - eh, ew * 2, eh * 2);
+			g.fillStyle = "#b9ab9c"; g.fillRect(x - ew, ey - eh, ew * 2, eh * 2);   // (the white is never white: in the shade of the lids)
 			g.fillStyle = "rgba(120, 68, 56, 0.22)"; g.beginPath(); g.arc(x - sgn * (ew - 1.1), ey + 0.3, 2.0, 0, Math.PI * 2); g.fill();   // inner corner warmth
 			const irisCol = v % 4 === 1 ? "#3a5c7a" : v % 4 === 2 ? "#4a6340" : v % 4 === 3 ? "#5a3d24" : "#382112";
 			const irisInner = v % 4 === 1 ? "#5a82a4" : v % 4 === 2 ? "#688558" : v % 4 === 3 ? "#7b5636" : "#54341e";
-			g.fillStyle = irisCol; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.35, 3.5, 0, Math.PI * 2); g.fill();
-			g.fillStyle = irisInner; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.55, 2.2, 0, Math.PI * 2); g.fill();
-			g.strokeStyle = "rgba(12, 7, 5, 0.65)"; g.lineWidth = 0.85; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.35, 3.35, 0, Math.PI * 2); g.stroke();   // dark limbal ring
-			g.fillStyle = "#0b0503"; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.35, 1.45, 0, Math.PI * 2); g.fill();
-			g.fillStyle = "rgba(28, 12, 5, 0.44)"; g.fillRect(x - ew, ey - eh, ew * 2, eh * 0.72);   // upper lid shadow
+			g.fillStyle = irisCol; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.6, 3.0, 0, Math.PI * 2); g.fill();
+			g.fillStyle = irisInner; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.8, 1.8, 0, Math.PI * 2); g.fill();
+			g.strokeStyle = "rgba(12, 7, 5, 0.5)"; g.lineWidth = 0.7; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.6, 2.9, 0, Math.PI * 2); g.stroke();   // dark limbal ring
+			g.fillStyle = "#0b0503"; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.6, 1.2, 0, Math.PI * 2); g.fill();
+			// the upper lid comes down over the top of the iris (a calm eye is never round), and shades what is under it
+			g.fillStyle = "rgba(28, 12, 5, 0.5)"; g.fillRect(x - ew, ey - eh, ew * 2, eh * 0.85);
 			g.restore();
-			g.fillStyle = "rgba(255, 252, 246, 0.82)"; g.beginPath(); g.arc(x - 1.1 + sgn * 0.4, ey - 0.55, 0.8, 0, Math.PI * 2); g.fill();
-			g.strokeStyle = "rgba(24, 13, 8, 0.94)"; g.lineWidth = 2.2; g.beginPath(); g.ellipse(x, ey, ew, eh, 0, Math.PI * 1.04, Math.PI * 1.96); g.stroke();
-			g.strokeStyle = "rgba(56, 28, 16, 0.28)"; g.lineWidth = 1.45; g.beginPath(); g.ellipse(x, ey - 1.5, ew + 1.1, eh + 2.6, 0, Math.PI * 1.12, Math.PI * 1.88); g.stroke();   // upper lid crease
+			g.fillStyle = "rgba(255, 250, 242, 0.55)"; g.beginPath(); g.arc(x - 0.9 + sgn * 0.4, ey - 0.1, 0.6, 0, Math.PI * 2); g.fill();
+			// the lid's edge: lashes darkest at the outer corner, thin at the inner one (a full dark rim read as a cartoon's eye)
+			g.strokeStyle = "rgba(24, 13, 8, 0.78)"; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, ey, ew, eh, 0, sgn > 0 ? Math.PI * 1.1 : Math.PI * 1.04, sgn > 0 ? Math.PI * 1.96 : Math.PI * 1.9); g.stroke();
+			g.strokeStyle = "rgba(24, 13, 8, 0.5)"; g.lineWidth = 1.1; g.beginPath(); g.moveTo(x + sgn * ew * 0.6, ey - eh * 0.75); g.quadraticCurveTo(x + sgn * ew, ey - eh * 0.3, x + sgn * (ew + 1.4), ey + 0.2); g.stroke();   // the outer corner's lashes
+			// the lid itself: a fold of skin above the eye, lit on top, with its crease shaded
+			g.fillStyle = "rgba(255, 236, 220, 0.1)"; g.beginPath(); g.ellipse(x, ey - eh - 1.4, ew + 0.4, 1.6, 0, 0, Math.PI * 2); g.fill();
+			g.strokeStyle = "rgba(56, 28, 16, 0.32)"; g.lineWidth = 1.3; g.beginPath(); g.ellipse(x, ey - 1.2, ew + 1.2, eh + 2.6, 0, Math.PI * 1.12, Math.PI * 1.88); g.stroke();   // upper lid crease
+			g.fillStyle = "rgba(60, 30, 20, 0.07)"; g.beginPath(); g.ellipse(x, ey + eh + 2.6, ew * 0.85, 2.0, 0, 0, Math.PI * 2); g.fill();   // the soft bag under the eye
 			g.strokeStyle = "rgba(44, 22, 12, 0.26)"; g.lineWidth = 1.05; g.beginPath(); g.ellipse(x, ey + 0.4, ew, eh + 0.4, 0, Math.PI * 0.18, Math.PI * 0.82); g.stroke();   // lower lid contour
 			// the brow: flat, arched, heavy or angled; raised when celebrating
 			const by = open ? -4 : eff ? 1.5 : 0, bi = eff ? 3.4 : sad ? -5.5 : 0, bo = sad ? 1.5 : 0;   // the whole brow, its inner end, its outer end
@@ -156,7 +163,7 @@
 					// in a cool grey-brown. As an even brown wash the lower face read close up as a dirty patch.
 					const stub = stubble && !(fh === "mstub" && a > A * 1.01);
 					a *= stub ? (n > 0.9 ? 1.25 : 0.32) : n;
-					const fhTone = stub ? [ 44, 38, 36 ] : v % 3 === 1 ? [ 46, 28, 16 ] : v % 3 === 2 ? [ 20, 15, 12 ] : [ 28, 17, 11 ];
+					const fhTone = stub ? [ 40, 39, 38 ] : [ 30, 29, 28 ];   // a neutral grey: the head's shader turns it to his own hair colour
 					const o = (qy * bc.width + qx) * 4; im.data[o] = fhTone[0]; im.data[o + 1] = fhTone[1]; im.data[o + 2] = fhTone[2]; im.data[o + 3] = Math.round(255 * a);
 				}
 			}
@@ -164,10 +171,18 @@
 		}
 		// the mouth
 		if (open) {
-			g.fillStyle = "#3a0e0c"; g.beginPath(); g.ellipse(cx, ey + 31, 11.5, 8, 0, 0, Math.PI * 2); g.fill();
-			g.fillStyle = "#f2ece2"; g.fillRect(cx - 8, ey + 24, 16, 3);
-			g.fillStyle = "#b8524a"; g.beginPath(); g.ellipse(cx, ey + 36, 7, 2.4, 0, 0, Math.PI * 2); g.fill();
-			g.strokeStyle = "rgba(120, 40, 34, 0.9)"; g.lineWidth = 2; g.beginPath(); g.ellipse(cx, ey + 31, 11.5, 8, 0, 0, Math.PI * 2); g.stroke();
+			// A shout, not a round "O": wider than tall and squarer at the corners, dark inside, the upper teeth under
+			// the lip, the tongue low and dull, the lips a skin-dark rim (a red ring round a red tongue read as a doll's).
+			const mouthPath = () => { g.beginPath(); g.moveTo(cx - 13, ey + 29); g.quadraticCurveTo(cx - 12, ey + 23.6, cx, ey + 23.4); g.quadraticCurveTo(cx + 12, ey + 23.6, cx + 13, ey + 29); g.quadraticCurveTo(cx + 10, ey + 38.5, cx, ey + 38.8); g.quadraticCurveTo(cx - 10, ey + 38.5, cx - 13, ey + 29); g.closePath(); };
+			mouthPath(); g.fillStyle = "#1e0907"; g.fill();
+			g.save(); mouthPath(); g.clip();
+			g.fillStyle = "#d9d0c2"; g.fillRect(cx - 9.5, ey + 23, 19, 3.6);   // the upper teeth
+			g.fillStyle = "rgba(255, 255, 255, 0.12)"; g.fillRect(cx - 3, ey + 23, 6, 3.2);
+			g.fillStyle = "rgba(120, 46, 40, 0.75)"; g.beginPath(); g.ellipse(cx, ey + 38.5, 8, 3.6, 0, 0, Math.PI * 2); g.fill();   // the tongue, low in the mouth
+			g.restore();
+			g.strokeStyle = "rgba(92, 40, 30, 0.6)"; g.lineWidth = 1.8; mouthPath(); g.stroke();
+			g.fillStyle = "rgba(255, 230, 215, 0.1)"; g.beginPath(); g.ellipse(cx, ey + 41, 7, 1.2, 0, 0, Math.PI * 2); g.fill();   // light on the lower lip
+			g.strokeStyle = "rgba(60, 26, 18, 0.22)"; g.lineWidth = 1.6; for (const sgn of [ -1, 1 ]) { g.beginPath(); g.moveTo(cx + sgn * 14, ey + 26); g.quadraticCurveTo(cx + sgn * 16.5, ey + 32, cx + sgn * 14.5, ey + 38); g.stroke(); }   // the cheeks bunched at the corners
 		} else if (eff) {
 			// teeth gritted: the lips pulled back off a band of teeth, wide and flat
 			g.fillStyle = "#3a0e0c"; g.beginPath(); g.ellipse(cx, ey + 29.5, 13.5, 4.2, 0, 0, Math.PI * 2); g.fill();
@@ -301,13 +316,13 @@
 	const HEAD_C3 = [ 0.2, 2.25, 0 ];      // its centre on the head joint
 	const HEAD_BUMPS3 = [
 		// [ y, z, ry, rz, amount, front-only ]: a gaussian along the surface, centred on direction (y, z)
-		[ 0.36, 0.3, 0.12, 0.3, 0.14, 1 ], [ 0.36, -0.3, 0.12, 0.3, 0.14, 1 ],      // the brow ridge
-		[ 0.12, 0.37, 0.12, 0.15, -0.2, 1 ], [ 0.12, -0.37, 0.12, 0.15, -0.2, 1 ],   // eye sockets
-		[ -0.04, 0.62, 0.2, 0.2, 0.1, 1 ], [ -0.04, -0.62, 0.2, 0.2, 0.1, 1 ],     // cheekbones, high and rounded (a sharp ledge under them went black in close-up)
+		[ 0.36, 0.3, 0.12, 0.3, 0.18, 1 ], [ 0.36, -0.3, 0.12, 0.3, 0.18, 1 ],      // the brow ridge
+		[ 0.12, 0.37, 0.12, 0.15, -0.24, 1 ], [ 0.12, -0.37, 0.12, 0.15, -0.24, 1 ],   // eye sockets
+		[ -0.04, 0.62, 0.2, 0.2, 0.13, 1 ], [ -0.04, -0.62, 0.2, 0.2, 0.13, 1 ],     // cheekbones, high and rounded (a sharp ledge under them went black in close-up)
 		[ -0.3, 0.55, 0.14, 0.16, -0.05, 1 ], [ -0.3, -0.55, 0.14, 0.16, -0.05, 1 ], // hollows under them, an athlete's lean face (shallow: deeper, the light turned them into dark blotches on the cheek)
 		[ -0.55, 0, 0.18, 0.28, 0.1, 1 ],                                           // the muzzle and lips
 		[ -0.84, 0, 0.14, 0.4, 0.2, 1 ],                                            // the chin, broad and square rather than pointed
-		[ -0.55, 0.8, 0.2, 0.18, 0.12, 0 ], [ -0.55, -0.8, 0.2, 0.18, 0.12, 0 ],    // the angle of the jaw, a defined jawline
+		[ -0.55, 0.8, 0.2, 0.18, 0.15, 0 ], [ -0.55, -0.8, 0.2, 0.18, 0.15, 0 ],    // the angle of the jaw, a defined jawline
 		[ 0.6, 0.0, 0.25, 0.5, 0.05, 1 ],                                           // the forehead, rounded
 		[ 0.42, 0.8, 0.16, 0.14, -0.06, 1 ], [ 0.42, -0.8, 0.16, 0.14, -0.06, 1 ]   // temples
 	];
@@ -414,10 +429,10 @@
 	// short: as it is, a quiff, swept to the side, a receding line; crop: a flat top, a high fade; curly: tighter, a
 	// curly top over faded sides; long: fuller; buzz: receding; afro: smaller or bigger.
 	const HAIR_CUTS3 = {
-		short: [ null, [ 0.26, 0.1, 0.4, 0, 0 ], [ 0.22, 0.1, 0.24, -1, 0 ], [ 0.17, 0.11, 0.06, 0, 0.09 ] ],
-		crop: [ null, [ 0.5, 0.05, 0.46, 0, 0 ], [ 0.4, 0.02, 0.36, 0, 0 ] ],
-		curly: [ null, [ 0.3, 0.16, 0.22, 1, 0 ], [ 0.48, 0.05, 0.34, 1, 0 ] ],
-		long: [ null, [ 0.32, 0.3, 0.16, -0.8, 0 ] ],
+		short: [ null, [ 0.26, 0.1, 0.4, 0, 0 ], [ 0.22, 0.1, 0.24, -1, 0 ], [ 0.17, 0.11, 0.06, 0, 0.09 ], [ 0.34, 0.03, 0.36, 0.45, 0 ] ],   // (last: a textured top over a skin fade)
+		crop: [ null, [ 0.5, 0.05, 0.46, 0, 0 ], [ 0.4, 0.02, 0.36, 0, 0 ], [ 0.3, 0.04, 0.12, 0.35, 0.05 ] ],   // (last: short and tousled, the line set back)
+		curly: [ null, [ 0.3, 0.16, 0.22, 1, 0 ], [ 0.48, 0.05, 0.34, 1, 0 ], [ 0.62, 0.03, 0.46, 1, 0 ] ],   // (last: a high top, the sides faded)
+		long: [ null, [ 0.32, 0.3, 0.16, -0.8, 0 ], [ 0.36, 0.34, 0.3, 0.4, 0 ] ],   // (last: long and wavy)
 		buzz: [ null, [ 0.05, 0.04, 0.02, 0, 0.1 ] ],
 		afro: [ null, [ 0.8, 0.62, 0.58, 1, -0.03 ], [ 1.08, 0.86, 0.78, 1, -0.05 ] ]
 	};
@@ -874,7 +889,11 @@
 				// The brows in his own hair colour (a shade darker): the atlas paints them in one dark ink for every face. Only
 				// dark marks in the band of the cell where the brows are (above the lids), so the eyes keep their lines.
 				{ float bT = 1.0 - vCellV, bBand = smoothstep(0.17, 0.22, bT) * (1.0 - smoothstep(0.405, 0.43, bT)), bInk = 1.0 - smoothstep(0.1, 0.3, dot(fx.rgb, vec3(0.3, 0.59, 0.11)));
-				diffuseColor.rgb = mix(diffuseColor.rgb, mix(vBrow * 0.62, fx.rgb, 0.3) * (0.75 + 2.5 * dot(fx.rgb, vec3(0.3, 0.59, 0.11))), bBand * bInk * clamp(fx.a * 1.4, 0.0, 1.0) * 0.8); }   // (the ink's own light and dark kept, so the hairs still show)`);   // anything lighter than the skin (the whites of the eyes, teeth) goes first, before it reads as a pale dot; the dark marks grow bolder with distance
+				diffuseColor.rgb = mix(diffuseColor.rgb, mix(vBrow * 0.62, fx.rgb, 0.3) * (0.75 + 2.5 * dot(fx.rgb, vec3(0.3, 0.59, 0.11))), bBand * bInk * clamp(fx.a * 1.4, 0.0, 1.0) * 0.8);
+				// The beard and the stubble too, painted in a neutral grey below the nose (the lips and the mouth are red, so
+				// they keep theirs; measured against its own brightness, as the dark reds are nearly grey in linear light): a fair man's beard is fair, a dark man's dark, a little darker than the hair on his head.
+				float bMx = max(fx.r, max(fx.g, fx.b)), bGrey = 1.0 - smoothstep(0.2, 0.4, (bMx - min(fx.r, min(fx.g, fx.b))) / (bMx + 0.003)), bLow = smoothstep(0.5, 0.56, bT);
+				diffuseColor.rgb = mix(diffuseColor.rgb, vBrow * mix(0.55, 0.8, dot(vBrow, vec3(0.3, 0.59, 0.11))), bLow * bGrey * bInk * min(1.0, fx.a * 1.15) * 0.6); }   // (the ink's own light and dark kept, so the hairs still show)`);   // anything lighter than the skin (the whites of the eyes, teeth) goes first, before it reads as a pale dot; the dark marks grow bolder with distance
 			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3)); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffFace = FF_SHADE3.ffFace;
 		};
 		headMat.customProgramCacheKey = () => "ff-face4";
@@ -906,12 +925,13 @@
 					float body = smoothstep(0.0, 0.22, vCov);
 					float th = mix(aHairA.y, aHairA.x, smoothstep(0.05, 0.75, d.y));
 					th = mix(th, aHairA.z, smoothstep(0.25, 0.75, d.x) * smoothstep(0.25, 0.6, d.y));
-					th += max(aHairA.w, 0.0) * 0.1 * sin(d.x * 23.0) * sin(d.y * 21.0) * sin(d.z * 25.0);
+					th += max(aHairA.w, 0.0) * (0.1 * sin(d.x * 23.0) * sin(d.y * 21.0) * sin(d.z * 25.0) + 0.05 * sin(d.x * 41.0 + 1.3) * sin(d.y * 37.0) * sin(d.z * 43.0 + 0.7));   // (two sizes of curl: one alone read as a quilted cap)
 					if (aHairA.w < 0.0) {   // swept to one side (hairCut3): more hair over that side of the brow, less over the other
 						float right = step(aHairA.w, -1.5), amt = mix(-aHairA.w, -aHairA.w - 2.0, right);
 						th += amt * (0.14 * (2.0 * right - 1.0) * d.z - 0.03) * smoothstep(0.1, 0.65, d.x) * smoothstep(0.15, 0.6, d.y);
 					}
-					th *= 0.72 + 0.56 * tuft;
+					th *= 0.62 + 0.76 * tuft;
+					th += 0.035 * sin(hA * 29.0 + d.y * 19.0) * sin(hA * 17.0 - d.y * 23.0) * smoothstep(0.08, 0.3, th);   // small locks breaking up the outline (not on a fade's skin-short sides)
 					transformed += objectNormal * (0.03 + (0.05 * step(aHairA.x, -0.5) + max(th, 0.0)) * body);   // (a shaved scalp: just clear of the skull)
 					transformed.z *= mix(1.0, aJaw, pow(clamp((2.25 - transformed.y) / 2.4, 0.0, 1.0), 2.0));
 					vHd = d; vSkin = aSkin; vShave = step(aHairA.x, -0.5); vFadeSide = smoothstep(0.16, 0.05, aHairA.y) * step(-0.5, aHairA.x);`);
@@ -922,7 +942,7 @@
 					if (vCov < 0.0) { discard; }
 					diffuseColor.rgb *= 0.84 + 0.16 * ffHash(vHd * vec3(70.0, 90.0, 70.0));
 					diffuseColor.rgb *= 0.86 + 0.14 * smoothstep(0.0, 0.12, vCov);   // thinner, darker at the line
-					diffuseColor.rgb *= 0.78 + 0.3 * vTuft;   // the partings between the clumps in shadow, the tops of them catching the light
+					diffuseColor.rgb *= 0.7 + 0.42 * vTuft;   // the partings between the clumps in shadow, the tops of them catching the light
 					// Combed strands running from the crown down to the hairline (round the head, so the lines meet
 					// in a whorl at the top), a few looser clumps, and a lighter crown where the light catches it.
 					// Whole-number frequencies keep the lines unbroken across the back; they fade out with distance
@@ -937,9 +957,9 @@
 					// The hairline is not a cut edge: the hair thins out over its last few millimetres, the skin showing
 					// through it more and more (a fine grain, hair by hair), until at the line itself it is all skin.
 					// Short/crop styles also get a natural tapered fade above the ears and nape.
-					{ float hDen = smoothstep(0.0, 0.1, vCov), hGr = ffHash(vHd * 260.0) * 0.6 + ffHash(vHd * 97.0) * 0.4; vec3 hCol = diffuseColor.rgb;
+					{ float hDen = smoothstep(0.0, 0.2, vCov), hGr = ffHash(vHd * 260.0) * 0.6 + ffHash(vHd * 97.0) * 0.4; vec3 hCol = diffuseColor.rgb;   // (thinning over twice the band it did: the line read as a cap's edge)
 					float hSideFade = vFadeSide * (1.0 - smoothstep(0.08, 0.42, vHd.y)) * smoothstep(0.35, 0.85, abs(vHd.z) + max(-vHd.x, 0.0) * 0.5);
-					float hMix = smoothstep(0.0, 1.0, hDen * 1.25 + (hGr - 0.6) * 0.6 * (1.0 - hDen)) * (1.0 - 0.42 * hSideFade);
+					float hMix = smoothstep(0.0, 1.0, hDen * 1.25 + (hGr - 0.55) * 0.9 * (1.0 - hDen)) * (1.0 - 0.55 * hSideFade);
 					diffuseColor.rgb = mix(vSkin, hCol, hMix);
 					// a shaved head: skin, with the grey shadow of the hair under it, fading out over a wide band at the line
 					if (vShave > 0.5) { diffuseColor.rgb = mix(vSkin, mix(vSkin, vec3(dot(vSkin, vec3(0.3, 0.59, 0.11))), 0.65) * 0.36, 0.6 * smoothstep(0.02, 0.4, vCov) * (0.8 + 0.2 * hGr)); } }`);
@@ -2698,11 +2718,11 @@
 		if (!HM3) { HM3 = [ new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4() ]; }
 		// His head's own proportions (longer or rounder, a broader or narrower jaw), fixed by his look.
 		const L3 = look3(lk);
-		if (!L3.shape) { const h = hashStr(`${lk.skin}|${lk.hair}|${lk.style}|${lk.face}|${lk.name || ""}`), u = k => ((h >>> (k * 6)) % 41) / 40; L3.shape = [ 0.95 + 0.09 * u(0), 0.97 + 0.06 * u(1), 0.95 + 0.08 * u(2), 0.9 + 0.17 * u(3) ]; const h2 = hashStr(`${h}nose`), v = k => ((h2 >>> (k * 6)) % 41) / 40; L3.shape.push(-0.03 + 0.08 * v(0), 0.86 + 0.32 * v(1), 0.93 + 0.16 * v(2), 0.84 + 0.4 * v(3)); }   // and his hairline (higher or lower), his nose (how far it stands out, how long, how broad)
+		if (!L3.shape) { const h = hashStr(`${lk.skin}|${lk.hair}|${lk.style}|${lk.face}|${lk.name || ""}`), u = k => ((h >>> (k * 6)) % 41) / 40; L3.shape = [ 0.93 + 0.13 * u(0), 0.95 + 0.1 * u(1), 0.93 + 0.12 * u(2), 0.86 + 0.24 * u(3) ]; const h2 = hashStr(`${h}nose`), v = k => ((h2 >>> (k * 6)) % 41) / 40; L3.shape.push(-0.03 + 0.08 * v(0), 0.86 + 0.32 * v(1), 0.93 + 0.16 * v(2), 0.84 + 0.4 * v(3)); }   // and his hairline (higher or lower), his nose (how far it stands out, how long, how broad)
 		const HS = HM3[2].makeTranslation(HEAD_C3[0], HEAD_C3[1], 0).multiply(HM3[0].makeScale(L3.shape[0], L3.shape[1], L3.shape[2])).multiply(HM3[1].makeTranslation(-HEAD_C3[0], -HEAD_C3[1], 0));
 		const hairStyle = rig.shirtHead ? "afro" : HAIR_STYLES3[lk.style] ? lk.style : "short";
 		// His own shade of skin within his tone (a little warmer or cooler, lighter or darker), fixed by his look.
-		if (!L3.skin3) { const h = hashStr(`${lk.skin}|${lk.face}|${lk.hair}|${lk.name || ""}skin`), u = k => ((h >>> (k * 7)) % 101) / 100 - 0.5; L3.skin3 = "#" + new THREE.Color(lk.skin).offsetHSL(u(0) * 0.03, u(1) * 0.12, u(2) * 0.07).getHexString(); }
+		if (!L3.skin3) { const h = hashStr(`${lk.skin}|${lk.face}|${lk.hair}|${lk.name || ""}skin`), u = k => ((h >>> (k * 7)) % 101) / 100 - 0.5; const c = new THREE.Color(lk.skin), lt = c.getHSL({}).l; L3.skin3 = "#" + c.offsetHSL(u(0) * 0.04 - 0.004, u(1) * 0.14 - 0.09 * clamp((lt - 0.3) / 0.3, 0, 1), u(2) * 0.07).getHexString(); }   // (the lighter tones less saturated on the whole: they read orange under the lights; the darkest as they were)
 		const skin = skinLit3D(L3.skin3, FF_SHADE3.ffNight.value > 0.5);
 		const body = rig.body || null;
 		if (body) {
