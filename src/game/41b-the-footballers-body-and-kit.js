@@ -152,33 +152,33 @@
 		sh.uniforms.ffNight = FF_SHADE3.ffNight; sh.uniforms.ffOn = FF_SHADE3.ffOn; Object.assign(sh.uniforms, BODY_TEX3);
 		sh.vertexShader = sh.vertexShader
 			.replace("#include <common>", `#include <common>
-				attribute float aAO; attribute float aReg; attribute float aPuff; attribute vec3 aSkinC; attribute vec4 aKit; attribute vec2 aCut;
+				attribute float aAO; attribute float aReg; attribute float aPuff; attribute vec3 aBp; attribute vec3 aSkinC; attribute vec4 aKit; attribute vec2 aCut;
 				varying vec3 vSkinC; varying float vAO; varying vec3 vBp; varying vec3 vBn; varying float vWy; varying vec2 vFuv; varying vec2 vCut;
 				flat varying float vReg; flat varying mat4 vK1; flat varying mat4 vK2;`)
 			.replace("#include <begin_vertex>", `#include <begin_vertex>
-				vSkinC = aSkinC; vAO = aAO; vReg = aReg; vBp = position; vBn = normal; vFuv = uv; vCut = aCut;
+				vSkinC = aSkinC; vAO = aAO; vReg = aReg; vBp = aBp; vBn = normal; vFuv = uv; vCut = aCut;
 				transformed += normal * aPuff;
 				vK1 = mat4(0.0); vK2 = mat4(0.0);
 				#ifdef USE_SKINNING
 				{
 					vK1 = getBoneMatrix(${KIT_BONE3.toFixed(1)}); vK2 = getBoneMatrix(${KIT_BONE3B.toFixed(1)});
 					bool kSleeve = vK1[2].z < 0.5, kOver = abs(vK1[2].w - 1.0) < 0.5;
-					float kSide = step(0.0, position.z), kLift = mix(vK2[2].x, vK2[2].y, kSide);
+					float kSide = step(0.0, aBp.z), kLift = mix(vK2[2].x, vK2[2].y, kSide);
 					// the shin pad, his build, and the shirt standing off him at the hem
 					transformed += normal * (aKit.x * 0.2 + aKit.z * (aReg < 0.5 || aReg > 2.5 ? 0.17 : 0.26) * vK1[2].x + aKit.w * 0.06);
 					// a long sleeve: the arm below fills out to the cloth, and the short sleeve's end closes on it, so it runs on to the wrist;
 					// the shirt over his head: what is left is drawn in to him
-					if (vK1[2].z < 0.9 && aReg > 4.5 && aReg < 5.5) { float sz = abs(position.z); transformed += normal * mix(0.34, 0.2, smoothstep(7.9, 9.6, sz)) * smoothstep(6.9, 7.4, sz) * (1.0 - smoothstep(12.6, 14.2, sz)); vAO = mix(1.0, vAO, smoothstep(8.0, 9.6, sz)); }
+					if (vK1[2].z < 0.9 && aReg > 4.5 && aReg < 5.5) { float sz = abs(aBp.z); transformed += normal * mix(0.34, 0.2, smoothstep(7.9, 9.6, sz)) * smoothstep(6.9, 7.4, sz) * (1.0 - smoothstep(12.6, 14.2, sz)); vAO = mix(1.0, vAO, smoothstep(8.0, 9.6, sz)); }
 					if (aReg > 0.5 && aReg < 1.5) {
 						if (kOver && aCut.x > 0.05) { transformed -= normal * aCut.y; }
-						if ((kSleeve || kOver) && position.y > 21.0) { transformed.xy = mix(transformed.xy, vec2(0.0, 24.35), 0.24 * smoothstep(5.2, 7.4, abs(position.z))); }
+						if ((kSleeve || kOver) && aBp.y > 21.0) { transformed.xy = mix(transformed.xy, vec2(0.0, ${(24.35 + TOP_UP3).toFixed(2)}), 0.24 * smoothstep(5.2, 7.4, abs(aBp.z))); }
 					}
 					// trousers: the shorts' legs close on the thigh
-					if (vK2[3].y > 0.5 && aReg > 1.5 && aReg < 2.5) { transformed.xz = mix(transformed.xz, vec2(0.02, position.z < 0.0 ? -1.98 : 1.98), 0.3 * (1.0 - smoothstep(9.6, 12.4, position.y))); }
-					if (vK2[3].y > 0.5 && (aReg < 0.5 || (aReg > 2.5 && aReg < 3.5))) { transformed += normal * (0.24 + 0.24 * (1.0 - smoothstep(1.0, 7.0, position.y)) + 0.1 * smoothstep(8.6, 9.4, position.y) * (1.0 - smoothstep(9.8, 10.6, position.y))); vAO = max(vAO, 0.8 * smoothstep(8.0, 9.5, position.y)); }
+					if (vK2[3].y > 0.5 && aReg > 1.5 && aReg < 2.5) { transformed.xz = mix(transformed.xz, vec2(0.02, aBp.z < 0.0 ? -1.98 : 1.98), 0.3 * (1.0 - smoothstep(9.6, 12.4, aBp.y))); }
+					if (vK2[3].y > 0.5 && (aReg < 0.5 || (aReg > 2.5 && aReg < 3.5))) { transformed += normal * (0.24 + 0.24 * (1.0 - smoothstep(1.0, 7.0, aBp.y)) + 0.1 * smoothstep(8.6, 9.4, aBp.y) * (1.0 - smoothstep(9.8, 10.6, aBp.y))); vAO = max(vAO, 0.8 * smoothstep(8.0, 9.5, position.y)); }
 					// the hem: up with a raised arm, on that side; and swinging (the side it swings toward goes the whole way, the
 					// other, pressed to him, a quarter)
-					transformed.y += aKit.w * (0.75 * kLift * kLift * (0.35 + 0.65 * smoothstep(0.0, 3.0, abs(position.z))));
+					transformed.y += aKit.w * (0.75 * kLift * kLift * (0.35 + 0.65 * smoothstep(0.0, 3.0, abs(aBp.z))));
 					vec3 hs = vK1[3].xyz * aKit.w; float hl = length(hs);
 					if (hl > 1e-4) { transformed += hs * mix(0.25, 1.0, clamp(dot(normal, hs / hl) * 1.5 + 0.5, 0.0, 1.0)); }
 				}
@@ -360,11 +360,12 @@
 	// facing describes (Phong tessellation), so shoulders, calves and folds are round where the coarse mesh has corners.
 	// Its skin weights, region, shade and place on the cloth come from the two ends.
 	function tessBody3D (B, ao) {
-		const { nv, pos: P, nor: N, uv, cut, jo, we, reg, idx } = B, E = new Map(), A = 0.7;
+		const { nv, pos: P, pos0: P0, nor: N, uv, cut, jo, we, reg, idx } = B, E = new Map(), A = 0.7;
 		let n = nv;
 		for (let t = 0; t < idx.length; t += 3) { for (let e = 0; e < 3; e++) { const a = idx[t + e], b = idx[t + (e + 1) % 3], k = a < b ? a * 65536 + b : b * 65536 + a; if (!E.has(k)) { E.set(k, n++); } } }
 		const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uvH = new Float32Array(n * 2), cutH = new Float32Array(n * 2), ji = new Uint16Array(n * 4), jw = new Float32Array(n * 4), rg = new Uint8Array(n), aoH = new Float32Array(n);
-		pos.set(P); nor.set(N); uvH.set(uv); cutH.set(cut); rg.set(reg); if (ao) { aoH.set(ao); } else { aoH.fill(1); }
+		const pos0 = new Float32Array(n * 3);
+		pos.set(P); pos0.set(P0); nor.set(N); uvH.set(uv); cutH.set(cut); rg.set(reg); if (ao) { aoH.set(ao); } else { aoH.fill(1); }
 		for (let v = 0; v < nv * 4; v++) { ji[v] = jo[v]; jw[v] = we[v] / 255; }
 		const wj = new Map(), nrm = (D, m, S, a, b) => { const x = S[a * 3] + S[b * 3], y = S[a * 3 + 1] + S[b * 3 + 1], z = S[a * 3 + 2] + S[b * 3 + 2], l = Math.hypot(x, y, z) || 1; D[m * 3] = x / l; D[m * 3 + 1] = y / l; D[m * 3 + 2] = z / l; };
 		for (const [ k, m ] of E) {
@@ -372,6 +373,7 @@
 			const x = (P[a * 3] + P[b * 3]) / 2, y = (P[a * 3 + 1] + P[b * 3 + 1]) / 2, z = (P[a * 3 + 2] + P[b * 3 + 2]) / 2; let dx = 0, dy = 0, dz = 0;
 			if (cut[a * 2] > -0.5 && cut[b * 2] > -0.5) { for (const q of [ a, b ]) { const d = (x - P[q * 3]) * N[q * 3] + (y - P[q * 3 + 1]) * N[q * 3 + 1] + (z - P[q * 3 + 2]) * N[q * 3 + 2]; dx -= d * N[q * 3] / 2; dy -= d * N[q * 3 + 1] / 2; dz -= d * N[q * 3 + 2] / 2; } }
 			pos[m * 3] = x + A * dx; pos[m * 3 + 1] = y + A * dy; pos[m * 3 + 2] = z + A * dz;
+			pos0[m * 3] = pos[m * 3]; pos0[m * 3 + 2] = pos[m * 3 + 2]; pos0[m * 3 + 1] = (P0[a * 3 + 1] + P0[b * 3 + 1]) / 2 + A * dy;
 			nrm(nor, m, N, a, b);
 			for (let i = 0; i < 2; i++) { uvH[m * 2 + i] = (uv[a * 2 + i] + uv[b * 2 + i]) / 2; cutH[m * 2 + i] = (cut[a * 2 + i] + cut[b * 2 + i]) / 2; }
 			rg[m] = Math.min(reg[a], reg[b]); aoH[m] = (aoH[a] + aoH[b]) / 2;
@@ -386,7 +388,7 @@
 			const a = idx[t], b = idx[t + 1], c = idx[t + 2], ab = ed(a, b), bc = ed(b, c), ca = ed(c, a);
 			ix.set([ a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca ], u); u += 12;
 		}
-		return { nv: n, pos, nor, uv: uvH, cut: cutH, ji, jw, reg: rg, idx: ix, ao: aoH, kit: kitWeights3D(n, pos, nor, rg) };
+		return { nv: n, pos, pos0, nor, uv: uvH, cut: cutH, ji, jw, reg: rg, idx: ix, ao: aoH, kit: kitWeights3D(n, pos0, nor, rg) };
 	}
 	// What a body's own geometry carries besides the shared points: its colours, its gloves' padding and his skin.
 	function bodyGeo3D (at, ix, n) {
@@ -415,7 +417,7 @@
 		const F = G3.fig, B = G3.bodyRaw;
 		if (F.hi !== undefined || !B || !F.bodyMat) { return F.hi || null; }
 		const T = THREE, t0 = performance.now(), H = tessBody3D(B, F.bodyAO ? F.bodyAO.array : null), A = (a, k) => new T.BufferAttribute(a, k);
-		const at = { position: A(H.pos, 3), normal: A(H.nor, 3), uv: A(H.uv, 2), aCut: A(H.cut, 2), skinIndex: A(H.ji, 4), skinWeight: A(H.jw, 4), aKit: A(H.kit, 4), aAO: A(H.ao, 1), aReg: A(Float32Array.from(H.reg), 1) };
+		const at = { position: A(H.pos, 3), normal: A(H.nor, 3), uv: A(H.uv, 2), aCut: A(H.cut, 2), skinIndex: A(H.ji, 4), skinWeight: A(H.jw, 4), aKit: A(H.kit, 4), aAO: A(H.ao, 1), aReg: A(Float32Array.from(H.reg), 1), aBp: A(H.pos0, 3) };
 		const ix = A(H.idx, 1), pool = [];
 		for (let i = 0; i < HI_POOL3; i++) {
 			const m = bodyMesh3D(bodyGeo3D(at, ix, H.nv), F.bodyMat, F.rigs[0].body.skeleton);
@@ -457,14 +459,15 @@
 			let o = 12;
 			const take = (Arr, n) => { const a = new Arr(buf.slice(o, o + n * Arr.BYTES_PER_ELEMENT)); o += n * Arr.BYTES_PER_ELEMENT; return a; };
 			const pos = take(Float32Array, nv * 3), n8 = take(Int8Array, nv * 4), uv = Float32Array.from(take(Uint16Array, nv * 2), x => x / 65535), jo = take(Uint8Array, nv * 4), we = take(Uint8Array, nv * 4), ex = take(Uint8Array, nv * 4), idx = take(Uint16Array, ni);
-			const nor = new Float32Array(nv * 3), reg = new Uint8Array(nv), cut = new Float32Array(nv * 2);
+			const nor = new Float32Array(nv * 3), reg = new Uint8Array(nv), cut = new Float32Array(nv * 2), pos0 = pos.slice();
 			for (let v = 0; v < nv; v++) {
+				pos0[v * 3 + 1] = (((n8[v * 4 + 3] & 255) << 8) + ex[v * 4 + 3]) / 65535 * 34;   // his height there before the legs were made longer (tools/body-make.mjs)
 				const x = n8[v * 4], y = n8[v * 4 + 1], z = n8[v * 4 + 2], l = Math.hypot(x, y, z) || 1;
 				nor[v * 3] = x / l; nor[v * 3 + 1] = y / l; nor[v * 3 + 2] = z / l;
 				const e = ex[v * 4 + 1]; reg[v] = ex[v * 4]; cut[v * 2] = e === 255 ? 9 : e === 254 ? -1 : e / 32; cut[v * 2 + 1] = ex[v * 4 + 2] / 100;
 			}
 			const A = (a, k) => new T.BufferAttribute(a, k), aAO = A(new Float32Array(nv).fill(1), 1);   // how much of the sky each point of him sees (baked once, below)
-			const at = { position: A(pos, 3), normal: A(nor, 3), uv: A(uv, 2), aCut: A(cut, 2), skinIndex: new T.Uint16BufferAttribute(Uint16Array.from(jo), 4), skinWeight: A(Float32Array.from(we, x => x / 255), 4), aKit: A(kitWeights3D(nv, pos, nor, reg), 4), aAO, aReg: A(Float32Array.from(reg), 1) };
+			const at = { position: A(pos, 3), normal: A(nor, 3), uv: A(uv, 2), aCut: A(cut, 2), skinIndex: new T.Uint16BufferAttribute(Uint16Array.from(jo), 4), skinWeight: A(Float32Array.from(we, x => x / 255), 4), aKit: A(kitWeights3D(nv, pos0, nor, reg), 4), aAO, aReg: A(Float32Array.from(reg), 1), aBp: A(pos0, 3) };
 			// Render v2: a physically lit body (soft cloth and skin, the sky's light in the folds); else as before.
 			const v2 = typeof rv2 === "function" && rv2();
 			const mat = v2 ? new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, envMapIntensity: 0.9 }) : new T.MeshLambertMaterial({ vertexColors: true });
@@ -482,7 +485,7 @@
 			}
 			if (v2) { const t0 = performance.now(); aAO.array.set(bodyAO3D(rigs[0], nv, pos, nor, jo, we, idx, reg)); G3.aoMs = performance.now() - t0; aAO.needsUpdate = true; resetRig3D(rigs[0]); }
 			G3.fig.body = true; G3.fig.bodyMat = mat; G3.fig.bodyV2 = !!v2; G3.fig.bodyAO = v2 ? aAO : null;
-			G3.bodyRaw = { nv, pos, nor, uv, cut, jo, we, reg, idx };
+			G3.bodyRaw = { nv, pos, pos0, nor, uv, cut, jo, we, reg, idx };
 			if (G3.stadium) { crewInto3D(G3.stadium); }   // the photographers behind the goals are this body too
 			if (gfx3().feet) { hiBody3D(); }   // the finer bodies made now (about 20 ms), not on the first close-up of the match
 			// The shaders for the body (and anything else not yet drawn) are built now, in the background, rather than

@@ -966,12 +966,14 @@
 		const T = THREE, node = (parent, x, y, z) => { const o = new T.Object3D(); o.position.set(x, y, z); parent.add(o); return o; };
 		const root = new T.Object3D();
 		root.rotation.order = "YXZ";   // lean and roll in his own frame, then face the way he runs
-		const hips = node(root, 0, 15.6, 0), spine = node(hips, 0, 0.6, 0), chest = node(spine, 0, 5.4, 0), neck = node(chest, 0, 3.6, 0), head = node(neck, 0, 1.35, 0);
+		// (the trunk's joints where the stretched body has them: 41a, LEG_K3; the neck and head only moved up)
+		const sp = trunkY3(16.2), ch = trunkY3(21.6);
+		const hips = node(root, 0, HIPS_Y3, 0), spine = node(hips, 0, sp - HIPS_Y3, 0), chest = node(spine, 0, ch - sp, 0), neck = node(chest, 0, trunkY3(25.2) - ch, 0), head = node(neck, 0, 1.35, 0);
 		head.scale.setScalar(0.88);   // the head (and its hair, ears and nose) about 1/7.3 of his height, set down on a short neck
-		const sh = [ node(chest, 0, 2.75, -SHOULDER3), node(chest, 0, 2.75, SHOULDER3) ], el = sh.map(s => node(s, 0, -5.6, 0)), ha = el.map(e => node(e, 0, -4.95, 0));
-		const hip = [ node(hips, 0, -1.0, -HIP_W3), node(hips, 0, -1.0, HIP_W3) ], kn = hip.map(h => node(h, 0, -7.3, 0)), an = kn.map(k => node(k, 0, -6.5, 0));
+		const SHY = trunkY3(24.35) - ch, sh = [ node(chest, 0, SHY, -SHOULDER3), node(chest, 0, SHY, SHOULDER3) ], el = sh.map(s => node(s, 0, -5.6, 0)), ha = el.map(e => node(e, 0, -4.95, 0));
+		const hip = [ node(hips, 0, HIP_DY3, -HIP_W3), node(hips, 0, HIP_DY3, HIP_W3) ], kn = hip.map(h => node(h, 0, -LEG_A3, 0)), an = kn.map(k => node(k, 0, -LEG_B3, 0));
 		// The joints in between, which only the body's skin follows (halves3D, 41b): a shoulder in three steps, an elbow, a hip and a knee half bent.
-		const half = [ 0, 1 ].map(i => { const z = i ? 1 : -1; return [ node(chest, 0, 2.75, z * SHOULDER3), node(chest, 0, 2.75, z * SHOULDER3), node(chest, 0, 2.75, z * SHOULDER3), node(sh[i], 0, -5.6, 0), node(hips, 0, -1.0, z * HIP_W3), node(hip[i], 0, -7.3, 0) ]; });
+		const half = [ 0, 1 ].map(i => { const z = i ? 1 : -1; return [ node(chest, 0, SHY, z * SHOULDER3), node(chest, 0, SHY, z * SHOULDER3), node(chest, 0, SHY, z * SHOULDER3), node(sh[i], 0, -5.6, 0), node(hips, 0, HIP_DY3, z * HIP_W3), node(hip[i], 0, -LEG_A3, 0) ]; });
 		return { root, hips, spine, chest, neck, head, sh, el, ha, hip, kn, an, half, lift: [ 0, 0 ], flex: [ 0, 0 ] };
 	}
 	// The arm axes, measured: +z on a shoulder swings the arm forward, and +x on the right shoulder
@@ -980,7 +982,7 @@
 	const POKE_N3 = 15;   // frames of a standing tackle's leg stab
 	// Reset a rig to standing.
 	function resetRig3D (r) {
-		r.hips.position.set(0, 15.6, 0); r.hips.rotation.set(0, 0, 0); r.expr = 0;
+		r.hips.position.set(0, HIPS_Y3, 0); r.hips.rotation.set(0, 0, 0); r.expr = 0;
 		r.spine.rotation.set(0, 0, 0); r.chest.rotation.set(0, 0, 0); r.neck.rotation.set(0, 0, 0); r.head.rotation.set(0, 0, 0);
 		for (let i = 0; i < 2; i++) { r.sh[i].rotation.set(0, 0, 0); r.el[i].rotation.set(0, 0, 0); r.ha[i].rotation.set(0, 0, 0); r.hip[i].rotation.set(0, 0, 0); r.kn[i].rotation.set(0, 0, 0); r.an[i].rotation.set(0, 0, 0); }
 		r.root.rotation.set(0, 0, 0); r.root.position.set(0, 0, 0); r.root.scale.setScalar(1);
@@ -1832,7 +1834,7 @@
 			r.neck.rotation.z = lerp3(r.neck.rotation.z, 0.35 * cel, cel);
 		}
 		if (kneel > 0) {
-			r.hips.position.y = lerp3(r.hips.position.y, 9.2, kneel);   // on the knees, not through the turf
+			r.hips.position.y = lerp3(r.hips.position.y, foldHips3(9.2), kneel);   // on the knees, not through the turf
 			for (let i = 0; i < 2; i++) { r.hip[i].rotation.z = lerp3(r.hip[i].rotation.z, 0.05, kneel); r.kn[i].rotation.z = lerp3(r.kn[i].rotation.z, -1.6, kneel); r.an[i].rotation.z = 0.6 * kneel; }
 			r.spine.rotation.z = lerp3(r.spine.rotation.z, 0.4, kneel);   // arched back (+z)
 		}
@@ -2232,17 +2234,17 @@
 			const tv = c.kind === "tv", f = new T.Vector3(Math.cos(c.dir), 0, Math.sin(c.dir)), rt = new T.Vector3(-Math.sin(c.dir), 0, Math.cos(c.dir)), up = new T.Vector3(0, 1, 0);
 			const at3 = (o, a, b, d) => new T.Vector3().copy(o).addScaledVector(f, a).addScaledVector(up, b).addScaledVector(rt, d);
 			const base = new T.Vector3(c.x, 0, c.z);
-			// How he sits: hips over the seat, thighs up to knees over the feet (the rig's legs: 1 + 7.3 + 6.5 + 0.8).
+			// How he sits: hips over the seat, thighs up to knees over the feet (the rig's legs: 41a).
 			resetRig3D(r);
 			const knee = h(1) < 0.5 ? 0 : 1, seatH = c.kind === "stool" ? 7.6 : c.kind === "sit" ? 7.0 : 0;
 			if (c.kind === "kneel") {
-				r.hips.position.y = 9.4;
+				r.hips.position.y = foldHips3(9.4);
 				r.hip[knee].rotation.z = -0.12; r.kn[knee].rotation.z = -1.45; r.an[knee].rotation.z = 0.55;
 				r.hip[1 - knee].rotation.z = 1.45; r.kn[1 - knee].rotation.z = -1.45; r.hip[1 - knee].rotation.y = OUT3(1 - knee) * 0.2;
 				r.spine.rotation.z = -0.22; r.neck.rotation.z = 0.14;
 			} else if (seatH) {
-				r.hips.position.y = seatH;
-				const hz = Math.PI / 2 + Math.asin(Math.min(0.9, (8.3 - seatH) / 7.3));
+				r.hips.position.y = seatH - SEAT_UP3;   // (seatH: where his thighs rest)
+				const hz = Math.PI / 2 + Math.asin(Math.min(0.9, (ANK3 + LEG_B3 - seatH + 1) / LEG_A3));
 				for (let i = 0; i < 2; i++) { r.hip[i].rotation.z = hz; r.kn[i].rotation.z = -hz - 0.15 + 0.1 * i; r.hip[i].rotation.y = OUT3(i) * (0.22 + 0.1 * h(2)); }
 				r.spine.rotation.z = -0.2 - 0.1 * h(3); r.neck.rotation.z = 0.16;
 			} else {

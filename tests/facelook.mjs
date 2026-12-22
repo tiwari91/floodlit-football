@@ -48,7 +48,7 @@ const r = await page.evaluate(() => {
 		for (let i = 0; i < p.count; i++) { const y = p.getY(i); yLo = Math.min(yLo, y); if (y > 1.2 && y < 2.2) { w = Math.max(w, Math.abs(p.getZ(i))); } if (Math.abs(y - 1.7) < 0.02) { x0 = Math.min(x0, p.getX(i)); x1 = Math.max(x1, p.getX(i)); } }
 		for (let i = 0; i < p.count; i++) { if (p.getY(i) < yLo + 0.01) { foot = Math.max(foot, Math.abs(p.getZ(i))); } }
 		out.neckW = w; out.neckD = (x1 - x0) / 2; out.neckFoot = foot;
-		const B = G3.bodyRaw.pos; let rim = -9;
+		const B = G3.bodyRaw.pos0 || G3.bodyRaw.pos; let rim = -9;   // (the body's heights as made, before its legs were stretched: the column's are too)
 		for (let v = 0; v < B.length; v += 3) { if (B[v + 1] > 26.4 && Math.hypot(B[v], B[v + 2]) < 2.4) { rim = Math.max(rim, Math.abs(B[v + 2]) - w); } }
 		out.rimOut = rim;
 		// the column's second ring (where the body's edge now tucks under it): its points face out, not down
@@ -59,7 +59,7 @@ const r = await page.evaluate(() => {
 	// The collar: a band of the shirt's own cloth round the foot of the neck. The body has no neck of its own there any
 	// more (it met the column in a ring): only shirt, in one colour, and the column's foot lies inside it.
 	{
-		const rig = G3.fig.rigs.find(q => q.body && q.body.visible), g = rig.body.geometry, c = g.attributes.color, B = G3.bodyRaw.pos, reg = G3.bodyRaw.reg; let lo = [ 9, 9, 9 ], hi = [ -9, -9, -9 ], n = 0, skin = 0, low = 99;
+		const rig = G3.fig.rigs.find(q => q.body && q.body.visible), g = rig.body.geometry, c = g.attributes.color, B = G3.bodyRaw.pos0 || G3.bodyRaw.pos, reg = G3.bodyRaw.reg; let lo = [ 9, 9, 9 ], hi = [ -9, -9, -9 ], n = 0, skin = 0, low = 99;
 		for (let v = 0; v < reg.length; v++) {
 			if (B[v * 3 + 1] > 24.9 && Math.hypot(B[v * 3] + 0.12, B[v * 3 + 2]) < 2.4) { n++; if (reg[v] !== 1) { skin++; } if (G3.bodyRaw.cut[v * 2] === 0) { low = Math.min(low, B[v * 3 + 1]); } [ c.getX(v), c.getY(v), c.getZ(v) ].forEach((x, k) => { lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x); }); }
 		}

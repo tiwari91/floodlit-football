@@ -42,12 +42,12 @@
 	// Down on his haunches, both feet on the grass (c: 0 to 1), or on his knees (k: 0 to 1, after the knee slide's pose, 41).
 	function crouch3 (r, c, k) {
 		if (c > 0) {
-			r.hips.position.y = lerp3(r.hips.position.y, 9.6, c);
+			r.hips.position.y = lerp3(r.hips.position.y, foldHips3(9.6), c);
 			for (let i = 0; i < 2; i++) { r.hip[i].rotation.z = lerp3(r.hip[i].rotation.z, 1.45, c); r.kn[i].rotation.z = lerp3(r.kn[i].rotation.z, -2.25, c); r.an[i].rotation.z = lerp3(r.an[i].rotation.z, 0.75, c); r.hip[i].rotation.x = lerp3(r.hip[i].rotation.x, OUT3(i) * 0.18, c); }
 			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.35, c);
 		}
 		if (k > 0) {
-			r.hips.position.y = lerp3(r.hips.position.y, 9.2, k);
+			r.hips.position.y = lerp3(r.hips.position.y, foldHips3(9.2), k);
 			for (let i = 0; i < 2; i++) { r.hip[i].rotation.z = lerp3(r.hip[i].rotation.z, 0.05, k); r.kn[i].rotation.z = lerp3(r.kn[i].rotation.z, -1.6, k); r.an[i].rotation.z = lerp3(r.an[i].rotation.z, 0.6, k); r.hip[i].rotation.x = lerp3(r.hip[i].rotation.x, 0, k); }
 			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.55, k);   // bowed forward over his knees
 		}
@@ -327,7 +327,7 @@
 		const k = p.ftPose;
 		if (!k || !tunnelWalkActive()) { return; }
 		if (k === "sit" || k === "lie") {
-			r.hips.position.y = 2.6;
+			r.hips.position.y = 2.6 - SEAT_UP3;
 			for (let i = 0; i < 2; i++) { r.hip[i].rotation.z = 1.35; r.kn[i].rotation.z = -1.7; r.an[i].rotation.z = 0.5; r.hip[i].rotation.x = OUT3(i) * 0.12; }
 			if (k === "sit") {
 				r.spine.rotation.z = -0.35; r.neck.rotation.z = -0.5;

@@ -18,7 +18,21 @@
 	let probeTick = 0;   // test hooks only (51): each probed pose is its own moment
 	const PROBE3 = { prevDir: new Map(), yawSt: new Map(), rigOf: new Map() };
 	const IK_SOFT3 = 0.48;   // legIK3's soft reach (rig units)
-	const LEG_A3 = 7.3, LEG_B3 = 6.5, ANK3 = 0.8, HIP_W3 = 1.95, LEG3 = LEG_A3 + LEG_B3;
+	// The legs: thigh and shin. They were 7.3 and 6.5, which put his knee at 0.23 of his height (an athlete's is near
+	// 0.28) and made him look short in the leg; both are LEG_K3 longer now, and the body (tools/body-make.mjs) is
+	// stretched the same way. The hips (the rig's pelvis joint) still stand at HIPS_Y3 when he is upright, so every
+	// pose that sets their height keeps its meaning; the hip joints sit HIP_DY3 above them (it was 1 below), and the
+	// trunk above is shorter, the shoulders TOP_UP3 higher than before.
+	const LEG_K3 = 1.16, TOP_UP3 = 0.9, ANK3 = 0.8, HIP_W3 = 1.95, HIPS_Y3 = 15.6;
+	const LEG_A3 = 7.3 * LEG_K3, LEG_B3 = 6.5 * LEG_K3, LEG3 = LEG_A3 + LEG_B3, HIP_DY3 = ANK3 + LEG3 - HIPS_Y3;
+	const TRUNK_K3 = (24.35 + TOP_UP3 - ANK3 - LEG3) / (24.35 - 14.6);   // the trunk's squeeze, hip joint to shoulder
+	const SEAT_UP3 = HIP_DY3 + 1;   // how much higher his thighs are under his hips than they were (a seated man's hips go down by it)
+	// A height on the old body, where it is now: the stretch, its bends rounded off as tools/body-make.mjs does (warpY).
+	const warp03 = y => (y <= ANK3 ? y : y <= 14.6 ? ANK3 + (y - ANK3) * LEG_K3 : y <= 24.35 ? ANK3 + LEG3 + (y - 14.6) * TRUNK_K3 : y + TOP_UP3);
+	const trunkY3 = y => { let s = 0; for (let k = 0; k <= 8; k++) { s += warp03(y - 0.6 + 0.15 * k); } return s / 9; };
+	// The hips' height for a pose made for the old legs, with him low on them (kneeling, on his haunches): the hip joints
+	// as far above the knees and feet as the longer legs, folded the same way, put them.
+	const foldHips3 = h => h - SEAT_UP3 + (LEG_K3 - 1) * (h - 1 - ANK3);
 	const GRAV_FIG3 = 0.07;   // a man in the air: rig units a frame, a frame (a touch over real gravity, for snap)
 	// A figure's size against the rig (drawFigures3D scales each player: taller and broader men).
 	// His body type: [ height, breadth ], read from what he is. Keepers, centre-backs and target men are tall,
@@ -76,7 +90,7 @@
 	const ry3 = (v, a) => { const c = Math.cos(a), s = Math.sin(a), x = v[0] * c + v[2] * s; v[2] = -v[0] * s + v[2] * c; v[0] = x; return v; };
 	const rz3 = (v, a) => { const c = Math.cos(a), s = Math.sin(a), x = v[0] * c - v[1] * s; v[1] = v[0] * s + v[1] * c; v[0] = x; return v; };
 	function hipAt3 (r, i) {
-		const e = r.hips.rotation, v = rx3(ry3(rz3([ 0, -1, i ? HIP_W3 : -HIP_W3 ], e.z), e.y), e.x), P = r.hips.position;
+		const e = r.hips.rotation, v = rx3(ry3(rz3([ 0, HIP_DY3, i ? HIP_W3 : -HIP_W3 ], e.z), e.y), e.x), P = r.hips.position;
 		return [ P.x + v[0], P.y + v[1], P.z + v[2] ];
 	}
 	function footTo3 (r, i, X, Y, Z, toe = 0, roll = 0) {
@@ -211,7 +225,7 @@
 	}
 	// Put both legs on the feet gait3 chose, and the hips at its height (the hip joint is 1 below the hips).
 	function legsTo3 (r, G) {
-		r.hips.position.y = G.h + 1;
+		r.hips.position.y = G.h - HIP_DY3;
 		for (let i = 0; i < 2; i++) { const f = G.feet[i]; footTo3(r, i, f.x, f.y, f.z, f.toe, f.roll || 0); }
 	}
 	/* A planted boot stays where it landed. gait3 lays each footfall out for a man holding one speed and one
@@ -280,7 +294,7 @@
 			f.y += (F.oy || 0) * ky; f.toe += (F.ot || 0) * ky;
 		}
 		// The hips no higher than a planted leg can reach from; what is left over, the heel comes up.
-		r.hips.position.y = G.h + 1;
+		r.hips.position.y = G.h - HIP_DY3;
 		let drop = 0;
 		for (let i = 0; i < 2; i++) {
 			const f = G.feet[i];
@@ -292,7 +306,7 @@
 		// in one picture as he pushed off a boot held behind him in a turn)
 		if (held && S.drop > 0) { drop = Math.max(drop, S.drop * Math.exp(-dts / 2.5)); }
 		S.drop = Math.min(drop, 2.6);
-		if (drop > 0) { G.h -= Math.min(drop, 2.6); r.hips.position.y = G.h + 1; }
+		if (drop > 0) { G.h -= Math.min(drop, 2.6); r.hips.position.y = G.h - HIP_DY3; }
 		// The hips ride on a spring toward that height rather than going straight to it: the height the stride asks for
 		// steps at a footfall (a foot taking his weight, or one late in its step letting go of it), at a plant and as
 		// he starts or stops shuffling, and drawn straight from it the hips dropped or rose up to 1.6 in one picture,
@@ -304,7 +318,7 @@
 			G.h = S.hy;
 		} else if (!(held && dts === 0 && S.hy !== undefined)) { S.hy = G.h; S.hv = 0; }
 		else { G.h = S.hy; }
-		r.hips.position.y = G.h + 1;
+		r.hips.position.y = G.h - HIP_DY3;
 		for (let i = 0; i < 2; i++) {
 			const f = G.feet[i];
 			if (!f.st) { continue; }
@@ -412,7 +426,7 @@
 				if (!replayOn() && !odr) { KICK_C3.set(p, C); }
 			}
 		}
-		if (!C) { C = { ax: 6, ay: 2.4, az: sk * 1.2, hj: r.hips.position.y - 1 }; }
+		if (!C) { C = { ax: 6, ay: 2.4, az: sk * 1.2, hj: r.hips.position.y + HIP_DY3 }; }
 		// The standing foot: beside the ball, a boot's width to its side and a little behind it.
 		const sp = pl ? 1 : -1, wind = k < 0 ? smooth3(clamp((k + Math.max(1, n) + 1) / (Math.max(1, n) + 0.6), 0, 1)) : 1;
 		let plantX = C.ax - 0.5, plantZ = C.az + sk * 0 + sp * 4.6;
@@ -713,7 +727,7 @@ function blockTry3 (p, dir, m) {
 	function slidePose3 (r, e) {
 		if (!(e > 0)) { return; }
 		const to = (o, x, y, z) => { o.x = lerp3(o.x, x, e); o.y = lerp3(o.y, y, e); o.z = lerp3(o.z, z, e); };
-		to(r.root.rotation, -0.45, 0, 1.0); to(r.hips.rotation, 0, 0, 0); r.hips.position.z = lerp3(r.hips.position.z, 0, e); r.hips.position.y = lerp3(r.hips.position.y, 15.6, e);
+		to(r.root.rotation, -0.45, 0, 1.0); to(r.hips.rotation, 0, 0, 0); r.hips.position.z = lerp3(r.hips.position.z, 0, e); r.hips.position.y = lerp3(r.hips.position.y, HIPS_Y3, e);
 		to(r.spine.rotation, 0, 0, -0.4); to(r.chest.rotation, 0.25, 0, -0.15); to(r.neck.rotation, 0, 0, -0.3);
 		for (const [ k, i, x, y, z ] of SLIDE3) { to(r[k][i].rotation, x, y, z); }
 	}

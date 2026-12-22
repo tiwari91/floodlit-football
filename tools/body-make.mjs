@@ -11,7 +11,8 @@
 // Output (little endian): "FFB2", u32 vertices, u32 indices, then float32 position (3), int8 normal (3, /127) and a spare,
 // uint16 uv (2, /65535), uint8 joints (4), uint8 weights (4, sum 255), uint8 region, uint8 edge (how far from the cut
 // edge of the cloth, in 32nds, 255 none, 254 inside the cloth), uint8 tuck (how far the cloth stands off him there, in
-// 100ths), a spare, then uint16 indices.
+// 100ths), then uint16 indices. The point's height before the legs were made longer (34 * n / 65535) is split over the
+// two spare bytes: the high byte after the normal, the low one after the tuck.
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -43,7 +44,7 @@ const HB = (z, k) => 18 + 6 * (z >= 0 ? 1 : 0) + k;   // the extra joints, each 
 function weightsAt (x, y, z, part) {
 	const W = new Map(), add = (j, w) => { if (w > 0) { W.set(j, (W.get(j) || 0) + w); } }, az = Math.abs(z);
 	if (part === "arm" || part === "hand" || (part === "shirt" && y > 17)) {
-		const drop = Math.max(0, 23.2 - y) * 0.42, u = S(2.2 + drop, 5.3 + drop, az);
+		const drop = Math.max(0, 23.2 - y) * 0.42, u = S(2.0 + drop, 5.6 + drop, az);   // (wide enough to stay even with the trunk squeezed: see LEG_K)
 		const sh = side(z, 8, 5), el = side(z, 9, 6), ha = side(z, 10, 7), body = (1 - u) * (1 - u), k = u * u;
 		const tw = S(5.0, 8.7, az), e = S(7.9, 10.3, az), h = S(WR - 0.6, WR + 0.5, az), a = tw * tw * k;
 		add(HB(z, 0), 2 * u * (1 - u)); add(HB(z, 1), (1 - tw) * (1 - tw) * k); add(HB(z, 2), 2 * tw * (1 - tw) * k);
@@ -93,7 +94,7 @@ function fold (cell, a, b, c, w, amp, trough = 0.6) {
 			// drawn down and in from each armpit across the chest and the ribs
 			for (let i = 0; i < 4; i++) { const u0 = mid + s * (3.7 + 0.35 * i), v0 = 22.8 - 0.95 * i + rr(-0.3, 0.3), len = rr(1.5, 3.6); fold("body", [ u0, y(v0) ], [ u0 - s * len * 0.55, y(v0 - 0.35 - 0.2 * i) ], [ u0 - s * len, y(v0 - 1.5 - 0.5 * i) ], rr(0.17, 0.34), amp * rr(0.05, 0.17)); }
 			// gathered at the waist: long shallow rolls round the side
-			for (let i = 0; i < 4; i++) { const v0 = 18.8 - 1.0 * i + rr(-0.35, 0.35), u0 = mid + s * rr(4.3, 5.4), len = rr(1.6, 4.4); fold("body", [ u0, y(v0) ], [ u0 - s * len * 0.5, y(v0 - rr(0.5, 0.95)) ], [ u0 - s * len, y(v0 - rr(-0.5, 0.6)) ], rr(0.18, 0.36), amp * rr(0.05, 0.16)); }
+			for (let i = 0; i < 4; i++) { const v0 = 18.8 - 1.0 * i + rr(-0.35, 0.35), u0 = mid + s * rr(4.3, 5.4), len = rr(1.6, 4.4); fold("body", [ u0, y(v0) ], [ u0 - s * len * 0.5, y(v0 - rr(0.5, 0.95)) ], [ u0 - s * len, y(v0 - rr(-0.5, 0.6)) ], rr(0.18, 0.36), amp * rr(0.04, 0.11)); }
 			// the cloth hanging to the hem in long soft flutes
 			for (let i = 0; i < 3; i++) { const u0 = mid + s * (0.75 + 1.4 * i + rr(-0.3, 0.3)), t = rr(16.6, 18.6); fold("body", [ u0 + s * rr(-0.5, 0.2), y(t) ], [ u0 + rr(-0.15, 0.15), y(15.6) ], [ u0 + s * rr(0, 0.35), y(13.0) ], rr(0.28, 0.42), amp * rr(0.12, 0.19), 0.75); }
 			// off the point of the shoulder
@@ -316,7 +317,7 @@ const seatF = ([ x, y, z ]) => { const [ w, df, db ] = SEAT(y); return Math.max(
 const legF = ([ x, y, z ]) => { const [ zc, w, d, ox ] = LEGS(y); return Math.max(oval(x - ox, Math.abs(z) - zc, d, w, 2.1), y - 14.2); };
 const foldShorts = p => heightAt(Hs, "shorts", ...shortsUV(...p)) * S(0.05, 0.6, Math.abs(p[2])) * (1 - S(14.5, 16, p[1]));
 const shortsF = p => smin(seatF(p), legF(p), 0.9) - foldShorts(p);
-const legHem = p => 9.42 + 0.3 * S(1.4, 3.6, Math.abs(p[2])) + 0.08 * Math.sin(3 * Math.atan2(p[0], Math.abs(p[2]) - 2) + 1);
+const legHem = p => 10.05 + 0.3 * S(1.4, 3.6, Math.abs(p[2])) + 0.08 * Math.sin(3 * Math.atan2(p[0], Math.abs(p[2]) - 2) + 1);
 {
 	const c = 0.44;
 	let m = nets(shortsF, [ -3, 8.3, -4.8 ], [ 3, 17.5, 4.8 ], c);
@@ -358,16 +359,36 @@ const legHem = p => 9.42 + 0.3 * S(1.4, 3.6, Math.abs(p[2])) + 0.08 * Math.sin(3
 	}
 	console.log("triangles facing in, by region:", JSON.stringify(byReg), "slivers:", small);
 }
+// ---------- longer legs: the body is made above at the old rig's sizes, then stretched ----------
+// An athlete's knee is about 0.28 of his height and his crotch near half: made at the old sizes, his knee was at 0.23 and
+// the crotch at 0.39, so he looked short in the leg. Below the hip joint (14.6) every height from the ankle up grows by
+// LEG_K; the trunk from there to the shoulders (24.35) is squeezed to take the hips' rise, less the TOP_UP the shoulders
+// go up; the neck and the arms (out to the sides here) only move up by TOP_UP. The same numbers are in 41a (LEG_K3,
+// TOP_UP3), where the rig's bones get the new lengths. Each point keeps its old height too (in the two spare bytes), as the
+// kit's painting is placed by it.
+const LEG_K = 1.16, TOP_UP = 0.9, ANK = 0.8, HIP0 = 14.6, H1 = ANK + (HIP0 - ANK) * LEG_K, TRUNK = (SHY + TOP_UP - H1) / (SHY - HIP0);
+// (the bends between the three stretches rounded off over 0.6 each way, or the collar and the top of the shorts showed a crease)
+const warp0 = y => (y <= ANK ? y : y <= HIP0 ? ANK + (y - ANK) * LEG_K : y <= SHY ? H1 + (y - HIP0) * TRUNK : y + TOP_UP);
+const warpS = y => { let s = 0; for (let k = 0; k <= 8; k++) { s += warp0(y - 0.6 + 0.15 * k); } return s / 9; };   // the same in 41a: warpY3
+const warpY = (y, z) => lerp(warpS(y), y + TOP_UP, S(3.0, 4.6, Math.abs(z)) * S(21.0, 23.0, y));
+const Y0 = new Float32Array(M.reg.length);
+for (let i = 0; i < M.reg.length; i++) {
+	const y = M.pos[i * 3 + 1], z = M.pos[i * 3 + 2], s = (warpY(y + 0.01, z) - warpY(y - 0.01, z)) / 0.02;
+	Y0[i] = y; M.pos[i * 3 + 1] = warpY(y, z);
+	const nx = M.nor[i * 3], ny = M.nor[i * 3 + 1] / s, nz = M.nor[i * 3 + 2], l = Math.hypot(nx, ny, nz) || 1;
+	M.nor[i * 3] = nx / l; M.nor[i * 3 + 1] = ny / l; M.nor[i * 3 + 2] = nz / l;
+}
+const y0At = i => Math.round(clamp(Y0[i] / 34, 0, 1) * 65535);
 const nv = M.reg.length, ni = M.idx.length, buf = Buffer.alloc(12 + nv * 32 + ni * 2);
 if (nv > 65535) { throw new Error("too many points"); }
 buf.write("FFB2", 0, "ascii"); buf.writeUInt32LE(nv, 4); buf.writeUInt32LE(ni, 8);
 let o = 12;
 for (const v of M.pos) { buf.writeFloatLE(v, o); o += 4; }
-for (let i = 0; i < nv; i++) { for (let k = 0; k < 3; k++) { buf.writeInt8(Math.round(M.nor[i * 3 + k] * 127), o++); } o++; }
+for (let i = 0; i < nv; i++) { for (let k = 0; k < 3; k++) { buf.writeInt8(Math.round(M.nor[i * 3 + k] * 127), o++); } buf.writeUInt8(y0At(i) >> 8, o++); }
 for (const v of M.uv) { buf.writeUInt16LE(Math.round(clamp(v, 0, 1) * 65535), o); o += 2; }
 for (const v of M.jo) { buf.writeUInt8(v, o++); }
 for (const v of M.we) { buf.writeUInt8(v, o++); }
-for (let i = 0; i < nv; i++) { buf.writeUInt8(M.reg[i], o++); buf.writeUInt8(M.edge[i], o++); buf.writeUInt8(M.tuck[i], o++); o++; }
+for (let i = 0; i < nv; i++) { buf.writeUInt8(M.reg[i], o++); buf.writeUInt8(M.edge[i], o++); buf.writeUInt8(M.tuck[i], o++); buf.writeUInt8(y0At(i) & 255, o++); }
 for (const i of M.idx) { buf.writeUInt16LE(i, o); o += 2; }
 fs.writeFileSync(path.join(root, "assets", "body.bin"), buf);
 const cnt = {}; for (const r of M.reg) { cnt[r] = (cnt[r] || 0) + 1; }

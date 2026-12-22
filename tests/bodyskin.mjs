@@ -10,7 +10,9 @@ check("the body is in the form the game reads (FFB2)", b.toString("ascii", 0, 4)
 const o1 = 12 + m * 20, pos = f32(12, m * 3), jo = b.subarray(o1, o1 + m * 4), we = b.subarray(o1 + m * 4, o1 + m * 8), reg = Uint8Array.from({ length: m }, (_, v) => b[o1 + m * 8 + v * 4]);
 // The rig's joints: chest 2, sh0 5, ha0 7, sh1 8, ha1 10; and the ones in between at each shoulder (18 to 20 and 24 to 26: half
 // the arm's swing, then all of it with a third and two thirds of its twist), which count as that much arm.
-const ARM = [ { 5: 1, 18: 0.5, 19: 1, 20: 1 }, { 8: 1, 24: 0.5, 25: 1, 26: 1 } ], CH = 2, HA = [ 7, 10 ], WRIST = 14.05;
+const ARM = [ { 5: 1, 18: 0.5, 19: 1, 20: 1 }, { 8: 1, 24: 0.5, 25: 1, 26: 1 } ], CH = 2, HA = [ 7, 10 ], WRIST = 14.05
+// (the arms' line, out to the sides as the body is made: 24.35 before the legs were made longer, which lifted the shoulders 0.9: 41a TOP_UP3)
+const SHY = 24.35 + 0.9;
 // The shoulders: the arm's share of each point between the chest and the upper arm, and the biggest difference
 // between two points less than 0.5 apart on the upper shoulder.
 let worst = 0;
@@ -34,7 +36,7 @@ for (let v = 0; v < m; v++) {
 	if (top !== HA[i]) { continue; }
 	const out = Math.abs(pos[v * 3 + 2]) - WRIST;
 	reach[i] = Math.max(reach[i], out);
-	if (out > 1.6) { tip[i][0] += 24.35 - pos[v * 3 + 1]; tip[i][1]++; }
+	if (out > 1.6) { tip[i][0] += SHY - pos[v * 3 + 1]; tip[i][1]++; }
 }
 const drop = tip.map(([ s, n ]) => (n ? s / n : 0));
 check("the fingers are curled: the hand reaches no more than 2.8 past the wrist (straight, they reached 3.6)", Math.max(...reach) < 2.8, JSON.stringify(reach.map(x => +x.toFixed(2))));

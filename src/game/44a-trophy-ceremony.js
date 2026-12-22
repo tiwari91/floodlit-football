@@ -465,7 +465,7 @@
 		if (P.stairs !== undefined && G) {
 			const sp = P.stairs, top = cer ? cer.top : CER_STAGE.H + 0.4, wS = smooth3(clamp(sp / 0.7, 0, 1)) * smooth3(clamp((6 - sp) / 0.7, 0, 1)), yb = cerStairY(sp, top);
 			r.hips.position.y -= 0.5 * wS; r.spine.rotation.z -= 0.06 * wS;
-			const hipY = r.hips.position.y - 1;
+			const hipY = r.hips.position.y + HIP_DY3;
 			for (let i = 0; i < 2; i++) {
 				const par = (i ^ (P.lead ? 1 : 0)) & 1;
 				let m = Math.floor(sp + 0.5); if (((m % 2) + 2) % 2 !== par) { m--; }   // the last tread this foot came down on
