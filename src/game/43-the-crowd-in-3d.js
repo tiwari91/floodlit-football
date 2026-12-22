@@ -40,17 +40,28 @@
 		// the pitch are left out. A ring's own part, if given, holds from it up.
 		const lathe = (cx, cz, rings, segs, kz, pt, frontPt = pt) => {
 			const ao = Math.PI / 2 - Math.PI / segs;
+			// Each ring faces the average of the slopes above and below it, so he is round up and down as well as
+			// round about: with one facing a band, a chest was a barrel with a lid on it.
+			const slope = rings.slice(1).map(([ y, q ], j) => { const dy = y - rings[j][0], dr = q - rings[j][1], L = Math.hypot(dy, dr) || 1; return [ dy / L, -dr / L ]; });
+			const facing = rings.map((_, j) => { const a = slope[Math.max(0, j - 1)], b = slope[Math.min(slope.length - 1, j)], x = a[0] + b[0], y = a[1] + b[1], L = Math.hypot(x, y) || 1; return [ x / L, y / L ]; });
+			// (a point is shared by the faces round it, so there are a third as many for the GPU to move)
+			const at = new Map(), point = (j, k, q) => {
+				const key = (j * 64 + k % segs) * 32 + q;
+				if (!at.has(key)) {
+					const a = ao + k / segs * Math.PI * 2, [ y, r ] = rings[j], [ nr, ny ] = facing[j], x = Math.cos(a) * nr, z = Math.sin(a) * nr / kz, l = Math.hypot(x, ny, z) || 1;
+					at.set(key, part.length); pos.push(cx + Math.cos(a) * r, y, cz + Math.sin(a) * r * kz); nor.push(x / l, ny / l, z / l); part.push(q);
+				}
+				return at.get(key);
+			};
 			let p = pt;
 			for (let j = 0; j < rings.length - 1; j++) {
-				const [ y0, r0, rp ] = rings[j], [ y1, r1 ] = rings[j + 1], dy = y1 - y0, dr = r1 - r0, L = Math.hypot(dy, dr) || 1;
+				const rp = rings[j][2];
 				if (rp !== undefined) { p = rp; }
-				const ny = -dr / L, nr = dy / L;
 				for (let k = 0; k < segs; k++) {
 					const a0 = ao + k / segs * Math.PI * 2, a1 = ao + (k + 1) / segs * Math.PI * 2;
 					if (Math.sin((a0 + a1) / 2) < -0.35) { continue; }
-					const v = (a, y, r) => [ cx + Math.cos(a) * r, y, cz + Math.sin(a) * r * kz ];
-					const n = a => { const x = Math.cos(a) * nr, z = Math.sin(a) * nr / kz, l = Math.hypot(x, ny, z) || 1; return [ x / l, ny / l, z / l ]; };
-					quad([ v(a1, y0, r0), v(a0, y0, r0), v(a0, y1, r1), v(a1, y1, r1) ], [ n(a1), n(a0), n(a0), n(a1) ], k === 0 && p === pt ? frontPt : p);
+					const q = k === 0 && p === pt ? frontPt : p, a = point(j, k + 1, q), b = point(j, k, q), c = point(j + 1, k, q), d = point(j + 1, k + 1, q);
+					idx.push(a, b, c, a, c, d);
 				}
 			}
 		};
@@ -74,10 +85,11 @@
 			return finish();
 		}
 		const S = hi ? 10 : 9, SH = hi ? 12 : 10, SA = hi ? 6 : 5;
-		if (hi) { for (const sx of [ -0.95, 0.95 ]) { lathe(sx, 0.3, [ [ -2.8, 0.72 ], [ 0.9, 0.92 ] ], 6, 1, 6); } }   // legs, seen when he stands
+		// legs, seen when he stands (one shape for the two of them further back: without any, he hung in the air over his step)
+		if (hi) { for (const sx of [ -0.95, 0.95 ]) { lathe(sx, 0.3, [ [ -2.8, 0.72 ], [ 0.9, 0.92 ] ], 6, 1, 6); } } else { lathe(0, 0.1, [ [ -2.9, 1.35 ], [ 1.0, 1.75 ] ], 5, 0.6, 6); }
 		// The torso: hips, a chest, square shoulders, the base of the neck; then the neck and the head (a jaw and
 		// a crown; the shader picks his hairline).
-		lathe(0, 0, hi ? [ [ 0.4, 1.85 ], [ 3.0, 2.0 ], [ 5.4, 2.35 ], [ 6.7, 2.48 ], [ 7.45, 2.28 ], [ 7.95, 1.7 ], [ 8.35, 0.9 ] ] : [ [ 0.6, 1.9 ], [ 4.0, 2.15 ], [ 6.6, 2.45 ], [ 7.7, 1.9 ], [ 8.35, 0.85 ] ], S, 0.62, 7, 12);
+		lathe(0, 0, hi ? [ [ 0.4, 1.95 ], [ 1.6, 1.98 ], [ 3.4, 1.92 ], [ 5.2, 2.25 ], [ 6.5, 2.5 ], [ 7.2, 2.42 ], [ 7.75, 1.95 ], [ 8.15, 1.25 ], [ 8.5, 0.8 ] ] : [ [ 0.5, 1.95 ], [ 3.2, 1.95 ], [ 6.3, 2.48 ], [ 7.3, 2.3 ], [ 7.95, 1.45 ], [ 8.45, 0.8 ] ], S, 0.64, 7, 12);
 		lathe(0, 0, [ [ 8.0, 0.7 ], [ 9.3, 0.72 ] ], hi ? 6 : 5, 1, 1);
 		// (the eyes, brows, mouth and the shade under the nose are drawn on it per pixel: crowdFace3D)
 		lathe(0.05, 0, hi ? [ [ 8.95, 0.5 ], [ 9.2, 1.1 ], [ 9.6, 1.38 ], [ 10.2, 1.55 ], [ 10.75, 1.6 ], [ 11.25, 1.48 ], [ 11.7, 1.08 ], [ 12.0, 0.35 ] ] : [ [ 8.8, 0.6 ], [ 9.25, 1.2 ], [ 9.75, 1.45 ], [ 10.45, 1.6 ], [ 11.2, 1.45 ], [ 11.7, 1.0 ], [ 12.0, 0.35 ] ], SH, 0.94, 1);
@@ -87,8 +99,8 @@
 		}
 		// The arms: shoulder, upper arm, elbow, forearm, wrist and a hand.
 		for (const sx of [ -1, 1 ]) {
-			arm(sx, hi ? [ [ -0.2, 0.7, 8 ], [ 0.6, 0.86 ], [ 2.0, 0.8 ], [ 3.1, 0.68, 15 ], [ 4.6, 0.62 ], [ 6.1, 0.48, 5 ], [ 6.6, 0.56 ], [ 7.3, 0.5 ], [ 7.7, 0.15 ] ]
-				: [ [ -0.2, 0.75, 8 ], [ 1.4, 0.82 ], [ 3.1, 0.68, 15 ], [ 6.0, 0.5, 5 ], [ 6.9, 0.55 ], [ 7.5, 0.15 ] ], SA);
+			arm(sx, hi ? [ [ -0.8, 0.2, 8 ], [ -0.55, 0.66 ], [ 0.0, 0.88 ], [ 0.7, 0.9 ], [ 2.0, 0.8 ], [ 3.1, 0.68, 15 ], [ 4.6, 0.62 ], [ 6.1, 0.48, 5 ], [ 6.6, 0.56 ], [ 7.3, 0.5 ], [ 7.7, 0.15 ] ]
+				: [ [ -0.75, 0.25, 8 ], [ -0.2, 0.84 ], [ 1.4, 0.82 ], [ 3.1, 0.68, 15 ], [ 6.0, 0.5, 5 ], [ 6.9, 0.55 ], [ 7.5, 0.15 ] ], SA);
 		}
 		// The scarf round the neck, its ends down his front; the hat (a beanie, or a cap with its peak). Folded
 		// away by the shader unless he wears them.
@@ -113,10 +125,11 @@
 	}
 	// Dress an instanced crowd: looks[i] from fanLook3D, into the aOut and aAcc attributes.
 	function dressFans3D (geo, looks) {
-		const n = looks.length, out = new Float32Array(n * 3), acc = new Float32Array(n * 4), C = new THREE.Color();
-		looks.forEach((l, i) => { C.set(l.out).offsetHSL(0, 0, ((l.acc[3] * 17.3) % 1 - 0.5) * 0.06); out.set([ C.r, C.g, C.b ], i * 3); acc.set(l.acc, i * 4); });
+		const n = looks.length, out = new Float32Array(n * 3), acc = new Float32Array(n * 4), shade = new Float32Array(n), C = new THREE.Color();
+		looks.forEach((l, i) => { C.set(l.out).offsetHSL(0, 0, ((l.acc[3] * 17.3) % 1 - 0.5) * 0.06); out.set([ C.r, C.g, C.b ], i * 3); acc.set(l.acc, i * 4); shade[i] = l.shade === undefined ? 1 : l.shade; });
 		geo.setAttribute("aOut", new THREE.InstancedBufferAttribute(out, 3));
 		geo.setAttribute("aAcc", new THREE.InstancedBufferAttribute(acc, 4));
+		geo.setAttribute("aShade", new THREE.InstancedBufferAttribute(shade, 1));   // how much of the sky and the lamps reaches his row (under a roof or the tier above: less)
 	}
 	let crowdMat3 = null;
 	// A fan's head, per pixel (in his own shape's frame: x across, y up, z toward the pitch; the head's middle at
@@ -124,12 +137,29 @@
 	// down the sides), and on the front of the face eyes with their whites, brows, the shade of the eye sockets and
 	// under the nose, and a mouth. Each fades to its average shade once it is smaller than a pixel or two, so a far
 	// stand does not sparkle. No texture: a few lines of the shader, for every fan at once.
-	const CROWD_FACE_V3 = "varying vec3 vFP; varying float vPt; varying vec3 vSkinF; varying vec3 vHairF; varying float vHairY; varying float vLongH; varying vec3 vHatC; varying float vHatK;";
+	const CROWD_FACE_V3 = "varying vec3 vFP; varying float vPt; varying vec3 vSkinF; varying vec3 vHairF; varying float vHairY; varying float vLongH; varying vec3 vHatC; varying float vHatK; varying vec4 vWear; varying vec2 vRow;";
 	function crowdFace3D (sh) {
 		sh.fragmentShader = sh.fragmentShader
 			.replace("#include <common>", `#include <common>
 				${CROWD_FACE_V3}`)
 			.replace("#include <color_fragment>", `#include <color_fragment>
+				// The cloth: folds down the chest and round the waist and the sleeves; a collar and a sponsor's line in the
+				// second colour on a club shirt, a zip on a closed jacket. Each fades out before it is a pixel wide.
+				bool ffTorso = vPt < 0.5 || (vPt > 6.5 && vPt < 7.5) || (vPt > 11.5 && vPt < 12.5), ffSleeve = (vPt > 7.5 && vPt < 8.5) || vPt > 14.5;
+				if (ffTorso || ffSleeve) {
+					float cw = max(length(fwidth(vFP)), 1e-4), cf = 1.0 - smoothstep(0.35, 1.1, cw), ph = vWear.x * 50.0;
+					float fold = sin(vFP.y * 2.3 + 1.6 * sin(vFP.x * 1.2 + ph) + ph) * sin(vFP.x * 2.1 + 0.5 * vFP.y + ph * 1.7);
+					diffuseColor.rgb *= 1.0 + 0.13 * fold * cf;
+					if (ffTorso) {
+						diffuseColor.rgb *= 1.0 - 0.3 * smoothstep(1.35, 2.3, abs(vFP.x)) * (1.0 - smoothstep(6.4, 7.6, vFP.y));   // the shade of the arms down his sides
+						if (vWear.y > 0.5) {   // a club shirt
+							float trim = smoothstep(-cw, cw, vFP.y - 8.05);
+							trim = max(trim, step(0.55, vWear.x) * (1.0 - smoothstep(0.24 - cw, 0.24 + cw, abs(vFP.y - 6.1))) * (1.0 - smoothstep(1.05 - cw, 1.05 + cw, abs(vFP.x))) * step(0.3, vFP.z) * 0.8);   // some with a sponsor's name across the chest
+							diffuseColor.rgb = mix(diffuseColor.rgb, vHatC, clamp(trim, 0.0, 1.0) * (1.0 - smoothstep(0.5, 1.6, cw)));
+						} else if (vWear.z > 0.5) { diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - smoothstep(0.06, 0.1 + cw, abs(vFP.x))) * step(0.0, vFP.z) * cf; }
+					}
+				}
+				if (vPt > 0.5 && vPt < 1.5 && vFP.y <= 9.4) { diffuseColor.rgb *= 0.72; }   // the neck, in the shade of the chin
 				if (vPt > 0.5 && vPt < 1.5 && vFP.y > 8.9) {
 					vec3 p = vFP - vec3(0.05, 10.4, 0.0);
 					float px = max(length(fwidth(p.xy)), 1e-4), fr = smoothstep(0.55, 1.25, p.z);
@@ -153,8 +183,8 @@
 						float lid = (1.0 - smoothstep(0.03 - px, 0.06 + px, abs(p.y - 0.17 - 0.06 * (1.0 - (ex / 0.22) * (ex / 0.22))))) * step(abs(ex), 0.26);
 						vec3 feat = mix(col, vec3(0.74, 0.7, 0.65), white * 0.75);
 						feat = mix(feat, vec3(0.1, 0.07, 0.05), max(iris * white, lid * 0.85));
-						// the brows: a short dark stroke over each eye, a little higher at the outer end
-						float by = p.y - 0.42 - 0.05 * (ex / 0.3);
+						// the brows: a short, slightly arched stroke over each eye (higher at the outer end, the whole crowd looked cross)
+						float by = p.y - 0.43 + 0.03 * (ex / 0.3) + 0.03 * (ex * ex / 0.09);
 						float brow = (1.0 - smoothstep(0.045 - px, 0.06 + px, abs(by))) * (1.0 - smoothstep(0.27, 0.32 + px, abs(ex)));
 						feat = mix(feat, mix(vHairF, vec3(0.08, 0.06, 0.05), 0.5), brow * 0.85);
 						// the mouth: a line, a little darker and redder at its middle
@@ -165,7 +195,10 @@
 						col = mix(far, feat, det);
 					}
 					diffuseColor.rgb = col;
-				}`);
+				}
+				// The shade of the row itself: the man in front and those either side close off the light low down, so each
+				// row falls away into the dark at its feet; and the rows under a roof or the tier above stand in its shade.
+				diffuseColor.rgb *= mix(0.3, 1.0, smoothstep(-0.5, 8.2, vRow.x)) * vRow.y;`);
 	}
 	function crowdMaterial3D () {
 		if (crowdMat3) { return crowdMat3; }
@@ -174,7 +207,7 @@
 			Object.assign(sh.uniforms, CROWD_U);
 			sh.vertexShader = sh.vertexShader
 				.replace("#include <common>", `#include <common>
-					attribute float aPart; attribute vec4 aFan; attribute vec3 aSkin; attribute vec3 aOut; attribute vec4 aAcc;
+					attribute float aPart; attribute vec4 aFan; attribute vec3 aSkin; attribute vec3 aOut; attribute vec4 aAcc; attribute float aShade;
 					uniform float uTime, uExcite, uHome, uAway, uOoh, uWave, uOla, uOlaA, uTense; uniform vec4 uMid; uniform vec3 uC1, uC2, uCa;
 					uniform vec4 uChant; uniform vec2 uBeat, uLeave; uniform vec3 uSeatC;
 					${CROWD_FACE_V3}
@@ -201,6 +234,7 @@
 						// hair: black, near black, dark brown, brown, fair, grey, auburn; a share long, a share bald
 						float hi8 = floor(aAcc.w * 8.0), hf = fract(aAcc.w * 8.0);
 						vec3 hairCol = hi8 < 2.0 ? vec3(0.03, 0.025, 0.022) : hi8 < 3.0 ? vec3(0.07, 0.045, 0.03) : hi8 < 4.0 ? vec3(0.16, 0.1, 0.06) : hi8 < 5.0 ? vec3(0.42, 0.3, 0.15) : hi8 < 6.0 ? vec3(0.36, 0.35, 0.34) : hi8 < 7.0 ? vec3(0.3, 0.12, 0.05) : vec3(0.05, 0.04, 0.03);
+						if (dot(aSkin, vec3(0.3, 0.59, 0.11)) < 0.3 && hi8 >= 4.0) { hairCol = hi8 < 6.0 && hi8 >= 5.0 ? vec3(0.2, 0.19, 0.18) : vec3(0.035, 0.028, 0.024); }   // fair and auburn hair on fair skin only
 						float longH = step(0.68, hf) * step(hi8, 4.5), bald = step(0.86, hf) * step(4.5, hi8);
 						float hairY = bald > 0.5 ? 99.0 : longH > 0.5 ? 10.15 : 10.9 - 0.4 * step(0.4, hf);
 						vec3 scarfCol = aAcc.z > 1.5 ? (fract(position.y * 0.8) > 0.5 ? uCa : vec3(0.85)) : (fract(position.y * 0.8) > 0.5 ? uC1 : uC2);
@@ -210,6 +244,8 @@
 						if (pt == 8) { vColor.rgb = top; }
 						if (pt == 15) { vColor.rgb = aAcc.x < 0.5 && fract(aFan.x * 5.3) > 0.55 ? aSkin : top; }   // short sleeves on some, without a jacket
 						vSkinF = aSkin; vHairF = hairCol; vHairY = hairY; vLongH = longH; vHatC = hatCol; vHatK = hatK;
+						bool ffClub = aFan.y > 0.75 && aAcc.x < 0.5 && distance(shirt, uC2) > 0.12 && distance(shirt, uC1) < 0.4;
+						vWear = vec4(aFan.x, ffClub && ffGoneC < 0.5 && (pt == 7 || pt == 12 || pt == 0) ? 1.0 : 0.0, aAcc.x > 0.5 && aAcc.x < 1.5 ? 1.0 : 0.0, 0.0); if (vWear.y > 0.5) { vHatC = uC2; }
 						if (pt == 1 || pt == 5) {
 							vColor.rgb = aSkin;
 							if (pt == 1 && position.y > 8.9 && (position.y > hairY || (longH > 0.5 && abs(position.x) > 1.05 && position.y > 9.3 && position.z < 1.2))) { vColor.rgb = hairCol; }
@@ -219,7 +255,6 @@
 						if (pt == 10) { vColor.rgb = scarfCol; }
 						if (pt == 11 || pt == 13) { vColor.rgb = hatCol; }
 						if (pt == 3) { float mid = step(abs(position.x), 1.0); vColor.rgb = aFan.y < 0.25 ? mix(uCa, vec3(0.9), mid) : mix(uC1, uC2, mid); }
-						if (pt == 0 || pt == 7 || pt == 12) { vColor.rgb *= 0.72 + 0.28 * clamp(position.y / 7.5, 0.0, 1.0); }   // a jacket or shirt in shade at the waist
 						if (pt == 6) { vColor.rgb = (fract(aFan.x * 3.7) > 0.5 ? vec3(0.1, 0.12, 0.18) : vec3(0.16, 0.15, 0.13)) + aOut * 0.08; }
 						if (ffGoneC > 0.5 && uSeatC.x >= 0.0) { vColor.rgb = uSeatC * (pt == 6 ? 1.15 : 1.0); }   // his empty seat
 					}`)
@@ -343,6 +378,7 @@
 						else if (backP) { transformed = vec3(clamp(position.x, -2.5, 2.5), 0.75 + clamp((position.y - 1.0) / 7.0, 0.0, 1.0) * 3.0, -1.1 + 0.05 * position.z); objectNormal = vec3(0.0, 0.2, 1.0); }
 						else { transformed = vec3(clamp(position.x, -2.5, 2.5), 0.75, clamp(position.z * 0.6, -0.95, 1.45)); objectNormal = vec3(0.0, 1.0, 0.0); }
 					}
+					vRow = vec2(transformed.y - 3.3 * stand, aShade);
 				`);
 			crowdFace3D(sh);
 		};
@@ -372,6 +408,10 @@
 		G3.ownerSeat = null;
 		const vis = (leagueMatch ? (leagueMatch.home ? TEAMS[leagueMatch.opp] : YOU) : null) || {}, awayFill = clamp(0.45 + (vis.str || 3) * 0.1, 0.5, 0.95);   // a big club brings a full end
 		const AB = typeof awayBlockPlan === "function" ? awayBlockPlan(vis) : null;   // the away fans' block in a corner (43b)
+		// How far under cover a row is: the back of the lower tier under the upper one, the back of the upper under the roof.
+		const tiers = Math.max(...B.rows.map(w => w.tier)), tierN = B.rows.reduce((o, w) => { o[w.tier] = (o[w.tier] || 0) + 1; return o; }, {}), tierI = B.rows.map((w, i) => i - B.rows.findIndex(q => q.tier === w.tier));
+		const ease = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+		const shadeOf = (row, i, j) => { const t = tierI[i] / Math.max(1, tierN[row.tier] - 1); return row.tier < tiers ? 1 - 0.42 * ease(0.5, 1, t) : B.roofed && B.roofed(j) ? 1 - 0.38 * ease(0.15, 1, t) : 1; };
 		B.rows.forEach((row, i) => {
 			const dS = row.d + row.rd * 0.66, ring = B.ring(dS), y = row.h + 1.5;
 			for (let j = 0; j < B.N; j++) {
@@ -392,6 +432,7 @@
 						: end ? (q < 0.88 ? (i % 2 ? homeC2 : homeC) : neutrals[Math.floor(rnd() * neutrals.length)])
 						: q < 0.47 ? homeC : q < 0.56 ? homeC2 : neutrals[Math.floor(rnd() * neutrals.length)];   // over half in the club's shirt, many under a coat: a real main stand, not a wall of one colour
 					const homeShirt = color === homeC || color === homeC2, look = fanLook3D(rnd2, { home: !away && homeShirt, away, night, end, c2: homeC2 });
+					look.shade = shadeOf(row, i, j) * (night ? 1 : 0.84);   // (in the sun the pale shirts ran together into one bright sheet)
 					const side = away ? 0 : homeShirt || look.acc[2] === 1 ? 1 : 0.5;
 					if (end) {   // the home ends' extents, for their banners and big flags
 						const e = endRows[x < FW / 2 ? 0 : 1], r = e[i] || (e[i] = { x: 0, y, zMin: 1e9, zMax: -1e9, n: 0 });
@@ -412,8 +453,8 @@
 			fans.forEach((f, i) => {
 				M.compose(P.set(f.x, f.y, f.z), Q.setFromEuler(E.set(0, f.ry, 0)), Sc.set(f.scale * f.wide, f.scale * f.tall, f.scale));
 				// The same colours, not the same shirt: a shade lighter or darker, a little more or less vivid.
-				const j1 = (f.phase * 53.17) % 1, j2 = (f.phase * 29.71) % 1;
-				mesh.setMatrixAt(i, M); mesh.setColorAt(i, C.set(f.color).offsetHSL(0, (j1 - 0.65) * 0.22, (j2 - 0.5) * 0.2));   // (a touch less vivid on average: replica shirts fade, and neon blocks read as noise)
+				const j1 = (f.phase * 53.17) % 1, j2 = (f.phase * 29.71) % 1, j3 = (f.phase * 83.3) % 1;
+				mesh.setMatrixAt(i, M); mesh.setColorAt(i, C.set(f.color).offsetHSL((j3 - 0.5) * 0.025, (j1 - 0.8) * 0.4, (j2 - 0.62) * 0.26));   // (a touch less vivid on average: replica shirts fade, and neon blocks read as noise)
 				fa.set([ f.phase, f.side, f.stand, f.flag ], i * 4);
 				C.set(f.skin); sk.set([ C.r, C.g, C.b ], i * 3);
 			});

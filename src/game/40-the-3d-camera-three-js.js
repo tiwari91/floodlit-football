@@ -1457,22 +1457,33 @@
 				sign.position.set(FW / 2, G3.signAt.y, G3.signAt.z);
 				st.add(own(sign, true));
 			}
-			buildCrowd3D(st, { ring, N, nxt, isNear, aisles: aislesOf, rows: P.rows, segLen, seats: seatEach ? { main, near, at } : null });
+			buildCrowd3D(st, { ring, N, nxt, isNear, aisles: aislesOf, rows: P.rows, segLen, roofed: j => !!gs.roof && (A.ring || longSide(j)), seats: seatEach ? { main, near, at } : null });
 		}
 		// The people round the pitch, merged into the far stand's mesh (they never move, and at TV distance a
 		// box reads as a body): stewards in hi-vis behind the far and end boards, facing the crowd.
 		const hsh3 = n => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
 		const skins3 = [ [ 0.86, 0.66, 0.52 ], [ 0.62, 0.44, 0.33 ], [ 0.36, 0.24, 0.17 ], [ 0.74, 0.55, 0.42 ] ];
-		const part3 = (x, z, fx, fz) => (ox, oy, oz, sx, sy, sz, c) => accBox3(main, x + fz * ox + fx * oz, oy, z - fx * ox + fz * oz, sx, sy, sz, c, Math.atan2(fx, fz));
 		// Hi-vis yellow, or orange in front of a home crowd in yellow, where yellow would vanish into the stand.
 		const vest3 = club[0] > 0.35 && club[1] > club[0] * 0.45 && club[2] < club[1] * 0.4 ? [ 1, 0.36, 0.04 ] : [ 0.78, 0.92, 0.08 ];
+		const roundG = { cap: new THREE.CapsuleGeometry(1, 1, 3, 10), ball: new THREE.SphereGeometry(1, 12, 9) };
+		// One rounded part of him: the shape stretched to its size and set in his own frame (ox to his side, oz ahead).
+		const part3 = (x, z, fx, fz) => (g, ox, oy, oz, sx, sy, sz, c, rz = 0) => {
+			box3Init();
+			M3.m.compose(M3.p.set(x + fz * ox + fx * oz, oy, z - fx * ox + fz * oz), M3.q.setFromEuler(M3.e.set(0, Math.atan2(fx, fz), rz, "YXZ")), M3.s.set(sx, sy, sz));
+			accGeo3(main, roundG[g], c, M3.m);
+		};
 		const steward3 = (x, z, fx, fz, n) => {
-			const p = part3(x, z, fx, fz), skin = skins3[Math.floor(hsh3(n) * 4)], vest = vest3, dark = [ 0.07, 0.08, 0.1 ];
-			p(-1.1, 7, 0, 2, 14, 2.4, dark); p(1.1, 7, 0, 2, 14, 2.4, dark);                    // the legs
-			p(0, 19.5, 0, 6.4, 11, 3.4, vest);                                                   // the vest
-			p(0, 17, 0, 6.6, 1, 3.6, [ 0.8, 0.82, 0.84 ]);                                       // its reflective band
-			p(-3.8, 19, 0, 1.6, 10, 1.8, dark); p(3.8, 19, 0, 1.6, 10, 1.8, dark);                // the arms
-			p(0, 27.8, 0, 3.2, 3.8, 3.2, skin);                                                  // the head
+			const p = part3(x, z, fx, fz), skin = skins3[Math.floor(hsh3(n) * 4)], vest = vest3, dark = [ 0.07, 0.08, 0.1 ], hair = [ [ 0.04, 0.03, 0.025 ], [ 0.12, 0.08, 0.05 ], [ 0.3, 0.29, 0.28 ] ][Math.floor(hsh3(n + 0.5) * 3)];
+			for (const sd of [ -1, 1 ]) {
+				p("cap", sd * 1.15, 7, 0, 1.15, 4.7, 1.2, dark);                                 // the legs
+				p("cap", sd * 3.5, 18.7, 0.1, 0.85, 3.3, 0.95, dark, sd * 0.1);                  // the arms
+				p("ball", sd * 3.95, 13.4, 0.2, 0.7, 0.95, 0.7, skin);
+			}
+			p("cap", 0, 18.6, 0, 3.0, 3.9, 1.95, vest);                                          // the vest
+			p("cap", 0, 16.4, 0, 3.04, 0.42, 2.0, [ 0.8, 0.82, 0.84 ]);                          // its reflective band
+			p("cap", 0, 24.9, 0, 0.95, 1, 0.95, skin);
+			p("ball", 0, 27.8, 0, 1.6, 2.0, 1.75, skin);                                         // the head, the hair over the back of it
+			p("ball", 0, 28.3, -0.2, 1.72, 1.85, 1.8, hair);
 		};
 		{
 			const nS = Math.max(4, Math.round(FW / 120));
@@ -1480,6 +1491,7 @@
 			for (const [ ex, fx ] of [ [ -NET - 19, -1 ], [ FW + NET + 19, 1 ] ]) {
 				for (let k = 0; k < 4; k++) { steward3(ex, FH * (k + 0.5) / 4, fx, 0, k + 40 + fx); }
 			}
+			roundG.cap.dispose(); roundG.ball.dispose();
 		}
 		// The photographers and a TV camera at each end: where each one goes, how he sits and what he shoots with.
 		// They are the footballers' own body, posed and baked into one still mesh an end when the body arrives (41,
