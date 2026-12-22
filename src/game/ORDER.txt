@@ -76,6 +76,7 @@
 40-the-3d-camera-three-js.js
 41-the-footballers-in-3d.js
 41a-how-the-footballers-move.js
+41b-the-footballers-body-and-kit.js
 42-the-officials.js
 42b-the-referee.js
 43-the-crowd-in-3d.js

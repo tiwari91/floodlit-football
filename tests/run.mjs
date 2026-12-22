@@ -19,7 +19,8 @@ SUITES.push("switchmove");   // switching, part three: the new man runs on, the 
 SUITES.push("aiplay");   // how the computer plays: shot choice, the counter-press, marking at crosses (25, 26, 30a)
 SUITES.push("autoxi");   // Pick best XI keeps every man in his own position when a fit one is there (17)
 SUITES.push("legsnap");   // one-frame jumps in the drawn legs (41, 41a)
-SUITES.push("bodyskin");   // smooth shoulder weights and relaxed hands in assets/body.bin (tools/body-convert.mjs)
+SUITES.push("bodyskin");   // smooth shoulder weights and relaxed hands in assets/body.bin (tools/body-make.mjs)
+SUITES.push("armpit");   // arms up, out and running: no edge of the shirt drawn out into a spike at the armpit
 SUITES.push("tlchi");   // the touchline box films the manager with a finer body on Medium and High (41, 45a)
 SUITES.push("faceclean");   // close faces at night read as clean skin; brows in the hair colour (41)
 SUITES.push("gaitlook");   // a jog and a sprint read differently; weight on the outside foot and head into a cut (41, 41a)

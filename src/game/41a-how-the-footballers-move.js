@@ -18,7 +18,7 @@
 	let probeTick = 0;   // test hooks only (51): each probed pose is its own moment
 	const PROBE3 = { prevDir: new Map(), yawSt: new Map(), rigOf: new Map() };
 	const IK_SOFT3 = 0.48;   // legIK3's soft reach (rig units)
-	const LEG_A3 = 7.3, LEG_B3 = 6.5, ANK3 = 0.8, HIP_W3 = 2.45, LEG3 = LEG_A3 + LEG_B3;
+	const LEG_A3 = 7.3, LEG_B3 = 6.5, ANK3 = 0.8, HIP_W3 = 1.95, LEG3 = LEG_A3 + LEG_B3;
 	const GRAV_FIG3 = 0.07;   // a man in the air: rig units a frame, a frame (a touch over real gravity, for snap)
 	// A figure's size against the rig (drawFigures3D scales each player: taller and broader men).
 	// His body type: [ height, breadth ], read from what he is. Keepers, centre-backs and target men are tall,

@@ -56,14 +56,15 @@ const r = await page.evaluate(() => {
 		for (let i = 24; i < 48; i++) { down = Math.min(down, N.getY(i)); }
 		out.ring2Down = down;
 	}
-	// The collar: the line between the skin and the shirt is drawn per pixel (a smooth ring round the neck), so the
-	// painted points of the body round the neck carry one colour, not skin here and shirt there along the mesh's edges.
+	// The collar: a band of the shirt's own cloth round the foot of the neck. The body has no neck of its own there any
+	// more (it met the column in a ring): only shirt, in one colour, and the column's foot lies inside it.
 	{
-		const rig = G3.fig.rigs.find(q => q.body && q.body.visible), g = rig.body.geometry, c = g.attributes.color, B = G3.bodyRaw.pos, reg = G3.bodyRaw.reg; let lo = [ 9, 9, 9 ], hi = [ -9, -9, -9 ], n = 0;
+		const rig = G3.fig.rigs.find(q => q.body && q.body.visible), g = rig.body.geometry, c = g.attributes.color, B = G3.bodyRaw.pos, reg = G3.bodyRaw.reg; let lo = [ 9, 9, 9 ], hi = [ -9, -9, -9 ], n = 0, skin = 0, low = 99;
 		for (let v = 0; v < reg.length; v++) {
-			if ((reg[v] === 0 || reg[v] === 7) && B[v * 3 + 1] > 25.3 && Math.hypot(B[v * 3] + 0.3, B[v * 3 + 2]) < 2.2) { n++; [ c.getX(v), c.getY(v), c.getZ(v) ].forEach((x, k) => { lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x); }); }
+			if (B[v * 3 + 1] > 24.9 && Math.hypot(B[v * 3] + 0.12, B[v * 3 + 2]) < 2.4) { n++; if (reg[v] !== 1) { skin++; } if (G3.bodyRaw.cut[v * 2] === 0) { low = Math.min(low, B[v * 3 + 1]); } [ c.getX(v), c.getY(v), c.getZ(v) ].forEach((x, k) => { lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x); }); }
 		}
-		out.collar = { n, spread: Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), skin: !!g.attributes.aSkinC };
+		let y0 = 99; const p = P.throat.geometry.attributes.position; for (let i = 0; i < p.count; i++) { y0 = Math.min(y0, p.getY(i) + 25.2); }
+		out.collar = { n, skin, low, foot: y0, spread: Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) };
 	}
 	// Dark skin under the floodlights: lifted, still brown; by day and on light skin, as it is.
 	if (G3.fig.skinLit) {
@@ -84,11 +85,11 @@ check("the ear has a hollow inside its rim", r.earHollow > 0.04, JSON.stringify(
 check("the ear is ear-sized (0.9 to 1.3 tall)", r.earTall > 0.9 && r.earTall < 1.3, JSON.stringify(r.earTall));
 check("the neck is a little narrower than the jaw (0.86 to 0.98 half wide; the jaw is about 1.2)", r.neckW >= 0.86 && r.neckW <= 0.98, JSON.stringify(r.neckW));
 check("and rounder than a box: less deep than wide", r.neckD < r.neckW * 0.92 && r.neckD > r.neckW * 0.8, JSON.stringify([ r.neckD, r.neckW ]));
-check("its foot is small enough to hide inside the body (no step on the shoulders)", r.neckFoot <= 0.7, JSON.stringify(r.neckFoot));
+check("it spreads at its foot, and the foot hides inside the shirt: well under the lowest point of the collar, and narrower than the shoulders", r.collar.foot < r.collar.low - 0.4 && r.neckFoot < 2.2, JSON.stringify([ r.neckFoot, r.collar ]));
 check("the body's own neck hugs it higher up (no more than 0.06 outside: no rim round the neck)", r.rimOut < 0.06, JSON.stringify(r.rimOut));
 check("and its edge tucks just under the column (not standing proud of it, which drew a thin line round the neck)", r.rimOut <= 0, JSON.stringify(r.rimOut));
 check("where the column shows above that edge it faces out, not down (a dark notch at the throat)", r.ring2Down > -0.3, JSON.stringify(r.ring2Down));
-check("the collar line is drawn per pixel: the points round the neck carry one colour", r.collar.skin && r.collar.n > 40 && r.collar.spread < 0.01, JSON.stringify(r.collar));
+check("round the neck the body is shirt and nothing else, all one colour (its collar drawn per pixel)", r.collar.skin === 0 && r.collar.n > 40 && r.collar.spread < 0.01, JSON.stringify(r.collar));
 check("dark skin is lifted under the floodlights (by 1.3 to 1.7), and stays brown", !!r.skin && r.skin.lift >= 1.3 && r.skin.lift <= 1.7 && r.skin.warm > 1.9, JSON.stringify(r.skin));
 check("on light skin the colour is left alone; the tones keep their order", !!r.skin && r.skin.light === "#f1c9a5" && r.skin.order, JSON.stringify(r.skin));
 check("by day the darkest skin is lifted gently (by 1.18 to 1.32: about half the night's lift), and stays brown", !!r.day && r.day.lift >= 1.18 && r.day.lift <= 1.32 && (r.day.lift - 1) / (r.skin.lift - 1) > 0.35 && (r.day.lift - 1) / (r.skin.lift - 1) < 0.65 && r.day.warm > 1.9, JSON.stringify(r.day));
@@ -126,7 +127,7 @@ const join = async (page, ko, view) => {
 			// a point on the column's skin this far round, and the height of the ring there (it climbs toward the nape)
 			const a = ang - 0.25 + d, x = -0.2 + (Math.cos(a) >= 0 ? 0.82 : 0.93) * Math.cos(a), z = 0.99 * Math.sin(a), ring = 1.05 - 0.25 * (x - 0.6);
 			const at = y => { const v = new T.Vector3(x, y, z).applyMatrix4(rig.neck.matrixWorld).project(G.cam); return [ rect.left + (v.x + 1) / 2 * rect.width, rect.top + (1 - v.y) / 2 * rect.height ]; };
-			out.push([ at(ring + 0.4), at(ring - 0.25) ]);
+			out.push([ at(ring + 0.1), at(ring - 0.25) ]);   // (from just under the jaw, which sits a little lower than it did, to just over the collar)
 		}
 		return out;
 	}, view === "back");

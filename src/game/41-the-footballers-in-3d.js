@@ -442,180 +442,12 @@
 	const SKIN_LIGHT3 = [ 0.3, 1, 1, 1 ],   /* the face: less of the fill taken off underneath, or the cheeks and under the nose go dark (and see faceFill3D) */ HAIR_LIGHT3 = [ 0.6, 0, 0.45, 0.35 ], BODY_LIGHT3 = [ 1, 0, 0.8, 0 ], SHIRT_LIGHT3 = [ 1, 0, 0.9, 0.7 ];   // the shirt: a soft fabric sheen
 	// The neck, in the neck joint's frame (25.2 up from the ground): [ height, half width, depth in front, depth
 	// behind, how far forward its middle is ]. A round column a little narrower than the jaw, leaning forward as a neck
-	// does; its foot (the first ring) is small and sits inside the body, and the ring above it is
-	// there to keep the column upright down to where it shows (or its foot shaded dark, as a surface facing down). The body's own neck is drawn in round it
-	// (slimNeck3D) and stops in a clean ring part of the way up, so there is no rim round the neck and no step at its foot.
+	// does, and spreading at its foot into the slope of the shoulders, inside the shirt's collar.
 	const NECK_SLIM3 = [ 0.9, 0.94 ];   // the neck a little slimmer than first drawn (side to side, front to back): it was nearly as wide as the jaw
-	const NECK3 = [ [ 0.45, 0.6, 0.5, 0.62, -0.3 ], [ 0.72, 0.98, 0.8, 0.92, -0.26 ], [ 0.9, 0.98, 0.8, 0.92, -0.22 ], [ 1.15, 0.97, 0.81, 0.91, -0.16 ], [ 1.3, 0.97, 0.81, 0.91, -0.12 ], [ 1.7, 0.95, 0.8, 0.89, -0.02 ], [ 2.1, 0.95, 0.8, 0.89, 0.06 ], [ 2.5, 0.94, 0.79, 0.87, 0.1 ], [ 2.9, 0.85, 0.7, 0.8, 0.12 ] ].map(r => [ r[0], r[1] * NECK_SLIM3[0], r[2] * NECK_SLIM3[1], r[3] * NECK_SLIM3[1], r[4] ]);
-	// The body's own neck (a thick open tube with a ragged rim) drawn in to hug that column: not at all at the
-	// collar, fully from NECK_CUT3 up, where the body stops in a clean ring (collarLine3D cuts it there, per pixel)
-	// and the column carries on alone. The ring is lower at the throat than at the nape, as the shoulders are.
-	const NECK_CUT3 = [ 25.7, 26.05, 26.12, 0.25, 0.6 ];   // drawn in from, fully by, cut at (heights at the throat); how much higher per unit further back, from this far forward
-	const NECK_LEAN3 = (NECK3[4][4] - NECK3[2][4]) / (NECK3[4][0] - NECK3[2][0]);   // how far forward the column goes per unit up, where the body's ring meets it
-	// The shorts as modelled were riding breeches: each leg twice the width of the thigh in it and 51 cm across the
-	// hips, so their flat sides stood out past the body and caught the light. Drawn in toward the thigh's own line
-	// (SHORTS_FIT3: its centre out to the side and forward; how much is left of the width at the hem, at the hip and
-	// at the waist, where nothing moves), the inside of the leg only below the crotch so the two legs stay joined.
-	const SHORTS_FIT3 = [ 2.47, -0.1, 0.74, 0.62 ];
-	function slimShorts3D (pos, reg) {
-		const [ zc, xc, fHem, fHip ] = SHORTS_FIT3, sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-		for (let v = 0; v < reg.length; v++) {
-			if (reg[v] !== 2 && !(reg[v] === 1 && pos[v * 3 + 1] < 16.9)) { continue; }   // (and the foot of the shirt with them)
-			if (reg[v] === 2 && pos[v * 3 + 1] > SHIRT_HEM3) { reg[v] = 1; }   // the shirt hangs to a level hem over the top of the shorts
-			const y = pos[v * 3 + 1], z = pos[v * 3 + 2], az = Math.abs(z), sg = z < 0 ? -1 : 1;
-			const f = y < 14.5 ? fHem + (fHip - fHem) * sm(10.5, 14.5, y) : fHip + (1 - fHip) * sm(15.6, 16.9, y);
-			const fin = fHem + (1 - fHem) * sm(11.2, 12.4, y);   // the inside of the leg, and front to back: only round the thigh
-			pos[v * 3 + 2] = sg * (zc + (az - zc) * (az > zc ? f : fin));
-			pos[v * 3] = xc + (pos[v * 3] - xc) * (fHem + (1 - fHem) * sm(10.8, 13.2, y));
-		}
-	}
-	// The shoulders as modelled were 53 cm from joint to joint (a footballer's are under 40), which with the arms
-	// made him as broad as a man in shoulder pads. SHOULDER3: how far out each shoulder joint sits now (4.35 as
-	// modelled). The body is drawn in to match, in a copy: the arms moved in whole, the chest and back squeezed
-	// toward that from the middle out (nothing at the breastbone, nor the neck), fading to nothing at the waist.
-	// The points as modelled are kept too (aRest): every line and pattern on the kit is placed by them.
-	const SHOULDER3 = 3.85;
-	function narrowShoulders3D (pos) {
-		const out = pos.slice(), d = 4.35 - SHOULDER3, sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-		for (let v = 0; v < out.length / 3; v++) {
-			const y = pos[v * 3 + 1], z = pos[v * 3 + 2], az = Math.abs(z);
-			if (y < 7 && az < 5) {   // the calf in its sock, a tenth slimmer about its own middle (it was 15 cm deep before the shin pad)
-				const f = 1 - 0.1 * sm(1.6, 3.2, y) * (1 - sm(5.6, 7.0, y)), sg = Math.sign(z);
-				out[v * 3] = -0.72 + (pos[v * 3] + 0.72) * f; out[v * 3 + 2] = sg * (2.6 + (az - 2.6) * f);
-			}
-			if (y < 17) { continue; }
-			const neck = sm(24.3, 24.9, y) * (1 - sm(2.3, 3.3, az));
-			out[v * 3 + 2] = z - Math.sign(z) * d * sm(17, 21, y) * sm(1.5, 4.35, az) * (1 - neck);
-			// The sleeve over the shoulder stood 2.85 deep against an arm of 2.0 below it (four tenths more): from behind
-			// the shoulders were balloons. Drawn in about the arm's own line (as modelled, it runs out along z) by up to a
-			// fifth at its fullest, easing off to nothing at the armpit and down the upper arm, so nothing steps.
-			if (y > 21.3 && az > 3.6 && az < 8.5) {
-				const t = sm(4, 7, az), cx = -0.6 + 0.5 * t, cy = 24.3 - 0.35 * t, dx = pos[v * 3] - cx, dy = y - cy, r = Math.hypot(dx, dy);
-				const w = sm(3.7, 4.7, az) * (1 - 0.6 * sm(5.8, 7.0, az)) * (1 - sm(7.0, 8.5, az)) * (1 - sm(1.9, 2.4, r));   // (never the chest or back beside it)
-				const f = 1 - 0.3 * w;   // (a fifth before: still a puffed sleeve beside the slimmer modern shirt)
-				out[v * 3] = cx + dx * f; out[v * 3 + 1] = cy + dy * f;
-			}
-			// The top of the shoulder rose from the neck out to the arm (24.96 at 2.5 out, 25.84 at 4) where a man's falls
-			// away, and with the arm down its outer corner stood up over each shoulder like a pad: most of what stands
-			// above a line falling from the foot of the neck to the top of the arm is taken off, so the shoulder slopes
-			// down into the arm.
-			if (az > 1.9 && az < 7.6 && y > 23.4) {
-				const line = Math.max(25.35 - 0.38 * (az - 2), 24.95), over = out[v * 3 + 1] - line, w = sm(1.9, 2.7, az) * (1 - sm(6.0, 7.6, az)) * (1 - neck);   // (level with the top of the arm from 3 out)
-				if (over > 0) { out[v * 3 + 1] -= over * 0.6 * w; }
-			}
-		}
-		return out;
-	}
-
-	// The boots as modelled were bare feet painted in the boot's colour: five toes, splayed, with gaps between them,
-	// plain to see from the touchline camera and the celebration camera. The front of the foot is re-made as a boot,
-	// once at load: each point of it is put on a smooth section of the same height and width (a flat sole, a rounded
-	// upper; BOOT3: the inner edge, the outer edge at the instep, the arch, the ball of the foot and toward the toe,
-	// the upper's height at the same places), closing to a rounded toe a little to the inside of the middle, the sole curving up under it.
-	// The heel and the ankle stay as they are; the change fades in across the arch, so nothing steps.
-	const BOOT3 = { x0: 0.6, x1: 1.2, inner: 1.98, outer: [ 3.23, 3.27, 3.45, 3.3 ], top: [ 1.0, 0.86, 0.68, 0.54 ], sole: -0.24, capAt: 2.35, tip: 3.62, tipZ: 2.45 };
-	function bootFit3D (pos, nor, reg) {
-		const B = BOOT3, sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-		// the foot as modelled, slice by slice along its length (both feet alike, measured on the right one)
-		const W = 0.25, X0 = -1.5, NS = 22, S = Array.from({ length: NS }, () => [ Infinity, -Infinity, Infinity, -Infinity ]);
-		for (let v = 0; v < reg.length; v++) {
-			if (reg[v] !== 4 || pos[v * 3 + 2] <= 0) { continue; }
-			const k = clamp(Math.floor((pos[v * 3] - X0) / W), 0, NS - 1), y = pos[v * 3 + 1], z = pos[v * 3 + 2], s = S[k];
-			s[0] = Math.min(s[0], y); s[1] = Math.max(s[1], y); s[2] = Math.min(s[2], z); s[3] = Math.max(s[3], z);
-		}
-		for (let k = 0; k < NS; k++) { if (!Number.isFinite(S[k][0])) { S[k] = (S[k - 1] || [ -0.2, 0.2, 2.2, 3.2 ]).slice(); } }
-		const at = x => { const f = clamp((x - X0) / W - 0.5, 0, NS - 1), k = Math.min(NS - 2, Math.floor(f)), t = f - k; return S[k].map((a, i) => a + (S[k + 1][i] - a) * t); };
-		const lin = (x, xs, ys) => { if (x <= xs[0]) { return ys[0]; } for (let i = 1; i < xs.length; i++) { if (x <= xs[i]) { return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]); } } return ys[ys.length - 1]; };
-		const XS = [ 0.55, 0.9, 1.8, B.capAt ];
-		for (let v = 0; v < reg.length; v++) {
-			const x = pos[v * 3];
-			if (reg[v] !== 4 || x < B.x0) { continue; }
-			const y = pos[v * 3 + 1], z = pos[v * 3 + 2], az = Math.abs(z), sg = z < 0 ? -1 : 1, o = at(x);
-			const cy0 = (o[0] + o[1]) / 2, hy0 = Math.max(0.05, (o[1] - o[0]) / 2), cz0 = (o[2] + o[3]) / 2, hz0 = Math.max(0.05, (o[3] - o[2]) / 2);
-			const th = Math.atan2((y - cy0) / hy0, (az - cz0) / hz0), cu = Math.cos(th), su = Math.sin(th);
-			// the boot's section here: a flat sole and a rounded upper, closing to the toe past capAt
-			const out = lin(x, XS, B.outer), top = lin(x, XS, B.top), cap = clamp((x - B.capAt) / (B.tip - B.capAt), 0, 0.999), s = Math.sqrt(1 - cap * cap);
-			const czN = (B.inner + out) / 2 + (B.tipZ - (B.inner + out) / 2) * sm(0, 1, cap), hzN = (out - B.inner) / 2, cyN = (top + B.sole) / 2, hyN = (top - B.sole) / 2;
-			const n = su < 0 ? 4 : 2.3, pu = Math.sign(cu) * Math.pow(Math.abs(cu), 2 / n), pv = Math.sign(su) * Math.pow(Math.abs(su), 2 / n);
-			const zN = czN + hzN * s * pu, yN = cyN + hyN * s * pv, w = sm(B.x0, B.x1, x);
-			pos[v * 3 + 1] = y + (yN - y) * w; pos[v * 3 + 2] = sg * (az + (zN - az) * w);
-			// and it faces as that smooth shape does (the toes' own facing went with them)
-			const gu = Math.sign(pu) * Math.pow(Math.abs(pu), n - 1) / hzN, gv = Math.sign(pv) * Math.pow(Math.abs(pv), n - 1) / hyN, gx = s < 1 ? cap / (B.tip - B.capAt) / Math.max(s, 0.2) * Math.pow(s, n - 1) : 0;
-			const gl = Math.hypot(gu, gv, gx) || 1, nx = nor[v * 3] + (gx / gl - nor[v * 3]) * w, ny = nor[v * 3 + 1] + (gv / gl - nor[v * 3 + 1]) * w, nz = nor[v * 3 + 2] + (sg * gu / gl - nor[v * 3 + 2]) * w, nl = Math.hypot(nx, ny, nz) || 1;
-			nor[v * 3] = nx / nl; nor[v * 3 + 1] = ny / nl; nor[v * 3 + 2] = nz / nl;
-		}
-	}
-	function slimNeck3D (pos, nor) {
-		const R = NECK3, OUT = 1.04, N = NECK_CUT3;
-		for (let v = 0; v < pos.length; v += 3) {
-			const y = pos[v + 1] - 25.2, k0 = clamp((pos[v + 1] + N[3] * (pos[v] - N[4]) - N[0]) / (N[1] - N[0]), 0, 1);
-			if (k0 <= 0 || Math.hypot(pos[v], pos[v + 2]) > 2.4) { continue; }
-			let i = 1; while (i < R.length - 2 && y > R[i + 1][0]) { i++; }
-			const a = R[i], b = R[i + 1], t = clamp((y - a[0]) / (b[0] - a[0]), 0, 1), m = k => a[k] + (b[k] - a[k]) * t;
-			const ox = m(4), dx = pos[v] - ox, dz = pos[v + 2], q = Math.hypot(dx / (dx >= 0 ? m(2) : m(3)), dz / m(1));
-			// (a point that lies inside the column, as in the groove down the nape, is brought out sooner, or the column showed through there)
-			// (just outside the column low down, so its foot never shows through; at the ring just inside it, so the body's
-			// edge tucks under the column: left standing 4% proud, the edge showed as a thin line round the neck)
-			const k1 = q < OUT ? clamp(k0 * 3.3, 0, 1) : k0, k = k1 * k1 * (3 - 2 * k1), s = 1 + ((OUT - 0.055 * k * k) / Math.max(q, 0.05) - 1) * k;
-			pos[v] = ox + dx * s; pos[v + 2] = dz * s;
-			// and its surface faces as the column's does there, so the light runs on across the ring
-			const d = dx >= 0 ? m(2) : m(3), w = m(1), ex = dx / (d * d), ez = dz / (w * w), el = Math.hypot(ex, ez) || 1;
-			const nx = nor[v] + (ex / el - nor[v]) * k, ny = nor[v + 1] * (1 - k), nz = nor[v + 2] + (ez / el - nor[v + 2]) * k, nl = Math.hypot(nx, ny, nz) || 1;
-			nor[v] = nx / nl; nor[v + 1] = ny / nl; nor[v + 2] = nz / nl;
-		}
-	}
-	// The collar: the line between the skin of the neck and the shirt, decided for each pixel from where it lies on
-	// the body at rest (a ring round the foot of the neck, a little lower in front). Painted by point (paintBody3D
-	// as it was), the line followed the edges of the mesh and was ragged. NECK_ZONE3: the points it covers.
-	const NECK_ZONE3 = (x, y, z) => y > 25 && Math.hypot(x + 0.3, z) < 2.6;
-	function collarLine3D (sh) {
-		const NB = NECK3[3];   // the column's section where the body's ring meets it
-		sh.vertexShader = sh.vertexShader
-			.replace("#include <common>", "#include <common>\nattribute vec3 aSkinC; attribute vec3 aRest; varying vec3 vSkinC; varying vec3 vCp; varying vec3 vCup; varying vec3 vCfw;")
-			.replace("#include <begin_vertex>", `#include <begin_vertex>
-				vSkinC = aSkinC; vCp = aRest;
-				#ifdef USE_SKINNING
-				vCup = normalMatrix * (skinMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz; vCfw = normalMatrix * (skinMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz;   // up the neck and out of the throat, as the camera sees them
-				#else
-				vCup = normalMatrix * vec3(0.0, 1.0, 0.0); vCfw = normalMatrix * vec3(1.0, 0.0, 0.0);
-				#endif`);
-		sh.fragmentShader = sh.fragmentShader
-			.replace("#include <common>", "#include <common>\nvarying vec3 vSkinC; varying vec3 vCp; varying vec3 vCup; varying vec3 vCfw; float ffNeck = -1.0;")
-			// Up to the ring where the body stops, its skin turns to face exactly as the column's does there, for each
-			// pixel: straight out from the column's own middle and round its own section, and tipped as the column is
-			// (it leans forward as it rises, so its front faces a little down and its back a little up). The mesh is too
-			// coarse to carry that turn (slimNeck3D gives it to the points only), and the lamps are high: the shoulder's
-			// slope, facing up, met the column in a crease, lit on one side and dark on the other.
-			.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-				if (ffNeck > 0.0) {
-					vec3 cUp = normalize(vCup), cFw = normalize(vCfw - cUp * dot(vCfw, cUp)), cRt = cross(cFw, cUp);
-					float cdx = vCp.x - (${NB[4].toFixed(3)} + ${NECK_LEAN3.toFixed(3)} * (vCp.y - ${(25.2 + NB[0]).toFixed(3)})), cd = cdx >= 0.0 ? ${NB[2].toFixed(3)} : ${NB[3].toFixed(3)};
-					vec2 ce = normalize(vec2(cdx / (cd * cd), vCp.z / ${(NB[1] * NB[1]).toFixed(4)}));
-					vec3 cOut = normalize(cFw * ce.x + cRt * ce.y - cUp * ${NECK_LEAN3.toFixed(3)} * ce.x);
-					normal = normalize(mix(normal, cOut, ffNeck * smoothstep(${(NECK_CUT3[0] - 0.05).toFixed(2)}, ${(NECK_CUT3[2] - 0.04).toFixed(2)}, vCp.y + ${NECK_CUT3[3]} * (vCp.x - ${NECK_CUT3[4]}))));
-				}`)
-			.replace("#include <color_fragment>", `#include <color_fragment>
-				float cy = vCp.y - (25.6 - 0.1 * vCp.x), cw = max(fwidth(cy), 0.0001);   // (fwidth out here: inside the if it is undefined along the zone's edge, and drew a dotted line across the chest)
-				if (vCp.y > 25.0 && length(vCp.xz + vec2(0.3, 0.0)) < 2.6) {
-					if (vCp.y + ${NECK_CUT3[3]} * (vCp.x - ${NECK_CUT3[4]}) > ${NECK_CUT3[2]}) { discard; }   // the neck's own column from here up
-					ffNeck = smoothstep(-0.7, 0.7, cy / cw);   // 1 skin, 0 collar; one pixel soft
-					diffuseColor.rgb = mix(diffuseColor.rgb, vSkinC, ffNeck);
-				}
-				// (the neck's column takes no shadows, so nor does this skin: the head's shadow stopped at the join)
-				bool ffShade = receiveShadow && ffNeck < 0.5;
-				#define receiveShadow ffShade`)
-			// and that skin takes the light as the neck's column above it does: none of the sky's fill that only the
-			// body has, and no gloss, or it is a paler, greyer band under the column
-			.replace("#include <lights_fragment_end>", `
-				#if defined( STANDARD ) && defined( RE_IndirectSpecular )
-				iblIrradiance *= 1.0 - max(ffNeck, 0.0) * ffNight; radiance *= 1.0 - max(ffNeck, 0.0);
-				#endif
-				#include <lights_fragment_end>`)
-			.replace("#include <aomap_fragment>", `#include <aomap_fragment>
-				#ifdef STANDARD
-				reflectedLight.directSpecular *= 1.0 - max(ffNeck, 0.0); reflectedLight.indirectSpecular *= 1.0 - max(ffNeck, 0.0);
-				#endif`);
-	}
+	const NECK3 = [ [ -0.3, 1.8, 1.35, 1.55, -0.2 ], [ 0.3, 1.55, 1.15, 1.38, -0.2 ], [ 0.6, 1.3, 1.0, 1.2, -0.22 ], [ 0.85, 1.12, 0.89, 1.02, -0.21 ], [ 1.0, 1.05, 0.85, 0.96, -0.19 ], [ 1.2, 0.99, 0.82, 0.92, -0.15 ], [ 1.45, 0.97, 0.81, 0.91, -0.08 ], [ 1.7, 0.95, 0.8, 0.89, -0.02 ], [ 2.1, 0.95, 0.8, 0.89, 0.06 ], [ 2.5, 0.94, 0.79, 0.87, 0.1 ], [ 2.9, 0.85, 0.7, 0.8, 0.12 ] ].map(r => [ r[0], r[1] * NECK_SLIM3[0], r[2] * NECK_SLIM3[1], r[3] * NECK_SLIM3[1], r[4] ]);
+	// How far out each shoulder joint and each hip joint sits. (The shoulders were 53 cm from joint to joint as first
+	// drawn, and the body on top of that: a man in shoulder pads.) The body (tools/body-make.mjs) is made to these.
+	const SHOULDER3 = 3.5;
 	// Dark skin under the floodlights: lifted (up to half as light again in the picture's own numbers, every channel
 	// alike, so it stays the same brown), or the face is a near-black shape with eyes. By day half as much (up to a
 	// quarter), or the darkest tone was nearly black in the sun too. Lighter skin as it is.
@@ -736,11 +568,11 @@
 			// and the small foot turned the faces above them downward, and under high lamps that was a dark band over the
 			// body's ring. collarLine3D gives the body's skin the same facing where the two meet.)
 			throat: () => {
-				const R = NECK3.map(r => (r[0] < 1 ? [ r[0], r[1], r[2], r[3] * 0.65, r[4] ] : r)), g = loft3D(R, 24, 2), P = g.attributes.position, N = g.attributes.normal;
-				for (let i = 0; i < R.length - 1; i++) {   // (the foot ring too: left as loft3D made it, facing down, it shaded the column's foot dark over the body's ring)
-					const i0 = Math.max(0, i - 1), lean = (R[i + 1][4] - R[i0][4]) / (R[i + 1][0] - R[i0][0]), q = R[i];
+				const R = NECK3, g = loft3D(R, 24, 2), P = g.attributes.position, N = g.attributes.normal;
+				for (let i = 0; i < R.length - 1; i++) {
+					const i0 = Math.max(0, i - 1), lean = (R[i + 1][4] - R[i0][4]) / (R[i + 1][0] - R[i0][0]), q = R[i], flare = (R[i + 1][1] - R[i0][1]) / (R[i + 1][0] - R[i0][0]);
 					for (let j = 0; j < 24; j++) {
-						const k = i * 24 + j, dx = P.getX(k) - q[4], d = dx >= 0 ? q[2] : q[3], ex = dx / (d * d), ez = P.getZ(k) / (q[1] * q[1]), el = Math.hypot(ex, ez) || 1, nx = ex / el, nz = ez / el, ny = -lean * nx, nl = Math.hypot(nx, ny, nz);
+						const k = i * 24 + j, dx = P.getX(k) - q[4], d = dx >= 0 ? q[2] : q[3], ex = dx / (d * d), ez = P.getZ(k) / (q[1] * q[1]), el = Math.hypot(ex, ez) || 1, nx = ex / el, nz = ez / el, ny = -lean * nx - flare, nl = Math.hypot(nx, ny, nz);
 						N.setXYZ(k, nx / nl, ny / nl, nz / nl);
 					}
 				}
@@ -1011,9 +843,10 @@
 			G3.scene.add(m);
 		}
 		// Numbers on the backs: one atlas of 0-99, a plane per figure picking its cell.
-		const ac = document.createElement("canvas"); ac.width = ac.height = 1024;
+		const ac = document.createElement("canvas"); ac.width = ac.height = 2048;
 		const ag = ac.getContext && ac.getContext("2d");
 		if (ag) {
+			if (ag.scale) { ag.scale(2, 2); }   // (laid out in 1024 units)
 			// A broadcast shirt number: tall, condensed figures in the ink colour with an outline in the kit's
 			// trim. The outline is painted red-free (green) and the figure white, so one atlas serves every kit:
 			// the shader picks the ink for the figure and the instance's outline colour for the rest.
@@ -1042,7 +875,7 @@
 		nums.instanceMatrix.setUsage(T.DynamicDrawUsage); nums.setColorAt(0, white); nums.frustumCulled = false; nums.count = 0;
 		G3.scene.add(nums);
 		// Names across the shoulders, above the number: one atlas cell per figure, repainted when the names change.
-		const nmc = document.createElement("canvas"); nmc.width = 1024; nmc.height = 512;
+		const nmc = document.createElement("canvas"); nmc.width = 2048; nmc.height = 1024;
 		const nameTex = tex3D(nmc);
 		const nameMat = new T.MeshLambertMaterial({ map: nameTex, transparent: true, alphaTest: 0.3, polygonOffset: true, polygonOffsetFactor: -2 });
 		nameMat.onBeforeCompile = sh => {
@@ -1059,7 +892,7 @@
 		names.instanceMatrix.setUsage(T.DynamicDrawUsage); names.frustumCulled = false; names.count = 0;
 		G3.scene.add(names);
 		// The chest print, curved onto the front of the shirt like the number on the back.
-		const cc = document.createElement("canvas"); cc.width = 512; cc.height = 256;
+		const cc = document.createElement("canvas"); cc.width = 1024; cc.height = 512; { const g = cc.getContext && cc.getContext("2d"); if (g && g.scale) { g.scale(2, 2); } }   // (painted in 512 x 256 units: paintChest3D)
 		const chestTex = tex3D(cc);
 		const chestMat = new T.MeshLambertMaterial({ map: chestTex, transparent: true, alphaTest: 0.3, polygonOffset: true, polygonOffsetFactor: -2 });
 		chestMat.onBeforeCompile = sh => {
@@ -1133,11 +966,13 @@
 		const T = THREE, node = (parent, x, y, z) => { const o = new T.Object3D(); o.position.set(x, y, z); parent.add(o); return o; };
 		const root = new T.Object3D();
 		root.rotation.order = "YXZ";   // lean and roll in his own frame, then face the way he runs
-		const hips = node(root, 0, 15.6, 0), spine = node(hips, 0, 0.6, 0), chest = node(spine, 0, 5.4, 0), neck = node(chest, 0, 3.6, 0), head = node(neck, 0, 1.55, 0);
+		const hips = node(root, 0, 15.6, 0), spine = node(hips, 0, 0.6, 0), chest = node(spine, 0, 5.4, 0), neck = node(chest, 0, 3.6, 0), head = node(neck, 0, 1.35, 0);
 		head.scale.setScalar(0.88);   // the head (and its hair, ears and nose) about 1/7.3 of his height, set down on a short neck
 		const sh = [ node(chest, 0, 2.75, -SHOULDER3), node(chest, 0, 2.75, SHOULDER3) ], el = sh.map(s => node(s, 0, -5.6, 0)), ha = el.map(e => node(e, 0, -4.95, 0));
-		const hip = [ node(hips, 0, -1.0, -2.45), node(hips, 0, -1.0, 2.45) ], kn = hip.map(h => node(h, 0, -7.3, 0)), an = kn.map(k => node(k, 0, -6.5, 0));
-		return { root, hips, spine, chest, neck, head, sh, el, ha, hip, kn, an };
+		const hip = [ node(hips, 0, -1.0, -HIP_W3), node(hips, 0, -1.0, HIP_W3) ], kn = hip.map(h => node(h, 0, -7.3, 0)), an = kn.map(k => node(k, 0, -6.5, 0));
+		// The joints in between, which only the body's skin follows (halves3D, 41b): a shoulder in three steps, an elbow, a hip and a knee half bent.
+		const half = [ 0, 1 ].map(i => { const z = i ? 1 : -1; return [ node(chest, 0, 2.75, z * SHOULDER3), node(chest, 0, 2.75, z * SHOULDER3), node(chest, 0, 2.75, z * SHOULDER3), node(sh[i], 0, -5.6, 0), node(hips, 0, -1.0, z * HIP_W3), node(hip[i], 0, -7.3, 0) ]; });
+		return { root, hips, spine, chest, neck, head, sh, el, ha, hip, kn, an, half, lift: [ 0, 0 ], flex: [ 0, 0 ] };
 	}
 	// The arm axes, measured: +z on a shoulder swings the arm forward, and +x on the right shoulder
 	// (i = 1) or -x on the left (i = 0) brings it IN across the body. So "out to the side" is OUT3(i).
@@ -2109,475 +1944,6 @@
 		else if (now > (p.exprTill || 0)) { p.exprNow = 0; }
 		return p.exprNow || 0;
 	}
-	// The modelled body (assets/body.bin, from tools/body-convert.mjs): one skinned mesh per rig, bound to the
-	// rig's own joints, so every pose the game writes drives it. It replaces the code-built torso, shorts,
-	// limbs, hands and boots; the head, face, hair and the number stay as they are. Until it has loaded (or if
-	// it cannot be fetched), the old body is drawn.
-	const BODY_SKIP3 = new Set([ "neck", "torso", "collar", "shorts", "shortLeg", "sleeve", "cuff", "armband", "arm", "hand", "leg", "band", "boot", "sole" ]);
-	// Ambient occlusion for the body, baked once: the body stood with its arms down, and for each point how
-	// much the rest of him (and the head, drawn apart) closes off the sky round it: under the arms, between the
-	// legs, under the chin, in the folds at the waist and the knees. Each point of the surface stands for a small
-	// disc of it, and a disc in front of a point shades it by the solid angle it covers. About 30 ms, once.
-	function bodyAO3D (r, nv, pos, nor, jo, we, idx, reg) {
-		const T = THREE, sk = r.body.skeleton;
-		resetRig3D(r);
-		for (let i = 0; i < 2; i++) { r.sh[i].rotation.x = OUT3(i) * 0.16; r.sh[i].rotation.z = 0.08; r.el[i].rotation.z = 0.35; }   // arms hanging loose, a little bent
-		r.root.updateMatrixWorld(true);
-		const BM = sk.bones.map((b, k) => new T.Matrix4().multiplyMatrices(b.matrixWorld, sk.boneInverses[k]).elements);
-		const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), A = new Float32Array(nv), out = new Float32Array(nv);
-		for (let v = 0; v < nv; v++) {
-			const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2], a = nor[v * 3], b = nor[v * 3 + 1], c = nor[v * 3 + 2];
-			let px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0;
-			for (let k = 0; k < 4; k++) {
-				const w = we[v * 4 + k] / 255;
-				if (!w) { continue; }
-				const e = BM[jo[v * 4 + k]];
-				px += w * (e[0] * x + e[4] * y + e[8] * z + e[12]); py += w * (e[1] * x + e[5] * y + e[9] * z + e[13]); pz += w * (e[2] * x + e[6] * y + e[10] * z + e[14]);
-				nx += w * (e[0] * a + e[4] * b + e[8] * c); ny += w * (e[1] * a + e[5] * b + e[9] * c); nz += w * (e[2] * a + e[6] * b + e[10] * c);
-			}
-			const l = Math.hypot(nx, ny, nz) || 1;
-			P[v * 3] = px; P[v * 3 + 1] = py; P[v * 3 + 2] = pz; N[v * 3] = nx / l; N[v * 3 + 1] = ny / l; N[v * 3 + 2] = nz / l;
-		}
-		for (let t = 0; t < idx.length; t += 3) {
-			const i = idx[t] * 3, j = idx[t + 1] * 3, k = idx[t + 2] * 3;
-			const ux = P[j] - P[i], uy = P[j + 1] - P[i + 1], uz = P[j + 2] - P[i + 2], wx = P[k] - P[i], wy = P[k + 1] - P[i + 1], wz = P[k + 2] - P[i + 2];
-			const ar = Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx) / 6;
-			A[idx[t]] += ar; A[idx[t + 1]] += ar; A[idx[t + 2]] += ar;
-		}
-		const R = 3, R2 = R * R, cells = new Map(), key = (x, y, z) => ((x + 64) * 128 + y + 64) * 128 + z + 64;
-		for (let v = 0; v < nv; v++) { const k = key(Math.floor(P[v * 3] / R), Math.floor(P[v * 3 + 1] / R), Math.floor(P[v * 3 + 2] / R)); let c = cells.get(k); if (!c) { cells.set(k, c = []); } c.push(v); }
-		const hc = new T.Vector3(HEAD_C3[0], HEAD_C3[1] - 0.3, 0).applyMatrix4(r.head.matrixWorld), hr = 2.1 * r.head.scale.x;   // the head, a ball over the neck
-		for (let v = 0; v < nv; v++) {
-			const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2], nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2];
-			const cx = Math.floor(px / R), cy = Math.floor(py / R), cz = Math.floor(pz / R);
-			let occ = 0;
-			for (let i = -1; i <= 1; i++) {
-				for (let j = -1; j <= 1; j++) {
-					for (let k = -1; k <= 1; k++) {
-						const c = cells.get(key(cx + i, cy + j, cz + k));
-						if (!c) { continue; }
-						for (const u of c) {
-							const dx = P[u * 3] - px, dy = P[u * 3 + 1] - py, dz = P[u * 3 + 2] - pz, d2 = dx * dx + dy * dy + dz * dz;
-							if (d2 > R2 || d2 < 1e-3) { continue; }
-							const d = Math.sqrt(d2), ce = (dx * nx + dy * ny + dz * nz) / d;
-							if (ce < 0.08) { continue; }
-							const cr = Math.max(0.25, -(dx * N[u * 3] + dy * N[u * 3 + 1] + dz * N[u * 3 + 2]) / d);
-							occ += A[u] * ce * cr * (1 - d / R) / (Math.PI * d2 + A[u]);
-						}
-					}
-				}
-			}
-			const hx = hc.x - px, hy = hc.y - py, hz = hc.z - pz, hd2 = hx * hx + hy * hy + hz * hz, hd = Math.sqrt(hd2), hce = (hx * nx + hy * ny + hz * nz) / hd;
-			if (hce > 0) { occ += hce * Math.min(1, hr * hr / hd2) * 0.8; }
-			out[v] = Math.max(reg[v] === 6 ? 0.62 : 0.34, 1 - 1.4 * occ);   // (the fingers, curled together, would black out the hand)
-		}
-		return out;
-	}
-	// The shade he throws on himself (an arm over his chest, his chin on his collar). Light bounces about between a man and
-	// the grass and the lamps are wide banks, so it is far softer than the shadow he throws on the pitch: at the
-	// pitch's own strength it lay on a white shirt at night as black patches with cut edges.
-	function softShade3D (sh) {
-		sh.uniforms.ffNight = FF_SHADE3.ffNight;
-		const L = THREE.ShaderChunk && THREE.ShaderChunk.lights_fragment_begin, was = "directionalLightShadow.shadowIntensity";
-		if (L && L.includes(was)) { sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", L.replace(was, `${was} * mix(0.72, 0.42, ffNight)`)); }
-	}
-	// Render v2 body light (after three.js's standard lighting): the baked occlusion and a darker ground side
-	// on the sky's light (the top of him lit, the underside and the boots in the grass's shade), cloth that is
-	// matte with a soft sheen at the edges and a fine knit close up (the shorts smoother and shinier than the
-	// shirt), skin that lets the light wrap round past the edge with a warm tint, glossier boots, and at night a
-	// thin edge of floodlight from the lamps behind him. Region numbers as paintBody3D's colours.
-	const FF_SHADE3 = { ffNight: { value: 1 }, ffOn: { value: 1 }, ffFace: { value: 1 } };   // ffOn 0: the light as before (test hook window.__ffShadeOff, for comparisons)
-	function bodyShade3D (sh) {
-		sh.uniforms.ffNight = FF_SHADE3.ffNight; sh.uniforms.ffOn = FF_SHADE3.ffOn;
-		sh.vertexShader = sh.vertexShader
-			.replace("#include <common>", "#include <common>\nattribute float aAO; attribute float aReg; varying float vAO; varying float vReg; varying vec3 vBp; varying float vWy;")
-			.replace("#include <begin_vertex>", "#include <begin_vertex>\nvAO = aAO; vReg = aReg; vBp = position;")
-			.replace("#include <project_vertex>", "#include <project_vertex>\nvWy = (modelMatrix * vec4(transformed, 1.0)).y;");
-		sh.fragmentShader = sh.fragmentShader
-			.replace("#include <common>", `#include <common>
-				uniform float ffNight; uniform float ffOn; varying float vAO; varying float vReg; varying vec3 vBp; varying float vWy;
-				float ffR; float ffIs (float k) { return 1.0 - smoothstep(0.35, 0.65, abs(ffR - k)); }`)
-			.replace("#include <color_fragment>", `#include <color_fragment>
-				ffR = ffNeck > -0.5 ? (ffNeck > 0.5 ? 0.0 : 7.0) : vReg;   // round the neck, skin or collar as collarLine3D drew it
-				float fShirt = ffIs(1.0) + ffIs(7.0) + ffIs(8.0), fShorts = ffIs(2.0), fSock = ffIs(3.0), fBoot = ffIs(4.0), fSkin = ffIs(0.0) + ffIs(5.0) * 0.6;
-				float fCloth = clamp(fShirt + fShorts + fSock, 0.0, 1.0) * ffOn; fShirt *= ffOn; fShorts *= ffOn; fSock *= ffOn; fBoot *= ffOn; fSkin *= ffOn;
-				{
-					// the knit: a fine lattice on the shirt and socks, a finer horizontal twill on the shorts, only where
-					// it is bigger than a pixel (fwidth), so it never shimmers at the match cameras
-					float kf = 7.0, kFade = 1.0 - smoothstep(0.25, 0.8, length(fwidth(vBp)) * kf);
-					float knit = sin(vBp.x * kf * 6.2832) * sin(vBp.y * kf * 6.2832) + sin(vBp.y * kf * 6.2832 + 1.3) * sin(vBp.z * kf * 6.2832);
-					float twill = sin((vBp.y * 2.0 + vBp.x + vBp.z) * kf * 1.3 * 6.2832);
-					float tFade = 1.0 - smoothstep(0.25, 0.8, length(fwidth(vBp)) * kf * 1.3 * 2.0);
-					diffuseColor.rgb *= 1.0 + 0.045 * knit * kFade * (fShirt + fSock) + 0.03 * twill * tFade * fShorts;
-					// the folds a shirt falls in (on the cloth as it was made, so they move with him): soft rolls round the
-					// waist where it gathers above the shorts, and diagonal pulls from each armpit down to the middle of the
-					// chest; each a shaded trough with a lit ridge beside it, faded out before they would shimmer at the TV camera
-					float fFade = 1.0 - smoothstep(0.3, 1.2, length(fwidth(vBp)) * 1.6);
-					float az = abs(vBp.z);
-					float wy = vBp.y + 0.35 * sin(vBp.z * 1.1 + vBp.x * 0.8);
-					float waist = smoothstep(16.2, 17.0, vBp.y) * (1.0 - smoothstep(18.6, 20.2, vBp.y)) * (0.55 + 0.45 * smoothstep(1.5, 5.0, az));
-					float w1 = sin(wy * 4.4 + 1.7 * sin(vBp.z * 0.7));
-					float pit = smoothstep(1.6, 3.6, az) * (1.0 - smoothstep(5.6, 6.6, az)) * smoothstep(19.0, 20.5, vBp.y) * (1.0 - smoothstep(23.2, 24.4, vBp.y));
-					float w2 = sin((vBp.y - 0.95 * az) * 3.1);
-					float fold = (0.11 * (pow(0.5 + 0.5 * w1, 3.0) - 0.3) * waist + 0.09 * (pow(0.5 + 0.5 * w2, 3.0) - 0.3) * pit);
-					diffuseColor.rgb *= 1.0 - fold * fShirt * fFade * 2.6;
-				}`)
-			.replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-				roughnessFactor = mix(roughnessFactor, 0.9, clamp(fShirt + fSock, 0.0, 1.0));
-				roughnessFactor = mix(roughnessFactor, 0.86, fShorts);
-				roughnessFactor = mix(roughnessFactor, 0.5, clamp(fSkin, 0.0, 1.0));
-				roughnessFactor = mix(roughnessFactor, 0.32, fBoot);`)
-			.replace("#include <aomap_fragment>", `#include <aomap_fragment>
-				{
-					vec3 bN = normalize(normal), bV = normalize(vViewPosition);
-					float bUp = dot(bN, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), bNV = clamp(dot(bN, bV), 0.0, 1.0);
-					// the grass closes off the sky low down: the boots and ankles, and anything facing down there
-					float bGround = 1.0 - 0.5 * (1.0 - smoothstep(0.2, 4.5, vWy)) * (0.75 - 0.25 * bUp);
-					// (up the neck, the baked shade fades out: it is of the body's own thick neck, and it left a dark band
-					// under the neck's column, which has none)
-					float bNeck = max(ffNeck, 0.0) * smoothstep(${NECK_CUT3[0]}, ${NECK_CUT3[1]}, vCp.y + ${NECK_CUT3[3]} * (vCp.x - ${NECK_CUT3[4]}));
-					float bAO = mix(1.0, pow(mix(vAO, 1.0, bNeck), 1.5) * bGround, ffOn);
-					float bNk = max(ffNeck, 0.0);   // the skin of the neck: lit as the neck's column is (skinLight3D), without the body's own sky-above shade, wrap and edge light
-					reflectedLight.indirectDiffuse *= bAO * mix(1.0, mix(0.48, 1.1, smoothstep(-0.85, 0.9, bUp)), ffOn * (1.0 - bNk));
-					reflectedLight.indirectSpecular *= bAO * mix(1.0, 0.3, fCloth);   // cloth gives back no mirror of the sky
-					reflectedLight.directDiffuse *= mix(1.0, bAO, 0.6);
-					// Light thrown back off the bright grass and the stands onto the side no lamp faces: without it the front of a
-					// white shirt turned away from the lamps was a dark blue-green patch with an edge to it.
-					float dLit = dot(reflectedLight.directDiffuse, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.02);
-					reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.06, 1.0, 0.9) * exp(-3.0 * dLit) * mix(0.12, 0.31, ffNight) * mix(0.3, 1.0, bAO) * fCloth * mix(0.45, 1.0, clamp(fShirt + fSock, 0.0, 1.0));   // cloth only: on the skin it showed a ring where the neck's own piece meets the body
-					reflectedLight.directDiffuse *= 1.0 - 0.24 * clamp(fShirt + fSock, 0.0, 1.0) * smoothstep(0.45, 0.9, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));   // white cloth held short of pure white, or its folds are lost
-					reflectedLight.directSpecular *= bAO * mix(1.0, 0.45, fCloth);
-					#if NUM_DIR_LIGHTS > 0
-					float bEdge = pow(1.0 - bNV, 3.0);
-					for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
-						vec3 L = directionalLights[i].direction, lc = directionalLights[i].color * RECIPROCAL_PI;
-						float nl = dot(bN, L);
-						// cloth sheen: the fibres catch the light at the edges, where the cloth turns away
-						reflectedLight.directDiffuse += lc * mix(diffuseColor.rgb, vec3(1.0), 0.35) * bEdge * smoothstep(-0.2, 0.6, nl) * (0.32 * fShirt + 0.2 * fSock + 0.16 * fShorts) * bAO;   // (shorts 0.55 before: their flat sides, seen edge-on all over, went white)
-						// skin: light wraps past the edge, warm, as it does through skin
-						float wr = max((nl + 0.5) / 1.5, 0.0);
-						reflectedLight.directDiffuse += lc * diffuseColor.rgb * vec3(0.85, 0.45, 0.3) * max(wr * wr - max(nl, 0.0), 0.0) * 0.55 * clamp(fSkin, 0.0, 1.0) * (1.0 - bNk);
-						// night: a thin edge of floodlight from the lamps behind him
-						reflectedLight.directDiffuse += lc * mix(diffuseColor.rgb, vec3(1.0), 0.55) * pow(1.0 - bNV, 4.0) * smoothstep(0.0, 0.6, -dot(L, bV)) * 0.55 * ffNight * ffOn * bAO * (1.0 - bNk);
-					}
-					#endif
-				}`);
-	}
-	// The kit's small details and his own build, for the modelled body. Each figure's skeleton carries one
-	// extra joint (KIT_BONE3) that is never posed: its matrix holds his values for this frame instead, which
-	// the shader reads as it reads any joint, so they change per figure at no cost and nothing is repainted.
-	//   column 0: the trim (collar and cuffs); column 1: the sock tape's colour;
-	//   column 2: build (-1 slight .. 1 stocky), tape (0 none, 1 below the knee, 2 and round the ankle),
-	//             bare arms (1 short sleeves), details off (1: the shirt is over his head) or the captain's band (2 white, 3 dark);
-	//   column 3: the shirt's hem, swinging (x forward, y up, z out to his left side 0), in rig units.
-	// aKit, per point and the same for every figure: x the shin pad's bulge, z how much the build moves it,
-	// w how loose the shirt hangs there (its hem).
-	const KIT_BONE3 = 17, SHORTS_HEM3 = [ 9.9, 10.42 ], SHIRT_HEM3 = 16.0, SOCK_TOP3 = [ 5.45, 5.82 ], ANKLE3 = 1.145;   // (the shorts end at this height on the body at rest; their band reaches up to this)
-	function kitWeights3D (nv, pos, nor, reg) {
-		const out = new Float32Array(nv * 4), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-		for (let v = 0; v < nv; v++) {
-			const x = pos[v * 3], y = pos[v * 3 + 1], az = Math.abs(pos[v * 3 + 2]), nx = nor[v * 3], nz = nor[v * 3 + 2], g = reg[v];
-			// the shin pad under the sock: a low, broad bulge down the front of the shin
-			if (g === 3) { out[v * 4] = sm(1.8, 2.5, y) * (1 - sm(4.7, 5.15, y)) * sm(-0.1, 0.5, nx); }
-			// his build: the legs from the ankle to the hip, the arms from the shoulder to the wrist, and the sides of
-			// the body (never its front or back, where the number and the badge sit, nor the neck, where the collar meets it)
-			let b = 0;
-			if (g !== 4 && g !== 6 && y < 17.2) { b = sm(1.4, 2.4, y) * (1 - sm(15.2, 17.2, y)); }
-			else if (g !== 6 && y > 21 && az > 4.0) { b = sm(4.0, 5.2, az) * (0.6 - 0.25 * sm(9.5, 12, az)) * (1 - sm(13.2, 14.2, az)); }
-			if ((g === 1 || g === 7) && y > 16 && az < 5.2) { b = Math.max(b, 0.55 * nz * nz * (1 - sm(23.2, 24.4, y)) * (1 - sm(4.0, 5.2, az))); }
-			out[v * 4 + 2] = b;
-			out[v * 4 + 1] = g === 1 || g === 7 || g === 3 ? 1 : 0;   // shirt, or sock (for the clean lines where they meet the shorts and the boot)
-			// the shirt hangs loose over the shorts: its hem stands off the body and swings
-			if (g === 1 && y < 19.2 && az < 5) { out[v * 4 + 3] = sm(19.2, 16.6, y); }
-		}
-		return out;
-	}
-	function kitLine3D (sh) {
-		sh.vertexShader = sh.vertexShader
-			.replace("#include <common>", "#include <common>\nattribute vec4 aKit; varying vec4 vTrimK; varying vec4 vKitP; flat varying vec3 vPkA; flat varying vec3 vPkB;")
-			.replace("#include <begin_vertex>", `#include <begin_vertex>
-				vTrimK = vec4(0.0, 0.0, 0.0, aKit.y); vKitP = vec4(0.0, 0.0, 0.0, 1.0); vPkA = vec3(-1.0); vPkB = vec3(0.0);
-				#ifdef USE_SKINNING
-				{
-					mat4 kP = getBoneMatrix(${KIT_BONE3.toFixed(1)});
-					// The trim; the rest of the kit's colours packed, the same for every point of him (flat) and unpacked per
-					// pixel: vPkA the band of the shorts (low) and the shorts (high), 12 bits each of the square root;
-					// vPkB the sock tape, the socks and the boots, 8 bits a channel of the square root.
-					vTrimK.rgb = kP[0].rgb; vKitP = kP[2]; vPkA = vec3(kP[0].w, kP[1].w, kP[3].w); vPkB = kP[1].rgb;
-					// the shin pad, his build, and the shirt standing off the body at the hem
-					transformed += normal * (aKit.x * 0.24 + aKit.z * 0.26 * kP[2].x + aKit.w * 0.18);
-					// the hem swinging: the side it swings toward goes the whole way, the other side (pressed to him) a quarter
-					vec3 hs = kP[3].xyz * aKit.w; float hl = length(hs);
-					if (hl > 1e-4) { transformed += hs * mix(0.25, 1.0, clamp(dot(normal, hs / hl) * 1.5 + 0.5, 0.0, 1.0)); }
-				}
-				#endif`);
-		sh.fragmentShader = sh.fragmentShader
-			.replace("#include <common>", "#include <common>\nvarying vec4 vTrimK; varying vec4 vKitP; flat varying vec3 vPkA; flat varying vec3 vPkB;\nvec3 ffUn8 (float p) { float b = floor(p / 65536.0), g = floor((p - b * 65536.0) / 256.0); vec3 c = vec3(p - b * 65536.0 - g * 256.0, g, b) / 255.0; return c * c; }")
-			.replace("#include <color_fragment>", `#include <color_fragment>
-				bool kDet = vKitP.w < 0.5 || vKitP.w > 1.5;   // the kit's details drawn (1: the shirt is over his head)
-				vec3 vTrim = vTrimK.rgb, vBand = vec3(-1.0), vShortsC = vec3(0.0), vTape = vec3(0.0), vSockC = vec3(0.0), vBootC = vec3(0.0); float vKy = vTrimK.w;   // vKy: how much shirt (or sock) this pixel's colour holds
-				if (vPkA.r >= 0.0) { vec3 pHi = floor(vPkA / 4096.0); vBand = (vPkA - pHi * 4096.0) / 4095.0; vBand *= vBand; vShortsC = pHi / 4095.0; vShortsC *= vShortsC; vTape = ffUn8(vPkB.r); vSockC = ffUn8(vPkB.g); vBootC = ffUn8(vPkB.b); }
-				// Where the sock meets the boot: the colour ran from one to the other over a wide, uneven strip of triangles.
-				// A level line at the ankle, sock above and boot below.
-				if (vBand.r >= 0.0 && abs(vCp.z) < 5.2 && vCp.y > 0.5 && vCp.y < 1.9 && vKy > 0.002 && vKy < 0.998) {
-					diffuseColor.rgb = mix(vBootC, vSockC, smoothstep(-0.7, 0.7, (vCp.y - ${ANKLE3.toFixed(2)}) / max(fwidth(vCp.y), 0.0001)));
-				}
-				// The shorts' hem and the band round it, decided for each pixel from its height on the body at rest: painted
-				// by point, the band and the hem were a smear across the triangles (a blurred stripe, a ragged edge to the thigh).
-				// Where the shirt meets the shorts: the model's line dipped at the front and rose in steps to the back, and
-				// between a point of the shirt and a point of the shorts the colour ran from one to the other across the
-				// triangle. Now a level hem (SHIRT_HEM3: every point above it is shirt, slimShorts3D), cut for each pixel
-				// from its height at rest; vKy is how much shirt the pixel's colour holds, so the shirt's own colour (its
-				// pattern too) is worked back out above the line and the shorts' put below it.
-				if (vBand.r >= 0.0 && abs(vCp.z) < 5.5 && vCp.y > 15.0 && vCp.y < 18.3 && vKy > 0.002 && vKy < 0.998) {
-					float sw = max(fwidth(vCp.y), 0.0001);
-					diffuseColor.rgb = mix(vShortsC, clamp((diffuseColor.rgb - (1.0 - vKy) * vShortsC) / max(vKy, 0.04), 0.0, 1.0), smoothstep(-0.7, 0.7, (vCp.y - ${SHIRT_HEM3.toFixed(2)}) / sw));
-				}
-				// The boot's small details, per pixel too (painted by point, the flash on its side was a jagged blot): a
-				// sole in a second colour (light on a dark boot, dark on a light one) and two slanted stripes on its outer side.
-				if (vBand.r >= 0.0 && abs(vCp.z) < 5.2 && vCp.y < ${ANKLE3.toFixed(3)} && kDet) {
-					vec3 bDet = dot(vBootC, vec3(0.3, 0.59, 0.11)) > 0.21 ? vec3(0.02, 0.022, 0.025) : vec3(0.76, 0.78, 0.8);
-					float bU = vCp.y - 0.42 - 0.45 * (vCp.x - 0.5), bW = max(fwidth(bU), 0.0001);
-					float bSt = (1.0 - smoothstep(-0.7, 0.7, (abs(bU) - 0.075) / bW)) + (1.0 - smoothstep(-0.7, 0.7, (abs(bU - 0.27) - 0.05) / bW));
-					bSt *= smoothstep(2.72, 2.9, abs(vCp.z)) * smoothstep(-0.75, -0.6, vCp.x) * (1.0 - smoothstep(1.85, 2.0, vCp.x)) * smoothstep(0.1, 0.18, vCp.y) * (1.0 - smoothstep(0.92, 1.0, vCp.y));
-					float bSole = 1.0 - smoothstep(-0.7, 0.7, (vCp.y + 0.05) / max(fwidth(vCp.y), 0.0001));
-					diffuseColor.rgb = mix(diffuseColor.rgb, bDet, max(bSole, clamp(bSt, 0.0, 1.0)));
-				}
-				// The top of the sock, and the band of trim round it, the same way (the points of that band are painted as
-				// sock: paintBody3D): the sock's top was a ragged ring, the band a smear between two rows of points.
-				if (vBand.r >= 0.0 && abs(vCp.z) < 5.2 && vCp.y > 5.0 && vCp.y < 7.0) {
-					float qw = max(fwidth(vCp.y), 0.0001), qTop = smoothstep(-0.7, 0.7, (vCp.y - ${SOCK_TOP3[1].toFixed(2)}) / qw);
-					float qBand = smoothstep(-0.7, 0.7, (vCp.y - ${SOCK_TOP3[0].toFixed(2)}) / qw) * (1.0 - qTop) * (kDet ? 1.0 : 0.0);
-					diffuseColor.rgb = mix(mix(diffuseColor.rgb, vTrim, qBand), vSkinC, qTop);
-				}
-				if (vBand.r >= 0.0 && abs(vCp.z) < 5.2 && vCp.y > 8.6 && vCp.y < 11.2) {
-					float hw = max(fwidth(vCp.y), 0.0001), hOn = smoothstep(-0.7, 0.7, (vCp.y - ${SHORTS_HEM3[0].toFixed(2)}) / hw);
-					diffuseColor.rgb = mix(vSkinC, mix(diffuseColor.rgb, vBand, 1.0 - smoothstep(-0.7, 0.7, (vCp.y - ${SHORTS_HEM3[1].toFixed(2)}) / hw)), hOn);
-				}
-				// The captain's armband round the left upper arm, cut for each pixel (painted by point, its 27 points made a
-				// blurred smear of white on the arm): white, or dark on a white shirt (vKitP.w 2 or 3), with a thin edge
-				// line in the other colour and a faint weave.
-				if (vKitP.w > 1.5 && vCp.y > 21.0 && vCp.z < -7.3 && vCp.z > -9.1) {
-					float aw = max(fwidth(vCp.z), 0.0001), aIn = smoothstep(-0.7, 0.7, (-7.5 - vCp.z) / aw) * smoothstep(-0.7, 0.7, (vCp.z + 8.9) / aw);
-					float aEdge = 1.0 - smoothstep(-0.7, 0.7, (min(-7.5 - vCp.z, vCp.z + 8.9) - 0.12) / aw);
-					vec3 aCol = vKitP.w > 2.5 ? vec3(0.012, 0.016, 0.026) : vec3(0.9, 0.88, 0.8), aLine = vKitP.w > 2.5 ? vec3(0.9, 0.88, 0.8) : vec3(0.012, 0.016, 0.026);
-					diffuseColor.rgb = mix(diffuseColor.rgb, mix(aCol * (0.95 + 0.05 * sin(vCp.y * 50.0 + vCp.x * 30.0)), aLine, aEdge * 0.85), aIn);
-				}
-				if (kDet) {
-					// the collar: a ribbed band of the trim just under the neckline (cy, cw: collarLine3D's, below)
-					if (vCp.y > 24.4 && length(vCp.xz + vec2(0.3, 0.0)) < 3.0) {
-						float cb = smoothstep(-0.7, 0.7, (cy + 0.42) / cw) * (1.0 - smoothstep(-0.7, 0.7, cy / cw));
-						diffuseColor.rgb = mix(diffuseColor.rgb, vTrim * (0.92 + 0.08 * sin(vCp.y * 60.0)), cb);
-					}
-					// the cuffs: at the end of a short sleeve, with a clean edge to the bare arm; at the wrist of a long one
-					float kz = abs(vCp.z), kw = max(fwidth(kz), 0.0001);
-					if (vCp.y > 21.0 && kz > 5.6) {
-						if (vKitP.z > 0.5) {
-							if (kz < (vKitP.w > 1.5 && vCp.z < 0.0 ? 7.4 : 9.0)) {   // (all the way past the last triangle that has any sleeve in its colour: short of it, a ragged pale thread was left round the arm; the captain's band kept)
-								float kSk = smoothstep(-0.7, 0.7, (kz - 6.52) / kw), kCf = smoothstep(-0.7, 0.7, (kz - 6.12) / kw) * (1.0 - kSk);
-								diffuseColor.rgb = mix(mix(diffuseColor.rgb, vTrim, kCf), vSkinC, kSk);
-							}
-						} else {
-							diffuseColor.rgb = mix(diffuseColor.rgb, vTrim, smoothstep(-0.7, 0.7, (kz - 13.65) / kw) * (1.0 - smoothstep(-0.7, 0.7, (kz - 14.3) / kw)));
-						}
-					}
-					// sock tape: a band wrapped round under the knee (over the top of the shin pad), and for some round the ankle
-					if (vKitP.y > 0.5 && vCp.y < 6.0) {
-						float yw = max(fwidth(vCp.y), 0.0001);
-						float t1 = smoothstep(-0.7, 0.7, (vCp.y - 4.3) / yw) * (1.0 - smoothstep(-0.7, 0.7, (vCp.y - 4.85) / yw));
-						float t2 = vKitP.y > 1.5 ? smoothstep(-0.7, 0.7, (vCp.y - 1.45) / yw) * (1.0 - smoothstep(-0.7, 0.7, (vCp.y - 1.85) / yw)) : 0.0;
-						diffuseColor.rgb = mix(diffuseColor.rgb, vTape * (0.94 + 0.06 * sin(vCp.y * 40.0 + vCp.x * 9.0)), max(t1, t2));
-					}
-				}`);
-	}
-	// Round the neck (slimNeck3D turns it to meet the column) the finer body keeps to the coarse one exactly.
-	const keepNormal3 = (x, y, z) => clamp((y - 23.6) / 0.6, 0, 1) * clamp((3.6 - Math.hypot(x + 0.3, z)) / 0.6, 0, 1);
-	// A finer body for the men close to the camera (a replay, the celebration, the kick-off, the touchline): every
-	// triangle cut in four, the new point on each edge lifted off the straight line onto the curve the two ends'
-	// facing describes (Phong tessellation), so the shoulders, calves and thighs are round where the model's
-	// coarse mesh drew corners and flats. Its skin weights, region, shade and kit lines come from the two ends.
-	// Round the neck the new points stay on the straight line, so the neck's own column still meets it exactly.
-	function tessBody3D (B, ao) {
-		const { nv, pos: P, rest: R, nor: N, restNor: RN, jo, we, reg, idx } = B, E = new Map(), A = 0.7;
-		let n = nv;
-		for (let t = 0; t < idx.length; t += 3) { for (let e = 0; e < 3; e++) { const a = idx[t + e], b = idx[t + (e + 1) % 3], k = a < b ? a * 65536 + b : b * 65536 + a; if (!E.has(k)) { E.set(k, n++); } } }
-		const pos = new Float32Array(n * 3), rest = new Float32Array(n * 3), nor = new Float32Array(n * 3), rnor = new Float32Array(n * 3), ji = new Uint16Array(n * 4), jw = new Float32Array(n * 4), rg = new Uint8Array(n), aoH = new Float32Array(n);
-		pos.set(P); rest.set(R); nor.set(N); rnor.set(RN); rg.set(reg); if (ao) { aoH.set(ao); } else { aoH.fill(1); }
-		for (let v = 0; v < nv * 4; v++) { ji[v] = jo[v]; jw[v] = we[v] / 255; }
-		const mid = (S, N, a, b, o, al) => {   // the point between a and b on the curve their facing gives (al 0: on the line)
-			for (let i = 0; i < 3; i++) { o[i] = (S[a * 3 + i] + S[b * 3 + i]) / 2; }
-			let dx = 0, dy = 0, dz = 0;
-			for (const q of [ a, b ]) { const d = (o[0] - S[q * 3]) * N[q * 3] + (o[1] - S[q * 3 + 1]) * N[q * 3 + 1] + (o[2] - S[q * 3 + 2]) * N[q * 3 + 2]; dx -= d * N[q * 3] / 2; dy -= d * N[q * 3 + 1] / 2; dz -= d * N[q * 3 + 2] / 2; }
-			o[0] += al * dx; o[1] += al * dy; o[2] += al * dz;
-		};
-		const o = [ 0, 0, 0 ], wj = new Map();
-		for (const [ k, m ] of E) {
-			const a = Math.floor(k / 65536), b = k % 65536;
-			const al = A * (1 - Math.max(keepNormal3(R[a * 3], R[a * 3 + 1], R[a * 3 + 2]), keepNormal3(R[b * 3], R[b * 3 + 1], R[b * 3 + 2])));
-			mid(P, N, a, b, o, al); pos[m * 3] = o[0]; pos[m * 3 + 1] = o[1]; pos[m * 3 + 2] = o[2];
-			mid(R, RN, a, b, o, al); rest[m * 3] = o[0]; rest[m * 3 + 1] = o[1]; rest[m * 3 + 2] = o[2];
-			for (const [ S, D ] of [ [ N, nor ], [ RN, rnor ] ]) { const nx = S[a * 3] + S[b * 3], ny = S[a * 3 + 1] + S[b * 3 + 1], nz = S[a * 3 + 2] + S[b * 3 + 2], nl = Math.hypot(nx, ny, nz) || 1; D[m * 3] = nx / nl; D[m * 3 + 1] = ny / nl; D[m * 3 + 2] = nz / nl; }
-			rg[m] = reg[a] === reg[b] ? reg[a] : Math.min(reg[a], reg[b]);
-			aoH[m] = (aoH[a] + aoH[b]) / 2;
-			// the joints of both ends, the four that weigh most
-			wj.clear();
-			for (const q of [ a, b ]) { for (let i = 0; i < 4; i++) { const w = we[q * 4 + i]; if (w) { wj.set(jo[q * 4 + i], (wj.get(jo[q * 4 + i]) || 0) + w); } } }
-			const top = [ ...wj ].sort((x, y) => y[1] - x[1]).slice(0, 4), sum = top.reduce((s, x) => s + x[1], 0) || 1;
-			top.forEach(([ j, w ], i) => { ji[m * 4 + i] = j; jw[m * 4 + i] = w / sum; });
-		}
-		const ix = new Uint16Array(idx.length * 4), ed = (a, b) => E.get(a < b ? a * 65536 + b : b * 65536 + a);
-		for (let t = 0, u = 0; t < idx.length; t += 3) {
-			const a = idx[t], b = idx[t + 1], c = idx[t + 2], ab = ed(a, b), bc = ed(b, c), ca = ed(c, a);
-			ix.set([ a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca ], u); u += 12;
-		}
-		// Where two kinds of kit meet (shirt and shorts, sock and boot), the new point is as mixed as the edge it sits on,
-		// so the line between them is still cut for each pixel at its own height (kitLine3D), not along the new edges.
-		const kLo = kitWeights3D(nv, R, RN, reg), kit = kitWeights3D(n, rest, rnor, rg);
-		const mix = [];   // (and painted half and half: paintBody3D)
-		for (const [ k, m ] of E) { const a = Math.floor(k / 65536), b = k % 65536; if (reg[a] !== reg[b]) { kit[m * 4 + 1] = (kLo[a * 4 + 1] + kLo[b * 4 + 1]) / 2; mix.push(m, a, b); } }
-		return { nv: n, pos, rest, nor, restNor: rnor, ji, jw, reg: rg, idx: ix, ao: aoH, kit, mix: Int32Array.from(mix) };
-	}
-	// The finer bodies: a few, shared out each frame to the men nearest the camera (the coarse body of a man given
-	// one stays visible but on a layer the cameras never draw, so everything that reads it sees him as before).
-	const HI_POOL3 = 8, HI_PX3 = [ 150, 175 ], HIDE_LAYER3 = 7;
-	function hiBody3D () {
-		const F = G3.fig, B = G3.bodyRaw;
-		if (F.hi !== undefined || !B || !F.bodyMat) { return F.hi || null; }
-		const T = THREE, t0 = performance.now(), H = tessBody3D(B, F.bodyAO ? F.bodyAO.array : null);
-		const at = { position: new T.BufferAttribute(H.pos, 3), aRest: new T.BufferAttribute(H.rest, 3), normal: new T.BufferAttribute(H.nor, 3), skinIndex: new T.BufferAttribute(H.ji, 4), skinWeight: new T.BufferAttribute(H.jw, 4), aKit: new T.BufferAttribute(H.kit, 4), aAO: new T.BufferAttribute(H.ao, 1), aReg: new T.BufferAttribute(Float32Array.from(H.reg), 1) };
-		const ix = new T.BufferAttribute(H.idx, 1), pool = [];
-		for (let i = 0; i < HI_POOL3; i++) {
-			const g = new T.BufferGeometry();
-			for (const [ k, a ] of Object.entries(at)) { if ((k !== "aAO" && k !== "aReg") || F.bodyV2) { g.setAttribute(k, a); } }
-			g.setIndex(ix);
-			g.setAttribute("color", new T.BufferAttribute(new Float32Array(H.nv * 3), 3));
-			g.setAttribute("aPuff", new T.BufferAttribute(new Float32Array(H.nv), 1));
-			g.setAttribute("aSkinC", new T.BufferAttribute(new Float32Array(H.nv * 3), 3));
-			g.boundingSphere = new T.Sphere(new T.Vector3(0, 14, 0), 40);
-			const m = new T.SkinnedMesh(g, F.bodyMat);
-			m.bindMode = T.DetachedBindMode; m.bind(F.rigs[0].body.skeleton, new T.Matrix4());
-			m.frustumCulled = false; m.castShadow = true; m.receiveShadow = F.bodyV2; m.visible = false; m.matrixAutoUpdate = false;
-			m.boundingSphere = new T.Sphere(new T.Vector3(0, 14, 0), 40);
-			pool.push({ m, bodyKey: "", reg: H.reg, restNor: H.restNor, mix: H.mix });
-			G3.scene.add(m);
-		}
-		F.hi = { pool, used: 0, ms: performance.now() - t0, tris: H.idx.length / 3 };
-		return F.hi;
-	}
-	// A finer body for this man this frame? Medium and High only, while he stands taller than HI_PX3 in the
-	// picture (on at the second, off at the first, so he does not flick between the two at the edge), as long as
-	// one of the pool is free.
-	function wantHi3D (rig, lk) {
-		const F = G3.fig, cam = G3.cam;
-		if (!F.body || !cam || !cam.isPerspectiveCamera || window.__ffNoHiBody || !gfx3().feet) { return null; }
-		const c = G3.camSeen || [ cam.position.x, cam.position.y, cam.position.z, cam.fov ];   // (where the last picture was drawn from: 43)
-		const e = rig.root.matrixWorld.elements, tall = 32 * Math.hypot(e[4], e[5], e[6]);
-		const seen = (q, hPx) => tall / (2 * Math.max(Math.hypot(e[12] - q[0], e[13] + 14 - q[1], e[14] - q[2]), 1) * Math.tan(q[3] * Math.PI / 360)) * hPx;
-		const hPx = (G3.renderer && G3.renderer.domElement.clientHeight) || 720;
-		let px = seen(c, hPx);
-		// The touchline box (45a) films the manager and the men warming up from a few yards: one who fills as much of
-		// its picture as a close man fills the main one gets a finer body too (where it filmed from last).
-		const t = G3.tlcSeen;
-		if (t) { px = Math.max(px, seen(t, hPx)); }
-		const L3 = look3(lk);
-		L3.hiOn = px > HI_PX3[L3.hiOn ? 0 : 1];
-		if (!L3.hiOn) { return null; }
-		const H = hiBody3D();
-		if (!H || H.used >= H.pool.length) { return null; }
-		return H.pool[H.used++];
-	}
-	// The pose the body is bound in, as it was made: arms straight out to the sides. (Bound with the arms half way
-	// down, moved there through the body's own skin weights, the shoulders came out puffed up worse, not better.)
-	function bindPose3D (r) { resetRig3D(r); r.sh[0].rotation.x = OUT3(0) * Math.PI / 2; r.sh[1].rotation.x = OUT3(1) * Math.PI / 2; r.root.updateMatrixWorld(true); }
-	function loadBody3D (rigs) {
-		if (typeof fetch !== "function") { return; }
-		fetch("assets/body.bin").then(r => (r.ok ? r.arrayBuffer() : null)).then(buf => {
-			if (!buf || !G3.fig || G3.fig.rigs !== rigs) { return; }
-			const dv = new DataView(buf);
-			if (dv.getUint32(0, true) !== 0x31424646) { return; }   // "FFB1"
-			const T = THREE, nv = dv.getUint32(4, true), ni = dv.getUint32(8, true);
-			let o = 12;
-			const take = (Arr, n, k) => { const a = new Arr(buf.slice(o, o + n * Arr.BYTES_PER_ELEMENT)); o += n * Arr.BYTES_PER_ELEMENT; return a; };
-			const pos = take(Float32Array, nv * 3), nor = take(Float32Array, nv * 3), jo = take(Uint8Array, nv * 4), we = take(Uint8Array, nv * 4), reg = take(Uint8Array, nv), idx = take(Uint16Array, ni);
-			slimNeck3D(pos, nor);
-			bootFit3D(pos, nor, reg);
-			slimShorts3D(pos, reg);
-			const posN = narrowShoulders3D(pos);   // (pos: as modelled, for the kit's lines; posN: what is drawn)
-			const norA = nor;   // (the facing as drawn; restNor below: as the kit's lines and the gloves read it, the same while the body is bound as made)
-			const aPos = new T.BufferAttribute(posN, 3), aRest = new T.BufferAttribute(pos, 3), aNor = new T.BufferAttribute(norA, 3), aIdx = new T.BufferAttribute(idx, 1);
-			const aJo = new T.Uint16BufferAttribute(Uint16Array.from(jo), 4), aWe = new T.Float32BufferAttribute(Float32Array.from(we, x => x / 255), 4);
-			// Render v2: how much of the sky each point of him sees (baked once, below) and what it is made of.
-			const aAO = new T.BufferAttribute(new Float32Array(nv).fill(1), 1), aReg = new T.BufferAttribute(Float32Array.from(reg), 1);
-			const aKit = new T.BufferAttribute(kitWeights3D(nv, pos, nor, reg), 4);   // shin pads, build, the loose hem (kitLine3D)
-			// Render v2: a physically lit body (soft cloth and skin, the sky's light in the folds); else as before.
-			const v2 = typeof rv2 === "function" && rv2();
-			const mat = v2 ? new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, envMapIntensity: 0.9 }) : new T.MeshLambertMaterial({ vertexColors: true });
-			mat.onBeforeCompile = sh => {
-				sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3, "max(ffNeck, 0.0)"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;
-				if (v2) { bodyShade3D(sh); }
-				softShade3D(sh);
-				kitLine3D(sh);   // (before the collar line: its colour code runs after the collar's, which it reads)
-				collarLine3D(sh);
-				// A keeper's gloves and pads: puffed out along their normals by aPuff (paintBody3D).
-				sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aPuff;")
-					.replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed += normal * aPuff;");
-			};
-			mat.customProgramCacheKey = () => (v2 ? "ff-body2w" : "ff-bodyw");
-			for (const r of rigs) {
-				const g = new T.BufferGeometry();
-				g.setAttribute("position", aPos); g.setAttribute("aRest", aRest); g.setAttribute("normal", aNor); g.setAttribute("skinIndex", aJo); g.setAttribute("skinWeight", aWe); g.setIndex(aIdx);
-				g.setAttribute("color", new T.BufferAttribute(new Float32Array(nv * 3), 3));
-				g.setAttribute("aPuff", new T.BufferAttribute(new Float32Array(nv), 1));   // gloves (paintBody3D)
-				g.setAttribute("aSkinC", new T.BufferAttribute(new Float32Array(nv * 3), 3));   // his skin, for the collar line (collarLine3D)
-				g.setAttribute("aKit", aKit);
-				if (v2) { g.setAttribute("aAO", aAO); g.setAttribute("aReg", aReg); }
-				g.boundingSphere = new T.Sphere(new T.Vector3(0, 14, 0), 40);
-				// Bind with the arms half way down (bindPose3D), the root at the origin.
-				bindPose3D(r);
-				// (and his kit's values for the frame, as a joint of its own: KIT_BONE3, never in the scene, identity when bound)
-				const prm = new T.Object3D(); prm.matrixAutoUpdate = false; prm.matrixWorldAutoUpdate = false;
-				const bones = [ r.hips, r.spine, r.chest, r.neck, r.head, r.sh[0], r.el[0], r.ha[0], r.sh[1], r.el[1], r.ha[1], r.hip[0], r.kn[0], r.an[0], r.hip[1], r.kn[1], r.an[1], prm ];
-				const m = new T.SkinnedMesh(g, mat);
-				m.bindMode = T.DetachedBindMode; m.bind(new T.Skeleton(bones), new T.Matrix4());
-				m.frustumCulled = false; m.castShadow = true; m.receiveShadow = v2; m.visible = false; m.matrixAutoUpdate = false;   // v2: his own arms and head shade him
-				// Given here, not worked out: the renderer sorts by each mesh's bounding sphere, and working one out for a
-				// skinned mesh runs every vertex through its bones (53 figures: about 20 ms on the first frame of the match).
-				m.boundingSphere = new T.Sphere(new T.Vector3(0, 14, 0), 40);
-				resetRig3D(r);
-				r.body = m; r.bodyReg = reg; r.bodyKey = ""; r.bodyPrm = prm;
-				G3.scene.add(m);
-			}
-			if (v2) { const t0 = performance.now(); aAO.array.set(bodyAO3D(rigs[0], nv, posN, norA, jo, we, idx, reg)); G3.aoMs = performance.now() - t0; aAO.needsUpdate = true; resetRig3D(rigs[0]); }
-			G3.fig.body = true; G3.fig.bodyMat = mat; G3.fig.bodyV2 = !!v2; G3.fig.bodyAO = v2 ? aAO : null;
-			G3.bodyRaw = { nv, pos: posN, rest: pos, nor: norA, restNor: nor, jo, we, reg, idx };
-			if (G3.stadium) { crewInto3D(G3.stadium); }   // the photographers behind the goals are this body too
-			if (gfx3().feet) { hiBody3D(); }   // the finer bodies made now (about 20 ms), not on the first close-up of the match
-			// The shaders for the body (and anything else not yet drawn) are built now, in the background, rather than
-			// on the first frame of the match.
-			if (G3.renderer && G3.renderer.compileAsync && G3.cam) { G3.renderer.compileAsync(G3.scene, G3.cam).catch(() => { /* drawn as before */ }); }
-			// The number, the name and the chest print were curved onto the old shirt: lay them on the new one,
-			// just proud of the shirt's surface (its back, or its front) at each point, in the spine's frame.
-			const shirt = [];
-			for (let v = 0; v < nv; v++) { if (reg[v] === 1) { shirt.push(posN[v * 3], posN[v * 3 + 1] - 16.2, posN[v * 3 + 2]); } }
-			const fit = (geo, back) => {
-				if (!geo) { return; }
-				const A = geo.attributes.position;
-				for (let i = 0; i < A.count; i++) {
-					const y = A.getY(i), z = A.getZ(i);
-					let best = back ? Infinity : -Infinity;
-					for (let r = 0.5; r <= 2 && !Number.isFinite(best); r *= 2) {
-						for (let k = 0; k < shirt.length; k += 3) {
-							if (Math.abs(shirt[k + 1] - y) < r && Math.abs(shirt[k + 2] - z) < r) { best = back ? Math.min(best, shirt[k]) : Math.max(best, shirt[k]); }
-						}
-					}
-					if (Number.isFinite(best)) { A.setX(i, best + (back ? -0.12 : 0.12)); }
-				}
-				A.needsUpdate = true; geo.computeVertexNormals();
-			};
-			const F = G3.fig;
-			fit(F.nums && F.nums.geometry, true); fit(F.names && F.names.geometry, true); fit(F.chest && F.chest.geometry, false);
-		}).catch(() => {});
-	}
 	// Recorded movement (assets/anims.bin, from tools/anim-convert.mjs): idle, walk, jog and sprint loops as the
 	// rig's 17 joint turns, 30 frames a second, plus the hips' rise and fall. Each loop is one full stride (both feet).
 	let ANIM3 = null;
@@ -2635,66 +2001,11 @@
 		r.neck.rotation.z -= (r.spine.rotation.z + r.chest.rotation.z - lean0) * 0.85;   // the head stays up: the neck takes back most of any extra lean
 		// (no hip rise and fall from the recording: the coded gait sets the hips' height from the planted foot)
 	}
-	// Paint a body's kit by region (from the converter): 0 skin, 1 shirt, 2 shorts, 3 socks, 4 boots, 5 arm below
-	// the sleeve, 6 hand, 7 the trim (collar, cuffs, sock tops), 8 the captain's band. The shirt takes its club's pattern from where each point sits on the body at rest,
-	// by the same rules as the old shirt's shader (pat: PATTERN3; second: its other colour).
-	// The small kit details at rest-pose positions (x forward, y up, z out to the side): a band round the hem of
-	// each leg of the shorts (cols[9]; not a side stripe, as the flat side of the shorts swings out when he runs),
-	// and on each boot a sole and a flash on its outer side (cols[10]).
-	// Returns the colour for a point that is part of a detail, or null.
-	function kitDetail3D (region, x, y, z, rgb) {
-		const az = Math.abs(z);
-		if (region === 2) { return null; }   // (the band round the hem of the shorts is drawn per pixel: kitLine3D)
-		return null;   // (the boot's sole and stripes too)
-	}
-	// A keeper's gloves on the modelled hand (region 6, at rest: arms out along z, palms down): a padded back in the
-	// glove's colour, a latex palm, and a broad strap round the wrist. Returns [ colour index, how far it stands
-	// off the hand ] (cols[11] the palm, cols[12] the strap).
-	function gloveAt3D (y, az, ny) {
-		if (az < 15.45) { return [ 12, 0.62 ]; }   // the strap, the bulkiest part
-		const palm = ny < -0.25 || (az > 16.6 && ny < 0.15);   // the palm, and the inside of the fingers as they curl under
-		return [ palm ? 11 : 6, palm ? 0.36 : 0.5 ];
-	}
-	function paintBody3D (rig, cols, pat, second, gk, hi = null) {
-		const key = `${cols.join("|")}|${pat}|${second}|${gk ? 1 : 0}`, on = hi || rig;   // (hi: one of the finer bodies, painted for him: hiBody3D)
-		if (on.bodyKey === key) { return; }
-		on.bodyKey = key;
-		const C = G3.fig.C, g = (hi ? hi.m : rig.body).geometry, a = g.attributes.color, P = g.attributes.aRest || g.attributes.position, RN = hi ? hi.restNor : G3.bodyRaw.restNor, reg = hi ? hi.reg : rig.bodyReg;   // (RN: his facing with the arms level, as the gloves are laid out)
-		const gloved = cols[6] !== cols[0], puff = g.attributes.aPuff, sk = g.attributes.aSkinC;   // region 6 is a hand: gloved when it isn't skin
-		const rgb = cols.map(c => { C.set(c); return [ C.r, C.g, C.b ]; }), c2 = (C.set(second || cols[1]), [ C.r, C.g, C.b ]);
-		// The shirt's pattern at a point, in the spine's frame as the old shirt's was.
-		const shirtAt = (x, y, z) => {
-			if (!pat) { return rgb[1]; }
-			const sy = y - 16.2;
-			const km = pat === 1 ? Math.sin(Math.atan2(z, x) * 5) >= 0 : pat === 2 ? Math.sin(sy * 1.7) >= 0 : pat === 3 ? z >= 0 : pat === 4 ? Math.abs(sy - 4.7 + z * 0.95) < 1.5 : (Math.abs(z) > 2.7 && sy < 8.3) || sy > 8.4;
-			return km ? c2 : rgb[1];
-		};
-		for (let v = 0; v < reg.length; v++) {
-			const r = reg[v], x = P.getX(v), y = P.getY(v), z = P.getZ(v);
-			let c = rgb[r], pf = 0;
-			// The shirt, and round the neck: the model's broad band there is shirt too (it read as a dark yoke); the
-			// collar is a narrow band drawn per pixel under the neckline (kitLine3D), the skin put back above it.
-			if (r === 1 || (r === 7 && y > 20) || (r === 0 && NECK_ZONE3(x, y, z))) { c = shirtAt(x, y, z); }
-			else if (r === 7 && y < 9) { c = rgb[3]; }   // the sock's top: sock, the band of trim round it drawn per pixel (kitLine3D)
-			else if (r === 2 || r === 4) {
-				c = kitDetail3D(r, x, y, z, rgb) || c;
-				if (r === 2 && gk && Math.abs(z) > 2.6 && y < 15.6) { pf = 0.12 * Math.min(1, (Math.abs(z) - 2.6) / 0.8); }   // a keeper's padded shorts, at the hips
-			}
-			else if (r === 6 && gloved) { const [ k, f ] = gloveAt3D(y, Math.abs(z), RN[v * 3 + 1]); c = rgb[k]; pf = f; }
-			a.setXYZ(v, c[0], c[1], c[2]);
-			if (puff) { puff.array[v] = pf; }
-			if (sk) { sk.setXYZ(v, rgb[0][0], rgb[0][1], rgb[0][2]); }
-		}
-		// The finer body's points on an edge between two kinds of kit take half of each end's colour, as the coarse body's
-		// triangle shades from one to the other there: the lines cut per pixel (the hem, the cuffs) read that blend.
-		if (hi) { const X = hi.mix, A = a.array, Pf = puff && puff.array; for (let i = 0; i < X.length; i += 3) { const m = X[i] * 3, p = X[i + 1] * 3, q = X[i + 2] * 3; for (let c = 0; c < 3; c++) { A[m + c] = (A[p + c] + A[q + c]) / 2; } if (Pf) { Pf[X[i]] = (Pf[X[i + 1]] + Pf[X[i + 2]]) / 2; } } }
-		a.needsUpdate = true; if (sk) { sk.needsUpdate = true; } if (puff) { puff.needsUpdate = true; }
-	}
 	function commitFigure3D (rig, lk, kit, num) {
 		const F = G3.fig, M = F.M, C = F.C;
 		if (F.n >= MAXF3) { return; }
 		F.n++;
-		rig.root.updateMatrixWorld(true);
+		halves3D(rig); rig.root.updateMatrixWorld(true);
 		if (!HM3) { HM3 = [ new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4() ]; }
 		// His head's own proportions (longer or rounder, a broader or narrower jaw), fixed by his look.
 		const L3 = look3(lk);
@@ -2712,21 +2023,14 @@
 			if (hi) { hi.m.skeleton = body.skeleton; hi.m.visible = true; }
 			// the shirt pulled up over his head: a bare chest and arms (the head parts draw the shirt round his head)
 			const sh = rig.shirtHead, top = sh ? skin : kit.shirt;
-			const arm = kit.sleeves && !sh ? kit.arm || kit.shirt : skin, band = arm;   // (the captain's band is drawn per pixel: kitLine3D)
+			const arm = kit.sleeves && !sh ? kit.arm || kit.shirt : skin;
 			const boots = kit.boots || "#1a1a1a", trim = trim3D(kit);
 			const stripe = deltaE(kit.shorts, trim) > 20 ? trim : deltaE(kit.shorts, kit.shirt) > 20 ? kit.shirt : lum(kit.shorts) > 0.5 ? "#1d2330" : "#f4f1e6";   // the trim, else the shirt, else white or dark
 			const gl = kit.gloves, palm = gl ? (deltaE(gl, "#f4f4f4") < 70 ? "#33383e" : "#eceee6") : skin, strap = gl ? (lum(gl) > 0.3 ? "#1c2026" : "#eef0ec") : skin;   // the gloves' latex palm and wrist strap
-			const cols = [ skin, top, kit.shorts, kit.socks || kit.shirt, boots, arm, gl || skin, sh ? skin : trim, band, stripe, lum(boots) > 0.5 ? "#26292c" : "#e4e6e8", palm, strap ];
-			paintBody3D(rig, cols, sh ? 0 : kit.pattern || 0, kit.second, kit.gk);
-			if (hi) { paintBody3D(rig, cols, sh ? 0 : kit.pattern || 0, kit.second, kit.gk, hi); }
-			// this frame's values for the shader (kitLine3D): trim, tape, build, sleeves, the hem
-			const e = rig.bodyPrm.matrixWorld.elements, hem = rig.hem;
-			C.set(sh ? skin : trim); e[0] = C.r; e[1] = C.g; e[2] = C.b;
-			{ const pk8 = c => { C.set(c); return Math.round(Math.sqrt(C.r) * 255) + Math.round(Math.sqrt(C.g) * 255) * 256 + Math.round(Math.sqrt(C.b) * 255) * 65536; }; e[4] = pk8(kit.tapeCol || "#f2f2ee"); e[5] = pk8(kit.socks || kit.shirt); e[6] = pk8(boots); }
-			e[8] = kit.bulk || 0; e[9] = kit.tape || 0; e[10] = kit.sleeves ? 0 : 1; e[11] = sh ? 1 : kit.captain ? (deltaE(kit.shirt, "#f4f1e6") < 25 ? 3 : 2) : 0;   // (2, 3: the captain's band, white or dark)
-			e[12] = hem ? hem[0] : 0; e[13] = hem ? hem[1] : 0; e[14] = hem ? hem[2] : 0;
-			{ C.set(stripe); const b3 = [ C.r, C.g, C.b ]; C.set(kit.shorts); const pk = (lo, hi) => Math.round(Math.sqrt(lo) * 4095) + Math.round(Math.sqrt(hi) * 4095) * 4096; e[3] = pk(b3[0], C.r); e[7] = pk(b3[1], C.g); e[15] = pk(b3[2], C.b); }   // the band round the hem of the shorts (in the spare corner of each column)
-			rig.hem = null;
+			const cols = [ skin, top, kit.shorts, kit.socks || kit.shirt, boots, arm, gl || skin, palm, strap ];
+			paintBody3D(rig, cols, kit.gk);
+			if (hi) { paintBody3D(rig, cols, kit.gk, hi); }
+			kitValues3D(rig, kit, num, skin, trim, stripe);
 		}
 		for (const [ name, joint, side ] of PART_PLAN3) {
 			if (body && BODY_SKIP3.has(name)) { continue; }
@@ -2816,7 +2120,7 @@
 			F.rings.setMatrixAt(r, M.compose(V.set(x, 0.25, z), F.Q.identity(), F.S.set(12, 1, 12)));
 			F.rings.setColorAt(r, C.set(kit.ring));
 		}
-		if (num !== null && num !== undefined) {
+		if (!body && num !== null && num !== undefined) {   // (the body's shirt carries its own prints: 41b)
 			const n = F.nums.count++;
 			F.nums.setMatrixAt(n, rig.spine.matrixWorld);
 			F.nums.setColorAt(n, C.set(kit.ink));
@@ -2828,13 +2132,7 @@
 				if (F.nameKeys[k] !== label) {
 					F.nameKeys[k] = label;
 					const g = F.nameCv.getContext && F.nameCv.getContext("2d");
-					if (g) {
-						const x0 = (k % 4) * 256, y0 = Math.floor(k / 4) * 64;
-						g.clearRect(x0, y0, 256, 64);
-						g.fillStyle = kit.ink; g.font = "800 40px 'Barlow', 'Helvetica Neue', Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-						g.fillText(label.split("|")[0], x0 + 128, y0 + 34, 240);
-						F.nameTex.needsUpdate = true;
-					}
+					if (g) { nameInto3(g, k, label); F.nameTex.needsUpdate = true; }
 				}
 				F.names.setMatrixAt(k, rig.spine.matrixWorld);
 				F.names.geometry.attributes.aCell.setX(k, k);
@@ -2853,7 +2151,6 @@
 	// Still, so the frame costs no posing or skinning: one draw call an end, culled when that end is out of shot.
 	const CREW_SKIN3 = [ "#f1c9a5", "#e0ac86", "#c98e64", "#9c6a44", "#6b4630", "#e8b996" ];
 	let crewBind3 = null;
-	function crewBones3 (r) { return [ r.hips, r.spine, r.chest, r.neck, r.head, r.sh[0], r.el[0], r.ha[0], r.sh[1], r.el[1], r.ha[1], r.hip[0], r.kn[0], r.an[0], r.hip[1], r.kn[1], r.an[1] ]; }
 	// The arm to a point (the wrist), by a short search over the shoulder's swing and spread and the elbow.
 	function crewReach3 (r, i, target) {
 		const sh = r.sh[i], el = r.el[i], W = new THREE.Vector3();
@@ -2880,7 +2177,7 @@
 		const B = G3.bodyRaw, at = st && st.userData.crewAt;
 		if (!B || !at || st.userData.crewIn || st !== G3.stadium) { return; }
 		st.userData.crewIn = true;
-		const t0 = performance.now(), T = THREE, r = rig3D(), bones = crewBones3(r);
+		const t0 = performance.now(), T = THREE, r = rig3D(), bones = bodyBones3(r);
 		if (!crewBind3) {
 			bindPose3D(r);
 			crewBind3 = bones.map(b => b.matrixWorld.clone().invert());
@@ -2996,6 +2293,7 @@
 			// arm's clean tube and not in the shoulder, which folds when the arms come up to the camera; up from the hem; out
 			// from the neck), on every point, so the edge never snaps to where the regions meet, and the shader paints the
 			// bib where that is above nought: a straight, even edge.
+			halves3D(r); r.root.updateMatrixWorld(true);
 			for (let i = 0; i < bones.length; i++) { BM[i].multiplyMatrices(bones[i].matrixWorld, crewBind3[i]); }
 			const jacket = [ [ 0.07, 0.08, 0.1 ], [ 0.1, 0.12, 0.2 ], [ 0.2, 0.21, 0.23 ], [ 0.05, 0.05, 0.05 ] ][Math.floor(h(6) * 4)];
 			const bib = [ 0.98, 0.42 + 0.06 * h(7), 0.06 ], legs = [ [ 0.05, 0.05, 0.06 ], [ 0.16, 0.17, 0.19 ], [ 0.33, 0.3, 0.23 ], [ 0.1, 0.12, 0.18 ] ][Math.floor(h(8) * 4)];

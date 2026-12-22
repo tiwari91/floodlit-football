@@ -1,5 +1,5 @@
-assets/body.bin is made from the male body in "Universal Base Characters" by Quaternius (https://quaternius.com),
-released under CC0 1.0 (public domain). The original licence file is body-LICENSE.txt. Rebuild with tools/body-convert.mjs.
+assets/body.bin (the footballers' body and kit) and assets/kit-folds.png (the folds of the cloth) are made in code, from
+nothing but tools/body-make.mjs: `node tools/body-make.mjs`, then `node tools/build.mjs`.
 
 assets/anims.bin is made from the Idle, Walk, Jog and Sprint loops in "Universal Animation Library" by Quaternius
 (https://quaternius.com), released under CC0 1.0 (public domain). The original licence file is anims-LICENSE.txt.
