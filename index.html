@@ -17371,7 +17371,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		setPiece = null;
 		cornerAt[p.team] = frame;
 		if (cornerPlan) { cornerPlan.delivered = true; cornerPlan.at = frame; cornerPlan.kind = kind; }
-		if (p.team === 0) { burst(p.x, p.y, `${swing === "in" ? "In-swinger" : "Out-swinger"}, ${kind === "near" ? "near post" : kind === "far" ? "far post" : "the spot"}`); }
+		if (p.team === 0) { burst(Z[kind][0], Z[kind][1], `${swing === "in" ? "In-swinger" : "Out-swinger"}, ${kind === "near" ? "near post" : kind === "far" ? "far post" : "the spot"}`); }   // (over where it is going: over the taker it covered his name)
 		// Control goes to the runner who is attacking that zone.
 		if (p.team === 0 && cornerPlan) {
 			const runners = [ ...cornerPlan.role ].filter(([ q, r ]) => r.kind === "run").map(([ q ]) => q);
@@ -30784,19 +30784,32 @@ function blockTry3 (p, dir, m) {
 		const thrFOn = nowT < (TVC.thrFUntil || 0);
 		TVC.thrF = reduceMotion ? (thrFOn ? 1 : 0) : clamp((TVC.thrF || 0) + (thrFOn ? 1 : -1) * thrDt / 700, 0, 1);
 		const tff = smooth3(TVC.thrF);
+		// A corner: the taker at the flag and the box he crosses into, both in the picture, like open play near goal.
+		// The camera holds on the corner's end, looking a touch more steeply down, a little closer on the near side (the
+		// taker stands clear of the key hints) and with no tilt up to the far stand on the far side, until just after the
+		// delivery (TVC.cnr, 0 to 1). A new set piece cuts straight to it: the players were moved there all at once.
+		const fresh = !!setPiece && setPiece !== TVC.sp;
+		TVC.sp = setPiece;
+		const cp = cornerPlan, ctk = setPiece && setPiece.kind === "corner" && setPiece.taker;
+		if (state === "play" && !tall && cp && (ctk || !cp.delivered)) { TVC.cnrUntil = nowT + 1200; TVC.cnrX = ctk ? ctk.x : TVC.cnrX; TVC.cnrY = ctk ? ctk.y : TVC.cnrY; TVC.cnrGx = cp.gx; TVC.cnrIn = cp.inward; }
+		if (cp && cp.delivered && Math.abs(ball.x - TVC.cnrGx) > FMT.box * 2) { TVC.cnrUntil = 0; }   // (cleared upfield: back to following play)
+		const cnrOn = nowT < (TVC.cnrUntil || 0);
+		TVC.cnr = reduceMotion || (fresh && ctk) ? (cnrOn ? 1 : 0) : clamp((TVC.cnr || 0) + (cnrOn ? 1 : -1) * thrDt / 700, 0, 1);
+		const cf = smooth3(TVC.cnr), cNear = TVC.cnrY > FH / 2;
 		// Wider than 16:9 (a phone on its side) the picture is shallower: a touch more pitch across and a
 		// lower angle, so both touchlines still fit.
 		// (pw: a phone on its side. A wide window on a computer is not that: it took the phone's far-off picture, the
 		// players half the size they are at 16:9. There the lens stands where it does at 16:9 and shows more to each side.)
 		const pw = !tall && asp > 1.78 * 1.02 && (coarse || VH < 520);
-		const k = Math.sqrt(Math.max(1, asp / 1.78)), cover = FW * (tall ? 0.13 : pw ? 0.36 * k : TV_COVER3 * Math.max(1, asp / 1.78 * 1.08)) * (1 - (pw ? 0.5 : 0.3) * tf) * (1 - 0.25 * tff), elev = (tall ? 42 * Math.PI / 180 : Math.asin(Math.sin((pw ? 28 : TV_ELEV3) * Math.PI / 180) / k)) + 0.3 * tf + 0.15 * tff;
+		const k = Math.sqrt(Math.max(1, asp / 1.78)), cover = FW * (tall ? 0.13 : pw ? 0.36 * k : TV_COVER3 * Math.max(1, asp / 1.78 * 1.08)) * (1 - (pw ? 0.5 : 0.3) * tf) * (1 - 0.25 * tff) * (1 - (cNear ? 0.1 : 0) * cf), elev = (tall ? 42 * Math.PI / 180 : Math.asin(Math.sin((pw ? 28 : TV_ELEV3) * Math.PI / 180) / k)) + 0.3 * tf + 0.15 * tff + 0.05 * cf;
 		const zk = camZoomK();
 		if (tf > 0) { bx = lerp3(bx, TVC.thrX + (TVC.thrX < FW / 2 ? 1 : -1) * cover * 0.3, tf); by = lerp3(by, FH, tf); }   // (he stands a third of the way out from the middle: clear of the minimap)
+		if (cf > 0) { bx = lerp3(bx, lerp3(TVC.cnrX, TVC.cnrGx + TVC.cnrIn * FMT.box * 0.5, 0.5), cf); by = lerp3(by, FH / 2 + (TVC.cnrY - FH / 2) * (cNear ? 0.5 : 0.8), cf); }   // (halfway from the flag to the middle of the box)
 		const dist = cover * zk / tanX, eyeH = dist * Math.sin(elev), back = dist * Math.cos(elev);   // (zk: the player's camera distance, Near / Normal / Wide)
 		const half = cover * zk, halfNear = Math.hypot(eyeH, back - FH / 2) * tanX;
 		const wantX = half * 2 >= FW ? FW / 2 : clamp(bx, Math.min(FW / 2, halfNear - MX * 0.55), Math.max(FW / 2, FW - halfNear + MX * 0.55));
 		const wantZ0 = FH * (tall ? 0.5 : 0.66) + (clamp(by, 0, FH) - FH / 2) * (tall ? 0.6 : pw ? 0.25 : TV_FOLLOW3);   // centred a little toward the near side; on a desktop screen it is closer in (players big enough to read, the near touchline may leave the picture) and follows the ball's depth further, so play near either touchline stays in shot
-		const wantT0 = tall ? 0 : smooth3(clamp((FH * 0.32 - by) / (FH * 0.3), 0, 1)) * (1 - tff);
+		const wantT0 = tall ? 0 : smooth3(clamp((FH * 0.32 - by) / (FH * 0.3), 0, 1)) * (1 - tff) * (1 - cf);
 		// The bottom of the picture stays on the surround behind the near boards: the near stand is left out of
 		// this shot, and past the surround there is only the sky under the end stands (a white gap in the corner
 		// with the ball near the near touchline). zMax is where the camera can stand for that.
@@ -30804,7 +30817,8 @@ function blockTry3 (p, dir, m) {
 		const zMax = FH + 13 + TV_NEAR_SPARE3 - back + (down < Math.PI / 2 - 0.01 ? eyeH / Math.tan(down) : 0);
 		const wantT = wantT0, wantZ = Math.min(lerp3(lerp3(wantZ0, FH * 1.5, tf), 60, tff), zMax);   // (far side: the picture centred just inside the far line, the thrower a little above the middle)   // (at a near throw-in, as close to the touchline as it may)
 		const now = performance.now();
-		if (G3.shot !== "tv" || now - TVC.at > 1000 || reduceMotion) { TVC.x = wantX; TVC.z = wantZ; TVC.tilt = wantT; }   // a cut into the shot
+		// A cut into the shot; and to a set piece at a corner, or one further off than the glide would reach in time.
+		if (G3.shot !== "tv" || now - TVC.at > 1000 || reduceMotion || (fresh && (ctk || Math.abs(wantX - TVC.x) > half))) { TVC.x = wantX; TVC.z = wantZ; TVC.tilt = wantT; }
 		else {
 			const dt = Math.min(frameDt, 50), ex = 1 - Math.exp(-dt / 420), ez = 1 - Math.exp(-dt / (1100 - 750 * Math.max(tf, tff))), cap = FW * 0.65 * dt / 1000;
 			TVC.x += clamp((wantX - TVC.x) * ex, -cap, cap);
@@ -30966,7 +30980,8 @@ function blockTry3 (p, dir, m) {
 		ballContact3D(bx, bz, h * Z3, br, spd, held);
 		if (G3.shot.startsWith("replay")) { for (const m of Object.values(G3.marks)) { m.visible = false; } return; }   // a clean picture for the replay
 		// The markers on the grass.
-		const mk = G3.marks, me = human(), playing = state === "play" && freeze <= 0;
+		// (aids: the marks that help you play the ball, up while a set piece is set up too, so they do not pop in after)
+		const mk = G3.marks, me = human(), playing = state === "play" && freeze <= 0, aids = state === "play" && (freeze <= 0 || !!setPiece);
 		const isHuman = me && !cutaway3D();   // not during the kick-off sweep, a goal or the stretcher
 		for (const m of Object.values(mk)) { m.visible = false; }
 		if (isHuman) {
@@ -30981,7 +30996,7 @@ function blockTry3 (p, dir, m) {
 			mk.arrow.position.set(x, 0.5, z); mk.arrow.rotation.y = -WD(me.dir);
 			mk.cone.position.set(x, coneY3(me) + (reduceMotion ? 0 : Math.sin(frame * 0.15) * 1.5), z);
 		}
-		if (playing && !receiver && !(ball.owner && ball.owner.team === 0) && !inHands(ball.owner)) {   // who S switches you to: a dashed ring at his feet
+		if (aids && !receiver && !(ball.owner && ball.owner.team === 0) && !inHands(ball.owner)) {   // who S switches you to: a dashed ring at his feet
 			const m = nextSwitchTarget();
 			if (m) {   // just outside his side ring (12), drawn in and fainter in a crowd
 				const t = switchRingTight(m), R = 16 - 3.3 * t;
@@ -30989,14 +31004,21 @@ function blockTry3 (p, dir, m) {
 				mk.next.material.opacity = 0.36 - 0.14 * t;
 			}
 		}
-		if (playing && me && ball.owner === me) {
-			const t = passHint(me);   // (held: whoever that pass goes to, 45d)
+		if (aids && me && ball.owner === me) {
+			const t = passHint(me), zs = cornerZones(me);   // (held: whoever that pass goes to, 45d)
 			passGlow3D(mk, me, t);
+			if (zs) {   // over your corner: a ring on each place it can go (its key is drawn on it, hud3D)
+				zs.forEach(([ [ x, y ] ], i) => {
+					const k = "cnr" + i;
+					if (!mk[k]) { mk[k] = flat3D(G3.geo.ring, 0xffffff, 0.6); G3.scene.add(mk[k]); }
+					mk[k].visible = true; mk[k].position.set(WX(x), 0.52, y); mk[k].scale.set(17, 1, 17);
+				});
+			}
 			if (t) {
 				const pulse = reduceMotion ? 19.5 : 19 + Math.sin(frame * 0.14) * 1.4;
 				mk.pass.visible = true; mk.pass.position.set(WX(t.x), 0.52, t.y); mk.pass.scale.set(pulse, 1, pulse); mk.pass.rotation.y = reduceMotion ? 0 : frame * 0.025;
 			}
-			if (offsideOn()) {
+			if (playing && offsideOn()) {
 				const line = offsideLine(0);
 				if (line > FW / 2 + 1) { mk.offside.visible = true; mk.offside.position.set(WX(line), 0.4, FH / 2); mk.offside.scale.set(1.6, 0.5, FH); }
 			}
@@ -31107,6 +31129,7 @@ function blockTry3 (p, dir, m) {
 		if (o && o !== onBall3.p) { onBall3.p = o; onBall3.at = frame; }
 		const card = onBall3.p && onBall3.p !== me && frame - onBall3.at < 90 && players.includes(onBall3.p) ? onBall3.p : null;
 		const sm = !receiver && !(o && o.team === 0) && !inHands(o) ? nextSwitchTarget() : null;   // he has the S marker over him already
+		G3.tagsAt = drawn;
 		ctx.lineJoin = "round";
 		ctx.font = "800 11px Barlow, Arial, sans-serif";
 		for (const p of players) {
@@ -31175,7 +31198,8 @@ function blockTry3 (p, dir, m) {
 		ctx.clearRect(0, 0, canvas.width, canvas.height);
 		ctx.setTransform(scale, 0, 0, scale, 0, 0);
 		if (replayOn()) { drawRain(); return; }
-		const me = human(), playing = state === "play" && freeze <= 0;
+		const me = human(), playing = state === "play" && freeze <= 0, aids = state === "play" && (freeze <= 0 || !!setPiece);   // (aids: as in sync3D)
+		const zs = aids && me ? cornerZones(me) : null;
 		ctx.textAlign = "center"; ctx.textBaseline = "middle";
 		for (const p of players) {
 			const tiredMark = !p.injured && p.team === 0 && p.role !== "gk" && staOf(p) < TIRED_STA;
@@ -31189,7 +31213,7 @@ function blockTry3 (p, dir, m) {
 			}
 			if (p.injured) { ctx.fillStyle = "#ffffff"; ctx.fillRect(q.x - 13, q.y - 10, 7, 7); ctx.fillStyle = "#d8343f"; ctx.fillRect(q.x - 10.5, q.y - 9, 2, 5); ctx.fillRect(q.x - 12, q.y - 7.5, 5, 2); }
 		}
-		if (playing && !cutaway3D()) { tags3D(me); ctx.textAlign = "center"; ctx.textBaseline = "middle"; }
+		if (aids && !cutaway3D()) { tags3D(me); ctx.textAlign = "center"; ctx.textBaseline = "middle"; }
 		if (me && !cutaway3D()) {
 			const foot = proj3D(me.x, me.y, 0), top = proj3D(me.x, me.y, coneY3(me) + CONE_HALF3);
 			if (foot) {
@@ -31217,7 +31241,7 @@ function blockTry3 (p, dir, m) {
 			// Clear of the S marker over the man you would switch to, when he stands just behind you.
 			// Also clear of the ball and of anyone standing just beyond him (the camera looks down the pitch, so
 			// the man a few yards further on is drawn right where the plate sits).
-			const sm = playing && !receiver && !(ball.owner && ball.owner.team === 0) && !inHands(ball.owner) ? nextSwitchTarget() : null, sq = sm && proj3D(sm.x, sm.y, 46);
+			const sm = aids && !receiver && !(ball.owner && ball.owner.team === 0) && !inHands(ball.owner) ? nextSwitchTarget() : null, sq = sm && proj3D(sm.x, sm.y, 46);
 			const avoid = [];
 			if (sq) { avoid.push([ sq.x - 12, sq.y - 30, sq.x + 12, sq.y + 2 ]); }
 			if (top) {
@@ -31229,17 +31253,25 @@ function blockTry3 (p, dir, m) {
 					if (h && Math.abs(h.y - top.y) < 120 && Math.abs(h.x - top.x) < 200) { avoid.push([ h.x - 8, h.y - 14, h.x + 8, h.y + 14 ]); }
 				}
 				// the Q over the striker a long ball would find
-				if (playing && ball.owner === me) { const m = strikerTarget(me), qq = m && proj3D(m.x, m.y, 44); if (qq) { avoid.push([ qq.x - 8, qq.y - 9, qq.x + 8, qq.y + 9 ]); } }
+				if (aids && ball.owner === me && !zs) { const m = strikerTarget(me), qq = m && proj3D(m.x, m.y, 44); if (qq) { avoid.push([ qq.x - 8, qq.y - 9, qq.x + 8, qq.y + 9 ]); } }
+				for (const [ [ x, y ] ] of zs || []) { const qq = proj3D(x, y, 0); if (qq) { avoid.push([ qq.x - 10, qq.y - 9, qq.x + 10, qq.y + 9 ]); } }   // (the keys over your corner's three places)
 			}
 			if (top && me.name) { drawPlate(me, top.x, top.y, compact, false, avoid); ctx.textAlign = "center"; ctx.textBaseline = "middle"; }
 			if (top && !me.name) { bareWarn(me, top.x, top.y); }   // (no plate: his warnings on their own, 45d)
 		}
-		if (playing && me && ball.owner === me) {
+		if (zs) {   // over your corner: the key that sends it to each place, on its ring
+			for (const [ [ x, y ], key ] of zs) { const q = proj3D(x, y, 0); if (q) { drawKeyChip(q.x, q.y, key); } }
+			ctx.textAlign = "center"; ctx.textBaseline = "middle";
+			G3.cnrChips = zs.map(z => z[1]).join(""); G3.cnrChipsAt = drawn;
+		}
+		if (aids && me && ball.owner === me && !zs) {
 			const m = strikerTarget(me), q = m && proj3D(m.x, m.y, 44);
 			if (q) {
 				ctx.fillStyle = "rgba(242, 181, 46, 0.95)"; ctx.font = "800 15px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
 				ctx.fillText("Q", q.x, q.y);
 			}
+		}
+		if (playing && me && ball.owner === me) {
 			if (offsideOn()) {
 				const line = offsideLine(0);
 				if (line > FW / 2 + 1) {
@@ -31270,7 +31302,7 @@ function blockTry3 (p, dir, m) {
 				}
 			}
 		}
-		if (playing && !receiver && !(ball.owner && ball.owner.team === 0) && !inHands(ball.owner)) {   // who S switches you to
+		if (aids && !receiver && !(ball.owner && ball.owner.team === 0) && !inHands(ball.owner)) {   // who S switches you to
 			const m = nextSwitchTarget(), q = m && proj3D(m.x, m.y, 46);
 			if (q) {
 				ctx.strokeStyle = "rgba(255, 255, 255, 0.75)"; ctx.lineWidth = 2;
@@ -33880,7 +33912,16 @@ function blockTry3 (p, dir, m) {
 		return ux6.pick;
 	}
 	// Over a free kick with a lay-off man beside you, S lays it off to him (30, takeSetPiece): the ring is on him.
-	const passHint = me => fkLayoff(me) || (passCharge && !uxOff ? heldPick(me) : passTarget(me));
+	// Over your corner no pass goes to a man: S, Q and W each cross to a place in the box (cornerZones), so no ring.
+	const passHint = me => (cornerZones(me) ? null : fkLayoff(me) || (passCharge && !uxOff ? heldPick(me) : passTarget(me)));
+	// Over your corner: where each key sends it (30, takeSetPiece and cornerCross): S the near post, Q the far post,
+	// W the penalty spot. null when you are not standing over a corner.
+	function cornerZones (me) {
+		const sp = setPiece;
+		if (!sp || sp.kind !== "corner" || !me || sp.taker !== me || ball.owner !== me) { return null; }
+		const leftEnd = me.x < FW / 2, Z = cornerSpots(leftEnd ? 0 : FW, leftEnd ? 1 : -1, me.y < FH / 2 ? -1 : 1);
+		return [ [ Z.near, "S" ], [ Z.far, "Q" ], [ Z.spot, "W" ] ];
+	}
 	const holdingPass = me => !uxOff && !!passCharge && !!me && ball.owner === me && state === "play" && freeze <= 0;
 	function passGlow3D (mk, me, t) {
 		if (!t || !holdingPass(me)) { return; }

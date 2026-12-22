@@ -79,7 +79,16 @@
 		return ux6.pick;
 	}
 	// Over a free kick with a lay-off man beside you, S lays it off to him (30, takeSetPiece): the ring is on him.
-	const passHint = me => fkLayoff(me) || (passCharge && !uxOff ? heldPick(me) : passTarget(me));
+	// Over your corner no pass goes to a man: S, Q and W each cross to a place in the box (cornerZones), so no ring.
+	const passHint = me => (cornerZones(me) ? null : fkLayoff(me) || (passCharge && !uxOff ? heldPick(me) : passTarget(me)));
+	// Over your corner: where each key sends it (30, takeSetPiece and cornerCross): S the near post, Q the far post,
+	// W the penalty spot. null when you are not standing over a corner.
+	function cornerZones (me) {
+		const sp = setPiece;
+		if (!sp || sp.kind !== "corner" || !me || sp.taker !== me || ball.owner !== me) { return null; }
+		const leftEnd = me.x < FW / 2, Z = cornerSpots(leftEnd ? 0 : FW, leftEnd ? 1 : -1, me.y < FH / 2 ? -1 : 1);
+		return [ [ Z.near, "S" ], [ Z.far, "Q" ], [ Z.spot, "W" ] ];
+	}
 	const holdingPass = me => !uxOff && !!passCharge && !!me && ball.owner === me && state === "play" && freeze <= 0;
 	function passGlow3D (mk, me, t) {
 		if (!t || !holdingPass(me)) { return; }

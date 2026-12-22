@@ -28,6 +28,7 @@ SUITES.push("playux");   // twelve player-experience fixes from the live audit: 
 SUITES.push("play2");   // round two: presses on the walk-up, the 3D pass framing, playing to the score, defending crosses (22, 28, 30a, 43, 49)
 SUITES.push("youthux");   // the Club tab's youth area: labels that say where a player goes, Move all asks before releasing (18d, 18s)
 SUITES.push("look3");   // fixed shots: grass toward the sun, light on the players, crowd shade, sign, scoreboard, goal stay (40, 41, 43)
+SUITES.push("cornercam");   // corners in the TV camera: framed like open play near goal, numbers and the three key places up while they set up (43, 45d)
 const JOBS = Math.max(1, Number(process.env.FF_JOBS || 4));
 // One Chrome and one static HTTP server for every suite (each suite still gets fresh browser contexts).
 // FF_SHARED=0 gives each suite its own Chrome and Python server again.
