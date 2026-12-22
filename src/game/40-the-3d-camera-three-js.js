@@ -1701,7 +1701,9 @@
 			const dug = new THREE.Mesh(G3.geo.box, mat3D("#0c1214", false));
 			dug.scale.set(dw, 13, 10); dug.position.set(cx, 6.5, FH + F_SIDE3 + 12); st.add(dug);
 			const roof = new THREE.Mesh(G3.geo.box, new THREE.MeshBasicMaterial({ color: 0x8cb4c8, transparent: true, opacity: 0.35 }));
-			roof.scale.set(dw + 6, 1.2, 22); roof.position.set(cx, 14, FH + F_SIDE3 + 7); st.add(ownMat(roof));
+			// (over the back of the bay only: reaching out over the bench and the technical area at waist height, it cut
+			// through the men there, and its tint on them looked as if their bodies were see-through)
+			roof.scale.set(dw + 6, 1.2, 8.5); roof.position.set(cx, 14, FH + F_SIDE3 + 13.75); st.add(ownMat(roof));
 			// The bench the substitutes sit on, under the canopy: on Light a plain bench; otherwise padded seats (with the kit, below).
 			G3.nearRoof.push(dug, roof); dug.userData.dugout = cx;
 			if (gfxLevel === "light") {
