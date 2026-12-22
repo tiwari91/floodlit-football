@@ -34067,9 +34067,12 @@ function blockTry3 (p, dir, m) {
 		r.neck.rotation.z = lerp3(r.neck.rotation.z, chin, w);
 	}
 	// Down on his haunches, both feet on the grass (c: 0 to 1), or on his knees (k: 0 to 1, after the knee slide's pose, 41).
+	// (on his haunches the legs are folded, not upright as on his knees (foldHips3): the hips come down by the joints'
+	// rise less what the longer thigh and shin add to the drop to his ankles at these angles, so his toes stay on the grass)
+	const HAUNCH_Y3 = 9.6 - SEAT_UP3 + (LEG_K3 - 1) / LEG_K3 * (LEG_A3 * Math.cos(1.45) + LEG_B3 * Math.cos(2.25 - 1.45));
 	function crouch3 (r, c, k) {
 		if (c > 0) {
-			r.hips.position.y = lerp3(r.hips.position.y, foldHips3(9.6), c);
+			r.hips.position.y = lerp3(r.hips.position.y, HAUNCH_Y3, c);
 			for (let i = 0; i < 2; i++) { r.hip[i].rotation.z = lerp3(r.hip[i].rotation.z, 1.45, c); r.kn[i].rotation.z = lerp3(r.kn[i].rotation.z, -2.25, c); r.an[i].rotation.z = lerp3(r.an[i].rotation.z, 0.75, c); r.hip[i].rotation.x = lerp3(r.hip[i].rotation.x, OUT3(i) * 0.18, c); }
 			r.spine.rotation.z = lerp3(r.spine.rotation.z, -0.35, c);
 		}
