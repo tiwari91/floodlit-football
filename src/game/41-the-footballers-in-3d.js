@@ -1877,7 +1877,8 @@
 	const GLOVES3 = [ "#d6ff3a", "#ff7a1a", "#f4f4f4", "#2ad0ff", "#ff3d7f" ];
 	const gloves3 = (shirt, team) => { for (let i = 0; i < GLOVES3.length; i++) { const g = GLOVES3[(i + (team > 0 ? 2 : 0)) % GLOVES3.length]; if (deltaE(g, shirt) > 30) { return g; } } return "#f4f4f4"; };
 	// The outline round the back number: the kit's trim if it stands apart from the shirt and the ink, else a darker shirt.
-	const numOut3 = (shirt, second, ink) => (second && deltaE(second, shirt) > 18 && deltaE(second, ink) > 18 ? second : mixHex3(shirt, "#000000", lum(shirt) > 0.55 ? 0.3 : 0.45));
+	// (an ink that stands out on the shirt by itself gets no ring: a grey ring round navy on white read as a sticker)
+	const numOut3 = (shirt, second, ink) => (second && deltaE(second, shirt) > 18 && deltaE(second, ink) > 18 ? second : deltaE(ink, shirt) > 45 ? shirt : mixHex3(shirt, "#000000", lum(shirt) > 0.55 ? 0.3 : 0.45));
 	// The colours worked out from a club's kit (the number's outline, the keeper's shorts, panels, ink and
 	// gloves), once per kit rather than every frame: kept against the kit and redone only when it changes.
 	const KITC3 = new WeakMap();

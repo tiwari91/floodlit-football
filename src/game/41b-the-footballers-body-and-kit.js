@@ -163,7 +163,7 @@
 				{
 					vK1 = getBoneMatrix(${KIT_BONE3.toFixed(1)}); vK2 = getBoneMatrix(${KIT_BONE3B.toFixed(1)});
 					bool kSleeve = vK1[2].z < 0.5, kOver = abs(vK1[2].w - 1.0) < 0.5;
-					float kSide = step(0.0, aBp.z), kLift = mix(vK2[2].x, vK2[2].y, kSide);
+					float kSide = smoothstep(-0.8, 0.8, aBp.z), kLift = mix(vK2[2].x, vK2[2].y, kSide);
 					// the shin pad, his build, and the shirt standing off him at the hem
 					transformed += normal * (aKit.x * 0.2 + aKit.z * (aReg < 0.5 || aReg > 2.5 ? 0.17 : 0.26) * vK1[2].x + aKit.w * 0.06);
 					// a long sleeve: the arm below fills out to the cloth, and the short sleeve's end closes on it, so it runs on to the wrist;
@@ -295,9 +295,10 @@
 					float knit = sin(vBp.x * kf * 6.2832) * sin(vBp.y * kf * 6.2832) + sin(vBp.y * kf * 6.2832 + 1.3) * sin(vBp.z * kf * 6.2832);
 					float twill = sin((vBp.y * 2.0 + vBp.x + vBp.z) * kf * 1.3 * 6.2832);
 					diffuseColor.rgb *= 1.0 + 0.045 * knit * kFade * clamp(fShirt + fSock, 0.0, 1.0) + 0.03 * twill * tFade * fShorts;
-					// The pull of the pose on the cloth (a height, that tilts the normal below): an arm going up draws it in lines
+					// The pull of the pose on the cloth (a height, that tilts the normal below; the two sides blended over his middle, as a
+					// step there drew a thin crack down his back when one arm was higher): an arm going up draws it in lines
 					// from the armpit down across his ribs; a thigh coming forward creases the shorts across the hip.
-					float zs = step(0.0, vBp.z), lift = mix(vK2[2].x, vK2[2].y, zs), flex = mix(vK2[2].z, vK2[2].w, zs);
+					float zs = smoothstep(-0.8, 0.8, vBp.z), lift = mix(vK2[2].x, vK2[2].y, zs), flex = mix(vK2[2].z, vK2[2].w, zs);
 					if (isShirt) {
 						vec2 q = vec2(az - 4.1, vBp.y - 22.9); float rq = length(q), an = atan(q.x, -q.y);
 						ffPull = 0.16 * lift * sin(an * 11.0 + 0.8 * sin(rq * 1.1)) * smoothstep(0.5, 1.6, rq) * (1.0 - smoothstep(4.0, 8.0, rq)) * smoothstep(-1.75, -1.2, an) * (1.0 - smoothstep(0.1, 0.5, an));

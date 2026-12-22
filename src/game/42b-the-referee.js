@@ -93,7 +93,7 @@
 		const O = OUT3, k = clamp(Math.min(u / 0.12, (1 - u) / 0.15), 0, 1);   // eased in and out
 		if (k <= 0) { return; }
 		if (kind === "adv") {   // play on: both arms out in front, a little up, the way the play goes
-			armTo3(r, k, 0, O(0) * 0.2, 1.8, 0.05); armTo3(r, k, 1, O(1) * 0.2, 1.8, 0.05);
+			armTo3(r, k, 0, O(0) * 0.12, 1.8, 0.05); armTo3(r, k, 1, O(1) * 0.12, 1.8, 0.05);   // (a little wider since the shoulders came in, so the hands stay apart)
 		} else if (kind === "word") {   // a finger up in front of him (the forearm upright), the other hand on his hip
 			const w = reduceMotion ? 0 : Math.sin(u * 40) * 0.12;
 			armTo3(r, k, 1, O(1) * (0.15 + w), 1.4, 1.75); armTo3(r, k, 0, O(0) * 0.55, -0.15, 1.3);
