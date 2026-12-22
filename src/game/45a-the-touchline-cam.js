@@ -399,7 +399,7 @@
 			for (let i = 0; i < 2; i++) { r.sh[i].rotation.z = 3.0 + b; r.sh[i].rotation.x = O(i) * 0.12; r.el[i].rotation.z = 0.1; }
 			r.neck.rotation.z = 0.2;
 		} else {
-			r.hips.position.y = 12.2 + b * 4;
+			r.hips.position.y = foldHips3(12.2 + b * 4);   // (the lunge's height on the longer legs: 41a)
 			r.hip[1].rotation.z = 1.25; r.kn[1].rotation.z = -1.3; r.an[1].rotation.z = 0.05;
 			r.hip[0].rotation.z = -0.45; r.kn[0].rotation.z = -0.55; r.an[0].rotation.z = 0.35;
 			r.spine.rotation.z = -0.25;
@@ -716,12 +716,15 @@
 		const b = rm ? 0 : Math.sin(ph * 6 + k) * 0.15;
 		return [ 0.25, O * (2.35 + b), 0.3, 0 ];
 	}
+	const BENCH_HZ3 = Math.PI / 2 + Math.asin((ANK3 + LEG_B3 - 8.2) / LEG_A3);   // the thigh's angle seated: feet just on the ground
 	function benchPose3D (r, st, ph, hop, i, mood = "") {
 		const rm = reduceMotion, sit = 1 - st;
-		r.hips.position.y = 15.6 * st + 9.2 * sit + hop;
+		// Seated: his thighs on the seat (9.2 is where the hips sat on the old, shorter legs; the hip joints are higher
+		// now, 41a), his shins long enough to reach the ground with the thighs a touch up from level.
+		r.hips.position.y = HIPS_Y3 * st + (9.2 - SEAT_UP3) * sit + hop;
 		for (let k = 0; k < 2; k++) {
 			const [ sz, sx, ez, sy ] = benchStand3D(i, k, ph);
-			r.hip[k].rotation.z = 1.5 * sit; r.kn[k].rotation.z = -1.5 * sit - 0.1; r.an[k].rotation.z = 0.1 * sit;
+			r.hip[k].rotation.z = BENCH_HZ3 * sit; r.kn[k].rotation.z = -BENCH_HZ3 * sit - 0.1; r.an[k].rotation.z = 0.1 * sit;
 			r.sh[k].rotation.z = 0.45 * sit + sz * st; r.sh[k].rotation.x = OUT3(k) * 0.12 * sit + sx * st; r.el[k].rotation.z = 0.9 * sit + ez * st; r.sh[k].rotation.y = sy * st;
 		}
 		r.spine.rotation.z = -0.18 * sit + (i === 3 ? 0.12 : i === 1 ? 0.05 : 0) * st; r.neck.rotation.z = 0.12 * sit + (i === 0 ? 0.3 : i === 2 ? 0.2 : 0) * st + (rm ? 0 : Math.sin(ph * 0.4) * 0.05);
