@@ -13,7 +13,7 @@ await page.goto(server.url + "?test", { timeout: 90000 }); await page.waitForSel
 const night = () => page.evaluate(() => { const c = window.__ff.cond; c.ko = "night"; c.wet = 0; c.snow = 0; c.heat = 0; c.fog = 0; });
 await page.waitForFunction(() => window.__ff && window.__ff.cond, null, { timeout: 90000 });
 await night(); await page.click("#ovButton");
-await page.waitForFunction(() => window.__ff && window.__ff.state === "play" && window.__ff.G3.fig.rigs.some(r => r.body && r.body.visible), null, { timeout: 90000 });
+await page.waitForFunction(() => window.__ff && window.__ff.state === "play" && window.__ff.G3 && window.__ff.G3.fig && window.__ff.G3.fig.rigs.some(r => r.body && r.body.visible), null, { timeout: 90000 });
 await night();
 await page.addStyleTag({ content: "#pitchwrap > :not(canvas) { visibility: hidden !important; }" });
 await page.waitForFunction(() => window.__ff.freeze <= 0, null, { polling: 100 }); await page.waitForTimeout(1200);
