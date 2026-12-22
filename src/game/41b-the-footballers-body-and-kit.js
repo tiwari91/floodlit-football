@@ -25,7 +25,12 @@
 			H.d.copy(H.a[i]).applyQuaternion(H.q); H.sw.setFromUnitVectors(H.a[i], H.d);
 			H.tw.copy(H.sw).invert().multiply(H.q);
 			// (the twist runs one way as the arm comes up in front, to half a turn overhead: read in a window round that, it never flips over)
+			// (and from one frame to the next it is taken the way round nearest the last, a little past that window if need
+			// be: at the window's edge it wrapped a whole turn, and the arm's skin jumped by a third of one in a frame)
 			let t = 2 * Math.atan2(H.tw.z, H.tw.w); t = ((t + 2.3) % 6.28319 + 6.28319) % 6.28319 - 2.3;
+			const tw0 = r.tw ? r.tw[i] : null;
+			if (tw0 !== null) { for (const u of [ t - 6.28319, t + 6.28319 ]) { if (u > -3.5 && u < 5.2 && Math.abs(u - tw0) < Math.abs(t - tw0)) { t = u; } } }
+			(r.tw || (r.tw = [ null, null ]))[i] = t;
 			h[0].quaternion.copy(H.id).slerp(H.sw, 0.5).multiply(H.T[i]);
 			h[1].quaternion.copy(H.sw).multiply(H.rz.setFromAxisAngle(H.Z, t * 0.33)).multiply(H.T[i]);
 			h[2].quaternion.copy(H.sw).multiply(H.rz.setFromAxisAngle(H.Z, t * 0.67)).multiply(H.T[i]);
