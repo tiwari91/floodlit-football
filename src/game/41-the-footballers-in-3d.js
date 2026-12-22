@@ -1089,6 +1089,11 @@
 		// The contact shadow where each boot meets the grass (Medium and High): small and dark, the grass in the
 		// shade of the foot itself, so he stands on the pitch rather than over it.
 		const contacts = new T.InstancedMesh(G3.geo.shadow, new T.MeshBasicMaterial({ color: 0x000000, map: G3.softTex || null, transparent: true, opacity: G3.softTex ? 0.78 : 0.45, depthWrite: false }), MAXF3 * 2);
+		// How dark each one is, by itself (its instance colour): a shadow lightens as the boot, or the man, leaves the grass.
+		for (const m of [ blobs, contacts ]) {
+			m.material.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", "diffuseColor.a *= vColor.r;"); };
+			m.material.customProgramCacheKey = () => "ff-blob"; m.setColorAt(0, white); m.instanceColor.setUsage(T.DynamicDrawUsage);
+		}
 		for (const m of [ rings, blobs, longs, contacts ]) { m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; G3.scene.add(m); }
 		rings.setColorAt(0, white);
 		// The assistants' flags, held in the hand: a pole and a red-and-yellow chequered cloth.
@@ -2168,6 +2173,14 @@
 		}
 		return out;
 	}
+	// The shade he throws on himself (an arm over his chest, his chin on his collar). Light bounces about between a man and
+	// the grass and the lamps are wide banks, so it is far softer than the shadow he throws on the pitch: at the
+	// pitch's own strength it lay on a white shirt at night as black patches with cut edges.
+	function softShade3D (sh) {
+		sh.uniforms.ffNight = FF_SHADE3.ffNight;
+		const L = THREE.ShaderChunk && THREE.ShaderChunk.lights_fragment_begin, was = "directionalLightShadow.shadowIntensity";
+		if (L && L.includes(was)) { sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", L.replace(was, `${was} * mix(0.72, 0.42, ffNight)`)); }
+	}
 	// Render v2 body light (after three.js's standard lighting): the baked occlusion and a darker ground side
 	// on the sky's light (the top of him lit, the underside and the boots in the grass's shade), cloth that is
 	// matte with a soft sheen at the edges and a fine knit close up (the shorts smoother and shinier than the
@@ -2207,7 +2220,7 @@
 					float pit = smoothstep(1.6, 3.6, az) * (1.0 - smoothstep(5.6, 6.6, az)) * smoothstep(19.0, 20.5, vBp.y) * (1.0 - smoothstep(23.2, 24.4, vBp.y));
 					float w2 = sin((vBp.y - 0.95 * az) * 3.1);
 					float fold = (0.11 * (pow(0.5 + 0.5 * w1, 3.0) - 0.3) * waist + 0.09 * (pow(0.5 + 0.5 * w2, 3.0) - 0.3) * pit);
-					diffuseColor.rgb *= 1.0 - fold * fShirt * fFade * 1.8;
+					diffuseColor.rgb *= 1.0 - fold * fShirt * fFade * 2.6;
 				}`)
 			.replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
 				roughnessFactor = mix(roughnessFactor, 0.9, clamp(fShirt + fSock, 0.0, 1.0));
@@ -2228,6 +2241,7 @@
 					reflectedLight.indirectDiffuse *= bAO * mix(1.0, mix(0.48, 1.1, smoothstep(-0.85, 0.9, bUp)), ffOn * (1.0 - bNk));
 					reflectedLight.indirectSpecular *= bAO * mix(1.0, 0.3, fCloth);   // cloth gives back no mirror of the sky
 					reflectedLight.directDiffuse *= mix(1.0, bAO, 0.6);
+					reflectedLight.directDiffuse *= 1.0 - 0.24 * clamp(fShirt + fSock, 0.0, 1.0) * smoothstep(0.45, 0.9, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));   // white cloth held short of pure white, or its folds are lost
 					reflectedLight.directSpecular *= bAO * mix(1.0, 0.45, fCloth);
 					#if NUM_DIR_LIGHTS > 0
 					float bEdge = pow(1.0 - bNV, 3.0);
@@ -2355,7 +2369,7 @@
 					float kz = abs(vCp.z), kw = max(fwidth(kz), 0.0001);
 					if (vCp.y > 21.0 && kz > 5.6) {
 						if (vKitP.z > 0.5) {
-							if (kz < 7.25) {
+							if (kz < (vKitP.w > 1.5 && vCp.z < 0.0 ? 7.4 : 9.0)) {   // (all the way past the last triangle that has any sleeve in its colour: short of it, a ragged pale thread was left round the arm; the captain's band kept)
 								float kSk = smoothstep(-0.7, 0.7, (kz - 6.52) / kw), kCf = smoothstep(-0.7, 0.7, (kz - 6.12) / kw) * (1.0 - kSk);
 								diffuseColor.rgb = mix(mix(diffuseColor.rgb, vTrim, kCf), vSkinC, kSk);
 							}
@@ -2497,6 +2511,7 @@
 			mat.onBeforeCompile = sh => {
 				sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3, "max(ffNeck, 0.0)"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;
 				if (v2) { bodyShade3D(sh); }
+				softShade3D(sh);
 				kitLine3D(sh);   // (before the collar line: its colour code runs after the collar's, which it reads)
 				collarLine3D(sh);
 				// A keeper's gloves and pads: puffed out along their normals by aPuff (paintBody3D).
@@ -2751,18 +2766,28 @@
 		}
 		const V = F.V.setFromMatrixPosition(rig.root.matrixWorld), x = V.x, z = V.z, air = Math.max(0, V.y);
 		const [ sux, suz ] = sunDir3D();
-		F.blobs.setMatrixAt(F.blobs.count++, M.compose(V.set(x + sux * 2.4, 0.2, z + suz * 2.4), F.Q.identity(), F.S.set(11 + air * 0.15, 1, 7 + air * 0.1)));
-		if (gfx3().feet && air < 6) {
+		const feet = gfx3().feet && air < 6, dark = (m, k, v) => { m.setColorAt(k, C.setRGB(v, v, v)); };
+		if (feet) {
+			// Under him: between his boots (toward the one bearing his weight), and paler and wider the higher the lower one is,
+			// so in the air between two strides there is a faint shade below him, not a dark spot beside his feet.
+			let low = 99, wx = 0, wz = 0, ws = 0;
+			for (let i = 0; i < 2; i++) { const e = rig.an[i].matrixWorld.elements, h = Math.max(0, e[13] - ANK3), w = 1 / (0.6 + h * h); low = Math.min(low, h); wx += e[12] * w; wz += e[14] * w; ws += w; }
+			const up = clamp(low / 5, 0, 1), k = F.blobs.count++;
+			F.blobs.setMatrixAt(k, M.compose(V.set(lerp3(x, wx / ws, 0.55) + sux * 1.2, 0.2, lerp3(z, wz / ws, 0.55) + suz * 1.2), F.Q.identity(), F.S.set(10 + 2 * up, 1, 7.4 + 2 * up)));
+			dark(F.blobs, k, 0.9 - 0.55 * up);
 			for (let i = 0; i < 2; i++) {
 				const e = rig.an[i].matrixWorld.elements, sx = Math.hypot(e[0], e[2]) || 1, fx = e[0] / sx, fz = e[2] / sx;   // the boot's heading on the grass
-				const lift = clamp(1 - (e[13] - ANK3) / 4.5, 0, 1);
-				if (lift < 0.08 || F.blobs.count >= F.blobs.instanceMatrix.count) { continue; }
-				F.blobs.setMatrixAt(F.blobs.count++, M.compose(V.set(e[12] + fx * 1.1, 0.24, e[14] + fz * 1.1), F.Q.setFromAxisAngle(F.Y || (F.Y = new THREE.Vector3(0, 1, 0)), Math.atan2(-fz, fx)), F.S.set(3.6 * lift, 1, 2.1 * lift)));
-				const tight = clamp(1 - (e[13] - ANK3) / 2.2, 0, 1);   // the tight dark core: only while the boot is on (or just off) the grass
-				if (tight > 0.1 && !window.__ffShadeOff && F.contacts.count < F.contacts.instanceMatrix.count) { F.contacts.setMatrixAt(F.contacts.count++, M.compose(V.set(e[12] + fx * 0.8, 0.27, e[14] + fz * 0.8), F.Q, F.S.set(2.8 * tight + 0.4, 1, 1.5 * tight + 0.2))); }
+				const h = Math.max(0, e[13] - ANK3), lift = clamp(1 - h / 6, 0, 1);
+				if (lift < 0.04 || F.blobs.count >= F.blobs.instanceMatrix.count) { continue; }
+				// a boot's shade: under the boot itself, spreading and paling as it lifts
+				const b = F.blobs.count++;
+				F.blobs.setMatrixAt(b, M.compose(V.set(e[12] + fx * 1.1, 0.24, e[14] + fz * 1.1), F.Q.setFromAxisAngle(F.Y || (F.Y = new THREE.Vector3(0, 1, 0)), Math.atan2(-fz, fx)), F.S.set(3.9 + h * 0.25, 1, 2.3 + h * 0.3)));
+				dark(F.blobs, b, lift * lift);
+				const tight = clamp(1 - h / 2.2, 0, 1);   // the tight dark core: only while the boot is on (or just off) the grass
+				if (tight > 0.02 && !window.__ffShadeOff && F.contacts.count < F.contacts.instanceMatrix.count) { const t = F.contacts.count++; F.contacts.setMatrixAt(t, M.compose(V.set(e[12] + fx * 0.8, 0.27, e[14] + fz * 0.8), F.Q, F.S.set(3.1, 1, 1.65))); dark(F.contacts, t, tight); }
 			}
 			V.setFromMatrixPosition(rig.root.matrixWorld);
-		}
+		} else { const k = F.blobs.count++; F.blobs.setMatrixAt(k, M.compose(V.set(x + sux * 2.4, 0.2, z + suz * 2.4), F.Q.identity(), F.S.set(11 + air * 0.15, 1, 7 + air * 0.1))); dark(F.blobs, k, 1); }
 		// Real shadows replace the painted sun shadow; at night the faint star from the four floodlight
 		// pylons stays painted round them, three drawn and the fourth the real one (one real light is
 		// enough; four would cost four shadow passes).

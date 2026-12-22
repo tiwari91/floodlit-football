@@ -1906,7 +1906,11 @@
 		if (canvas3d) { canvas3d.style.filter = V2 ? (dayLit ? "contrast(1.07) saturate(1.12)" : "contrast(1.1) saturate(1.08)") : ""; }
 		st.add(new THREE.AmbientLight(dayLit ? 0x9aa7b2 : 0x5e6a74, (dayLit ? 0.85 : 0.5) * LI));
 		st.add(new THREE.HemisphereLight(dayLit ? 0x9cb9d6 : 0x46586c, dayLit ? 0x2e4a34 : 0x1e3a2a, (dayLit ? 0.7 : 0.45) * LI));
-		const key1 = new THREE.DirectionalLight(0xfff1d6, (dayLit ? 0.9 : 0.75) * LI * (V2 ? 0.55 : 1));   // (v2: the shadow light is the real key, 41) key1.position.set(-FW * 0.2, FH * 1.6, FH * 1.6); key1.target.position.set(FW / 2, 0, FH / 2);
+		// (v2: the shadow light is the real key, 41.) By day a softer light from the sun's own side; at night the bank
+		// behind the near right corner, across from the shadow light's, so a man is lit from all four corners. (It
+		// had no place set, so it shone straight down on him: white shoulders over a dark chest.)
+		const key1 = new THREE.DirectionalLight(0xfff1d6, (dayLit ? 0.9 : 0.75) * LI * (V2 ? (dayLit ? 0.6 : 0.72) : 1));
+		key1.position.set(dayLit ? -FW * 0.2 : FW * 1.2, FH * (dayLit ? 1.6 : 1.15), FH * 1.6); key1.target.position.set(FW / 2, 0, FH / 2);
 		const key2 = new THREE.DirectionalLight(0xfff1d6, 0.45 * LI); key2.position.set(FW * 1.2, FH * 1.6, -FH * 0.5); key2.target.position.set(FW / 2, 0, FH / 2);
 		st.add(key1, key1.target, key2, key2.target);
 		// At night the lamps on the far side catch the players' edges, as they do on television: a cool back light.
