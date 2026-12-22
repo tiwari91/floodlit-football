@@ -33,7 +33,7 @@ To rebuild a model (Sculta kept outside the repo, version pinned):
 | `town-church.glb` | Town kit: a parish church with a tower and spire, 31 m tall. At most two a town. |
 | `town-trees.glb` | Town kit: a clump of three low-poly trees. |
 | `town-carpark.glb` | Town kit: a small car park with bay lines and parked cars, 24 m by 16 m. |
-| `goal-stanchion.glb` | Football goal side stanchion and net support: curved D-shaped upper arm, rear upright, diagonal braces, ground socket, weighted shoe, wheel, and net clips. At all four goal posts (Medium and High). |
+| `goal-stanchion.glb` | Football goal side stanchion and net support: curved D-shaped upper arm, rear upright, diagonal braces, ground socket, weighted shoe, wheel, and net clips. No longer drawn: the game makes the stay in code, as one smooth bow along the edge of the net. |
 | `players-tunnel.glb` | Players' tunnel: concrete portal surround with recessed dark mouth, overhead lamp housing, and retractable ribbed concertina canopy with steel arch hoops. Between the dugouts on the near stand. |
 | `ad-board-frame.glb` | LED advertising board rear support trestle with angled strut, ballast block, junction box, and top rubber bumper. Spaced behind the ad board runs. |
 | `ballkid-stool.glb` | Compact folding pitch-side stool with a spare football on a low cone tee beside it. Placed at each of the nine ball-kid stations. |

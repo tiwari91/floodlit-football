@@ -1006,9 +1006,9 @@
 			g.fillStyle = lk.outfield; g.fillRect(18, 34, 16, 126);
 			g.fillStyle = rk.outfield; g.fillRect(w - 34, 34, 16, 126);
 			g.fillStyle = "#ffffff"; g.font = "700 40px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
-			g.fillText(hn.toUpperCase().slice(0, 12), 114, h / 2 + 2, 134); g.fillText(an.toUpperCase().slice(0, 12), w - 114, h / 2 + 2, 134);
+			g.fillText(hn.toUpperCase().slice(0, 12), 115, h / 2 + 2, 122); g.fillText(an.toUpperCase().slice(0, 12), w - 115, h / 2 + 2, 122);   // clear of the colour bar and of the score
 			g.fillStyle = "#f2b52e"; g.font = "800 92px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
-			g.fillText(`${l} - ${r}`, w / 2, h / 2 + 5, 136);
+			g.fillText(`${l} - ${r}`, w / 2, h / 2 + 5, 118);
 		}
 		// the LED grain
 		g.fillStyle = "rgba(0, 0, 0, 0.28)";

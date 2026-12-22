@@ -552,7 +552,7 @@
 		const v2 = rv2();
 		s.fillStyle = v2 ? "rgb(8, 26, 52)" : "rgb(4, 14, 22)"; s.fillRect(0, 0, WW, WH);   // v2: the shade a cool blue-green, as on television
 		s.globalCompositeOperation = "destination-out";
-		try { s.filter = `blur(${Math.round(16 * k)}px)`; } catch (e) { /* a hard edge, then */ }   // a soft edge (a stand's roof line is far from the grass, so its shadow is a wide blur)
+		try { s.filter = `blur(${Math.round(32 * k)}px)`; } catch (e) { /* a hard edge, then */ }   // a soft edge (a stand's roof line is far from the grass, so its shadow is a wide blur)
 		s.beginPath();
 		r0.forEach((p, i) => {
 			const roofed = gs.roof && (A.ring || Math.abs(p.nz) > 0.92), q = roofed ? rR[i] : rB[i], h = roofed ? P.top + 36 : P.top + 12;
@@ -560,7 +560,7 @@
 			if (i) { s.lineTo(x, y); } else { s.moveTo(x, y); }
 		});
 		s.closePath(); s.fill();
-		g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = v2 ? (cond.heat ? 0.34 : 0.29) : cond.heat ? 0.32 : 0.26;   /* (v2 was 0.4 and a lower sun: under a big roof half the pitch went so dark the men in it were hard to pick out) */ g.drawImage(c, 0, 0); g.restore();   // light enough that the players in it read clearly
+		g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = v2 ? (cond.heat ? 0.29 : 0.24) : cond.heat ? 0.32 : 0.26;   /* (v2 was 0.4 and a lower sun: under a big roof half the pitch went so dark the men in it were hard to pick out) */ g.drawImage(c, 0, 0); g.restore();   // light enough that the players in it read clearly
 	}
 	// Render v2 (Medium and High): a lit pitch under a real sun or floodlight (with its shadows on the grass),
 	// sky light from a small gradient environment, and a filmic tone curve. Low keeps the painted, unlit
@@ -613,7 +613,7 @@
 	// (a few meshes each, colours on the vertices, no textures, sizes in metres) and merged at true size into
 	// two meshes: the near side's (by the dugouts, hidden with them) and the rest.
 	// The VAR review monitor is our own, modelled with Sculta (assets/sculta, source script beside it).
-	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", dugseats: "sculta/dugout-seats", dugkit: "sculta/dugout-kit", clocktower: "sculta/clock-tower", scoreboard: "sculta/scoreboard-legs", totem: "sculta/totem-clock", pylon: "sculta/pylon-lattice", pylonhead: "sculta/pylon-head", terrace: "sculta/town-terrace", flats: "sculta/town-flats", shops: "sculta/town-shops", church: "sculta/town-church", trees: "sculta/town-trees", carpark: "sculta/town-carpark", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly", goalstanchion: "sculta/goal-stanchion", tunnel: "sculta/players-tunnel", adframe: "sculta/ad-board-frame", ballstool: "sculta/ballkid-stool", cornerflag: "sculta/corner-flag", roofgable: "sculta/roof-gable-crest", roofarch: "sculta/roof-arch-rib", pressbox: "sculta/stand-pressbox" } };
+	const PROPS3 = { lib: null, busy: false, files: { crate: "polyfork/water-bottle-crate-78c8db", bag: "polyfork/kit-bag-7d617f", stretcher: "polyfork/touchline-stretcher-f08e97", trolley: "polyfork/goal-net-trolley-f5bd28", cart: "polyfork/ball-cart-8274fd", bin: "polyfork/ball-bin-3198fe", var: "sculta/var-review-monitor", gantry: "sculta/tv-gantry", subboard: "sculta/sub-board", warmcones: "sculta/warmup-cones", warmkit: "sculta/warmup-corner", camtower: "sculta/camera-tower", micdish: "sculta/mic-dish", truss: "sculta/roof-truss", dugseats: "sculta/dugout-seats", dugkit: "sculta/dugout-kit", clocktower: "sculta/clock-tower", scoreboard: "sculta/scoreboard-legs", totem: "sculta/totem-clock", pylon: "sculta/pylon-lattice", pylonhead: "sculta/pylon-head", terrace: "sculta/town-terrace", flats: "sculta/town-flats", shops: "sculta/town-shops", church: "sculta/town-church", trees: "sculta/town-trees", carpark: "sculta/town-carpark", railtrack: "sculta/railcam-track", raildolly: "sculta/railcam-dolly", tunnel: "sculta/players-tunnel", adframe: "sculta/ad-board-frame", ballstool: "sculta/ballkid-stool", cornerflag: "sculta/corner-flag", roofgable: "sculta/roof-gable-crest", roofarch: "sculta/roof-arch-rib", pressbox: "sculta/stand-pressbox" } };
 	// A .glb file as flat triangle lists { pos, nor, col }: centred on its footprint, standing on y = 0, in metres.
 	function glb3 (buf) {
 		const dv = new DataView(buf);
@@ -1128,7 +1128,8 @@
 			}
 			// The ground's name hung on the far roof's front edge, just in front of it (pitch side) so the
 			// edge never cuts through the lettering.
-			G3.signAt = { y: hIn - 6, z: -F_SIDE3 - rIn + 1.2 };
+			// (Under a gable it hangs just below the gable's foot: they shared the edge, and the gable cut the name in half.)
+			G3.signAt = { y: accentKind === "gable" ? hIn - 12 : hIn - 6, z: -F_SIDE3 - rIn + (accentKind === "gable" ? 3 : 1.2) };
 			if (accentKind === "gable") {
 				accentFar3.push([ "roofgable", FW / 2, -F_SIDE3 - rIn, 0, hIn + 1.0 ]);
 				accentNear3.push([ "roofgable", FW / 2, FH + F_SIDE3 + rIn, Math.PI, hIn + 1.0 ]);
@@ -1475,9 +1476,10 @@
 			if (ng && ng.fillText) {
 				const name = matchGround().toUpperCase();
 				ng.fillStyle = "#0d1216"; ng.fillRect(0, 0, 1024, 64);
-				ng.font = "900 46px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif"; ng.textAlign = "center"; ng.textBaseline = "middle";
-				ng.fillStyle = "#eef2ec"; ng.fillText(name, 512, 34);
-				const sign = new THREE.Mesh(new THREE.PlaneGeometry(400, 25), new THREE.MeshBasicMaterial({ map: canvasTex3D(nc) }));
+				ng.fillStyle = "#39434a"; ng.fillRect(0, 0, 1024, 3); ng.fillRect(0, 61, 1024, 3);   // the board's edges
+				ng.font = "900 44px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif"; ng.textAlign = "center"; ng.textBaseline = "middle";
+				ng.fillStyle = "#eef2ec"; ng.fillText(name, 512, 34, 960);
+				const sign = new THREE.Mesh(new THREE.PlaneGeometry(320, 20), new THREE.MeshBasicMaterial({ map: canvasTex3D(nc) }));
 				sign.position.set(FW / 2, G3.signAt.y, G3.signAt.z);
 				st.add(own(sign, true));
 			}
@@ -1648,11 +1650,15 @@
 				tube(post, [ x0, 0, y ], [ x0, cb, y ], PW, white, PD);                                     // the post
 				ball3([ x0, cb, y ], PD, PW, PW, white);                                                    // the rounded corner
 				ball3([ x0, 0, y ], PD + 0.3, 0.2, PW + 0.3, sock);   // its socket in the turf
-				if (gfxLevel === "light") {
+				{
 					const r0 = 0.62, g0 = [ x0 + out * (PD + 0.4), r0, y ], g1 = [ xb, r0, y ], u1 = [ xb, bb - 2.2, y ], t0 = [ x0 + out * (PD + 0.6), cb - 0.9, y ];
 					tube(thin, g0, g1, r0, steel); ball3(g1, r0, r0, r0, steel);                               // along the grass
 					tube(thin, g1, u1, 0.72, steel); ball3(u1, 0.72, 0.72, 0.72, steel);                        // the rear upright
-					tube(thin, u1, t0, 0.62, steel);                                                            // the stay to the bar
+					for (let k = 0, a = null; k <= 14; k++) {                                                   // the stay to the bar: one smooth bow, the net's edge along it
+						const u = k / 14, p = [ x0 + out * (1.6 + (NET - 1.6) * u), netTop3(u, cb, bb), y ];
+						if (a) { tube(thin, a, p, 0.62, steel); ball3(p, 0.62, 0.62, 0.62, steel); }
+						a = p;
+					}
 					tube(thin, [ x0 + out * PD * 0.6, cb - 0.6, y ], t0, 0.5, steel);                          // its bracket
 				}
 			}
@@ -1711,10 +1717,6 @@
 		if (gfxLevel !== "light") {
 			const Km = 55 * Z3 / 2.44;
 			const near = [], far = [ [ "crate", 36, -6, 0.3 ], [ "crate", FW - 36, -6, -0.4 ] ];
-			// Curved goal stanchions and net supports at all four posts (exact match to NET and cb/bb).
-			for (const [ x0, out, ry ] of [ [ 0, -1, Math.PI ], [ FW, 1, 0 ] ]) {
-				for (const y of [ GOAL_T, GOAL_B ]) { far.push([ "goalstanchion", x0 + out * 0.955 * Km, y, ry ]); }
-			}
 			// Corner flags (pole at exact pitch corners, flag flying inward along the goal line).
 			for (const [ fx, d, ry ] of [ [ 0, 1, 0 ], [ FW, -1, Math.PI ] ]) {
 				for (const fz of [ 0, FH ]) { far.push([ "cornerflag", fx + d * 0.205 * Km, fz, ry ]); }
@@ -1970,6 +1972,8 @@
 		if (G3.renderer && G3.renderer.capabilities.isWebGL2) { t.anisotropy = Math.min(8, G3.renderer.capabilities.getMaxAnisotropy()); }
 		return t;
 	}
+	// How high the net's upper edge runs at each side, from the bar (u = 0) back to the rear upright (u = 1): a gentle bow.
+	const netTop3 = (u, cb, bb) => cb - 0.9 + (bb - 2.2 - cb + 0.9) * u + 13 * u * (1 - u);
 	function buildNets3D (st, cb, bb, gw) {
 		const pos = [], rest = [], nrm = [], wgt = [], idx = [], goalOf = [], uv = [], CELL = 2.5;   // a diamond every 2.5 units, about 15 cm
 		const panel = (g, nu, nv, su, sv, P, n) => {   // P(u, v) -> [ x, y, z ]; su, sv: its size (for the mesh); n: the way it gives
@@ -1991,7 +1995,7 @@
 			const x0 = left ? 0 : FW, xb = left ? -NET : FW + NET, out = left ? -1 : 1, xf = x0 + out * 1.3;
 			const lerp = (a, b, t) => a + (b - a) * t, s = (t) => Math.sin(Math.PI * t);
 			// The roof: from just behind the crossbar back to the rear bar, sagging in the middle.
-			panel(g, cols, 6, gw, Math.hypot(NET, cb - rb), (u, v) => [ lerp(xf, xb, v), lerp(cb + 0.4, rb + 0.4, v) - s(u) * s(v) * 4.2 - s(v) * 1.2, lerp(GOAL_T, GOAL_B, u) ], [ out * 0.4, 0.9, 0 ]);
+			panel(g, cols, 6, gw, Math.hypot(NET, cb - rb), (u, v) => [ lerp(xf, xb, v), netTop3(v, cb, bb) + 0.4 + 0.9 * (1 - v) - s(u) * s(v) * 7, lerp(GOAL_T, GOAL_B, u) ], [ out * 0.4, 0.9, 0 ]);
 			// The back: hanging from the rear bar in a belly, the bottom lying back on the grass.
 			panel(g, cols, 9, gw, rb + 3, (u, v) => {
 				const lie = Math.max(0, (v - 0.88) / 0.12);
@@ -1999,7 +2003,7 @@
 			}, [ out, 0, 0 ]);
 			// The sides: from the post back, under the stay, down to the grass.
 			for (const [ y, sd ] of [ [ GOAL_T, -1 ], [ GOAL_B, 1 ] ]) {
-				panel(g, 6, 8, NET, cb, (u, v) => [ lerp(xf, xb, u), lerp(lerp(cb - 0.6, rb, u), 0.3, v), y + sd * (s(u) * s(v) * 1.6 + 0.5) ], [ 0, 0, sd ]);
+				panel(g, 10, 8, NET, cb, (u, v) => [ lerp(xf, xb, u), lerp(netTop3(u, cb, bb), 0.3, v), y + sd * (s(u) * s(v) * 1.6 + 0.5) ], [ 0, 0, sd ]);
 			}
 		});
 		const geo = new THREE.BufferGeometry();
