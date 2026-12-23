@@ -64,9 +64,46 @@ for (const C of CASES) {
 			const F = window.__ff;
 			for (let i = 0; i < 80 && F.G3.shot !== "celeb"; i++) { await new Promise(res => setTimeout(res, 100)); }
 			const [ ex, ey ] = F.celebEye(F.celeb, 0), p = F.G3.cam.position, x = F.endsSwapped() ? F.FW - p.x : p.x;
-			return { shot: F.G3.shot, cam: [ Math.round(x), Math.round(p.y), Math.round(p.z) ], eye: [ Math.round(ex), Math.round(ey) ] };
+			return { shot: F.G3.shot, cam: [ Math.round(x), Math.round(p.y), Math.round(p.z) ], eye: [ Math.round(ex), Math.round(ey) ], hero: [ Math.round(F.celeb.hero.x), Math.round(F.celeb.hero.y) ] };
 		});
-		check("the 3D celebration shot stands where celebEye says, low on the grass", k.shot === "celeb" && Math.hypot(k.cam[0] - k.eye[0], k.cam[2] - k.eye[1]) < 200 && k.cam[1] < 60 && k.cam[1] > 20, JSON.stringify(k));
+		// (On High the shot goes in on the scorer's face: then it stands about three metres from him, on the pitch.)
+		const inClose = k.hero && Math.hypot(k.cam[0] - k.hero[0], k.cam[2] - k.hero[1]) < 200;
+		check("the 3D celebration shot stands where celebEye says (or is in close on the scorer), low on the grass", k.shot === "celeb" && (inClose || Math.hypot(k.cam[0] - k.eye[0], k.cam[2] - k.eye[1]) < 200) && k.cam[1] < 60 && k.cam[1] > 20, JSON.stringify(k));
+	}
+	await ctx.close();
+}
+// In close on the scorer (High graphics): his face fills a good part of the picture for a second and more, all of his head is in
+// it, nobody stands between him and the lens, the camera stays on the pitch and moves without a jump. With reduced motion it stays wide.
+for (const C of [ { name: "aeroplane", style: 2, team: 0 }, { name: "knee slide", style: 1, team: 1 }, { name: "to the bench", style: 7, team: 0 }, { name: "reduced motion", style: 2, team: 0, still: true } ]) {
+	const ctx = await browser.newContext({ viewport: { width: 960, height: 600 }, reducedMotion: C.still ? "reduce" : "no-preference" });
+	await ctx.addInitScript(() => { try { localStorage.setItem("ff-cam2", "3d"); localStorage.setItem("ff-mode", "friendly"); localStorage.setItem("ff-gfx", "high"); } catch (e) { /* none */ } });
+	const page = await ctx.newPage(); page.on("pageerror", e => errs.push("pageerror: " + e.message));
+	await page.goto(server.url, { timeout: 90000 }); await page.waitForSelector("#ovButton"); await page.click("#ovButton"); await kickedOff(page, { need3D: true });
+	const r = await page.evaluate(async C => {
+		const F = window.__ff, G = F.G3, T = window.THREE; F.autoPilot = true; F.hold = true; F.calm();
+		window.__ffBenchCeleb = C.style === 7; window.__ffPlainGoal = C.style !== 7; window.__ffCelebStyle = C.style === 7 ? 0 : C.style;
+		const sc = F.score[0] + F.score[1]; F.forceGoal(C.team); for (let i = 0; i < 80 && F.score[0] + F.score[1] === sc; i++) { F.step(1); }
+		const out = { shots: 0, close: 0, near: 999, cut: 0, hidden: 0, off: 0, jump: 0 }, v = new T.Vector3(); let was = null;
+		for (let i = 0; i < 420 && F.state === "goal"; i++) {
+			F.step(1); F.drawTest(); if (i % 8 === 0) { await new Promise(res => requestAnimationFrame(res)); }
+			for (let w = 0; w < 100 && F.celeb && F.celeb.t > 60 && G.shot === "boss"; w++) { await new Promise(res => setTimeout(res, 100)); F.drawTest(); }   // (the manager's run is timed in real seconds)
+			if (G.shot !== "celeb") { was = null; continue; }
+			out.shots++; const h = F.celeb.hero, rig = G.fig.rigOf.get(h), c = G.cam.position; if (!rig) { continue; }
+			const P = y => v.set(0.2, y, 0).applyMatrix4(rig.neck.matrixWorld).clone(), head = P(2.2), d = head.distanceTo(c); out.near = Math.min(out.near, d);
+			if (was) { out.jump = Math.max(out.jump, was.distanceTo(c) / Math.max(40, d)); } was = c.clone();
+			const x = F.endsSwapped() ? F.FW - c.x : c.x; if (x < 0 || x > F.FW || c.z < 0 || c.z > F.FH) { out.off++; }
+			if (d > 58) { continue; }
+			out.close++; const a = P(-0.4).project(G.cam), b = P(4.6).project(G.cam); if (Math.max(Math.abs(a.x), Math.abs(b.x), Math.abs(a.y), Math.abs(b.y)) > 1) { out.cut++; }
+			const lx = head.x - c.x, lz = head.z - c.z, L = Math.hypot(lx, lz);
+			if (F.players.some(q => { const g = q !== h && G.fig.rigOf.get(q); if (!g) { return false; } const e = g.root.position, u = ((e.x - c.x) * lx + (e.z - c.z) * lz) / L; return u > 2 && u < L - 6 && Math.abs((e.x - c.x) * lz - (e.z - c.z) * lx) / L < 4; })) { out.hidden++; }
+		}
+		out.near = Math.round(out.near); out.jump = +out.jump.toFixed(2); return out;
+	}, C);
+	if (C.still) { check("reduced motion: the celebration stays on the wide shot", r.shots > 0 && r.close === 0, JSON.stringify(r)); }
+	else {
+		check(`${C.name}: the camera goes in on the scorer's face, two and a half to three and a half metres away, for a second or more`, r.close >= 55 && r.near >= 41, JSON.stringify(r));
+		check(`${C.name}: in close all of his head is in the picture and nobody hides him`, r.cut <= 2 && r.hidden <= 4, JSON.stringify(r));
+		check(`${C.name}: it stays on the pitch and moves without a jump`, r.off === 0 && r.jump < 0.45, JSON.stringify(r));
 	}
 	await ctx.close();
 }

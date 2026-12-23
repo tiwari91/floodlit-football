@@ -752,6 +752,48 @@
 	// whistle. Not with reduced motion.
 	let introSweep = null;
 	const FOL3 = { pull: 1, lean: 0, lift: 0, side: 0, at: -1e9, rcv: null, rcvAt: -1e9 };   // the close camera's step back and lean (eased: see the follow shot)
+	// Then in on the scorer's face: once he has turned to the camera it goes in along the line it is on (or the clearest one
+	// near it) from the wide picture to about three metres, holds him there, head and chest, for some two seconds, and backs
+	// out again for his team-mates, unless the replay comes first. It is worked out from where his head is drawn, never goes
+	// nearer the edge of the pitch than the wide shot does (so no goal, flag or board is in the way), and picks a line with
+	// nobody standing in it; if one steps in and there is no way round him, it backs out early. Only the picture: the
+	// celebration itself does not know of it. (Reduced motion, Light and Medium: the wide shot throughout.)
+	const CELEB_FACE3 = { in: 38, hold: 135, out: 64, dist: 48, fov: 13.5 }, CELEB_TURN3 = [ 0, 0.22, -0.22, 0.45, -0.45, 0.7, -0.7 ];
+	let celebFace = null;
+	function celebFace3D (out, h) {
+		const C = celeb, F = G3.fig, rig = F && F.rigOf ? F.rigOf.get(h) : null, K = CELEB_FACE3;
+		if (!celebFace || celebFace.C !== C) { celebFace = { C, at: -1, t: C.t, w: 0, turn: 0, to: 0, off: false, head: null }; }
+		const S = celebFace, from = C.posedAt >= 0 ? C.posedAt + (C.style === 7 ? 28 : 16) : C.kneelAt >= 0 ? C.kneelAt + 66 : -1, dt = clamp(C.t - S.t, 0, 6); S.t = C.t;
+		if (S.at < 0 && from >= 0 && C.t >= from && C.t < from + 60) {
+			const left = replay && replay.len > 0 && C.t < rpAt() ? rpAt() - C.t : 999; S.at = C.t; S.off = left < K.in + 30; S.hold = clamp(left - K.in - 38, 80, K.hold);   // (no time for it before the replay; or a shorter look, so he is seen among them again before it)
+		}
+		if (S.at < 0 || !rig || (S.off && S.w <= 0)) { return; }
+		if (rig.shirtHead) { S.off = true; }
+		const e = rig.neck.matrixWorld.elements, hx = e[12], hy = e[13] + e[5] * 2.1, hz = e[14];
+		if (!S.head) { S.head = [ hx, hy, hz ]; S.was = [ hx, hy, hz ]; S.v = [ 0, 0, 0 ]; }
+		// (his head followed with a little give, so a hop or a nod does not shake the picture, but not left behind as the others push him along)
+		if (dt > 0) { const g = 1 - Math.exp(-dt / 6), n = [ hx, hy, hz ]; for (let i = 0; i < 3; i++) { S.v[i] += (clamp((n[i] - S.was[i]) / dt, -3, 3) - S.v[i]) * (1 - Math.exp(-dt / 9)); S.head[i] += (n[i] + (i === 1 ? 0 : S.v[i] * 7) - S.head[i]) * g; } S.was = n; }
+		// how clear each line is: the nearest anyone stands to it between him and the lens
+		const aw = Math.atan2(out.eye.z - hz, out.eye.x - hx), a0 = S.w > 0 ? S.a0 : (S.a0 = aw), X = x => (endsSwapped() ? FW - x : x);
+		const clear = t => {
+			const c = Math.cos(a0 + t), s = Math.sin(a0 + t), ex = hx + c * (K.dist + 8), ez = hz + s * (K.dist + 8);
+			if (X(ex) < 24 || X(ex) > FW - 24 || ez < 24 || ez > FH - 24) { return -1; }
+			let m = 99;
+			for (let i = 0; i < F.n; i++) { const q = F.rigs[i].root.position, x = q.x - hx, z = q.z - hz, u = x * c + z * s; if (Math.hypot(x, z) > 3 && u > 6 && u < K.dist + 26) { m = Math.min(m, Math.abs(x * s - z * c) - Math.max(0, u - K.dist) * 0.3); } }
+			return m;
+		};
+		let best = S.to, most = clear(S.to) + 4;   // (the line it is on, unless another is clearly better)
+		for (const t of CELEB_TURN3) { const m = Math.min(clear(t), 22) - Math.abs(t) * 7; if (m > most + 3) { most = m; best = t; } }
+		S.to = best; if (S.w <= 0) { S.turn = S.to; } else { S.turn += clamp((S.to - S.turn) * 0.05, -0.012, 0.012) * dt; }
+		if (clear(S.turn) < 5 && C.t > S.at + 20) { S.block = (S.block || 0) + dt; if (S.block > 14) { S.off = true; } } else { S.block = 0; }
+		const T = C.t - S.at; S.w = clamp(S.w + dt * (S.off || T > K.in + S.hold ? -1 / K.out : 1 / K.in), 0, 1); if (T > K.in + S.hold) { S.off = true; }
+		if (S.w <= 0) { return; }
+		// in and out by even steps of nearness (each moment the same part of the way left), slow at both ends
+		const u = S.w * S.w * (3 - 2 * S.w), d0 = Math.hypot(out.eye.x - hx, out.eye.z - hz), near = Math.max(0, T - K.in) / S.hold, d = d0 * Math.pow((K.dist - 3 * Math.min(1, near)) / d0, u), a = aw + (Math.atan2(Math.sin(a0 - aw), Math.cos(a0 - aw)) + S.turn) * u;   // (the wide shot goes on swinging round as they gather: in close it holds still)
+		const [ px, py, pz ] = S.head;
+		out.fov += (K.fov - out.fov) * u; out.eye.set(px + Math.cos(a) * d, out.eye.y + (py + 0.6 - out.eye.y) * u, pz + Math.sin(a) * d);
+		out.look.set(out.look.x + (px - out.look.x) * u, out.look.y + (py - 1.5 - out.look.y) * u, out.look.z + (pz - out.look.z) * u); out.ease = 240 - 200 * u;
+	}
 	function shot3D (out) {
 		const wideDrift = reduceMotion ? 0 : Math.sin(performance.now() / 9000) * FW * 0.1;
 		if (window.__ffShot) { const q = window.__ffShot; out.kind = "test"; out.eye.set(q[0], q[1], q[2]); out.look.set(q[3], q[4], q[5]); return out; }   // test harness only: a fixed camera for captures
@@ -817,6 +859,7 @@
 			out.kind = "celeb"; out.fov = Math.min(30, CELEB_FOV3 * CELEB_CAM_R / ed) - zoom;   // (closer in, where the grass runs out: a wider lens, the same picture)
 			out.eye.set(WX(ex), 40 - zoom * 3, ey);
 			out.look.set(WX(h.x), 18, h.y);
+			if (gfxLevel === "high" && !reduceMotion) { celebFace3D(out, h); }
 			return out;
 		}
 		if (typeof cardShow !== "undefined" && cardShow && cardShow.red && cardShow.p && cardShow.t < 95 && state === "play" && !stretcher) {

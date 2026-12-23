@@ -560,7 +560,7 @@
 	// to land in his hands as he reaches the line (kidToss3; kidBall3D draws the ball).
 	const KID_AT3 = [ [ 0.3, -10 ], [ 0.17, -10 ], [ 0.7, -10 ], [ -0.02, 0.1 ], [ -0.02, 0.9 ], [ 1.02, 0.1 ], [ 1.02, 0.9 ], [ 0.14, FH + 10 ], [ 0.86, FH + 10 ] ];
 	const kids3 = KID_AT3.map((a, i) => ({ x: 0, y: 0, vx: 0, vy: 0, dir: 0, stride: 0, runAmt: 0, idlePh: i * 1.3, role: "staff", team: -1, at: a,
-		dx: 0, look: { skin: [ "#f1c9a5", "#9c6a44", "#e0ac86", "#6e4a30", "#c68a5e", "#f1c9a5", "#9c6a44", "#e0ac86", "#6e4a30" ][i], hair: [ "#3a2416", "#0e0b09", "#c89b5a", "#0e0b09", "#6a4a2a", "#1b1410", "#3a2416", "#1b1410", "#c89b5a" ][i], style: [ "short", "buzz", "long", "short", "buzz", "long", "short", "long", "buzz" ][i], face: (i * 3) % 10 } }));
+		dx: 0, look: { kid: true, skin: [ "#f1c9a5", "#9c6a44", "#e0ac86", "#6e4a30", "#c68a5e", "#f1c9a5", "#9c6a44", "#e0ac86", "#6e4a30" ][i], hair: [ "#3a2416", "#0e0b09", "#c89b5a", "#0e0b09", "#6a4a2a", "#1b1410", "#3a2416", "#1b1410", "#c89b5a" ][i], style: [ "short", "buzz", "long", "short", "buzz", "long", "short", "long", "buzz" ][i], face: (i * 3) % 10 } }));
 	const KID_RUN3 = 3.4, KID_REACH3 = 460;   // a kid's run along the boards (a frame), and how far one throws a ball
 	const kidToss3 = { sp: null, kid: null, at: -1, from: null, hand: null, n: 0 };
 	function ballKids3D () {

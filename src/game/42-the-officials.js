@@ -235,6 +235,7 @@
 	function drawFigures3D (WX, WD) {
 		const F = G3.fig;
 		for (const k in F.parts) { F.cnt[k] = 0; }
+		if (HEADS3) { headsBegin3D(); }
 		for (const rg of F.rigs) { if (rg.body) { rg.body.visible = false; } }   // shown again by commitFigure3D for each figure drawn
 		if (F.hi) { for (const h of F.hi.pool) { h.m.visible = false; } F.hi.used = 0; }   // (and the finer bodies, shared out again: wantHi3D)
 		// Each side's captain, chosen once per match; if he goes off the armband passes to the next in line.
@@ -339,6 +340,7 @@
 			if (m.geometry.attributes.aLo0) { const ga = m.geometry.attributes; for (const a of [ ga.aLo0, ga.aLo1, ga.aLo2, ga.aLo3, ga.aCol2 ]) { if (a) { a.needsUpdate = true; } } }
 		}
 		{ const ha = F.parts.head.geometry.attributes, hr = F.parts.hair.geometry.attributes; ha.aFace.needsUpdate = true; ha.aJaw.needsUpdate = true; ha.aBrow.needsUpdate = true; hr.aHairA.needsUpdate = true; hr.aHairB.needsUpdate = true; hr.aJaw.needsUpdate = true; hr.aSkin.needsUpdate = true; }
+		if (HEADS3) { headsEnd3D(); }
 		ownerShow3D(false);
 		const tg = F.parts.torso.geometry;
 		tg.attributes.aPat.needsUpdate = true; tg.attributes.aCol2.needsUpdate = true;

@@ -25941,7 +25941,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 	function skinLight3D (fs, k, nk, shine = "1.0") {
 		const f = i => (nk ? `mix(${k[i].toFixed(3)}, ${SKIN_LIGHT3[i].toFixed(3)}, sNk)` : k[i].toFixed(3)), skin = k[1] > 0 || !!nk;
 		// (skin: ffSkinNight, 1 under the floodlights, bound by the material: FF_SHADE3.ffNight)
-		if (skin) { fs = fs.replace("#include <common>", "#include <common>\nuniform float ffSkinNight;"); }
+		if (skin) { fs = fs.replace("#include <common>", "#include <common>\nuniform float ffSkinNight; uniform float ffSkinCap;"); }
 		return fs.replace("#include <aomap_fragment>", `#include <aomap_fragment>
 			{
 				float sNk = ${nk || "0.0"}, sK0 = ${f(0)}, sK1 = ${f(1)}, sK2 = ${f(2)}, sK3 = ${f(3)};
@@ -25984,6 +25984,8 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				// the brow, the nose and the cheekbones, a dark face under floodlights was a flat near-black shape
 				sSheen *= mix(1.0, 1.3 + 1.3 * (1.0 - smoothstep(0.03, 0.22, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)))), ${k[1] > 0 ? "1.0" : "sNk"});` : ""}
 				reflectedLight.directDiffuse += ${skin ? `mix(vec3(1.0, 0.95, 0.88), vec3(1.0, 0.86, 0.74), ${k[1] > 0 ? "1.0" : "sNk"} * sNear)` : "vec3(1.0, 0.95, 0.88)"} * sSheen * ${shine} * 0.038 * sK3 * max(sNear, 0.6 * sFar);
+				${skin ? `// fair skin in full sun: the brightest of it eased down, or a pale face and arms are one white shape (with the modelled heads, 41c)
+				if (ffSkinCap > 0.5) { vec3 sC = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse; float sTop = max(sC.r, max(sC.g, sC.b)); float sKn = 0.36 + 0.14 * smoothstep(60.0, 200.0, length(vViewPosition)); if (sTop > sKn) { float sE = mix(1.0, (sKn + 0.34 * (1.0 - exp(-(sTop - sKn) / 0.42))) / sTop, ${k[1] > 0 ? "1.0" : "sNk"}); reflectedLight.directDiffuse *= sE; reflectedLight.indirectDiffuse *= sE; } }` : ""}
 			}`);
 	}
 	// The smooth limbs' sections (as loft3D), in the hip's or shoulder's frame. LEG_BEND3/ARM_BEND3: the
@@ -26202,7 +26204,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 					vec3 p0 = dFdx(-vViewPosition), p1 = dFdy(-vViewPosition), c1 = cross(p1, normal), c0 = cross(normal, p0); float dn = dot(p0, c1);
 					normal = normalize(abs(dn) * normal - sign(dn) * (dFdx(ffFaceH) * c1 + dFdy(ffFaceH) * c0));
 				}`);
-			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore")); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffFace = FF_SHADE3.ffFace;
+			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore")); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffSkinCap = FF_SHADE3.ffCap; sh.uniforms.ffFace = FF_SHADE3.ffFace;
 		};
 		headMat.customProgramCacheKey = () => "ff-face5";
 		// The hair: the skull's surface lifted along its normal by the style's thickness (aHairA: over the top,
@@ -26272,16 +26274,16 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 					// a shaved head: skin, with the grey shadow of the hair under it, fading out over a wide band at the line
 					if (vShave > 0.5) { diffuseColor.rgb = mix(vSkin, mix(vSkin, vec3(dot(vSkin, vec3(0.3, 0.59, 0.11))), 0.65) * 0.36, 0.6 * smoothstep(0.02, 0.4, vCov) * (0.8 + 0.2 * hGr)); float hD = 1.0 - smoothstep(45.0, 140.0, length(vViewPosition)); if (hD > 0.0) { diffuseColor.rgb *= ffTone(normalize(vHd) * 2.0, hD); } } }`);
 			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, HAIR_LIGHT3, "vShave", "mix(1.0, ffPore, vShave)")); sh.uniforms.ffFace = FF_SHADE3.ffFace;   // (the floor of light too: without it fair hair went black at the nape)
-		 sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;   // a shaved scalp takes the light as skin does
+		 sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffSkinCap = FF_SHADE3.ffCap;   // a shaved scalp takes the light as skin does
 		};
 		hairMat.customProgramCacheKey = () => "ff-hair12";
 		// The neck, ears and nose take the head's light, so there is no seam where they meet it.
 		const skinMat = new T.MeshLambertMaterial({ color: 0xffffff });
-		skinMat.onBeforeCompile = sh => { skinTone3D(sh, false); sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; };
+		skinMat.onBeforeCompile = sh => { skinTone3D(sh, false); sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffSkinCap = FF_SHADE3.ffCap; };
 		skinMat.customProgramCacheKey = () => "ff-skin3";
 		// The nose and the ears: the same skin, with the face's floor of light close in (faceFill3D), so they match the face.
 		const faceSkinMat = new T.MeshLambertMaterial({ color: 0xffffff });
-		faceSkinMat.onBeforeCompile = sh => { skinTone3D(sh, true); sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore")); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffFace = FF_SHADE3.ffFace; };
+		faceSkinMat.onBeforeCompile = sh => { skinTone3D(sh, true); sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore")); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffSkinCap = FF_SHADE3.ffCap; sh.uniforms.ffFace = FF_SHADE3.ffFace; };
 		faceSkinMat.customProgramCacheKey = () => "ff-skin3f";
 		// The limbs bend: a vertex near the joint follows the upper bone (the instance's matrix) and the lower
 		// one (aLo, the elbow's or knee's matrix in the upper bone's frame) in proportion, so the skin
@@ -26534,7 +26536,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		// At night the real shadow is one of four (the bank behind the near-left corner): as faint as the
 		// three drawn ones from the other masts, never one dark sun shadow.
 		S.light.shadow.intensity = dayK ? 1 : 0.5;
-		FF_SHADE3.ffNight.value = dayK ? 0 : 1; FF_SHADE3.ffOn.value = window.__ffShadeOff ? 0 : 1; FF_SHADE3.ffFace.value = gfx3().feet ? 1 : 0;
+		FF_SHADE3.ffNight.value = dayK ? 0 : 1; FF_SHADE3.ffCap.value = HEADS3 && gfxLevel === "high" ? 1 : 0; FF_SHADE3.ffOn.value = window.__ffShadeOff ? 0 : 1; FF_SHADE3.ffFace.value = gfx3().feet ? 1 : 0;
 		if (!size) { return; }
 		if (S.size !== size) { S.size = size; S.light.shadow.mapSize.set(size, size); if (S.light.shadow.map) { S.light.shadow.map.dispose(); S.light.shadow.map = null; } }
 		const c = G3.cam, d = G3.v.set(0, 0, -1).applyQuaternion(c.quaternion), t = d.y < -0.05 ? -c.position.y / d.y : 900;
@@ -27542,8 +27544,10 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			if (hi) { paintBody3D(rig, cols, kit.gk, hi); }
 			kitValues3D(rig, kit, num, skin, trim, stripe);
 		}
+		const modelled = HEADS3 ? modelHead3D(rig, lk, skin, L3.shape) : false;   // (41c: the modelled heads, High graphics)
 		for (const [ name, joint, side ] of PART_PLAN3) {
 			if (body && BODY_SKIP3.has(name)) { continue; }
+			if (modelled && HEAD_PARTS3.has(name)) { continue; }
 			if (name === "throat" && !body) { continue; }   // the code-built neck already reaches the chin
 			const mesh = F.parts[name], node = side === undefined ? rig[joint] : rig[joint][side];
 			let mtx = node.matrixWorld;
@@ -28830,7 +28834,7 @@ function blockTry3 (p, dir, m) {
 		const L = THREE.ShaderChunk && THREE.ShaderChunk.lights_fragment_begin, was = "directionalLightShadow.shadowIntensity";
 		if (L && L.includes(was)) { sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", L.replace(was, `${was} * mix(0.72, 0.42, ffNight)`)); }
 	}
-	const FF_SHADE3 = { ffNight: { value: 1 }, ffOn: { value: 1 }, ffFace: { value: 1 } };   // ffOn 0: the light as before (test hook window.__ffShadeOff, for comparisons)
+	const FF_SHADE3 = { ffNight: { value: 1 }, ffCap: { value: 0 }, ffOn: { value: 1 }, ffFace: { value: 1 } };   // ffOn 0: the light as before (test hook window.__ffShadeOff, for comparisons)
 	// The kit's values for a figure ride in two extra joints of his skeleton that are never posed: their matrices hold
 	// numbers instead, which the shader reads as it reads any joint, so they change per figure at no cost.
 	// KIT_BONE3   column 0: the trim (collar and cuffs); column 1: the sock tape's, the socks' and the boots' colours, packed;
@@ -29205,7 +29209,7 @@ function blockTry3 (p, dir, m) {
 			const v2 = typeof rv2 === "function" && rv2();
 			const mat = v2 ? new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, envMapIntensity: 0.9 }) : new T.MeshLambertMaterial({ vertexColors: true });
 			bodyTex3D();
-			mat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3, "fSkin", "ffPore"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; bodyShader3D(sh); softShade3D(sh); };
+			mat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3, "fSkin", "ffPore"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffSkinCap = FF_SHADE3.ffCap; bodyShader3D(sh); softShade3D(sh); };
 			mat.customProgramCacheKey = () => (v2 ? "ff-body4" : "ff-body4l");
 			const ix = A(idx, 1);
 			for (const r of rigs) {
@@ -29293,6 +29297,314 @@ function blockTry3 (p, dir, m) {
 		f[8] = rig.lift[0]; f[9] = rig.lift[1]; f[10] = rig.flex[0]; f[11] = rig.flex[1];
 		f[13] = kit.sleeves && !on && (kit.shorts === kit.shirt || kit.shorts === kit.socks) ? 1 : 0;   // the staff: a coat or a tracksuit, and long trousers with it
 	}
+	// ---------- modelled heads ----------
+	// On High graphics every man's head is a modelled one (tools/heads, made in Blender), in place of the painted ones of 41,
+	// which stay for Light and Medium, for a shirt pulled over the head, until these are here, and for good if they never come
+	// (or with ?heads=old). Ten men were modelled; all share one mesh and one picture layout, so a player's face can be a mix of
+	// two of them, and any brow, beard, hairline or style of hair fits any face. All heads are one draw (instanced): where each
+	// man's points stand and how his face moves them is in one picture (ffHeads) the vertex shader reads, and who wears what
+	// this frame is in another (ffMen, a row a man). His skin tone, hair, style and facial hair come from his look, as before.
+	const HEADS3 = /[?&]heads=old\b/.test(location.search) ? null : { state: 0, hair: {}, ready: false };
+	const HEAD_FAR3 = [ 170, 190 ];   // he takes the light mesh when he stands shorter than this in the picture (px), the full one when taller
+	const HEAD_IN3 = "abcdefghjk", MEN_W3 = 12, HEADS_W3 = 2048;
+	// Who a look can be: by tone of skin (from the fairest), the modelled men his face is made from.
+	const HEAD_KIN3 = [ [ 0.77, "adcge" ], [ 0.65, "ecagdh" ], [ 0.52, "efhg" ], [ 0.38, "fbhj" ], [ 0.26, "bjk" ], [ -1, "kjb" ] ];
+	const HEAD_MIX3 = [ 0.05, 0.3, 0.18, 0.26, 0.12, 0.34 ];
+	const HEAD_FILES3 = { heads: "assets/heads/heads.bin.gz?v=d438459c", crop: "assets/heads/hair-crop.bin.gz?v=81150e7d", side: "assets/heads/hair-side.bin.gz?v=05edf985", back: "assets/heads/hair-back.bin.gz?v=a50dcfc2", tied: "assets/heads/hair-tied.bin.gz?v=ebcc42f5", curls: "assets/heads/hair-curls.bin.gz?v=071e082e", rows: "assets/heads/hair-rows.bin.gz?v=1920edff" };   // (whole names, so the build can stamp them)
+	async function headFile3D (name) {   // a squeezed file: a header in JSON, then numbers
+		const r = await fetch(HEAD_FILES3[name], { priority: "low" }); if (!r.ok) { throw new Error(name); }
+		let buf = await r.arrayBuffer(); const b = new Uint8Array(buf);
+		if (b[0] === 0x1f && b[1] === 0x8b) { buf = await new Response(new Blob([ buf ]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); }
+		const n = new DataView(buf).getUint32(4, true), TY = { i16: Int16Array, i8: Int8Array, u16: Uint16Array, u8: Uint8Array };
+		const get = ([ at, len, ty ]) => new TY[ty](buf, 8 + n + at, len), fl = (a, k) => Float32Array.from(get(a), x => x / k);
+		return { J: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n))), get, fl };
+	}
+	const headErr3D = e => { window.__ffHeadsErr = String((e && e.stack) || e); };   // (the painted heads go on being drawn)
+	function loadHeads3D () {
+		const H = HEADS3; if (H.state || gfxLevel !== "high" || !G3.renderer || typeof fetch !== "function" || typeof DecompressionStream === "undefined") { return; }
+		H.state = 1;
+		const T = THREE, tl = new T.TextureLoader(), an = Math.min(4, G3.renderer.capabilities.getMaxAnisotropy()), files = { skin: "assets/heads/skin.webp?v=7dbbe3a0", form: "assets/heads/form.webp?v=4f81462d", mask: "assets/heads/mask.webp?v=cd4c8c9c", hairs: "assets/heads/hairs.webp?v=7db4fa95", where: "assets/heads/where.webp?v=1853bac7", strands: "assets/heads/strands.webp?v=88e0707d" };
+		const pic = k => tl.loadAsync(files[k]).then(t => { t.anisotropy = an; if (k === "skin") { t.colorSpace = T.SRGBColorSpace; } if (k === "where") { t.generateMipmaps = false; t.minFilter = T.LinearFilter; } if (k === "strands") { t.wrapS = t.wrapT = T.RepeatWrapping; } return t; });
+		Promise.all([ headFile3D("heads"), ...Object.keys(files).map(pic) ]).then(([ f, skin, form, mask, hairs, where, strands ]) => {
+			H.data = f; H.tex = { skin, form, mask, hairs, where, strands }; H.state = 2;
+		}).catch(e => { H.state = -1; headErr3D(e); });
+	}
+	// Once the files are in: the picture of points, the row of men and the two meshes, for the scene as it is now.
+	function makeHeads3D () {
+		const H = HEADS3, T = THREE, { J, get, fl } = H.data, nm = J.men.length, nv = J.near.pos[1] / 3, nf = J.far.pos[1] / 3, W = HEADS_W3;
+		const offF = (nm + 1) * nv * 10, offE = offF + (nm + 1) * nf * 2, px = offE + nm * 2, D = new Float32Array(W * Math.ceil(px / W) * 4);
+		const mean = { near: fl(J.near.pos, 6000), far: fl(J.far.pos, 6000) }, put = (at, step, a, base) => { for (let v = 0, n = a.length / 3; v < n; v++) { for (let c = 0; c < 3; c++) { D[(at + v * step) * 4 + c] = a[v * 3 + c] + (base ? base[v * 3 + c] : 0); } } };
+		J.men.forEach((m, i) => {
+			put(i * nv * 10, 10, fl(m.near.pos, 6000), mean.near); put(i * nv * 10 + 1, 10, fl(m.near.nor, 127)); put(offF + i * nf * 2, 2, fl(m.far.pos, 6000), mean.far); put(offF + i * nf * 2 + 1, 2, fl(m.far.nor, 127));
+			m.mpos.forEach((a, k) => { put(i * nv * 10 + 2 + k * 2, 10, fl(a, 30000)); put(i * nv * 10 + 3 + k * 2, 10, fl(m.mnor[k], 63)); });
+			put(offE + i * 2, 1, m.eye.flat());
+		});
+		put(nm * nv * 10, 10, mean.near); put(nm * nv * 10 + 1, 10, fl(J.near.nor, 127));   // the average man last: the hair was grown on him
+		H.heads = new T.DataTexture(D, W, D.length / 4 / W, T.RGBAFormat, T.FloatType); H.heads.needsUpdate = true;
+		H.rows = new Float32Array(MEN_W3 * MAXF3 * 4); H.menT = new T.DataTexture(H.rows, MEN_W3, MAXF3, T.RGBAFormat, T.FloatType); H.menT.needsUpdate = true;
+		H.eye = J.men.map(m => m.eye); H.at = { nv, nf, offF, offE, nm };
+		H.lod = [ J.near, J.far ].map((d, i) => {
+			const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(fl(d.pos, 6000), 3)); g.setAttribute("normal", new T.BufferAttribute(fl(d.nor, 127), 3)); g.setAttribute("uv", new T.BufferAttribute(fl(d.uv, 65535), 2)); g.setIndex(new T.BufferAttribute(get(d.idx), 1));
+			const aux = get(d.aux), ax = new Float32Array(aux.length); for (let k = 0; k < aux.length; k++) { ax[k] = k % 4 === 1 || k % 4 === 2 ? aux[k] / 255 : aux[k]; } g.setAttribute("aAux", new T.BufferAttribute(ax, 4));
+			const q = headMesh3D(g, headSkin3D(!i)); q.m.castShadow = true; return q;
+		});
+		H.styles = {}; H.fig = G3.fig;
+	}
+	function headMesh3D (g, mat) {
+		const T = THREE, slot = new T.InstancedBufferAttribute(new Float32Array(MAXF3), 1).setUsage(T.DynamicDrawUsage); g.setAttribute("aSlot", slot);
+		const q = new T.InstancedMesh(g, mat, MAXF3); q.instanceMatrix.setUsage(T.DynamicDrawUsage); q.frustumCulled = false; q.count = 0; G3.scene.add(q); return { m: q, slot, n: 0 };
+	}
+	// A style of hair: fetched the first time a man who wears it is about to be drawn, then made into its two meshes.
+	function hairStyle3D (name) {
+		const H = HEADS3, f = H.hair[name];
+		if (!f) { H.hair[name] = { state: 1 }; headFile3D(name).then(d => { H.hair[name] = { state: 2, d }; }).catch(e => { H.hair[name] = { state: -1 }; headErr3D(e); }); return null; }
+		if (f.state !== 2) { return null; }
+		if (!H.styles[name]) {
+			const T = THREE, { J, get, fl } = f.d;
+			H.styles[name] = [ J.near, J.far ].map(d => {
+				const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(fl(d.pos, 6000), 3)); g.setAttribute("normal", new T.BufferAttribute(fl(d.nor, 127), 3)); g.setAttribute("aHuv", new T.BufferAttribute(fl(d.uv, d.uvk), 2)); g.setAttribute("aHx", new T.BufferAttribute(fl(d.x, 127), 4));
+				const y = fl(d.y, 127); for (let k = 0; k < y.length; k += 4) { y[k] *= 127 / 80; } g.setAttribute("aHy", new T.BufferAttribute(y, 4)); g.setAttribute("aBind", new T.BufferAttribute(Float32Array.from(get(d.bind)), 2)); g.setIndex(new T.BufferAttribute(get(d.idx), 1));
+				return headMesh3D(g, headHair3D(J.kind));
+			});
+		}
+		return H.styles[name];
+	}
+	const headGlsl3D = () => { const { nv, nf, offF, offE, nm } = HEADS3.at; return `
+					uniform highp sampler2D ffHeads; uniform highp sampler2D ffMen; attribute float aSlot;
+					vec3 hAt (int i) { return texelFetch(ffHeads, ivec2(i % ${HEADS_W3}, i / ${HEADS_W3}), 0).xyz; }
+					vec4 hMan (int k) { return texelFetch(ffMen, ivec2(k, int(aSlot)), 0); }
+					vec3 hMix (vec4 who, int k) { return mix(hAt(int(who.x) * ${nv * 10} + k), hAt(int(who.y) * ${nv * 10} + k), who.z); }
+					vec3 hMixF (vec4 who, int k) { return mix(hAt(${offF} + int(who.x) * ${nf * 2} + k), hAt(${offF} + int(who.y) * ${nf * 2} + k), who.z); }
+					vec3 hEyeAt (vec4 who, int k) { return mix(hAt(${offE} + int(who.x) * 2 + k), hAt(${offE} + int(who.y) * 2 + k), who.z); }
+					vec3 hMean (int k) { return hAt(${nm * nv * 10} + k); }
+					vec3 ffTurn (vec3 p, vec4 q) { return p + 2.0 * cross(q.xyz, cross(q.xyz, p) + q.w * p); }`; };
+	// The skin, the eyes and the mouth. The light is the painted heads' own (skinLight3D, faceFill3D), so face, neck and arms agree.
+	function headSkin3D (near) {
+		const T = THREE, H = HEADS3, X = H.tex, mat = new T.MeshLambertMaterial({ color: 0xffffff, map: X.skin, normalMap: X.form, side: near ? T.DoubleSide : T.FrontSide, shadowSide: T.BackSide }), R = Math.ceil(HEAD_IN3.length / 5);
+		mat.onBeforeCompile = sh => {
+			Object.assign(sh.uniforms, { ffHeads: { value: H.heads }, ffMen: { value: H.menT }, ffMask: { value: X.mask }, ffHairs: { value: X.hairs }, ffWhere: { value: X.where }, ffSkinNight: FF_SHADE3.ffNight, ffSkinCap: FF_SHADE3.ffCap, ffFace: FF_SHADE3.ffFace });
+			const vary = "varying vec4 vAux; varying vec3 vRest; varying vec2 vHu; flat varying vec3 vTone; flat varying vec4 vHr; flat varying vec4 vGz; flat varying vec4 vFx; flat varying vec4 vBd; flat varying vec4 vSc; flat varying vec4 vBr; flat varying vec3 vE0; flat varying vec3 vE1;";
+			sh.vertexShader = sh.vertexShader
+				.replace("#include <common>", `#include <common>\nattribute vec4 aAux; ${headGlsl3D()} ${vary}`)
+				.replace("#include <uv_vertex>", `#include <uv_vertex>
+					vec4 hWho = hMan(0); vHu = uv; { float c = hWho.x; vec2 hc = (vec2(mod(c, 5.0), ${R - 1}.0 - floor(c / 5.0)) + uv) / vec2(5.0, ${R}.0); vMapUv = hc; vNormalMapUv = hc; }`)
+				.replace("#include <beginnormal_vertex>", `
+					vec4 hNq = hMan(4); vTone = hMan(1).rgb; vHr = hMan(2); vFx = hMan(3); vGz = hMan(5); vBd = hMan(6); vSc = hMan(7); vBr = hMan(9); vAux = aAux; vE0 = hEyeAt(hWho, 0); vE1 = hEyeAt(hWho, 1);
+					vec3 hMv = vec3(0.0); vec3 objectNormal; int hK = gl_VertexID * ${near ? 10 : 2};
+					${near ? `vRest = hMix(hWho, hK); objectNormal = hMix(hWho, hK + 1); int hO = int(hWho.x) * ${H.at.nv * 10} + hK;
+					for (int k = 0; k < 4; k++) { float w = vFx[k]; if (w > 0.002) { hMv += w * hAt(hO + 2 + k * 2); objectNormal += w * hAt(hO + 3 + k * 2); } }` : "vRest = hMixF(hWho, hK); objectNormal = hMixF(hWho, hK + 1);"}
+					objectNormal = normalize(mix(objectNormal, ffTurn(objectNormal, hNq), aAux.y));`)
+				.replace("#include <begin_vertex>", `
+					vec3 transformed = vRest + hMv;
+					transformed = mix(transformed, ffTurn(transformed, hNq), aAux.y);   // the foot of the neck stays with the shoulders when he turns his head`);
+			sh.fragmentShader = sh.fragmentShader
+				.replace("#include <common>", `#include <common>
+					uniform sampler2D ffMask; uniform sampler2D ffHairs; uniform sampler2D ffWhere; ${vary}
+					float hShine = 0.5, hSky = 1.0, hEye = 0.0, hGlint = 0.0, hIn = 1.0;
+					float hHash (vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`)
+				.replace("#include <map_fragment>", `
+					vec4 hM = texture2D(ffMask, vMapUv); hShine = hM.r; hSky = hM.g; float hFar = smoothstep(250.0, 900.0, length(vViewPosition));
+					if (vAux.x > 0.5 && vAux.x < 1.5) {
+						// an eyeball: worked out rather than painted, so it can look about. d: the way out from its middle; g: where he looks
+						hEye = 1.0;
+						vec3 d = normalize(vRest - mix(vE0, vE1, step(0.5, vAux.w))); float sd = mix(1.0, -1.0, step(0.5, vAux.w));
+						vec3 g = vec3(cos(vGz.x) * cos(vGz.y), sin(vGz.y), sin(vGz.x) * cos(vGz.y));
+						vec3 gu = normalize(vec3(0.0, 1.0, 0.0) - g * g.y), gs = cross(g, gu); vec2 e = vec2(dot(d, gs), dot(d, gu)); float r = length(e), an = atan(e.y, e.x), px = fwidth(r) + 0.004;
+						vec3 white = vec3(0.50, 0.46, 0.43) * (1.0 - 0.3 * smoothstep(0.35, 0.95, abs(d.z))); white = mix(white, vec3(0.5, 0.2, 0.16), 0.55 * smoothstep(0.62, 0.95, -d.z * sd));   // pink at the inner corner
+						white = mix(white, vec3(0.55, 0.22, 0.18), 0.2 * smoothstep(0.5, 0.9, r) * smoothstep(0.55, 0.9, hHash(floor(vec2(an * 9.0, 1.0)))));
+						vec3 ic = vGz.z < 0.5 ? vec3(0.055, 0.024, 0.011) : vGz.z < 1.5 ? vec3(0.11, 0.055, 0.022) : vGz.z < 2.5 ? vec3(0.09, 0.10, 0.05) : vec3(0.10, 0.15, 0.20);
+						float ray = 0.75 + 0.25 * sin(an * 23.0 + sin(an * 7.0) * 2.0) * sin(an * 41.0); vec3 iris = ic * mix(1.5, 0.8, smoothstep(0.16, 0.42, r)) * mix(1.0, ray, 0.6); iris *= 1.0 - 0.75 * smoothstep(0.34, 0.43, r); iris *= 1.0 + 0.5 * smoothstep(0.1, -0.3, e.y);
+						iris = mix(vec3(0.004), iris, smoothstep(0.15 - px, 0.15 + px, r));
+						diffuseColor.rgb = mix(iris, white, smoothstep(0.43 - px, 0.43 + px, r));
+						float lid = 0.36 - 0.10 * (vFx.z + vFx.y); diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(lid + 0.16, lid - 0.1, d.y)) * mix(0.55, 1.0, smoothstep(0.95, 0.6, abs(d.z))) * mix(1.0, 0.6, hFar);   // in the shade of the lid and its lashes
+						hGlint = (1.0 - smoothstep(0.045, 0.07 + px, length(e - vec2(0.12, 0.15)))) + 0.35 * (1.0 - smoothstep(0.03, 0.05 + px, length(e - vec2(-0.14, -0.1))));   // the lamps' own reflection, near the pupil whichever way he looks
+						hSky = 0.9; hShine = 0.0;
+					} else if (vAux.x > 1.5) {
+						diffuseColor.rgb = texture2D(map, vMapUv).rgb * 1.5; if (vAux.x > 2.5) { diffuseColor.rgb = vHr.rgb * 0.12 + 0.004; } else { diffuseColor.rgb *= 0.35 + 0.65 * smoothstep(0.75, 0.2, abs(vRest.z)); }
+						hSky = vAux.x > 2.5 ? 1.0 : 0.5; hShine = vAux.x > 2.5 ? 0.0 : hM.r * 0.8;
+					} else {
+						vec3 hTx = texture2D(map, vMapUv).rgb * 2.0; hTx = mix(vec3(dot(hTx, vec3(0.3, 0.59, 0.11))), hTx, mix(0.6, 0.95, smoothstep(0.35, 0.6, vTone.g))); diffuseColor.rgb = vTone * hTx; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 0.99, 0.95), mix(0.26, 0.08, smoothstep(0.35, 0.6, vTone.g))); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.02, 0.93, 0.86), smoothstep(0.45, 0.8, vTone.g));   // (a little less orange than the tone he is given)
+						// what grows on it, in his own hair's colour: his brows, the roots of the hair on his head (cut to his own hairline,
+						// thinner toward it if his sides are faded), and as much of each part of a beard as he wears
+						vec2 hW = vec2(clamp(vHu.x, 0.003, 0.997) / 3.0, vHu.y); vec3 w1 = texture2D(ffWhere, hW).rgb, w2 = texture2D(ffWhere, hW + vec2(0.33333, 0.0)).rgb, w3 = texture2D(ffWhere, hW + vec2(0.66667, 0.0)).rgb, hS = texture2D(ffHairs, vHu).rgb;
+						float ab = w1.r * 2.0 - 0.5 - vSc.x - vSc.w * w1.g + (hS.b - 0.4) * 0.09;
+						float sc = clamp(smoothstep(-0.05, 0.2, ab) * mix(1.0, smoothstep(0.0, 0.75, ab), vSc.y) * vSc.z * mix(0.5 + 0.95 * hS.b, 1.0, clamp((vSc.z - 1.0) * 2.0, 0.0, 1.0) * smoothstep(0.08, 0.35, ab)), 0.0, 1.0);
+						float bd = max(max(w2.r * vBd.x, w2.g * vBd.y), max(w2.b * vBd.z, w3.r * vBd.w)); bd = clamp(bd * bd * 0.8 + bd * hS.b * 0.55, 0.0, 0.97);
+						float bw = clamp(mix(hS.r, hS.g, vBr.x) * vBr.y, 0.0, 1.0);
+						diffuseColor.rgb = mix(diffuseColor.rgb, vHr.rgb * (0.8 + 0.25 * smoothstep(0.08, 0.25, vHr.g)), sc * 0.97); diffuseColor.rgb = mix(diffuseColor.rgb, vHr.rgb * 0.62 + diffuseColor.rgb * 0.04, bd); diffuseColor.rgb = mix(diffuseColor.rgb, vHr.rgb * vBr.z, bw * 0.96);
+						hShine *= 1.0 - 0.75 * max(sc, max(bd, bw));
+						if (!gl_FrontFacing) { diffuseColor.rgb = vec3(0.035, 0.008, 0.006); hShine = 0.0; hIn = 0.12; }   // the skin seen from inside: the dark of an open mouth
+					}`)
+				.replace("#include <normal_fragment_maps>", `
+					if (vAux.x < 0.5) {
+						#include <normal_fragment_maps>
+					}`);
+			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "(hShine * 1.7)"))
+				.replace("vec3 outgoingLight =", `
+					{
+						// in the hollows (under the brow, beside the nose, inside the ear) less sky gets in, and what does comes back red off the skin
+						vec3 hAo = pow(vec3(hSky), vec3(0.85, 1.1, 1.2)); reflectedLight.indirectDiffuse *= hAo; reflectedLight.directDiffuse *= mix(vec3(1.0), hAo, 0.55) * smoothstep(0.02, 0.3, hSky);
+						if (hEye > 0.5) {   // wet: a small hard light from each lamp, and the sky's pale band along the top
+							vec3 eV = normalize(vViewPosition), eR = reflect(-eV, normal), eU = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float eN = 1.0 - hFar;
+							reflectedLight.directDiffuse += vec3(0.10, 0.11, 0.12) * smoothstep(0.15, 0.6, dot(eR, eU)) * eN;
+							#if NUM_DIR_LIGHTS > 0
+							for (int i = 0; i < NUM_DIR_LIGHTS; i++) { reflectedLight.directDiffuse += directionalLights[i].color * (0.9 * pow(max(dot(eR, directionalLights[i].direction), 0.0), 180.0)) * eN; }
+							#endif
+							reflectedLight.directDiffuse += vec3(0.8) * hGlint * (1.0 - vFx.w) * eN;
+						}
+						reflectedLight.directDiffuse *= hIn; reflectedLight.indirectDiffuse *= hIn;
+					}
+					vec3 outgoingLight =`);
+		};
+		mat.customProgramCacheKey = () => `ff-head-${near ? "near" : "far"}`;
+		return mat;
+	}
+	// The hair: locks cut from a picture (crop), or thin layers of curls one over another (curls). Edges softened by the
+	// picture's own smoothing (alpha to coverage), so nothing has to be sorted.
+	function headHair3D (kind) {
+		const T = THREE, H = HEADS3, curls = kind === "shell", rows = kind === "rows", mat = new T.MeshLambertMaterial({ color: 0xffffff, side: curls || rows ? T.FrontSide : T.DoubleSide, alphaTest: 0.5 }); mat.alphaToCoverage = true;
+		mat.onBeforeCompile = sh => {
+			Object.assign(sh.uniforms, { ffHeads: { value: H.heads }, ffMen: { value: H.menT }, ffHair: { value: H.tex.strands }, ffSkinNight: FF_SHADE3.ffNight, ffSkinCap: FF_SHADE3.ffCap, ffFace: FF_SHADE3.ffFace });
+			const vary = "varying vec2 vHuv; varying vec4 vHx; varying vec3 vHt; flat varying vec3 vCol; varying float vAb; flat varying float vCurl; varying vec3 vRp;";
+			// It rides on two points of his head: from where they stand on the average man (whose scalp it was grown on) to where
+			// they stand on his. p: cards: how long on top, how long at the sides, mirrored (-1); curls: how thick on top, at the
+			// sides, more over the brow, how big the curls; braids: how much hangs free.
+			sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\nattribute vec2 aHuv; attribute vec4 aHx; attribute vec4 aHy; attribute vec2 aBind; ${headGlsl3D()} ${vary}`)
+				.replace("#include <begin_vertex>", `
+					vec4 hWho = hMan(0), hP = hMan(8), hSc = hMan(7); int bA = int(aBind.x) * 10, bB = int(aBind.y) * 10; vCol = hMan(10).rgb; vHuv = aHuv; vHx = aHx; vCurl = hP.w;
+					vec3 hRef = 0.5 * (hMean(bA) + hMean(bB)), hNow = 0.5 * (hMix(hWho, bA) + hMix(hWho, bB)); float hAb = aHy.x - hSc.x - hSc.w * aHy.y; vAb = hAb; vec3 transformed;
+					${curls ? `float hTh = (mix(hP.y, hP.x, aHy.z) + hP.z * aHx.y) * smoothstep(0.0, mix(0.45, 0.9, hSc.y), hAb) + 0.012; transformed = position + hNow - hRef + normal * (hTh * aHx.x); vHx.y = hTh;`
+						: rows ? "transformed = hNow + position - hRef; vRp = position; if (aHuv.x > 3.0) { transformed += normal * (0.17 * aHx.x * smoothstep(0.0, 0.25, hAb) + 0.01); } else { vAb = 9.0; if (aHy.w > hP.x) { transformed = hNow; } }"
+						: "float hM = hP.z < 0.0 ? -1.0 : 1.0, hL = mix(hP.y, hP.x, aHy.z); vec3 hF = vec3(1.0, 1.0, hM); hL *= mix(smoothstep(-0.05, 0.4, hAb), 1.0, 0.75 * aHy.z); if (hAb < 0.02 + 0.1 * hSc.y + 0.4 * hSc.y * (1.0 - aHy.z)) { hL = 0.0; } transformed = hNow + ((position - hRef) * hL) * hF; vHx.xyz *= hF;"}
+					vHt = normalize(normalMatrix * mat3(instanceMatrix) * ${curls ? "vec3(0.0, 1.0, 0.0)" : "vHx.xyz"});`)
+				.replace("#include <beginnormal_vertex>", kind === "card" ? "vec3 objectNormal = normal * vec3(1.0, 1.0, hMan(8).z < 0.0 ? -1.0 : 1.0);" : "vec3 objectNormal = normal;");
+			sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D ffHair; ${vary} float hLit = 0.0;`)
+				.replace("#include <normal_fragment_begin>", curls || rows ? "#include <normal_fragment_begin>" : "#include <normal_fragment_begin>\nnormal = normalize(vNormal);")   // (a lock is lit as the head is, whichever side of it is seen)
+				.replace("#include <map_fragment>", `diffuseColor.rgb *= vCol;` + (curls ? `
+					vec2 hq = vHuv * vec2(0.25, 1.0) * 1.9 * vCurl; float hf = smoothstep(200.0, 700.0, length(vViewPosition));
+					float hh = 0.62 * texture2D(ffHair, hq).b + 0.55 * texture2D(ffHair, hq * 1.37 + 0.31).b, he = smoothstep(0.0, 0.3, vAb + 0.12 * (hh - 0.5));
+					diffuseColor.a = clamp(0.5 + (hh * mix(1.0, 1.5, hf) - vHx.x * 0.72 + 0.12 - 1.0 * (1.0 - he)) * 2.2, 0.0, 1.0);
+					diffuseColor.rgb *= mix(mix(0.62, 0.3, smoothstep(0.03, 0.2, vHx.y)), 1.15, vHx.x) * (0.7 + 0.6 * hh); hLit = 0.35 * vHx.x;` : rows ? `
+					// the rows: lines round the head from the brow to the nape (hair.py's ROW0, ROWX, ROWS), a clean parting between them
+					float bp = abs(vHuv.x), by = vHuv.y, bf = smoothstep(120.0, 420.0, length(vViewPosition)); bool lay = vHuv.x > 3.0;
+					if (lay) { vec3 rd = vRp - vec3(-0.25, 2.7, 0.0); const vec2 rx = vec2(0.81923, 0.57346); by = dot(rd.xy, rx); float ra = atan(rd.z, dot(rd.xy, vec2(-rx.y, rx.x))) / 0.235; bp = abs(fract(ra) * 2.0 - 1.0) / 0.86; }
+					float bs = fract(by * 5.5 + 0.55 * min(bp, 1.0)), bk = smoothstep(0.0, 0.25, bs) * smoothstep(1.0, 0.7, bs) * (1.0 - 0.75 * min(bp * bp, 1.0)) * smoothstep(0.02, 0.14, bp);
+					if (lay) { float hh = sqrt(max(0.0, 1.0 - bp * bp)) * (0.86 + 0.14 * bk) * step(bp, 1.0); diffuseColor.a = clamp(0.5 + (hh - vHx.x * 0.98 + 0.06 - (1.0 - smoothstep(0.0, 0.08, vAb))) * mix(5.0, 2.0, bf), 0.0, 1.0); diffuseColor.rgb *= mix(0.55, 1.0, vHx.x); }
+					diffuseColor.rgb *= mix(0.4 + 0.9 * bk, 0.75, bf); hLit = 0.6 * bk;` : `
+					vec4 hx = texture2D(ffHair, vHuv); float hf = smoothstep(150.0, 600.0, length(vViewPosition));
+					diffuseColor.a = clamp(hx.g * mix(1.25, 2.4, hf), 0.0, 1.0); diffuseColor.rgb *= (0.5 + 0.75 * hx.r) * (0.62 + 0.45 * vHx.w); hLit = 0.35 + 0.5 * hx.r;`));
+			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, HAIR_LIGHT3, "", "0.25")).replace("vec3 outgoingLight =", `
+				#if NUM_DIR_LIGHTS > 0
+				{ vec3 hT = normalize(vHt), hV = normalize(vViewPosition); for (int i = 0; i < NUM_DIR_LIGHTS; i++) { vec3 hb = normalize(directionalLights[i].direction + hV); float th = dot(hT, hb), sn = sqrt(max(0.0, 1.0 - th * th));
+					// the shine runs across the lie of the hair, as it does on real hair
+					reflectedLight.directDiffuse += directionalLights[i].color * (diffuseColor.rgb * 0.5 + 0.02) * hLit * (0.5 * pow(sn, 40.0) + 0.3 * pow(sn, 9.0)) * smoothstep(-0.2, 0.5, dot(normal, directionalLights[i].direction)); } }
+				#endif
+				{ vec3 hL = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse; float hTop = max(hL.r, max(hL.g, hL.b)); if (hTop > 0.4) { float hK = (0.4 + 0.4 * (1.0 - exp(-(hTop - 0.4) / 0.6))) / hTop; reflectedLight.directDiffuse *= hK; reflectedLight.indirectDiffuse *= hK; } }   // (fair hair in the sun keeps its colour)
+				vec3 outgoingLight =`);
+		};
+		mat.customProgramCacheKey = () => `ff-hair-${kind}`;
+		return mat;
+	}
+	// Before the men of this frame are drawn. The change from painted heads to modelled ones is made out of sight: in the
+	// match camera's wide picture or at a cut, never in the middle of a close shot.
+	const HEAD_WIDE3 = new Set([ "tv", "follow", "tifo", "intro" ]);
+	function headsBegin3D () {
+		const H = HEADS3;
+		if (!H.state) { loadHeads3D(); }
+		if (window.__ffCam3D && G3.cam) { window.__ffCam3D(G3, THREE); }   // (tests: the camera they set, so each man takes the mesh that picture needs)
+		const cut = G3.shot !== H.shot; H.shot = G3.shot; H.calm = cut || HEAD_WIDE3.has(G3.shot);
+		if (H.state === 2 && gfxLevel === "high" && H.fig !== G3.fig) { if (H.fig && H.fig !== G3.fig) { H.ready = false; } makeHeads3D(); H.ready = false; }
+		H.on = H.state === 2 && gfxLevel === "high" && H.fig === G3.fig && !window.__ffHeadsOff; H.n = 0;
+		if (!H.styles) { return; }
+		for (const l of H.lod) { l.n = 0; } for (const k in H.styles) { for (const l of H.styles[k]) { l.n = 0; } }
+		if (H.on && !H.ready) {   // everyone on the pitch first: their styles fetched, everything built, then all of them at once
+			const want = new Set(players.map(p => hairOf3D(look(p)).m).filter(Boolean)); let all = true;
+			for (const s of want) { if (!hairStyle3D(s) && !(H.hair[s] && H.hair[s].state < 0)) { all = false; } }
+			if (all && !H.built) { H.built = 1; const done = () => { H.built = 2; }; if (G3.renderer.compileAsync && G3.cam) { G3.renderer.compileAsync(G3.scene, G3.cam).then(done, done); } else { done(); } }
+			if (all && H.built === 2 && H.calm) { H.ready = true; }
+		}
+	}
+	function headsEnd3D () {
+		const H = HEADS3; if (!H.styles) { return; }
+		const end = l => { l.m.count = l.n; if (l.n) { l.m.instanceMatrix.needsUpdate = l.slot.needsUpdate = true; } };
+		H.lod.forEach(end); for (const k in H.styles) { H.styles[k].forEach(end); }
+		if (H.n) { H.menT.needsUpdate = true; }
+	}
+	// Which modelled style his haircut is, and how he wears it. m: the style (none: only what shows on the scalp); p: see
+	// headHair3D; sc: his hairline (higher by, his sides faded, how thick the roots show, how far the temples are set back).
+	// The cuts are hairCut3's own (41), so he keeps the one he has; tight curls where hair is tightly curled.
+	const lookLum3 = lk => { const n = parseInt((/^#?([0-9a-f]{6})$/i.exec(lk.skin || "") || [ 0, "c98e64" ])[1], 16); return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255; };
+	function hairOf3D (lk) {
+		const L3 = look3(lk), style = HAIR_STYLES3[lk.style] ? lk.style : "short", key = `${lk.skin}|${style}|${lk.face}`;
+		if (L3.hairM && L3.hairK === key) { return L3.hairM; }
+		hairCut3(style, lk);
+		const c = HAIR_CUTS3[style] ? L3.cut : 0, sg = L3.cutSide || 1, tight = lookLum3(lk) < 0.5, S = (m, p, lift = 0, fade = 0, rec = 0, roots = 1.5) => ({ m, p, sc: [ lift, fade, roots, rec ] }), at = (...a) => a[c] || a[0];
+		const h = style === "shaved" ? S(null, [ 0, 0, 0, 1 ], 0.02, 0, 0.12, 0.5) : style === "buzz" ? S("curls", [ 0.05, 0.03, 0, 1.5 ], 0, 0.2, c ? 0.4 : 0.05, 0.95)
+			: style === "short" ? (tight ? at(S("curls", [ 0.17, 0.07, 0.02, 1 ], 0, 0.5), S("curls", [ 0.28, 0.07, 0.06, 1 ], 0, 0.7), S("curls", [ 0.21, 0.1, 0.02, 1 ], 0, 0.35), S("curls", [ 0.12, 0.07, 0, 1.1 ], 0.03, 0.3, 0.35), S("curls", [ 0.34, 0.05, 0.08, 1 ], 0, 1))
+				: at(S("crop", [ 0.78, 0.8, 1, 1 ]), S("crop", [ 1.2, 0.75, 1, 1 ], 0, 0.3), S("side", [ 1, 0.85, sg, 1 ]), S("crop", [ 0.62, 0.72, 1, 1 ], 0.05, 0.1, 0.4), S("crop", [ 0.95, 0.6, 1, 1 ], 0, 0.9)))
+			: style === "crop" ? (tight ? at(S("curls", [ 0.3, 0.05, 0.08, 1 ], 0, 0.7), S("curls", [ 0.44, 0.05, 0.12, 1 ], 0, 0.9), S("curls", [ 0.34, 0.03, 0.06, 1 ], 0, 1), S("curls", [ 0.2, 0.06, 0, 1 ], 0.05, 0.5, 0.25))
+				: at(S("crop", [ 1, 0.6, 1, 1 ], 0, 0.5), S("side", [ 1.15, 0.6, sg, 1 ], 0, 0.6), S("crop", [ 1.05, 0.5, 1, 1 ], 0, 1), S("crop", [ 0.82, 0.7, 1, 1 ], 0.06, 0.2, 0.25)))
+			: style === "curly" ? at(S("curls", [ 0.42, 0.24, 0.08, 0.72 ]), S("curls", [ 0.32, 0.18, 0.05, 0.85 ]), S("curls", [ 0.48, 0.08, 0.1, 0.72 ], 0, 0.8), S("curls", [ 0.66, 0.06, 0.14, 0.8 ], 0, 1))
+			: style === "afro" ? at(S("curls", [ 0.82, 0.68, 0.12, 0.8 ], -0.03), S("curls", [ 0.66, 0.54, 0.1, 0.85 ], -0.03), S("curls", [ 1, 0.84, 0.14, 0.75 ], -0.04))
+			: style === "long" ? (tight ? S("rows", [ 1.1, 0, 1, 1 ], 0, 0, 0, 0.62) : S("back", c === 2 ? [ 1.08, 1.1, 1, 1 ] : c === 1 ? [ 1.05, 1, sg, 1 ] : [ 1, 1, 1, 1 ]))
+			: tight && (lk.face || 0) % 2 ? S("rows", [ 0.55, 0, 1, 1 ], 0, 0, 0, 0.62) : S("tied", [ 1, 1, 1, 1 ]);
+		L3.hairK = key; L3.hairM = h; return h;
+	}
+	// What is his for good: his face (from his skin and the look's face number, so a new haircut leaves it alone), his eyes, his beard.
+	const BEARDS3 = { "": [ 0, 0, 0, 0 ], stubble: [ 0.42, 0.4, 0.42, 0 ], beard: [ 1, 1, 1, 0 ], short: [ 0.72, 0.74, 0.78, 0 ], moustache: [ 0, 0.95, 0, 0 ], goatee: [ 0, 0.85, 0.95, 0 ], chin: [ 0, 0.12, 0.45, 0.85 ], mstub: [ 0.38, 0.9, 0.42, 0 ] };
+	function headOf3D (lk) {
+		const L3 = look3(lk), key = `${lk.skin}|${lk.hair}|${lk.face}`;
+		if (!L3.mh || L3.mhK !== key) {
+			const v = (((lk.face || 0) % FACES3) + FACES3) % FACES3, L = lookLum3(lk), kin = HEAD_KIN3.find(k => L > k[0])[1], n = kin.length, a = v % n, r = Math.floor(v / n), b = (a + 1 + r % (n - 1)) % n;
+			const hc = new THREE.Color(lk.hair || "#1b1410"), hl = 0.3 * hc.r + 0.59 * hc.g + 0.11 * hc.b, fair = clamp((hl - 0.12) / 0.25, 0, 1);   // fair hair: less yellow and a shade deeper than the painted heads have it
+			hc.lerp(new THREE.Color(hl * 1.12, hl * 0.95, hl * 0.72), 0.4 * fair).multiplyScalar(1 - 0.42 * fair);
+			L3.mhK = key; L3.mh = { a: HEAD_IN3.indexOf(kin[a]), b: HEAD_IN3.indexOf(kin[b]), w: HEAD_MIX3[(r + a) % HEAD_MIX3.length], iris: L < 0.5 ? (v % 5 || L < 0.35 ? 0 : 1) : v % 4 === 1 ? (L > 0.65 ? 3 : 1) : v % 4 === 2 ? 2 : v % 4 === 3 ? 1 : 0,
+				bd: BEARDS3[FACE_HAIR3[faceOf3D(lk)]] || BEARDS3[""], brow: [ (v >> 1) % 2 ? 0.85 : 0.1, 0.9 + 0.3 * ((v * 7) % 5) / 4, 0.8 - 0.42 * fair ], hair: [ hc.r, hc.g, hc.b ],
+				root: L < 0.62 && fair > 0.3 ? [ 0.03, 0.018, 0.011 ] : [ hc.r, hc.g, hc.b ],   // (fair hair on a dark man is bleached: his brows, beard and roots are his own)
+				fx: (L3.mh && L3.mh.fx) || [ 0, 0, 0, 0 ], gz: (L3.mh && L3.mh.gz) || [ 0, 0 ], yaw: 0, at: 0, lid: 0.07 + 0.09 * ((v * 5) % 4) / 3, seed: hashStr(key + "blink") % 5000, on: L3.mh ? L3.mh.on : false };
+		}
+		return L3.mh;
+	}
+	let HQ3 = null;
+	const EYE_YAW3 = 0.24, EYE_UP3 = [ -0.16, 0.1 ], HEAD_YAW3 = 0.3;   // how far the eyes turn in the head, and how far the head helps them
+	// Draw this man's head from the modelled ones: true when done (41's commitFigure3D then leaves its own head parts out).
+	function modelHead3D (rig, lk, skin, shape) {
+		const H = HEADS3;
+		if (!H.on || !H.ready || rig.shirtHead || lk.kid || H.n >= MAXF3) { return false; }
+		const hs = hairOf3D(lk), me = headOf3D(lk), st = hs.m ? hairStyle3D(hs.m) : null;
+		if (hs.m && !st) { return false; }   // (his style not here yet, or never: his painted head)
+		if (!me.on) { if (!H.calm && me.seen && performance.now() - me.seen < 400) { me.seen = performance.now(); return false; } me.on = true; }
+		const T = THREE, F = G3.fig, cam = G3.cam, now = performance.now(), dt = clamp((now - me.at) / 1000, 0, 0.1); me.at = now; me.seen = now;
+		if (!HQ3) { HQ3 = { M: new T.Matrix4(), S: new T.Matrix4(), I: new T.Matrix4(), v: new T.Vector3(), q: new T.Quaternion(), r: new T.Quaternion(), y: new T.Vector3(0, 1, 0) }; }
+		// how tall he stands in the picture settles which mesh
+		const e = rig.root.matrixWorld.elements, c = [ cam.position.x, cam.position.y, cam.position.z, cam.fov || 40 ], hPx = G3.renderer.domElement.clientHeight || 720;
+		const seen = q => 32 / (2 * Math.max(1, Math.hypot(e[12] - q[0], e[13] + 14 - q[1], e[14] - q[2])) * Math.tan(q[3] * Math.PI / 360)) * hPx, m = cam.matrixWorld.elements, dx = e[12] - m[12], dy = e[13] + 14 - m[13], dz = e[14] - m[14], ahead = -(dx * m[8] + dy * m[9] + dz * m[10]), side = Math.abs(dx * m[0] + dy * m[1] + dz * m[2]);
+		const inView = ahead > -20 && side < 30 + Math.max(0, ahead) * Math.tan(cam.fov * Math.PI / 360) * (cam.aspect || 1.6) * 1.1;   // (one beside or behind the lens throws a shadow at most)
+		const tall = Math.max(inView ? seen(c) : 0, G3.tlcSeen ? seen(G3.tlcSeen) : 0);
+		me.near = tall > HEAD_FAR3[me.near ? 0 : 1]; const i = me.near ? 0 : 1, k = H.n++, R = H.rows, put = (j, a, b, c2, d) => { const o = (k * MEN_W3 + j) * 4; R[o] = a; R[o + 1] = b; R[o + 2] = c2; R[o + 3] = d; };
+		const w = me.fx, ex = (rig.cel || 0) > 0.3 ? 1 : rig.expr || 0, gz = window.__ffGaze || me.gz;
+		// his eyes go to the ball, a little way; the head turns after them for the rest; with it behind him they rest
+		const s = j => 1 + (shape[j] - 1) * 0.5, turn = rig.head.matrixWorld;
+		if (i === 0) {
+			const v = HQ3.v.copy(G3.ball.position).applyMatrix4(HQ3.I.copy(turn).invert()); v.x -= 1.2; v.y -= 2.3;
+			const yaw = Math.atan2(v.z, v.x), pit = Math.atan2(v.y, Math.hypot(v.x, v.z)), see = Math.abs(yaw) < 1.5 && w[0] < 0.5 ? 1 : 0, ge = 1 - Math.exp(-dt * 10), hy = see * clamp((Math.abs(yaw) - 0.12) * 0.7, 0, HEAD_YAW3) * Math.sign(yaw);
+			me.yaw += (hy - me.yaw) * (1 - Math.exp(-dt * 5)); me.gz[0] += (see * clamp(yaw - me.yaw, -EYE_YAW3, EYE_YAW3) - me.gz[0]) * ge; me.gz[1] += (see * clamp(pit, EYE_UP3[0], EYE_UP3[1]) - me.gz[1]) * ge;
+		} else { me.yaw *= Math.exp(-dt * 5); }
+		HQ3.r.setFromAxisAngle(HQ3.y, window.__ffGaze ? 0 : -me.yaw);
+		const M = HQ3.M.copy(turn).multiply(HQ3.I.makeRotationFromQuaternion(HQ3.r)).multiply(HQ3.S.makeScale(s(0), s(1), s(2)));
+		HQ3.q.copy(rig.head.quaternion).multiply(HQ3.r).invert();
+		// his face: eased from one to the next over about an eighth of a second; and now and then he blinks
+		const ease = 1 - Math.exp(-dt * 16);
+		for (let j = 0; j < 3; j++) { w[j] += ((ex === j + 1 ? (j === 2 ? 1.25 : 1) : 0) - w[j]) * ease; }
+		const bt = (now + me.seed * 7) % (2600 + me.seed * 0.5); w[3] = me.lid + (reduceMotion || bt > 170 ? 0 : Math.sin(bt / 170 * Math.PI) * Math.max(0, 1 - 0.7 * w[2] - me.lid));
+		if (window.__ffFace) { for (let j = 0; j < 4; j++) { w[j] = window.__ffFace[j]; } }   // (test hook: hold one face)
+		const C = F.C.set(skin), who = window.__ffMan || [ me.a, me.b, me.w ]; put(0, who[0], who[1], who[2], 0); put(1, C.r, C.g, C.b, 0); put(2, me.root[0], me.root[1], me.root[2], 0); put(3, w[0], w[1], w[2], w[3]); put(4, HQ3.q.x, HQ3.q.y, HQ3.q.z, HQ3.q.w); put(5, gz[0], gz[1], me.iris, 0);
+		put(6, me.bd[0], me.bd[1], me.bd[2], me.bd[3]); put(7, hs.sc[0] + shape[4] * 0.6, hs.sc[1], hs.sc[2], hs.sc[3]); put(8, hs.p[0], hs.p[1], hs.p[2], hs.p[3]); put(9, me.brow[0], me.brow[1], me.brow[2], 0); put(10, me.hair[0], me.hair[1], me.hair[2], 0);
+		const add = l => { l.m.setMatrixAt(l.n, M); l.slot.array[l.n++] = k; }; add(H.lod[i]); if (st) { add(st[i]); }
+		return true;
+	}
+	queueMicrotask(() => { if (window.__ff) { window.__ff.headProbe = lk => { const h = hairOf3D(lk), m = headOf3D(lk); return { on: !!(HEADS3 && HEADS3.ready), hair: h.m, wear: h.p.concat(h.sc), man: [ m.a, m.b, m.w, m.iris ], beard: m.bd.slice() }; }; } });   // tests: who a look is
+	const HEAD_PARTS3 = new Set([ "neck", "throat", "head", "hair", "ear", "nose", "tail" ]);
 	/* ---------- the officials ----------
 	   Not part of the simulation: the referee keeps a diagonal to the ball, the assistants run the
 	   far touchline level with the second-last defender. */
@@ -29530,6 +29842,7 @@ function blockTry3 (p, dir, m) {
 	function drawFigures3D (WX, WD) {
 		const F = G3.fig;
 		for (const k in F.parts) { F.cnt[k] = 0; }
+		if (HEADS3) { headsBegin3D(); }
 		for (const rg of F.rigs) { if (rg.body) { rg.body.visible = false; } }   // shown again by commitFigure3D for each figure drawn
 		if (F.hi) { for (const h of F.hi.pool) { h.m.visible = false; } F.hi.used = 0; }   // (and the finer bodies, shared out again: wantHi3D)
 		// Each side's captain, chosen once per match; if he goes off the armband passes to the next in line.
@@ -29634,6 +29947,7 @@ function blockTry3 (p, dir, m) {
 			if (m.geometry.attributes.aLo0) { const ga = m.geometry.attributes; for (const a of [ ga.aLo0, ga.aLo1, ga.aLo2, ga.aLo3, ga.aCol2 ]) { if (a) { a.needsUpdate = true; } } }
 		}
 		{ const ha = F.parts.head.geometry.attributes, hr = F.parts.hair.geometry.attributes; ha.aFace.needsUpdate = true; ha.aJaw.needsUpdate = true; ha.aBrow.needsUpdate = true; hr.aHairA.needsUpdate = true; hr.aHairB.needsUpdate = true; hr.aJaw.needsUpdate = true; hr.aSkin.needsUpdate = true; }
+		if (HEADS3) { headsEnd3D(); }
 		ownerShow3D(false);
 		const tg = F.parts.torso.geometry;
 		tg.attributes.aPat.needsUpdate = true; tg.attributes.aCol2.needsUpdate = true;
@@ -30707,6 +31021,48 @@ function blockTry3 (p, dir, m) {
 	// whistle. Not with reduced motion.
 	let introSweep = null;
 	const FOL3 = { pull: 1, lean: 0, lift: 0, side: 0, at: -1e9, rcv: null, rcvAt: -1e9 };   // the close camera's step back and lean (eased: see the follow shot)
+	// Then in on the scorer's face: once he has turned to the camera it goes in along the line it is on (or the clearest one
+	// near it) from the wide picture to about three metres, holds him there, head and chest, for some two seconds, and backs
+	// out again for his team-mates, unless the replay comes first. It is worked out from where his head is drawn, never goes
+	// nearer the edge of the pitch than the wide shot does (so no goal, flag or board is in the way), and picks a line with
+	// nobody standing in it; if one steps in and there is no way round him, it backs out early. Only the picture: the
+	// celebration itself does not know of it. (Reduced motion, Light and Medium: the wide shot throughout.)
+	const CELEB_FACE3 = { in: 38, hold: 135, out: 64, dist: 48, fov: 13.5 }, CELEB_TURN3 = [ 0, 0.22, -0.22, 0.45, -0.45, 0.7, -0.7 ];
+	let celebFace = null;
+	function celebFace3D (out, h) {
+		const C = celeb, F = G3.fig, rig = F && F.rigOf ? F.rigOf.get(h) : null, K = CELEB_FACE3;
+		if (!celebFace || celebFace.C !== C) { celebFace = { C, at: -1, t: C.t, w: 0, turn: 0, to: 0, off: false, head: null }; }
+		const S = celebFace, from = C.posedAt >= 0 ? C.posedAt + (C.style === 7 ? 28 : 16) : C.kneelAt >= 0 ? C.kneelAt + 66 : -1, dt = clamp(C.t - S.t, 0, 6); S.t = C.t;
+		if (S.at < 0 && from >= 0 && C.t >= from && C.t < from + 60) {
+			const left = replay && replay.len > 0 && C.t < rpAt() ? rpAt() - C.t : 999; S.at = C.t; S.off = left < K.in + 30; S.hold = clamp(left - K.in - 38, 80, K.hold);   // (no time for it before the replay; or a shorter look, so he is seen among them again before it)
+		}
+		if (S.at < 0 || !rig || (S.off && S.w <= 0)) { return; }
+		if (rig.shirtHead) { S.off = true; }
+		const e = rig.neck.matrixWorld.elements, hx = e[12], hy = e[13] + e[5] * 2.1, hz = e[14];
+		if (!S.head) { S.head = [ hx, hy, hz ]; S.was = [ hx, hy, hz ]; S.v = [ 0, 0, 0 ]; }
+		// (his head followed with a little give, so a hop or a nod does not shake the picture, but not left behind as the others push him along)
+		if (dt > 0) { const g = 1 - Math.exp(-dt / 6), n = [ hx, hy, hz ]; for (let i = 0; i < 3; i++) { S.v[i] += (clamp((n[i] - S.was[i]) / dt, -3, 3) - S.v[i]) * (1 - Math.exp(-dt / 9)); S.head[i] += (n[i] + (i === 1 ? 0 : S.v[i] * 7) - S.head[i]) * g; } S.was = n; }
+		// how clear each line is: the nearest anyone stands to it between him and the lens
+		const aw = Math.atan2(out.eye.z - hz, out.eye.x - hx), a0 = S.w > 0 ? S.a0 : (S.a0 = aw), X = x => (endsSwapped() ? FW - x : x);
+		const clear = t => {
+			const c = Math.cos(a0 + t), s = Math.sin(a0 + t), ex = hx + c * (K.dist + 8), ez = hz + s * (K.dist + 8);
+			if (X(ex) < 24 || X(ex) > FW - 24 || ez < 24 || ez > FH - 24) { return -1; }
+			let m = 99;
+			for (let i = 0; i < F.n; i++) { const q = F.rigs[i].root.position, x = q.x - hx, z = q.z - hz, u = x * c + z * s; if (Math.hypot(x, z) > 3 && u > 6 && u < K.dist + 26) { m = Math.min(m, Math.abs(x * s - z * c) - Math.max(0, u - K.dist) * 0.3); } }
+			return m;
+		};
+		let best = S.to, most = clear(S.to) + 4;   // (the line it is on, unless another is clearly better)
+		for (const t of CELEB_TURN3) { const m = Math.min(clear(t), 22) - Math.abs(t) * 7; if (m > most + 3) { most = m; best = t; } }
+		S.to = best; if (S.w <= 0) { S.turn = S.to; } else { S.turn += clamp((S.to - S.turn) * 0.05, -0.012, 0.012) * dt; }
+		if (clear(S.turn) < 5 && C.t > S.at + 20) { S.block = (S.block || 0) + dt; if (S.block > 14) { S.off = true; } } else { S.block = 0; }
+		const T = C.t - S.at; S.w = clamp(S.w + dt * (S.off || T > K.in + S.hold ? -1 / K.out : 1 / K.in), 0, 1); if (T > K.in + S.hold) { S.off = true; }
+		if (S.w <= 0) { return; }
+		// in and out by even steps of nearness (each moment the same part of the way left), slow at both ends
+		const u = S.w * S.w * (3 - 2 * S.w), d0 = Math.hypot(out.eye.x - hx, out.eye.z - hz), near = Math.max(0, T - K.in) / S.hold, d = d0 * Math.pow((K.dist - 3 * Math.min(1, near)) / d0, u), a = aw + (Math.atan2(Math.sin(a0 - aw), Math.cos(a0 - aw)) + S.turn) * u;   // (the wide shot goes on swinging round as they gather: in close it holds still)
+		const [ px, py, pz ] = S.head;
+		out.fov += (K.fov - out.fov) * u; out.eye.set(px + Math.cos(a) * d, out.eye.y + (py + 0.6 - out.eye.y) * u, pz + Math.sin(a) * d);
+		out.look.set(out.look.x + (px - out.look.x) * u, out.look.y + (py - 1.5 - out.look.y) * u, out.look.z + (pz - out.look.z) * u); out.ease = 240 - 200 * u;
+	}
 	function shot3D (out) {
 		const wideDrift = reduceMotion ? 0 : Math.sin(performance.now() / 9000) * FW * 0.1;
 		if (window.__ffShot) { const q = window.__ffShot; out.kind = "test"; out.eye.set(q[0], q[1], q[2]); out.look.set(q[3], q[4], q[5]); return out; }   // test harness only: a fixed camera for captures
@@ -30772,6 +31128,7 @@ function blockTry3 (p, dir, m) {
 			out.kind = "celeb"; out.fov = Math.min(30, CELEB_FOV3 * CELEB_CAM_R / ed) - zoom;   // (closer in, where the grass runs out: a wider lens, the same picture)
 			out.eye.set(WX(ex), 40 - zoom * 3, ey);
 			out.look.set(WX(h.x), 18, h.y);
+			if (gfxLevel === "high" && !reduceMotion) { celebFace3D(out, h); }
 			return out;
 		}
 		if (typeof cardShow !== "undefined" && cardShow && cardShow.red && cardShow.p && cardShow.t < 95 && state === "play" && !stretcher) {
@@ -33441,7 +33798,7 @@ function blockTry3 (p, dir, m) {
 	// to land in his hands as he reaches the line (kidToss3; kidBall3D draws the ball).
 	const KID_AT3 = [ [ 0.3, -10 ], [ 0.17, -10 ], [ 0.7, -10 ], [ -0.02, 0.1 ], [ -0.02, 0.9 ], [ 1.02, 0.1 ], [ 1.02, 0.9 ], [ 0.14, FH + 10 ], [ 0.86, FH + 10 ] ];
 	const kids3 = KID_AT3.map((a, i) => ({ x: 0, y: 0, vx: 0, vy: 0, dir: 0, stride: 0, runAmt: 0, idlePh: i * 1.3, role: "staff", team: -1, at: a,
-		dx: 0, look: { skin: [ "#f1c9a5", "#9c6a44", "#e0ac86", "#6e4a30", "#c68a5e", "#f1c9a5", "#9c6a44", "#e0ac86", "#6e4a30" ][i], hair: [ "#3a2416", "#0e0b09", "#c89b5a", "#0e0b09", "#6a4a2a", "#1b1410", "#3a2416", "#1b1410", "#c89b5a" ][i], style: [ "short", "buzz", "long", "short", "buzz", "long", "short", "long", "buzz" ][i], face: (i * 3) % 10 } }));
+		dx: 0, look: { kid: true, skin: [ "#f1c9a5", "#9c6a44", "#e0ac86", "#6e4a30", "#c68a5e", "#f1c9a5", "#9c6a44", "#e0ac86", "#6e4a30" ][i], hair: [ "#3a2416", "#0e0b09", "#c89b5a", "#0e0b09", "#6a4a2a", "#1b1410", "#3a2416", "#1b1410", "#c89b5a" ][i], style: [ "short", "buzz", "long", "short", "buzz", "long", "short", "long", "buzz" ][i], face: (i * 3) % 10 } }));
 	const KID_RUN3 = 3.4, KID_REACH3 = 460;   // a kid's run along the boards (a frame), and how far one throws a ball
 	const kidToss3 = { sp: null, kid: null, at: -1, from: null, hand: null, n: 0 };
 	function ballKids3D () {

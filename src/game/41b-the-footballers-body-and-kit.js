@@ -114,7 +114,7 @@
 		const L = THREE.ShaderChunk && THREE.ShaderChunk.lights_fragment_begin, was = "directionalLightShadow.shadowIntensity";
 		if (L && L.includes(was)) { sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", L.replace(was, `${was} * mix(0.72, 0.42, ffNight)`)); }
 	}
-	const FF_SHADE3 = { ffNight: { value: 1 }, ffOn: { value: 1 }, ffFace: { value: 1 } };   // ffOn 0: the light as before (test hook window.__ffShadeOff, for comparisons)
+	const FF_SHADE3 = { ffNight: { value: 1 }, ffCap: { value: 0 }, ffOn: { value: 1 }, ffFace: { value: 1 } };   // ffOn 0: the light as before (test hook window.__ffShadeOff, for comparisons)
 	// The kit's values for a figure ride in two extra joints of his skeleton that are never posed: their matrices hold
 	// numbers instead, which the shader reads as it reads any joint, so they change per figure at no cost.
 	// KIT_BONE3   column 0: the trim (collar and cuffs); column 1: the sock tape's, the socks' and the boots' colours, packed;
@@ -489,7 +489,7 @@
 			const v2 = typeof rv2 === "function" && rv2();
 			const mat = v2 ? new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, envMapIntensity: 0.9 }) : new T.MeshLambertMaterial({ vertexColors: true });
 			bodyTex3D();
-			mat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3, "fSkin", "ffPore"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; bodyShader3D(sh); softShade3D(sh); };
+			mat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3, "fSkin", "ffPore"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffSkinCap = FF_SHADE3.ffCap; bodyShader3D(sh); softShade3D(sh); };
 			mat.customProgramCacheKey = () => (v2 ? "ff-body4" : "ff-body4l");
 			const ix = A(idx, 1);
 			for (const r of rigs) {

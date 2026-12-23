@@ -520,7 +520,7 @@
 	function skinLight3D (fs, k, nk, shine = "1.0") {
 		const f = i => (nk ? `mix(${k[i].toFixed(3)}, ${SKIN_LIGHT3[i].toFixed(3)}, sNk)` : k[i].toFixed(3)), skin = k[1] > 0 || !!nk;
 		// (skin: ffSkinNight, 1 under the floodlights, bound by the material: FF_SHADE3.ffNight)
-		if (skin) { fs = fs.replace("#include <common>", "#include <common>\nuniform float ffSkinNight;"); }
+		if (skin) { fs = fs.replace("#include <common>", "#include <common>\nuniform float ffSkinNight; uniform float ffSkinCap;"); }
 		return fs.replace("#include <aomap_fragment>", `#include <aomap_fragment>
 			{
 				float sNk = ${nk || "0.0"}, sK0 = ${f(0)}, sK1 = ${f(1)}, sK2 = ${f(2)}, sK3 = ${f(3)};
@@ -563,6 +563,8 @@
 				// the brow, the nose and the cheekbones, a dark face under floodlights was a flat near-black shape
 				sSheen *= mix(1.0, 1.3 + 1.3 * (1.0 - smoothstep(0.03, 0.22, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)))), ${k[1] > 0 ? "1.0" : "sNk"});` : ""}
 				reflectedLight.directDiffuse += ${skin ? `mix(vec3(1.0, 0.95, 0.88), vec3(1.0, 0.86, 0.74), ${k[1] > 0 ? "1.0" : "sNk"} * sNear)` : "vec3(1.0, 0.95, 0.88)"} * sSheen * ${shine} * 0.038 * sK3 * max(sNear, 0.6 * sFar);
+				${skin ? `// fair skin in full sun: the brightest of it eased down, or a pale face and arms are one white shape (with the modelled heads, 41c)
+				if (ffSkinCap > 0.5) { vec3 sC = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse; float sTop = max(sC.r, max(sC.g, sC.b)); float sKn = 0.36 + 0.14 * smoothstep(60.0, 200.0, length(vViewPosition)); if (sTop > sKn) { float sE = mix(1.0, (sKn + 0.34 * (1.0 - exp(-(sTop - sKn) / 0.42))) / sTop, ${k[1] > 0 ? "1.0" : "sNk"}); reflectedLight.directDiffuse *= sE; reflectedLight.indirectDiffuse *= sE; } }` : ""}
 			}`);
 	}
 	// The smooth limbs' sections (as loft3D), in the hip's or shoulder's frame. LEG_BEND3/ARM_BEND3: the
@@ -781,7 +783,7 @@
 					vec3 p0 = dFdx(-vViewPosition), p1 = dFdy(-vViewPosition), c1 = cross(p1, normal), c0 = cross(normal, p0); float dn = dot(p0, c1);
 					normal = normalize(abs(dn) * normal - sign(dn) * (dFdx(ffFaceH) * c1 + dFdy(ffFaceH) * c0));
 				}`);
-			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore")); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffFace = FF_SHADE3.ffFace;
+			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore")); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffSkinCap = FF_SHADE3.ffCap; sh.uniforms.ffFace = FF_SHADE3.ffFace;
 		};
 		headMat.customProgramCacheKey = () => "ff-face5";
 		// The hair: the skull's surface lifted along its normal by the style's thickness (aHairA: over the top,
@@ -851,16 +853,16 @@
 					// a shaved head: skin, with the grey shadow of the hair under it, fading out over a wide band at the line
 					if (vShave > 0.5) { diffuseColor.rgb = mix(vSkin, mix(vSkin, vec3(dot(vSkin, vec3(0.3, 0.59, 0.11))), 0.65) * 0.36, 0.6 * smoothstep(0.02, 0.4, vCov) * (0.8 + 0.2 * hGr)); float hD = 1.0 - smoothstep(45.0, 140.0, length(vViewPosition)); if (hD > 0.0) { diffuseColor.rgb *= ffTone(normalize(vHd) * 2.0, hD); } } }`);
 			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, HAIR_LIGHT3, "vShave", "mix(1.0, ffPore, vShave)")); sh.uniforms.ffFace = FF_SHADE3.ffFace;   // (the floor of light too: without it fair hair went black at the nape)
-		 sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;   // a shaved scalp takes the light as skin does
+		 sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffSkinCap = FF_SHADE3.ffCap;   // a shaved scalp takes the light as skin does
 		};
 		hairMat.customProgramCacheKey = () => "ff-hair12";
 		// The neck, ears and nose take the head's light, so there is no seam where they meet it.
 		const skinMat = new T.MeshLambertMaterial({ color: 0xffffff });
-		skinMat.onBeforeCompile = sh => { skinTone3D(sh, false); sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; };
+		skinMat.onBeforeCompile = sh => { skinTone3D(sh, false); sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffSkinCap = FF_SHADE3.ffCap; };
 		skinMat.customProgramCacheKey = () => "ff-skin3";
 		// The nose and the ears: the same skin, with the face's floor of light close in (faceFill3D), so they match the face.
 		const faceSkinMat = new T.MeshLambertMaterial({ color: 0xffffff });
-		faceSkinMat.onBeforeCompile = sh => { skinTone3D(sh, true); sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore")); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffFace = FF_SHADE3.ffFace; };
+		faceSkinMat.onBeforeCompile = sh => { skinTone3D(sh, true); sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore")); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffSkinCap = FF_SHADE3.ffCap; sh.uniforms.ffFace = FF_SHADE3.ffFace; };
 		faceSkinMat.customProgramCacheKey = () => "ff-skin3f";
 		// The limbs bend: a vertex near the joint follows the upper bone (the instance's matrix) and the lower
 		// one (aLo, the elbow's or knee's matrix in the upper bone's frame) in proportion, so the skin
@@ -1113,7 +1115,7 @@
 		// At night the real shadow is one of four (the bank behind the near-left corner): as faint as the
 		// three drawn ones from the other masts, never one dark sun shadow.
 		S.light.shadow.intensity = dayK ? 1 : 0.5;
-		FF_SHADE3.ffNight.value = dayK ? 0 : 1; FF_SHADE3.ffOn.value = window.__ffShadeOff ? 0 : 1; FF_SHADE3.ffFace.value = gfx3().feet ? 1 : 0;
+		FF_SHADE3.ffNight.value = dayK ? 0 : 1; FF_SHADE3.ffCap.value = HEADS3 && gfxLevel === "high" ? 1 : 0; FF_SHADE3.ffOn.value = window.__ffShadeOff ? 0 : 1; FF_SHADE3.ffFace.value = gfx3().feet ? 1 : 0;
 		if (!size) { return; }
 		if (S.size !== size) { S.size = size; S.light.shadow.mapSize.set(size, size); if (S.light.shadow.map) { S.light.shadow.map.dispose(); S.light.shadow.map = null; } }
 		const c = G3.cam, d = G3.v.set(0, 0, -1).applyQuaternion(c.quaternion), t = d.y < -0.05 ? -c.position.y / d.y : 900;
@@ -2121,8 +2123,10 @@
 			if (hi) { paintBody3D(rig, cols, kit.gk, hi); }
 			kitValues3D(rig, kit, num, skin, trim, stripe);
 		}
+		const modelled = HEADS3 ? modelHead3D(rig, lk, skin, L3.shape) : false;   // (41c: the modelled heads, High graphics)
 		for (const [ name, joint, side ] of PART_PLAN3) {
 			if (body && BODY_SKIP3.has(name)) { continue; }
+			if (modelled && HEAD_PARTS3.has(name)) { continue; }
 			if (name === "throat" && !body) { continue; }   // the code-built neck already reaches the chin
 			const mesh = F.parts[name], node = side === undefined ? rig[joint] : rig[joint][side];
 			let mtx = node.matrixWorld;

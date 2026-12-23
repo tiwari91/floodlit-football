@@ -13,6 +13,7 @@ SUITES.push("teamwarnings");   // the assistant's warnings before kick-off (18u)
 SUITES.push("matchrecord");   // the match record on the Club tab (18v)
 SUITES.push("matchlen");   // the match length setting
 SUITES.push("celebcam");   // the goal celebration camera sees faces, not backs (27, 43)
+SUITES.push("heads");   // the modelled heads: on by default on High, light, never waited for, and always the same man (41c)
 SUITES.push("captions");   // the commentary line and the momentum word are big enough to read (styles.css)
 SUITES.push("switchdir");   // switching, part two: S with a direction, quieter assisted switching, earlier handover, the flash (22)
 SUITES.push("switchmove");   // switching, part three: the new man runs on, the old one eases back to his job (27)
