@@ -74,6 +74,7 @@ for (const att of [ 0, 1 ]) {
 			out[name] = { award, pause, ready, flight };
 			const t = award.taker, okY = t && t[1] >= -0.75 && t[1] <= 0.8 && Math.abs(t[0]) <= 0.95;
 			check(`${name}: as it is given, the taker is in the picture clear of its edges`, okY, JSON.stringify(t));
+			if (!top) { const r = ready.taker; check(`${name}: on the near side the taker stands clear of the key hints at the foot (feet at -0.52 or higher)`, !!r && r[1] >= -0.52, JSON.stringify(r)); }
 			check(`${name}: both posts in the picture`, award.postsOn && ready.postsOn, JSON.stringify([ award.posts, ready.posts ]));
 			check(`${name}: at least 7 of your side in the picture`, award.mineOn >= 7 && ready.mineOn >= 7, `${award.mineOn}, ${ready.mineOn} of ${award.mineN}`);
 			check(`${name}: under a fifth of the picture above the far boards`, award.above < 0.2 && ready.above < 0.2, `${award.above}, ${ready.above}`);

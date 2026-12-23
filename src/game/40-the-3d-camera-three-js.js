@@ -1751,10 +1751,10 @@
 			// of the ball kid, a mini goal, slalom poles, tall cones and a bag of balls, facing the pitch.
 			far.push([ "warmcones", 140, -10.8, 0 ], [ "warmcones", FW - 140, -10.8, 0 ], [ "warmkit", -20, 35, Math.PI / 2 ], [ "warmkit", FW + 20, 35, -Math.PI / 2 ]);
 			// A camera tower behind each goal, in the gap between the end boards and the stand (its deck overhangs both),
-			// toward opposite corners, lens to the pitch; and a parabolic microphone by each near corner flag, on the
-			// strip in front of the near boards, dish to the play.
+			// toward opposite corners, lens to the pitch; and a parabolic microphone a little way along from each near corner flag (beside it, it stood next to the
+			// corner taker in the TV picture), on the strip in front of the near boards, dish to the play.
 			const xT = -(NET + 12 + F_END3) / 2;
-			far.push([ "camtower", xT, FH * 0.22, Math.PI / 2 ], [ "camtower", FW - xT, FH * 0.78, -Math.PI / 2 ], [ "micdish", 40, FH + 8, Math.PI ], [ "micdish", FW - 40, FH + 8, Math.PI ]);
+			far.push([ "camtower", xT, FH * 0.22, Math.PI / 2 ], [ "camtower", FW - xT, FH * 0.78, -Math.PI / 2 ], [ "micdish", 120, FH + 8, Math.PI ], [ "micdish", FW - 120, FH + 8, Math.PI ]);
 			far.push([ "railtrack", FW / 2, -8.5, 0 ], [ "raildolly", FW / 2, -8.5, 15 ]);   // the rail camera on the far strip, between the ball kids at 0.3 and 0.7 of the line, behind the assistant's run (15 m each way)
 			near.push([ "var", FW / 2 + 36, FH + 7, Math.PI ]);   // the referee's review monitor, pitch-side just past the tunnel, screen to the pitch
 			// Behind one far corner, outside the bowl, the ground's landmark: a brick clock tower, a scoreboard on legs or
@@ -1856,10 +1856,14 @@
 			}
 			if (st.userData.propsAt) { st.userData.propsAt.far.push(...adFrames3); st.userData.propsAt.near.push(...adFramesN); }
 			// Behind the near boards a concrete surround runs to the stand (the camera saw bare land there,
-			// a flat band along the bottom of the picture where the near stand is left out).
+			// a flat band along the bottom of the picture where the near stand is left out). At night it was near black
+			// and read as a letterbox bar under the near touchline; it is a grey-green concrete by night too, lightest by
+			// the boards and darker toward the stand, so it reads as ground running back under the stand.
 			{
-				const day = cond.ko === "day", w = FW + 2 * F_END3 + 600, d = 240;
-				const sur = own(new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: day ? (cond.wet ? 0x3e4441 : 0x4d534d) : (cond.wet ? 0x15191b : 0x191e20) })), true);
+				const day = cond.ko === "day", w = FW + 2 * F_END3 + 600, d = 240, geo = new THREE.PlaneGeometry(w, d, 1, 12), pa = geo.attributes.position, col = [];
+				for (let i = 0; i < pa.count; i++) { const k = 1.12 - 0.5 * smooth3(clamp((d / 2 - pa.getY(i)) / 140, 0, 1)); col.push(k, k, k); }   // (local y d/2: the boards' side)
+				geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+				const sur = own(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, color: day ? (cond.wet ? 0x3e4441 : 0x4d534d) : (cond.wet ? 0x3a403c : 0x454c46) })), true);
 				sur.rotation.x = -Math.PI / 2; sur.position.set(FW / 2, 0.15, FH + 13 + d / 2);
 				st.add(sur);
 			}

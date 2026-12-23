@@ -963,7 +963,7 @@
 		const zk = camZoomK();
 		// Where the camera wants to be for an aim point (bx, by): along the touchline, in depth, and its tilt.
 		const blendX = x => { if (tf > 0) { x = lerp3(x, TVC.thrX + (TVC.thrX < FW / 2 ? 1 : -1) * cover * 0.3, tf); } if (tff > 0) { x = lerp3(x, clamp(TVC.thrFMid, TVC.thrFX - cover * 0.55, TVC.thrFX + cover * 0.55), tff); } if (cf > 0) { x = lerp3(x, lerp3(TVC.cnrX, TVC.cnrGx + TVC.cnrIn * FMT.box * 0.5, 0.5), cf); } return x; };   // (a throw-in: he stands a third of the way out from the middle, clear of the minimap; a far throw-in: toward where his side stands, he no more than a little over half way out to the edge; a corner: halfway from the flag to the middle of the box)
-		const blendY = y => { if (tf > 0) { y = lerp3(y, FH, tf); } if (cf > 0) { y = lerp3(y, FH / 2 + (TVC.cnrY - FH / 2) * (cNear ? 0.5 : 0.8), cf); } return y; };
+		const blendY = y => { if (tf > 0) { y = lerp3(y, FH, tf); } if (cf > 0) { y = lerp3(y, FH / 2 + (TVC.cnrY - FH / 2) * 0.8, cf); } return y; };
 		const dist = cover * zk / tanX, eyeH = dist * Math.sin(elev), back = dist * Math.cos(elev);   // (zk: the player's camera distance, Near / Normal / Wide)
 		const half = cover * zk, halfNear = Math.hypot(eyeH, back - FH / 2) * tanX;
 		const clampX = x => (half * 2 >= FW ? FW / 2 : clamp(x, Math.min(FW / 2, halfNear - MX * 0.55), Math.max(FW / 2, FW - halfNear + MX * 0.55)));   // (as far as the near corner flags, no further)
@@ -974,9 +974,11 @@
 			const wantT = tall ? 0 : smooth3(clamp((FH * 0.32 - y) / (FH * 0.3), 0, 1)) * (1 - tff) * (1 - cf);
 			// The bottom of the picture stays on the surround behind the near boards: the near stand is left out of
 			// this shot, and past the surround there is only the sky under the end stands (a white gap in the corner
-			// with the ball near the near touchline). zMax is where the camera can stand for that.
+			// with the ball near the near touchline). zMax is where the camera can stand for that. Over a near throw-in
+			// or corner a little more of the surround may show, so the taker stands clear of the key hints at the foot
+			// of the picture, not on its edge.
 			const down = Math.atan2(eyeH - wantT * TV_TILT_H, back + wantT * TV_TILT_Z) + fov * Math.PI / 360;
-			const zMax = FH + 13 + TV_NEAR_SPARE3 - back + (down < Math.PI / 2 - 0.01 ? eyeH / Math.tan(down) : 0);
+			const zMax = FH + 13 + TV_NEAR_SPARE3 + Math.max(TV_SPARE_THR3 * tf, cNear ? TV_SPARE_CNR3 * cf : 0) - back + (down < Math.PI / 2 - 0.01 ? eyeH / Math.tan(down) : 0);
 			return [ wantX, Math.min(lerp3(lerp3(wantZ0, FH * 1.5, tf), FH * 0.3, tff), zMax), wantT ];   // (at a near throw-in, as close to the touchline as it may; far side: the picture centred a third of the way in from the far line)
 		};
 		const now = performance.now(), dt = Math.min(frameDt, 50) / 1000;
@@ -1020,7 +1022,7 @@
 		out.look.set(WX(TVC.x), TVC.tilt * TV_TILT_H, TVC.z - TVC.tilt * TV_TILT_Z);
 		return out;
 	}
-	const TV_TILT_H = 60, TV_TILT_Z = 40, TV_NEAR_SPARE3 = 60;   // how far past the foot of the near boards the TV picture may reach: the boards and a strip of the surround, the rest is pitch
+	const TV_TILT_H = 60, TV_TILT_Z = 40, TV_NEAR_SPARE3 = 60, TV_SPARE_THR3 = 30, TV_SPARE_CNR3 = 60;   // how far past the foot of the near boards the TV picture may reach: the boards and a strip of the surround, the rest is pitch (and how much further over a near throw-in, a near corner)
 	const shotWant = { kind: "", eye: null, look: null };
 	function camera3D () {
 		if (!shotWant.eye) { shotWant.eye = new THREE.Vector3(); shotWant.look = new THREE.Vector3(); }
