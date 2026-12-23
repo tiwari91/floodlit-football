@@ -1447,7 +1447,10 @@
 				for (const [ [ x, y ] ] of zs || []) { const qq = proj3D(x, y, 0); if (qq) { avoid.push([ qq.x - 10, qq.y - 9, qq.x + 10, qq.y + 9 ]); } }   // (the keys over your corner's three places)
 			}
 			if (top && me.name) { drawPlate(me, top.x, top.y, compact, false, avoid); ctx.textAlign = "center"; ctx.textBaseline = "middle"; }
-			if (top && !me.name) { bareWarn(me, top.x, top.y); }   // (no plate: his warnings on their own, 45d)
+			// (no name, as in a friendly: his warnings on their own, 45d; but with his head up against the far boards and
+			// the crowd behind them, where the amber cone was lost among the fans' colours, his number on a dark plate)
+			const fb = top && !me.name ? proj3D(me.x, -13, 16) : null;
+			if (top && !me.name) { if (fb && top.y < fb.y + 30) { drawPlate(me, top.x, top.y, true, false, avoid); } else { bareWarn(me, top.x, top.y); } }
 		}
 		if (zs) {   // over your corner: the key that sends it to each place, on its ring
 			for (const [ [ x, y ], key ] of zs) { const q = proj3D(x, y, 0); if (q) { drawKeyChip(q.x, q.y, key); } }

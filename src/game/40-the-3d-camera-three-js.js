@@ -200,6 +200,10 @@
 				next: flat3D(g.ring, 0xffffff, 0.42)
 			};
 			mk.arrow.material.side = THREE.DoubleSide;
+			// The cone over your man has a dark edge (a shell a size up, drawn from inside), so it stands out against a
+			// yellow crowd behind the far boards as well as against the grass.
+			const edge = new THREE.Mesh(g.cone, new THREE.MeshBasicMaterial({ color: 0x0b0f0d, side: THREE.BackSide }));
+			edge.scale.setScalar(1.4); mk.cone.add(edge);
 			for (const m of Object.values(mk)) { m.visible = false; G3.scene.add(m); }
 			G3.marks = mk;
 			initFigures3D();
