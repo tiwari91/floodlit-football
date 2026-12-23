@@ -928,11 +928,17 @@
 		const thrOn = nowT < (TVC.thrUntil || 0), thrDt = Math.min(frameDt, 50);
 		TVC.thr = reduceMotion ? (thrOn ? 1 : 0) : clamp((TVC.thr || 0) + (thrOn ? 1 : -1) * thrDt / 700, 0, 1);
 		const tf = smooth3(TVC.thr);
-		// A throw-in on the far side: at the gantry's usual framing the thrower stood small at the very top of the picture,
-		// level with the far boards, his name plate over them. The camera eases in a little, looks a touch more steeply
-		// down and over to the far line, with no tilt up to the far stand, so he stands clear of the boards a little above
-		// the middle of the picture, with the pitch he throws into below him; then it eases back (TVC.thrF, 0 to 1).
-		if (thrower && thrower.y < FH * 0.4 && state === "play" && !tall && (ball.owner || ball.y < FH * 0.45)) { TVC.thrFUntil = nowT + 900; }   // (thrown down the pitch: it lets go at once)
+		// A throw-in on the far side: the picture is about the pitch he throws into, not about him. It used to zoom in on
+		// him and tilt up toward the far line, and showed one of his men and a stand full of fans. Now the camera keeps its
+		// usual width, looks more steeply down (so the far stand takes little of the picture) and centres on a point
+		// about a third of the way in from the far line: he stands at the top, just in front of the boards, with most of
+		// his side below him; then it eases back (TVC.thrF, 0 to 1).
+		if (thrower && thrower.y < FH * 0.4 && state === "play" && !tall && (ball.owner || ball.y < FH * 0.45)) {
+			TVC.thrFUntil = nowT + 900; TVC.thrFX = thrower.x;
+			let sx = 0, n = 0;
+			for (const p of players) { if (p.team === thrower.team && p.role !== "gk" && p !== thrower) { sx += p.x; n++; } }
+			TVC.thrFMid = n ? sx / n : thrower.x;   // (where his side stands, along the line)
+		}   // (thrown down the pitch: it lets go at once)
 		const thrFOn = nowT < (TVC.thrFUntil || 0);
 		TVC.thrF = reduceMotion ? (thrFOn ? 1 : 0) : clamp((TVC.thrF || 0) + (thrFOn ? 1 : -1) * thrDt / 700, 0, 1);
 		const tff = smooth3(TVC.thrF);
@@ -953,10 +959,10 @@
 		// (pw: a phone on its side. A wide window on a computer is not that: it took the phone's far-off picture, the
 		// players half the size they are at 16:9. There the lens stands where it does at 16:9 and shows more to each side.)
 		const pw = !tall && asp > 1.78 * 1.02 && (coarse || VH < 520);
-		const k = Math.sqrt(Math.max(1, asp / 1.78)), cover = FW * (tall ? 0.13 : pw ? 0.36 * k : TV_COVER3 * Math.max(1, asp / 1.78 * 1.08)) * (1 - (pw ? 0.5 : 0.3) * tf) * (1 - 0.25 * tff) * (1 - (cNear ? 0.1 : 0) * cf), elev = (tall ? 42 * Math.PI / 180 : Math.asin(Math.sin((pw ? 28 : TV_ELEV3) * Math.PI / 180) / k)) + 0.3 * tf + 0.15 * tff + 0.05 * cf;
+		const k = Math.sqrt(Math.max(1, asp / 1.78)), cover = FW * (tall ? 0.13 : pw ? 0.36 * k : TV_COVER3 * Math.max(1, asp / 1.78 * 1.08)) * (1 - (pw ? 0.5 : 0.3) * tf) * (1 - (cNear ? 0.1 : 0) * cf), elev = (tall ? 42 * Math.PI / 180 : Math.asin(Math.sin((pw ? 28 : TV_ELEV3) * Math.PI / 180) / k)) + 0.3 * tf + 0.2 * tff + 0.05 * cf;
 		const zk = camZoomK();
 		// Where the camera wants to be for an aim point (bx, by): along the touchline, in depth, and its tilt.
-		const blendX = x => { if (tf > 0) { x = lerp3(x, TVC.thrX + (TVC.thrX < FW / 2 ? 1 : -1) * cover * 0.3, tf); } if (cf > 0) { x = lerp3(x, lerp3(TVC.cnrX, TVC.cnrGx + TVC.cnrIn * FMT.box * 0.5, 0.5), cf); } return x; };   // (a throw-in: he stands a third of the way out from the middle, clear of the minimap; a corner: halfway from the flag to the middle of the box)
+		const blendX = x => { if (tf > 0) { x = lerp3(x, TVC.thrX + (TVC.thrX < FW / 2 ? 1 : -1) * cover * 0.3, tf); } if (tff > 0) { x = lerp3(x, clamp(TVC.thrFMid, TVC.thrFX - cover * 0.55, TVC.thrFX + cover * 0.55), tff); } if (cf > 0) { x = lerp3(x, lerp3(TVC.cnrX, TVC.cnrGx + TVC.cnrIn * FMT.box * 0.5, 0.5), cf); } return x; };   // (a throw-in: he stands a third of the way out from the middle, clear of the minimap; a far throw-in: toward where his side stands, he no more than a little over half way out to the edge; a corner: halfway from the flag to the middle of the box)
 		const blendY = y => { if (tf > 0) { y = lerp3(y, FH, tf); } if (cf > 0) { y = lerp3(y, FH / 2 + (TVC.cnrY - FH / 2) * (cNear ? 0.5 : 0.8), cf); } return y; };
 		const dist = cover * zk / tanX, eyeH = dist * Math.sin(elev), back = dist * Math.cos(elev);   // (zk: the player's camera distance, Near / Normal / Wide)
 		const half = cover * zk, halfNear = Math.hypot(eyeH, back - FH / 2) * tanX;
@@ -971,7 +977,7 @@
 			// with the ball near the near touchline). zMax is where the camera can stand for that.
 			const down = Math.atan2(eyeH - wantT * TV_TILT_H, back + wantT * TV_TILT_Z) + fov * Math.PI / 360;
 			const zMax = FH + 13 + TV_NEAR_SPARE3 - back + (down < Math.PI / 2 - 0.01 ? eyeH / Math.tan(down) : 0);
-			return [ wantX, Math.min(lerp3(lerp3(wantZ0, FH * 1.5, tf), 60, tff), zMax), wantT ];   // (at a near throw-in, as close to the touchline as it may; far side: the picture centred just inside the far line, the thrower a little above the middle)
+			return [ wantX, Math.min(lerp3(lerp3(wantZ0, FH * 1.5, tf), FH * 0.3, tff), zMax), wantT ];   // (at a near throw-in, as close to the touchline as it may; far side: the picture centred a third of the way in from the far line)
 		};
 		const now = performance.now(), dt = Math.min(frameDt, 50) / 1000;
 		// A cut into the shot; and to a set piece at a corner, or one further off than the glide would reach in time.

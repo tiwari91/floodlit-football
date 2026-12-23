@@ -8,7 +8,7 @@
 //  6. The line-ups card is gone once the ball is live.
 //  7. The minimap fades while a man stands under it, and during a set piece.
 //  8. In the close set-piece shot the marker over your man sits just over his head, not a body's height above it.
-//  9. At a far-side throw-in the TV camera shows the thrower clear of the top of the picture.
+//  9. At a far-side throw-in the TV camera shows the thrower, most of his side and little of the far stand.
 // 10. Key letters in the hint bar and on the kick-off card are big enough that Q reads as Q.
 // 11. While your long pass travels, the 3D close camera keeps the man it is meant for in the picture.
 // 12. "Any key skips" shows from the moment a goal goes in, for either side.
@@ -171,10 +171,15 @@ const overBall = page => page.waitForFunction(() => { const F = window.__ff; ret
 	const thr = await page.evaluate(() => {
 		const F = window.__ff, G = F.G3, t = F.setPiece && F.setPiece.taker; if (!t) { return null; }
 		const sw = F.endsSwapped(), pr = (x, y, z) => { const v = G.v.clone(); v.set(sw ? F.FW - x : x, z, y); v.project(G.cam); return +v.y.toFixed(2); };
-		return { feet: pr(t.x, t.y, 0), head: pr(t.x, t.y, 30), shot: G.shot };
+		const ndc = (x, y, z) => { const v = G.v.clone(); v.set(sw ? F.FW - x : x, z, y); v.project(G.cam); return v; };
+		const mine = F.players.filter(p => p.team === 0 && p.role !== "gk").filter(p => { const v = ndc(p.x, p.y, 0); return v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1; }).length;
+		const boards = ndc(t.x, -13, 8).y;   // (the top of the far boards, behind him)
+		return { feet: pr(t.x, t.y, 0), head: pr(t.x, t.y, 30), shot: G.shot, mine, above: +Math.max(0, (1 - boards) / 2).toFixed(3) };
 	});
 	await snap(page, "09-throw-far");
-	check("9. far throw-in: the thrower stands well inside the picture, not at its top edge", !!thr && thr.feet < 0.25 && thr.head < 0.5 && thr.feet > -0.8, JSON.stringify(thr));
+	check("9. far throw-in: the thrower stands inside the picture, his head clear of its top edge", !!thr && thr.head < 0.9 && thr.feet > -0.5, JSON.stringify(thr));
+	check("9. far throw-in: at least five of his outfield men are in the picture", !!thr && thr.mine >= 5, JSON.stringify(thr));
+	check("9. far throw-in: under a fifth of the picture is above the far boards", !!thr && thr.above < 0.2, JSON.stringify(thr));
 	await page.waitForFunction(() => window.__ff.freeze <= 0, null, { timeout: 8000 }).catch(() => {});
 	await page.keyboard.press("KeyS"); await sleep(800);
 
