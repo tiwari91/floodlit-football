@@ -130,19 +130,35 @@
 		else if (p.upT > 0) { p.upT--; }
 	}
 	// On the grass (a slide, getting up from one, a fall, a dive): nothing walks him (a flare-up, a set piece's walk to the marks).
-	// A keeper's dive, for the drawing and the replay: until the ball reaches him (or goes past) where it is against
-	// him (diveL to his side, diveH its height); from then, diveHit = how many frames into the dive that was. The
-	// drawn dive is timed from it: full stretch as the ball arrives, then he lands, lies a moment and gets up.
+	// A keeper's dive, for the drawing and the replay: until the ball reaches him (or goes past), where on
+	// the pitch his gloves will meet it (diveX, diveY, diveH up) and how far across it was as he set off (diveL); from
+	// then, diveHit = how many frames into the dive that was. The drawn dive is timed from it: full stretch as the ball
+	// arrives, then he lands, lies a moment and gets up. diveK: 1 a dive, 2 one he has time to get across to and takes
+	// on his feet (0: not settled yet). None of it touches the play.
 	const DIVE_UP = 26;   // frames from the ball reaching him until he is back on his feet
 	function diveTick (p) {
 		if (p.role !== "gk" || p.diveHit > 0) { return; }
 		// (The save itself is made at the edge of his reach, a body length out: the ball is shown carrying on to
 		// his gloves, saveFlight below, and that is the moment the dive is timed to.)
-		if (ball.owner === p || ball.lastBy === p || !shotAt(p)) { const sv = ball.saved; p.diveHit = Math.max(1, 70 - p.diveCd + (sv && sv.by === p && frame - sv.at <= 1 ? sv.T : 0)); return; }
-		p.diveL = (ball.y - p.y) * Math.cos(p.dir) - (ball.x - p.x) * Math.sin(p.dir); p.diveH = ball.z || 0;
+		if (ball.owner === p || ball.lastBy === p || !shotAt(p)) {
+			const sv = ball.saved && ball.saved.by === p && frame - ball.saved.at <= 1 ? ball.saved : null;
+			p.diveHit = Math.max(1, 70 - p.diveCd + (sv ? sv.T : 0));
+			if (sv) { p.diveX = sv.P[0] + sv.V[0] * sv.T; p.diveY = sv.P[1] + sv.V[1] * sv.T; p.diveH = Math.max(0, sv.P[2] + sv.V[2] * sv.T - 0.5 * GRAV * sv.T * sv.T); }
+			if (!p.diveK) { p.diveK = 1; }
+			return;
+		}
 		const v = Math.hypot(ball.vx, ball.vy) || 1, along = ((p.x - ball.x) * ball.vx + (p.y - ball.y) * ball.vy) / v;
 		p.diveHit = -Math.max(0.5, (along - saveArm(p)) / v);   // frames until it is at his gloves
+		if (ball.pen && ball.pen.gk === p && !ball.pen.saved) { p.diveK = 1; return; }   // a penalty he has guessed wrong, or is beaten by: out to the side he chose
+		const t = -p.diveHit;
+		p.diveX = ball.x + ball.vx * t; p.diveY = ball.y + ball.vy * t; p.diveH = Math.max(0, (ball.z || 0) + (ball.vz || 0) * t - 0.5 * GRAV * t * t);
+		if (!p.diveK && t <= 14) {   // near enough to settle it: what is still left to cover once he has run at it
+			const c = Math.cos(p.dir), s = Math.sin(p.dir), left = Math.abs((p.diveY - p.y) * c - (p.diveX - p.x) * s) - Math.abs(p.vy * c - p.vx * s) * t;
+			p.diveK = left >= 14 || diveSure(p) ? 1 : 2;
+		}
 	}
+	const DIVE_FAR = 40, DIVE_HIGH = 28;   // further across than this (about 2 m), or higher, and he dives for it
+	const diveSure = p => (Math.abs(p.diveL) >= DIVE_FAR || p.diveH >= DIVE_HIGH ? 1 : 0);
 	// A keeper takes or parries a ball as it comes within his reach, which is a body length from him. Drawn so, it
 	// would jump that far into his hands or turn back off thin air. So the save is noted (where the ball was, how it
 	// was moving, T frames more to his gloves), and for those few frames the ball is shown carrying on along its

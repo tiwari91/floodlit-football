@@ -417,7 +417,7 @@
 			if (p.team === 1 && !autoPilot) { const inp = humanInput(); if (Math.abs(inp.y) > 0.3) { guess = Math.sign(inp.y); } }
 			const saved = !miss && guess === lean ? Math.random() < (lean === 0 ? 0.75 : 0.55) : false;
 			ball.pen = { gk, saved };
-			if (guess !== 0) { gk.dive = DIVE_T; gk.diveSide = guess * Math.cos(gk.dir) > 0 ? -1 : 1; gk.diveCd = 70; gk.diveHit = 0; gk.diveL = -gk.diveSide * 24; gk.diveH = 8; }
+			if (guess !== 0) { gk.dive = DIVE_T; gk.diveSide = guess * Math.cos(gk.dir) > 0 ? -1 : 1; gk.diveCd = 70; gk.diveHit = 0; gk.diveL = -gk.diveSide * 40; gk.diveH = 8; gk.diveX = gk.x + Math.cos(gk.dir) * 4; gk.diveY = gk.y + guess * 40; gk.diveK = 1; }
 		}
 		if (p.team === 0) { burst(p.x, p.y, "Penalty"); } else { ooh(); }   // shootAt has counted the shot
 	}

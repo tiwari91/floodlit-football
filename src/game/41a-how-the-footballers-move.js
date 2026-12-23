@@ -492,7 +492,6 @@
 	   at full stretch as it arrives (T = 0); then he comes down on his side, lies a moment and gets up
 	   (to about T = 30). Where the ball is to be met (to his side, how high) lays him out: flat along the grass
 	   for a low shot, across for one at his hip, springing up for the top corner. */
-	const DIVE3 = new WeakMap();
 	const diveOn3 = p => p.role === "gk" && p.diveCd > 0 && (p.diveHit > 0 ? 70 - p.diveCd - p.diveHit < 30 : p.diveCd > 26);
 	function diveT3 (p) {
 		if (!diveOn3(p)) { return null; }
@@ -502,11 +501,11 @@
 	// Where and when a loose ball reaches him (its path run forward, and his own run on to its line): t frames
 	// from now, at f ahead of him, l to his right and h up (rig units, from where he will be then); d: how near
 	// it comes (pitch units). null if it is not coming his way.
-	function diveAim3 (p, x, z, dir, sc, m, still = false) {   // (still: as if he stood where he is, so how far the dive must take him)
+	function diveAim3 (p, x, z, dir, sc, m) {
 		if (!ball || ball.owner) { return null; }
 		const c = Math.cos(dir), s = Math.sin(dir), bx0 = m < 0 ? FW - ball.x : ball.x, bvx = m * (ball.vx || 0), bvz = ball.vy || 0, sp = Math.hypot(bvx, bvz);
 		if (sp < 1.5 || (x - bx0) * bvx + (z - ball.y) * bvz < 0) { return null; }
-		const pvx = still ? 0 : m * (p.vx || 0), pvz = still ? 0 : p.vy || 0, pv = Math.hypot(pvx, pvz), tStop = pv > 0.5 ? Math.abs((x - bx0) * bvz - (z - ball.y) * bvx) / sp / pv : 0;
+		const pvx = m * (p.vx || 0), pvz = p.vy || 0, pv = Math.hypot(pvx, pvz), tStop = pv > 0.5 ? Math.abs((x - bx0) * bvz - (z - ball.y) * bvx) / sp / pv : 0;
 		let best = null;
 		for (let t = 0; t <= 34; t++) {
 			const bz = Math.max(0, (ball.z || 0) + (ball.vz || 0) * t - 0.5 * GRAV * t * t), tk = Math.min(t, tStop);
@@ -516,32 +515,29 @@
 		}
 		return best && best.d < 70 ? best : null;
 	}
-	function divePose3 (r, p, T, aim, aimStill) {
-		const sc = figScale3(p), m = r.mir || 1, live = !replayOn() && !odr, k = 70 - p.diveCd, side = -(p.diveSide || 1) * m;
-		let D = live ? DIVE3.get(p) : null;
-		if (!D || k < D.k - 1) { D = { l: null, h: 8, f: 6 }; }
-		D.k = k;
-		// Where it is to be met: live, where its path will bring it (until it is there); else as the simulation saw it.
-		if (live && !(p.diveHit > 0) && aim) { D.l = aim.l; D.h = aim.h; D.f = aim.f; }
-		// How far across he has to go, from where he took off: the dive carries him there (the simulation moves him at
-		// dive pace once he goes), so measured from where he will be it is near nothing and he would leap straight up.
-		if (live && D.l0 === undefined && aimStill && T < -3) { const a0 = aimStill(); D.l0 = a0 ? a0.l : null; }
-		else if (D.l === null || !live) { D.l = m * (p.diveL === undefined ? side * m * 22 : p.diveL) / sc; D.h = (p.diveH || 0) * Z3 / sc + 2; D.f = 6; }
-		if (live) { DIVE3.set(p, D); }
-		// A low ball he has got across to, all but at his feet, is no dive: he stoops and gathers it standing (pose3D,
-		// the catch). Settled once, as he would start to go.
-		const L0 = live && Number.isFinite(D.l0) && side * D.l0 > Math.max(36, side * D.l) ? side * D.l0 : side * D.l;   // (under 36, about 2 m, he steps across to it and takes it standing)
-		if ((D.on === undefined && T >= -14 && p.diveHit !== 0) || !live) { D.on = L0 >= 14 || D.h >= 22; }   // (decided once the simulation has said when the ball reaches him: diveHit 0 is not known yet)
-		if (D.on === false) { return null; }
-		const L = clamp(L0, 10, 40), Lg = clamp(side * D.l, -10, 40), h = clamp(D.h, 1.5, 44), R = 36.5;
-		// lay: how far over from upright; the root lifted and slid toward the ball so the gloves reach it
-		const th = clamp(Math.atan2(L, Math.max(1, h - 6)), 0.3, 1.5), y0 = clamp(h - R * Math.cos(th), 0, 14), sx = clamp(Lg - R * Math.sin(th), -30, 12);   // (the gloves to where the ball is met: his hips trail the ground he took off from)   // (a ball close in: his legs go from under him, away from it)
+	// One dive, T frames from the ball reaching him: the numbers pose3D lays him out by. Worked out only from what the
+	// simulation noted (27, diveTick), so a replay shows the dive that was seen. x, z, dir: where he is drawn.
+	const DIVE_R3 = 36.5;   // from under his feet to his gloves, at full stretch
+	function divePose3 (r, p, T, x, z, dir) {
+		if (p.diveK !== 1) { return null; }   // still stepping across, or he has got across to it: he goes down behind it and gathers it (pose3D, the catch)
+		const sc = figScale3(p), m = r.mir || 1, side = -(p.diveSide || 1) * m, c = Math.cos(dir), s = Math.sin(dir);
+		const seen = Number.isFinite(p.diveX), dx = seen ? (m < 0 ? FW - p.diveX : p.diveX) - x : 6 * c - side * 24 * s, dz = seen ? p.diveY - z : 6 * s + side * 24 * c, F = clamp((dx * c + dz * s) / sc, -6, 20), Ls = side * (-dx * s + dz * c) / sc;   // the ball he goes for: ahead of him, and out to the side he goes
+		const far = Math.abs(p.diveL || 0) >= DIVE_FAR, L = clamp(far ? Math.abs(p.diveL) / sc : Ls, 10, 40), h = clamp((p.diveH || 0) * Z3 / sc + 2, 1.5, 44);
+		// th: how far over from upright he ends; low: how much of a save along the grass it is (his weight goes down and
+		// across instead of up); yaw: turned to go at the ball, head and hands forward of his feet.
+		const th = clamp(Math.atan2(L, Math.max(1, h - 6)), 0.3, 1.5), y0 = clamp(h - DIVE_R3 * Math.cos(th), 0, 14), low = smooth3(clamp((17 - h) / 9, 0, 1)) * smooth3(clamp((th - 1) / 0.3, 0, 1)), yaw = 0.3 * smooth3(clamp((th - 0.6) / 0.5, 0, 1)) + 0.2 * low;
 		const load = smooth3(clamp((T + 14) / 4, 0, 1)) * (1 - smooth3(clamp((T + 7) / 4, 0, 1)));
-		const e0 = clamp((T + 9) / 9, 0, 1), ext = T < 0 ? e0 * e0 * (3 - 2 * e0) : 1;
+		const e0 = clamp((T + 9 + 2 * low) / (9 + low), 0, 1), ext = T < 0 ? e0 * e0 * (3 - 2 * e0) : 1;
 		// lay: does he end up on the grass? Not from a ball met high and close to him: he comes down on his feet.
 		const lay = Math.max(smooth3(clamp((L - 11) / 8, 0, 1)), smooth3(clamp((th - 0.9) / 0.4, 0, 1))), down = smooth3(clamp(T / 6, 0, 1)), u = clamp((T - 13) / 16, 0, 1) * lay + (1 - lay) * clamp((T - 4) / 8, 0, 1), up = smooth3(u), rise = smooth3(clamp((u - 0.2) / 0.6, 0, 1));
-		return { T, side, load, ext, lay, down: down * lay, u, up, rise, th: lerp3(th, lerp3(th, Math.max(th, 1.42), lay), down) * ext * (1 - rise), lift: y0 * ext * (1 - down),
-			slide: side * sx * ext * (1 - up), fwd: clamp(D.f - 6, -4, 14) * ext * (1 - up), at: [ D.f, h, side * clamp(Lg, 4, 40) ], caught: !!ball && ball.owner === p };
+		// Where he goes from: a body's length short of the ball. The simulation slides him all the way across to the
+		// ball's line; drawn so, he ran past the spot and his legs shot out backward from under him. So he is drawn
+		// stepping across only as far as there (reach: how far he still has to go to it, under 0 once past), and
+		// throws himself from it. (A short one, settled late, eases to it.)
+		const reach = clamp(Ls - DIVE_R3 * Math.sin(th) * Math.cos(yaw), -44, 24), ease = far ? 1 : smooth3(clamp((T + 14) / 10, 0, 1)), held = -3 * Math.log(1 + Math.exp(-reach / 3));
+		return { T, side, load, ext, lay, low, yaw: side * yaw * ext * (1 - up), down: down * lay, u, up, rise, th: lerp3(th, lerp3(th, Math.max(th, 1.42), lay), down) * ext * (1 - rise), lift: y0 * ext * (1 - down),
+			go: 1 / (1 + Math.exp(-reach / 3)),   // how much of his running still carries him (his feet step for that much of it)
+			slide: side * lerp3(held * ease, reach, ext) * (1 - up), fwd: clamp(F - DIVE_R3 * Math.sin(th) * Math.sin(yaw) - 6 * Math.cos(th), -20, 14) * ext * (1 - up), at: [ F, h, side * clamp(Ls, -14, 60) ], caught: !!ball && ball.owner === p };
 	}
 	// A shot is coming (their man winding up to hit one, or the ball on its way at his goal): 0..1, eased (drawn state).
 	function gkThreat3 (p) {

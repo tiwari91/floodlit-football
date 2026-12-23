@@ -30,6 +30,7 @@ SUITES.push("youthux");   // the Club tab's youth area: labels that say where a 
 SUITES.push("look3");   // fixed shots: grass toward the sun, light on the players, crowd shade, sign, scoreboard, goal stay (40, 41, 43)
 SUITES.push("cornercam");   // corners in the TV camera: framed like open play near goal, numbers and the three key places up while they set up (43, 45d)
 SUITES.push("tvshake");   // the TV camera glides: no jolts of the whole picture, no one-frame ball jumps, ball and your man in shot (21, 43)
+SUITES.push("lowsave");   // a keeper's low save: long and low along the grass, gloves on the ball, a knee down behind a close one (27, 41, 41a)
 const JOBS = Math.max(1, Number(process.env.FF_JOBS || 4));
 // One Chrome and one static HTTP server for every suite (each suite still gets fresh browser contexts).
 // FF_SHARED=0 gives each suite its own Chrome and Python server again.
