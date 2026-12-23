@@ -58,11 +58,8 @@
 		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 5.8, ey + 7.5, 3.2, 10.5, sgn * -0.08, 0, Math.PI * 2); g.fill(); }
 		g.fillStyle = "rgba(40, 20, 10, 0.06)";   // faint: the modelled hollow and the light do most of it
 		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 34, ey + 22, 9, 14, sgn * 0.3, 0, Math.PI * 2); g.fill(); }
-		// warm cheeks & subtle bridge highlight
-		g.fillStyle = "rgba(155, 62, 46, 0.048)";   // subtle warmth on the cheeks, never a painted spot
-		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 24, ey + 15, 9.5, 6.2, 0, 0, Math.PI * 2); g.fill(); }
-		g.fillStyle = "rgba(255, 240, 225, 0.11)";
-		g.beginPath(); g.ellipse(cx, ey + 8, 2.2, 9.5, 0, 0, Math.PI * 2); g.fill();
+		// (The warmth of the cheeks and the light on the cheekbones are worked out from his own skin in the head's shader: SKIN_GLSL3.
+		// Painted here in one fixed pale colour for every man, they were grey smears on a dark face.)
 		g.filter = "none";
 		for (const sgn of [ -1, 1 ]) {
 			const x = cx + sgn * 16;
@@ -73,8 +70,8 @@
 			g.save(); g.beginPath(); g.ellipse(x, ey, ew, eh, 0, 0, Math.PI * 2); g.clip();
 			g.fillStyle = "#b9ab9c"; g.fillRect(x - ew, ey - eh, ew * 2, eh * 2);   // (the white is never white: in the shade of the lids)
 			g.fillStyle = "rgba(120, 68, 56, 0.22)"; g.beginPath(); g.arc(x - sgn * (ew - 1.1), ey + 0.3, 2.0, 0, Math.PI * 2); g.fill();   // inner corner warmth
-			const irisCol = v % 4 === 1 ? "#3a5c7a" : v % 4 === 2 ? "#4a6340" : v % 4 === 3 ? "#5a3d24" : "#382112";
-			const irisInner = v % 4 === 1 ? "#5a82a4" : v % 4 === 2 ? "#688558" : v % 4 === 3 ? "#7b5636" : "#54341e";
+			const irisCol = v % 4 === 1 ? "#3f5566" : v % 4 === 2 ? "#4a6340" : v % 4 === 3 ? "#5a3d24" : "#382112";
+			const irisInner = v % 4 === 1 ? "#6a8292" : v % 4 === 2 ? "#688558" : v % 4 === 3 ? "#7b5636" : "#54341e";
 			g.fillStyle = irisCol; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.6, 3.0, 0, Math.PI * 2); g.fill();
 			g.fillStyle = irisInner; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.8, 1.8, 0, Math.PI * 2); g.fill();
 			g.strokeStyle = "rgba(12, 7, 5, 0.5)"; g.lineWidth = 0.7; g.beginPath(); g.arc(x + sgn * 0.4, ey + 0.6, 2.9, 0, Math.PI * 2); g.stroke();   // dark limbal ring
@@ -86,8 +83,7 @@
 			// the lid's edge: lashes darkest at the outer corner, thin at the inner one (a full dark rim read as a cartoon's eye)
 			g.strokeStyle = "rgba(24, 13, 8, 0.78)"; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, ey, ew, eh, 0, sgn > 0 ? Math.PI * 1.1 : Math.PI * 1.04, sgn > 0 ? Math.PI * 1.96 : Math.PI * 1.9); g.stroke();
 			g.strokeStyle = "rgba(24, 13, 8, 0.5)"; g.lineWidth = 1.1; g.beginPath(); g.moveTo(x + sgn * ew * 0.6, ey - eh * 0.75); g.quadraticCurveTo(x + sgn * ew, ey - eh * 0.3, x + sgn * (ew + 1.4), ey + 0.2); g.stroke();   // the outer corner's lashes
-			// the lid itself: a fold of skin above the eye, lit on top, with its crease shaded
-			g.fillStyle = "rgba(255, 236, 220, 0.1)"; g.beginPath(); g.ellipse(x, ey - eh - 1.4, ew + 0.4, 1.6, 0, 0, Math.PI * 2); g.fill();
+			// the lid itself: a fold of skin above the eye with its crease shaded (the light on it is the head shader's)
 			g.strokeStyle = "rgba(56, 28, 16, 0.32)"; g.lineWidth = 1.3; g.beginPath(); g.ellipse(x, ey - 1.2, ew + 1.2, eh + 2.6, 0, Math.PI * 1.12, Math.PI * 1.88); g.stroke();   // upper lid crease
 			g.fillStyle = "rgba(60, 30, 20, 0.07)"; g.beginPath(); g.ellipse(x, ey + eh + 2.6, ew * 0.85, 2.0, 0, 0, Math.PI * 2); g.fill();   // the soft bag under the eye
 			g.strokeStyle = "rgba(44, 22, 12, 0.26)"; g.lineWidth = 1.05; g.beginPath(); g.ellipse(x, ey + 0.4, ew, eh + 0.4, 0, Math.PI * 0.18, Math.PI * 0.82); g.stroke();   // lower lid contour
@@ -100,8 +96,8 @@
 			const thick = (brow === 2 ? 3.6 : 2.7) * bw;
 			// a soft bed of colour under it, thinning to the tail, so it reads at a distance on any skin
 			// (one unbroken band: drawn as a few dabs it read close up as a dotted line, like stitching)
-			g.fillStyle = "rgba(24, 14, 9, 0.6)"; g.filter = `blur(${0.6 * FACE_PX3}px)`;
-			for (let k = 0; k <= 24; k++) { const t = k / 24, [ px, py ] = at(t); g.beginPath(); g.ellipse(px, py, 1.5, thick * (0.6 - 0.32 * t * t), 0, 0, Math.PI * 2); g.fill(); }
+			g.fillStyle = "rgba(24, 14, 9, 0.5)"; g.filter = `blur(${0.7 * FACE_PX3}px)`;
+			for (let k = 0; k <= 24; k++) { const t = k / 24, [ px, py ] = at(t); g.beginPath(); g.ellipse(px, py, 1.5, thick * (0.6 - 0.32 * t * t) * Math.min(1, 0.5 + 2.4 * t), 0, 0, Math.PI * 2); g.fill(); }
 			g.filter = "none";
 			// then the hairs: short strokes leaning out along the brow, steeper at the inner end, two rows deep
 			g.strokeStyle = "rgba(18, 10, 6, 0.66)"; g.lineWidth = 0.7 * bw;
@@ -122,16 +118,12 @@
 		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 3.8, ey + 20, 1.8, 1.1, 0, 0, Math.PI * 2); g.fill(); }
 		g.filter = "none";
 		// Depth: the shadow under the nose, the folds from its wings down to the corners of the mouth, the dip under
-		// the lower lip, and a little light on the cheekbones and the forehead.
+		// the lower lip.
 		g.filter = `blur(${1.2 * FACE_PX3}px)`;
 		g.fillStyle = "rgba(50, 22, 14, 0.1)"; g.beginPath(); g.ellipse(cx, ey + 22, 6.5, 1.7, 0, 0, Math.PI * 2); g.fill();
 		g.fillStyle = "rgba(50, 22, 14, 0.15)"; g.beginPath(); g.ellipse(cx, ey + 38.5, 7.5, 2, 0, 0, Math.PI * 2); g.fill();
 		g.strokeStyle = `rgba(60, 28, 18, ${open ? 0.22 : eff ? 0.18 : 0.11})`; g.lineWidth = 1.8;
 		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.moveTo(cx + sgn * 7.5, ey + 18); g.quadraticCurveTo(cx + sgn * 14.5, ey + 23, cx + sgn * 16, ey + 32); g.stroke(); }
-		g.filter = `blur(${3 * FACE_PX3}px)`;
-		g.fillStyle = "rgba(255, 236, 216, 0.09)";
-		for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 27, ey + 9, 8, 4.5, sgn * 0.25, 0, Math.PI * 2); g.fill(); }
-		g.beginPath(); g.ellipse(cx, ey - 30, 20, 8, 0, 0, Math.PI * 2); g.fill();
 		g.filter = "none";
 		// stubble or a beard across the jaw (under the mouth, so the lips sit on top)
 		// Worked out per pixel rather than as a blurred shape: the density rises over 10px below the cheek
@@ -148,8 +140,8 @@
 					let a = 0;
 					if (stubble || full) {
 						const top = 22 - 11 * u * u - 14 * Math.max(0, (u - 0.72) / 0.28) ** 2;   // under the nose, along the cheek, up to the sideburn
-						const ramp = Math.min(1, Math.max(0, (dy - top) / (full ? 9 : 13)));
-						const side = 1 - Math.min(1, Math.max(0, (u - 0.92) / 0.16));
+						const ramp = Math.min(1, Math.max(0, (dy - top) / (full ? 9 : 17)));
+						const side = stubble ? 1 - 0.8 * sm(0.5, 0.94, u) : 1 - Math.min(1, Math.max(0, (u - 0.92) / 0.16));   // (stubble thins out toward the ear: at full strength up to the edge of the paint it was a mask)
 						const lip = full ? 1 : 1 - 0.6 * Math.exp(-(((px - 128) / 11) ** 2) - ((dy - 31) / 4) ** 2);   // stubble thins on the lip itself
 						const strap = fh === "chin" ? 1 - (1 - sm(37 - 14 * u * u, 43 - 14 * u * u, dy)) * (1 - sm(0.84, 0.98, u)) : 1;   // the chin strap: only along the line of the jaw
 						a = A * ramp * ramp * (3 - 2 * ramp) * side * lip * strap;
@@ -159,10 +151,10 @@
 						a = Math.max(a, 0.66 * sm(22 + dr, 24.5 + dr, dy) * (1 - sm(24.5 + dr + 2.6 * th, 27 + dr + 2.6 * th, dy)) * (1 - sm(12, 17, ax)));
 					}
 					if (fh === "goatee") { const r = Math.hypot(ax / 11, (dy - 39) / 8); a = Math.max(a, 0.66 * (1 - sm(0.7, 1.05, r)) * sm(31.5, 33.5, dy)); }   // and a rounded tuft on the chin
-					// Stubble is hairs, not a tint: a scatter of fine dark points (about two in five) over a much fainter shadow,
-					// in a cool grey-brown. As an even brown wash the lower face read close up as a dirty patch.
+					// Stubble is a faint even shadow here; its hairs are drawn by the head's shader, far finer than this picture's
+					// pixels (as dark points in the picture they read close up as a cracked grey crust on the chin).
 					const stub = stubble && !(fh === "mstub" && a > A * 1.01);
-					a *= stub ? (n > 0.9 ? 1.25 : 0.32) : n;
+					a *= stub ? 0.5 : n;
 					const fhTone = stub ? [ 40, 39, 38 ] : [ 30, 29, 28 ];   // a neutral grey: the head's shader turns it to his own hair colour
 					const o = (qy * bc.width + qx) * 4; im.data[o] = fhTone[0]; im.data[o + 1] = fhTone[1]; im.data[o + 2] = fhTone[2]; im.data[o + 3] = Math.round(255 * a);
 				}
@@ -196,18 +188,14 @@
 			g.fillStyle = "rgba(70, 30, 24, 0.18)"; g.beginPath(); g.ellipse(cx, ey + 34, 7, 2, 0, 0, Math.PI * 2); g.fill();
 		} else {
 			// the lips as shapes in a deeper, redder tone than the skin: an upper lip with a bow in the middle,
-			// a fuller lower lip with a soft sheen, and the philtrum's groove running up to the nose
+			// a fuller lower lip (their roundness and shine, and the groove up to the nose, are in the head's shader)
 			const my = ey + (mouth === 1 ? 28.5 : mouth === 2 ? 29.4 : 29);
-			g.fillStyle = "rgba(60, 24, 18, 0.14)"; g.filter = `blur(${0.8 * FACE_PX3}px)`;
-			for (const sgn of [ -1, 1 ]) { g.beginPath(); g.ellipse(cx + sgn * 1.6, ey + 23.5, 0.9, 2.6, 0, 0, Math.PI * 2); g.fill(); }
-			g.filter = "none";
 			// Muted natural lip tone (avoids looking like bright red lipstick on darker skin tones)
-			g.fillStyle = "rgba(92, 46, 40, 0.34)"; g.beginPath();
+			g.fillStyle = "rgba(92, 46, 40, 0.42)"; g.beginPath();
 			g.moveTo(cx - 12.5, my); g.quadraticCurveTo(cx - 6.5, my - 3.6, cx - 1.8, my - 3.0); g.quadraticCurveTo(cx, my - 2.1, cx + 1.8, my - 3.0); g.quadraticCurveTo(cx + 6.5, my - 3.6, cx + 12.5, my); g.closePath(); g.fill();
-			g.fillStyle = "rgba(106, 56, 48, 0.3)"; g.beginPath(); g.moveTo(cx - 11.5, my); g.quadraticCurveTo(cx, my + 7.2, cx + 11.5, my); g.closePath(); g.fill();
-			g.fillStyle = "rgba(255, 228, 218, 0.12)"; g.beginPath(); g.ellipse(cx + 1, my + 2.6, 4.2, 1.0, 0, 0, Math.PI * 2); g.fill();   // subtle sheen on lower lip
+			g.fillStyle = "rgba(106, 56, 48, 0.38)"; g.beginPath(); g.moveTo(cx - 11.5, my); g.quadraticCurveTo(cx, my + 7.2, cx + 11.5, my); g.closePath(); g.fill();
 			// the line between the lips: thin in the middle, a touch darker at the corners
-			g.strokeStyle = "rgba(70, 26, 20, 0.62)"; g.lineWidth = 1.5; g.beginPath();
+			g.strokeStyle = "rgba(60, 22, 17, 0.62)"; g.lineWidth = 1.05; g.beginPath();
 			if (mouth === 1) { g.moveTo(cx - 12.5, ey + 27.6); g.quadraticCurveTo(cx, ey + 33, cx + 12.5, ey + 27.6); }
 			else if (mouth === 2) { g.moveTo(cx - 11.5, ey + 30.2); g.quadraticCurveTo(cx, ey + 27.4, cx + 11.5, ey + 30.2); }
 			else { g.moveTo(cx - 12, ey + 29.2); g.quadraticCurveTo(cx, ey + 28.4, cx + 12, ey + 29.2); }
@@ -496,11 +484,40 @@
 				for (int i = 0; i < NUM_DIR_LIGHTS; i++) { fRef += 0.2 * directionalLights[i].color; }
 				#endif
 				vec3 fFloor = fRef * BRDF_Lambert(diffuseColor.rgb), fNow = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
-				reflectedLight.indirectDiffuse += max(fFloor - fNow, vec3(0.0)) * 0.8 * fFl;
+				// (eased in, not switched on where the floor passes the light he has: that drew a line down the cheek with one flat
+				// grey tone in front of it; and warm, as shade on skin is)
+				fFloor *= vec3(1.06, 0.97, 0.9); vec3 fD = fFloor - fNow, fK = 0.3 * fFloor;
+				reflectedLight.indirectDiffuse += 0.5 * (fD + sqrt(fD * fD + fK * fK)) * 0.74 * fFl;
 			}
 			vec3 outgoingLight =`);
 	}
-	function skinLight3D (fs, k, nk) {
+	// Skin is never one flat colour or one even shine. ffTone: blotches a few centimetres across, a little redder and a little
+	// yellower than the skin itself (so it suits any skin). ffPore: how much this spot shines, pores and dry patches breaking
+	// the highlight up. p: the place on him, in rig units; both only close in, and gone before the match camera.
+	const SKIN_GLSL3 = `
+		float ffHash3 (vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+		float ffNoise3 (vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+			return mix(mix(mix(ffHash3(i), ffHash3(i + vec3(1, 0, 0)), f.x), mix(ffHash3(i + vec3(0, 1, 0)), ffHash3(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(ffHash3(i + vec3(0, 0, 1)), ffHash3(i + vec3(1, 0, 1)), f.x), mix(ffHash3(i + vec3(0, 1, 1)), ffHash3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+		float ffPore = 1.0;
+		vec3 ffTone (vec3 p, float near) {
+			float a = ffNoise3(p * 1.7 + 3.1), b = ffNoise3(p * 4.3 + 11.7), c = ffNoise3(p * 21.0);
+			ffPore = mix(1.0, (0.76 + 0.38 * b) * (0.8 + 0.4 * c), near);
+			float m = (a * 0.6 + b * 0.4 - 0.5) * near, g = (c - 0.5) * near;
+			return vec3(1.0 + 0.1 * m, 1.0 - 0.1 * m, 1.0 - 0.12 * m) * (1.0 + 0.05 * g);
+		}`;
+	// The nose, the ears and the neck: the same skin, by where each lies on its own joint.
+	function skinTone3D (sh, nose) {
+		sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSkP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvSkP = position;");
+		sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vSkP;${SKIN_GLSL3}`).replace("#include <color_fragment>", `#include <color_fragment>
+			{ float sD = 1.0 - smoothstep(45.0, 140.0, length(vViewPosition));
+			if (sD > 0.0) { diffuseColor.rgb *= ffTone(vSkP, sD);
+			${nose ? `// the ball of the nose and the rims of the ears a little redder; the nostrils in shade underneath
+			float nM = 1.0 - smoothstep(0.45, 0.6, abs(vSkP.z)), nB = nM * (1.0 - smoothstep(1.55, 2.1, vSkP.y));
+			diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 0.94, 0.92), (nB + 0.7 * (1.0 - nM)) * sD);
+			float nU = exp(-pow((vSkP.y - 1.475) / 0.055, 2.0)) * exp(-pow((abs(vSkP.z) - 0.165) / 0.075, 2.0));
+			diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.3, 0.27), nU * nM * sD);` : ""} } }`);
+	}
+	function skinLight3D (fs, k, nk, shine = "1.0") {
 		const f = i => (nk ? `mix(${k[i].toFixed(3)}, ${SKIN_LIGHT3[i].toFixed(3)}, sNk)` : k[i].toFixed(3)), skin = k[1] > 0 || !!nk;
 		// (skin: ffSkinNight, 1 under the floodlights, bound by the material: FF_SHADE3.ffNight)
 		if (skin) { fs = fs.replace("#include <common>", "#include <common>\nuniform float ffSkinNight;"); }
@@ -521,7 +538,10 @@
 				for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
 					vec3 L = directionalLights[i].direction; float nl = dot(sN, L);
 					sKey += directionalLights[i].color * smoothstep(-0.3, 0.45, nl);
-					sSheen += pow(max(dot(sN, normalize(L + sV)), 0.0), 22.0) * max(nl, 0.0) * dot(directionalLights[i].color, vec3(0.3, 0.59, 0.11));
+					float sHb = max(dot(sN, normalize(L + sV)), 0.0);
+					// (skin: a broad soft shine under a small brighter one, both weaker than cloth's single lobe at its middle; one round
+					// even spot is what made a shaved head look like a snooker ball)
+					sSheen += mix(pow(sHb, 22.0), 0.3 * pow(sHb, 9.0) + 0.45 * pow(sHb, 34.0), ${skin ? (nk ? "sNk * sNear" : "sNear") : "0.0"}) * max(nl, 0.0) * dot(directionalLights[i].color, vec3(0.3, 0.59, 0.11));
 					${skin ? `// Skin: the light wraps past the edge, warm (as through skin), so a face is round at the match camera too,
 					// and a faint red where the light turns away. By day as it was. At night the floodlights come from several
 					// sides (the lamps behind him too), and the edge of each one's light crosses the cheek and the jaw: there
@@ -542,7 +562,7 @@
 				${skin ? `// skin shines a little (sweat under the lights), and dark skin shows it most: without that highlight on
 				// the brow, the nose and the cheekbones, a dark face under floodlights was a flat near-black shape
 				sSheen *= mix(1.0, 1.3 + 1.3 * (1.0 - smoothstep(0.03, 0.22, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)))), ${k[1] > 0 ? "1.0" : "sNk"});` : ""}
-				reflectedLight.directDiffuse += vec3(1.0, 0.95, 0.88) * sSheen * 0.038 * sK3 * max(sNear, 0.6 * sFar);
+				reflectedLight.directDiffuse += ${skin ? `mix(vec3(1.0, 0.95, 0.88), vec3(1.0, 0.86, 0.74), ${k[1] > 0 ? "1.0" : "sNk"} * sNear)` : "vec3(1.0, 0.95, 0.88)"} * sSheen * ${shine} * 0.038 * sK3 * max(sNear, 0.6 * sFar);
 			}`);
 	}
 	// The smooth limbs' sections (as loft3D), in the hip's or shoulder's frame. LEG_BEND3/ARM_BEND3: the
@@ -712,15 +732,39 @@
 				.replace("#include <begin_vertex>", "#include <begin_vertex>\nvFaceDir = aDir;\ntransformed.z *= mix(1.0, aJaw, pow(clamp((2.25 - transformed.y) / 2.4, 0.0, 1.0), 2.0));")
 				.replace("#include <project_vertex>", "#include <project_vertex>\nvFaceD = -mvPosition.z;");
 			sh.fragmentShader = sh.fragmentShader
-				.replace("#include <common>", "#include <common>\nvarying float vFaceD; varying float vFaceI; varying vec3 vFaceDir; varying vec3 vBrow; varying float vCellV;\nfloat ffSkinGrain (vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }")
+				.replace("#include <common>", "#include <common>\nvarying float vFaceD; varying float vFaceI; varying vec3 vFaceDir; varying vec3 vBrow; varying float vCellV;\nfloat ffFaceH = 0.0;\nfloat ffG (float d, float w) { d /= w; return exp(-d * d); }" + SKIN_GLSL3)
 				.replace("#include <map_fragment>", "")
 				.replace("#include <color_fragment>", `#include <color_fragment>
-				// subtle close-up skin micro-grain (fades out before broadcast distance so no shimmer) + soft hairline AO
-				float fGrainFade = 1.0 - smoothstep(45.0, 140.0, vFaceD);
-				diffuseColor.rgb *= 1.0 + (ffSkinGrain(vFaceDir * 140.0) - 0.5) * 0.032 * fGrainFade;
+				// Close in, the skin's own unevenness, and the small forms the head's mesh is too coarse for (ffFaceH, a height the
+				// light is bent by below): the lids over the eyeballs, the lips, the groove over them, the folds beside the mouth.
+				float fNear = 1.0 - smoothstep(45.0, 140.0, vFaceD);
+				if (fNear > 0.0) {
+					vec3 fD = normalize(vFaceDir); float fz = abs(fD.z), fFr = smoothstep(0.1, 0.45, fD.x);
+					vec3 fTo = ffTone(fD * 2.0, fNear);
+					// warmer in the cheeks, a touch yellower on the forehead, and each hollow in a warm shade of the skin itself
+					float fCh = ffG(fz - 0.52, 0.2) * ffG(fD.y + 0.14, 0.2) * fFr;
+					fTo *= mix(vec3(1.0), vec3(1.035, 0.95, 0.93), fCh * fNear);
+					float fEx = ffG(fz - 0.375, 0.13), fCalm = step(vFaceI, 15.5) * step(-0.5, vFaceI);
+					float fSh = 0.26 * fEx * ffG(fD.y - 0.2, 0.05) + 0.2 * ffG(fz - 0.15, 0.07) * ffG(fD.y - 0.08, 0.14) + 0.24 * ffG(fD.z, 0.2) * ffG(fD.y + 0.405, 0.045) + 0.2 * ffG(fD.z, 0.17) * ffG(fD.y + 0.715, 0.035) + 0.16 * smoothstep(0.8, 0.95, -fD.y);
+					fTo *= pow(vec3(1.0 - fSh * fFr * fNear), vec3(0.75, 1.0, 1.1));
+					fTo *= 1.0 + 0.05 * ffG(fz - 0.6, 0.14) * ffG(fD.y - 0.0, 0.08) * fFr * fNear;   // the light on the cheekbone
+					diffuseColor.rgb *= fTo;
+					float lA = (1.0 - smoothstep(0.1, 0.27, fz)) * fCalm;
+					ffFaceH = 0.05 * fEx * ffG(fD.y - 0.1, 0.07) - 0.028 * ffG(fz - 0.38, 0.13) * ffG(fD.y - 0.195 + 1.4 * (fz - 0.37) * (fz - 0.37), 0.02) - 0.016 * ffG(fz - 0.35, 0.1) * ffG(fD.y - 0.0 - 0.8 * (fz - 0.35) * (fz - 0.35), 0.022)
+						+ lA * (0.027 * ffG(fD.y + 0.53, 0.036) + 0.042 * ffG(fD.y + 0.635, 0.045) - 0.022 * ffG(fD.y + 0.578, 0.014)) - 0.035 * ffG(fD.z, 0.18) * ffG(fD.y + 0.72, 0.04)
+						- 0.011 * ffG(fD.z, 0.034) * smoothstep(-0.52, -0.47, fD.y) * (1.0 - smoothstep(-0.42, -0.38, fD.y))
+						- 0.014 * ffG(fz - 0.17 + (fD.y + 0.36) * 0.62, 0.055) * smoothstep(-0.66, -0.52, fD.y) * (1.0 - smoothstep(-0.42, -0.34, fD.y));
+					ffFaceH = ffFaceH * fFr * fNear + 0.002 * (ffNoise3(fD * 46.0) - 0.5) * fNear * (1.0 - smoothstep(0.2, 0.7, length(fwidth(fD * 46.0))));
+				}
 				float fHairAO = smoothstep(0.42, 0.68, vFaceDir.y) * smoothstep(-0.2, 0.4, vFaceDir.x);
 				diffuseColor.rgb *= 1.0 - 0.08 * fHairAO;
-				vec4 fx = vFaceI < -0.5 ? vec4(0.0) : texture2D(map, vMapUv); float fxL = dot(fx.rgb - diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); float fxP = smoothstep(0.0, 0.08, fxL); diffuseColor.rgb = mix(diffuseColor.rgb, fx.rgb, min(0.94, fx.a * (1.0 + ${FACE_BOLD3.toFixed(2)} * (1.0 - fxP) * smoothstep(${FACE_FADE3[0].toFixed(1)}, ${FACE_FADE3[1].toFixed(1)}, vFaceD))) * (1.0 - smoothstep(mix(${FACE_FADE3[2].toFixed(1)}, ${FACE_PALE3[0].toFixed(1)}, fxP), mix(${FACE_FADE3[3].toFixed(1)}, ${FACE_PALE3[1].toFixed(1)}, fxP), vFaceD)));
+				vec4 fx = vFaceI < -0.5 ? vec4(0.0) : texture2D(map, vMapUv);
+				{ // the paint is one set of colours for every man: on dark skin his lips are a deeper shade of it, not a red lighter than it, and his eyes brown
+					float xL = dot(fx.rgb, vec3(0.3, 0.59, 0.11)), xS = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), xLow = 1.0 - vCellV;
+					if (xLow > 0.62 && xL < 0.12) { fx.rgb = min(fx.rgb, diffuseColor.rgb * vec3(0.9, 0.6, 0.6)); }
+					if (xLow > 0.43 && xLow < 0.52) { fx.rgb = mix(fx.rgb, xL * vec3(1.55, 0.88, 0.5), smoothstep(0.0, 0.02, max(fx.g, fx.b) - fx.r) * (1.0 - smoothstep(0.12, 0.34, xS))); }
+				}
+				float fxL = dot(fx.rgb - diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); float fxP = smoothstep(0.0, 0.08, fxL); diffuseColor.rgb = mix(diffuseColor.rgb, fx.rgb, min(0.94, fx.a * (1.0 + ${FACE_BOLD3.toFixed(2)} * (1.0 - fxP) * smoothstep(${FACE_FADE3[0].toFixed(1)}, ${FACE_FADE3[1].toFixed(1)}, vFaceD))) * (1.0 - smoothstep(mix(${FACE_FADE3[2].toFixed(1)}, ${FACE_PALE3[0].toFixed(1)}, fxP), mix(${FACE_FADE3[3].toFixed(1)}, ${FACE_PALE3[1].toFixed(1)}, fxP), vFaceD)));
 				// The brows in his own hair colour (a shade darker): the atlas paints them in one dark ink for every face. Only
 				// dark marks in the band of the cell where the brows are (above the lids), so the eyes keep their lines.
 				{ float bT = 1.0 - vCellV, bBand = smoothstep(0.17, 0.22, bT) * (1.0 - smoothstep(0.405, 0.43, bT)), bInk = 1.0 - smoothstep(0.1, 0.3, dot(fx.rgb, vec3(0.3, 0.59, 0.11)));
@@ -728,10 +772,18 @@
 				// The beard and the stubble too, painted in a neutral grey below the nose (the lips and the mouth are red, so
 				// they keep theirs; measured against its own brightness, as the dark reds are nearly grey in linear light): a fair man's beard is fair, a dark man's dark, a little darker than the hair on his head.
 				float bMx = max(fx.r, max(fx.g, fx.b)), bGrey = 1.0 - smoothstep(0.2, 0.4, (bMx - min(fx.r, min(fx.g, fx.b))) / (bMx + 0.003)), bLow = smoothstep(0.5, 0.56, bT);
-				diffuseColor.rgb = mix(diffuseColor.rgb, vBrow * mix(0.55, 0.8, dot(vBrow, vec3(0.3, 0.59, 0.11))), bLow * bGrey * bInk * min(1.0, fx.a * 1.15) * 0.6); }   // (the ink's own light and dark kept, so the hairs still show)`);   // anything lighter than the skin (the whites of the eyes, teeth) goes first, before it reads as a pale dot; the dark marks grow bolder with distance
-			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3)); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffFace = FF_SHADE3.ffFace;
+				diffuseColor.rgb = mix(diffuseColor.rgb, vBrow * mix(0.55, 0.8, dot(vBrow, vec3(0.3, 0.59, 0.11))), bLow * bGrey * bInk * min(1.0, fx.a * 1.15) * 0.6);
+				// stubble: hair by hair, where the paint is only a faint grey (a beard's is far stronger)
+				float bSt = bLow * bGrey * smoothstep(0.02, 0.09, fx.a) * (1.0 - smoothstep(0.16, 0.24, fx.a)) * fNear;
+				if (bSt > 0.0) { vec3 bP = vFaceDir * vec3(150.0, 95.0, 150.0); float bF = 1.0 - smoothstep(0.5, 1.3, length(fwidth(bP)) * 0.6); diffuseColor.rgb = mix(diffuseColor.rgb, vBrow * 0.5, bSt * bF * 0.5 * smoothstep(0.7, 0.95, ffHash3(floor(bP)))); } }   // (the ink's own light and dark kept, so the hairs still show)`);   // anything lighter than the skin (the whites of the eyes, teeth) goes first, before it reads as a pale dot; the dark marks grow bolder with distance
+			sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+				if (vFaceD < 140.0) {
+					vec3 p0 = dFdx(-vViewPosition), p1 = dFdy(-vViewPosition), c1 = cross(p1, normal), c0 = cross(normal, p0); float dn = dot(p0, c1);
+					normal = normalize(abs(dn) * normal - sign(dn) * (dFdx(ffFaceH) * c1 + dFdy(ffFaceH) * c0));
+				}`);
+			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore")); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffFace = FF_SHADE3.ffFace;
 		};
-		headMat.customProgramCacheKey = () => "ff-face4";
+		headMat.customProgramCacheKey = () => "ff-face5";
 		// The hair: the skull's surface lifted along its normal by the style's thickness (aHairA: over the top,
 		// at the sides, over the brow, curl; aHairB: how far the hairline is raised), tapering to nothing at the
 		// hairline and dipping under the skin beyond it. A little strand-to-strand variation in the shade.
@@ -772,7 +824,7 @@
 					vHd = d; vSkin = aSkin; vShave = step(aHairA.x, -0.5); vFadeSide = smoothstep(0.16, 0.05, aHairA.y) * step(-0.5, aHairA.x);`);
 			sh.vertexShader = sh.vertexShader.replace("varying vec3 vHd;", "varying vec3 vHd; varying float vCov; varying float vTuft; varying float vShave; varying float vFadeSide;");
 			sh.fragmentShader = sh.fragmentShader
-				.replace("#include <common>", "#include <common>\nvarying vec3 vHd; varying float vCov; varying float vTuft; varying float vShave; varying float vFadeSide; varying vec3 vSkin; float ffHash (vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }")
+				.replace("#include <common>", "#include <common>\nvarying vec3 vHd; varying float vCov; varying float vTuft; varying float vShave; varying float vFadeSide; varying vec3 vSkin; float ffHash (vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }" + SKIN_GLSL3)
 				.replace("#include <color_fragment>", `#include <color_fragment>
 					if (vCov < 0.0) { discard; }
 					diffuseColor.rgb *= 0.84 + 0.16 * ffHash(vHd * vec3(70.0, 90.0, 70.0));
@@ -797,18 +849,19 @@
 					float hMix = smoothstep(0.0, 1.0, hDen * 1.25 + (hGr - 0.55) * 0.9 * (1.0 - hDen)) * (1.0 - 0.55 * hSideFade);
 					diffuseColor.rgb = mix(vSkin, hCol, hMix);
 					// a shaved head: skin, with the grey shadow of the hair under it, fading out over a wide band at the line
-					if (vShave > 0.5) { diffuseColor.rgb = mix(vSkin, mix(vSkin, vec3(dot(vSkin, vec3(0.3, 0.59, 0.11))), 0.65) * 0.36, 0.6 * smoothstep(0.02, 0.4, vCov) * (0.8 + 0.2 * hGr)); } }`);
-			sh.fragmentShader = skinLight3D(sh.fragmentShader, HAIR_LIGHT3, "vShave"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;   // a shaved scalp takes the light as skin does
+					if (vShave > 0.5) { diffuseColor.rgb = mix(vSkin, mix(vSkin, vec3(dot(vSkin, vec3(0.3, 0.59, 0.11))), 0.65) * 0.36, 0.6 * smoothstep(0.02, 0.4, vCov) * (0.8 + 0.2 * hGr)); float hD = 1.0 - smoothstep(45.0, 140.0, length(vViewPosition)); if (hD > 0.0) { diffuseColor.rgb *= ffTone(normalize(vHd) * 2.0, hD); } } }`);
+			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, HAIR_LIGHT3, "vShave", "mix(1.0, ffPore, vShave)")); sh.uniforms.ffFace = FF_SHADE3.ffFace;   // (the floor of light too: without it fair hair went black at the nape)
+		 sh.uniforms.ffSkinNight = FF_SHADE3.ffNight;   // a shaved scalp takes the light as skin does
 		};
-		hairMat.customProgramCacheKey = () => "ff-hair11";
+		hairMat.customProgramCacheKey = () => "ff-hair12";
 		// The neck, ears and nose take the head's light, so there is no seam where they meet it.
 		const skinMat = new T.MeshLambertMaterial({ color: 0xffffff });
-		skinMat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; };
-		skinMat.customProgramCacheKey = () => "ff-skin2";
+		skinMat.onBeforeCompile = sh => { skinTone3D(sh, false); sh.fragmentShader = skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; };
+		skinMat.customProgramCacheKey = () => "ff-skin3";
 		// The nose and the ears: the same skin, with the face's floor of light close in (faceFill3D), so they match the face.
 		const faceSkinMat = new T.MeshLambertMaterial({ color: 0xffffff });
-		faceSkinMat.onBeforeCompile = sh => { sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3)); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffFace = FF_SHADE3.ffFace; };
-		faceSkinMat.customProgramCacheKey = () => "ff-skin2f";
+		faceSkinMat.onBeforeCompile = sh => { skinTone3D(sh, true); sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore")); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffFace = FF_SHADE3.ffFace; };
+		faceSkinMat.customProgramCacheKey = () => "ff-skin3f";
 		// The limbs bend: a vertex near the joint follows the upper bone (the instance's matrix) and the lower
 		// one (aLo, the elbow's or knee's matrix in the upper bone's frame) in proportion, so the skin
 		// stretches round the joint instead of two pieces passing through each other. The leg is skin above

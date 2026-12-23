@@ -194,6 +194,7 @@
 				uniform float ffNight; uniform float ffOn; uniform sampler2D ffFold; uniform sampler2D ffNums; uniform sampler2D ffNames; uniform sampler2D ffChest;
 				varying vec3 vSkinC; varying float vAO; varying vec3 vBp; varying vec3 vBn; varying float vWy; varying vec2 vFuv; varying vec2 vCut;
 				flat varying float vReg; flat varying mat4 vK1; flat varying mat4 vK2;
+				${SKIN_GLSL3}
 				float ffCav = 1.0, ffPull = 0.0; vec3 ffFt = vec3(0.5, 0.5, 1.0);
 				vec3 ffUn8 (float p) { float b = floor(p / 65536.0), g = floor((p - b * 65536.0) / 256.0); vec3 c = vec3(p - b * 65536.0 - g * 256.0, g, b) / 255.0; return c * c; }
 				float ffLine (float d, float w) { return smoothstep(-0.7, 0.7, d / w); }   // 1 past the line, one pixel soft
@@ -293,6 +294,7 @@
 				if (vCut.x < 0.0) { diffuseColor.rgb *= 0.34; }   // inside the cloth
 				ffCav *= mix(1.0, 0.3, smoothstep(0.0, 0.5, -vCut.x));
 				float fCloth = clamp(fShirt + fShorts + fSock, 0.0, 1.0);
+				if (fSkin > 0.0) { float sD = 1.0 - smoothstep(45.0, 140.0, length(vViewPosition)); if (sD > 0.0) { diffuseColor.rgb *= mix(vec3(1.0), ffTone(vBp, sD), fSkin); } }   // his arms and legs close in: the same uneven skin as his face
 				{
 					// the knit: a fine lattice on the shirt and socks, a finer twill on the shorts, only where it is
 					// bigger than a pixel (fwidth), so it never shimmers at the match cameras
@@ -315,7 +317,7 @@
 						ffPull = 0.08 * sin(vBp.y * 4.6 + 1.3 * sin(atan(vBp.x, az - 1.95) * 2.0)) * (exp(-pow((vBp.y - 7.2) / 1.4, 2.0)) + exp(-pow((vBp.y - 1.6) / 1.0, 2.0)));
 					}
 					ffPull *= 1.0 - smoothstep(0.1, 0.45, length(fwidth(vBp)));
-					ffCav *= mix(1.0, ffFt.b, 0.75) * clamp(1.0 + 1.6 * min(ffPull, 0.0), 0.5, 1.0);
+					ffCav *= mix(1.0, ffFt.b, 0.7) * clamp(1.0 + 1.6 * min(ffPull, 0.0), 0.5, 1.0);
 				}`)
 			.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 				{
@@ -323,7 +325,7 @@
 					vec2 t0 = dFdx(vFuv), t1 = dFdy(vFuv); float h0 = dFdx(ffPull), h1 = dFdy(ffPull);
 					vec3 c1 = cross(p1, sN), c0 = cross(sN, p0), tT = c1 * t0.x + c0 * t1.x, tB = c1 * t0.y + c0 * t1.y; float dt = max(dot(tT, tT), dot(tB, tB));
 					// (stronger further out, where the picture of the folds has been averaged down, so the cloth still reads at the match cameras)
-					vec2 sl = (ffFt.xy * 2.0 - 1.0) * mix(1.25, 2.0, smoothstep(0.03, 0.16, length(fwidth(vBp)))) * (kDet ? 1.0 : 0.0);
+					vec2 sl = (ffFt.xy * 2.0 - 1.0) * mix(0.95, 1.9, smoothstep(0.03, 0.16, length(fwidth(vBp)))) * (kDet ? 1.0 : 0.0);
 					if (fCloth > 0.5 && dt > 1e-12) { normal = normalize(sN + (tT * sl.x + tB * sl.y) * inversesqrt(dt)); }
 					if (abs(h0) + abs(h1) > 0.0) { float dn = dot(p0, c1); normal = normalize(abs(dn) * normal - sign(dn) * (h0 * c1 + h1 * c0)); }
 				}`)
@@ -336,13 +338,18 @@
 					// the grass closes off the sky low down: the boots and ankles, and anything facing down there
 					float bGround = 1.0 - 0.5 * (1.0 - smoothstep(0.2, 4.5, vWy)) * (0.75 - 0.25 * bUp);
 					float bAO = mix(1.0, pow(vAO, 1.5) * bGround, ffOn) * ffCav;
-					reflectedLight.indirectDiffuse *= bAO * mix(1.0, mix(0.48, 1.1, smoothstep(-0.85, 0.9, bUp)), ffOn);
+					float bPale = fCloth * smoothstep(0.4, 0.9, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
+					// Light bounces about in a hollow, and the paler the cloth or the skin the more of it comes back out: a fold in a
+					// white shirt is hardly darker than the shirt, one in a black shirt is black. Without this the shade under the
+					// arm, the hollow of the fold and the seam multiplied to a dirty grey patch on white. (Jimenez and others, 2016.)
+					vec3 bAl = min(diffuseColor.rgb, vec3(0.9)), bM = max(vec3(bAO), ((bAO * (2.0404 * bAl - 0.3324) + (0.6417 - 4.7951 * bAl)) * bAO + (2.7552 * bAl + 0.6903)) * bAO); bM = mix(vec3(bAO), bM, ffOn);
+					reflectedLight.indirectDiffuse *= bM * mix(1.0, mix(0.48, 1.1, smoothstep(-0.85, 0.9, bUp)), ffOn);
 					reflectedLight.indirectSpecular *= bAO * mix(1.0, 0.3, fCloth);   // cloth gives back no mirror of the sky
-					reflectedLight.directDiffuse *= mix(1.0, bAO, 0.6);
+					reflectedLight.directDiffuse *= mix(vec3(1.0), bM, 0.6);
 					// Light thrown back off the bright grass and the stands onto the side no lamp faces: without it the front of a
 					// white shirt turned away from the lamps was a dark blue-green patch with an edge to it.
 					float dLit = dot(reflectedLight.directDiffuse, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.02);
-					reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.06, 1.0, 0.9) * exp(-3.0 * dLit) * mix(0.12, 0.31, ffNight) * mix(0.3, 1.0, bAO) * mix(0.35, 1.0, fCloth) * mix(0.55, 1.0, 0.5 + 0.5 * bUp);
+					reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.06, 1.0, 0.9) * exp(-3.0 * dLit) * mix(0.12, 0.31, ffNight) * (1.0 + bPale * mix(0.8, 0.3, ffNight)) * mix(vec3(0.3), vec3(1.0), bM) * mix(0.35, 1.0, fCloth) * mix(0.55, 1.0, 0.5 + 0.5 * bUp);
 					reflectedLight.directDiffuse *= 1.0 - mix(0.33, 0.24, ffNight) * clamp(fShirt + fSock, 0.0, 1.0) * smoothstep(0.45, 0.9, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));   // white cloth held short of pure white, or its folds are lost
 					reflectedLight.directSpecular *= bAO * mix(1.0, 0.45, fCloth);
 					#if NUM_DIR_LIGHTS > 0
@@ -350,6 +357,10 @@
 					for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
 						vec3 L = directionalLights[i].direction, lc = directionalLights[i].color * RECIPROCAL_PI;
 						float nl = dot(bN, L);
+						// thin cloth lets some of the light through and round, so where it turns away from a lamp the light eases off: cut
+						// off at the edge, a shallow fold the lamp only grazed was full white on one side and grey on the other
+						float cw = abs(nl) < 0.4 ? (nl + 0.4) * (nl + 0.4) / 1.6 - max(nl, 0.0) : 0.0;
+						reflectedLight.directDiffuse += lc * diffuseColor.rgb * cw * fCloth * mix(vec3(0.4), vec3(1.0), bM) * ffOn;
 						// cloth sheen: the fibres catch the light at the edges, where the cloth turns away
 						reflectedLight.directDiffuse += lc * mix(diffuseColor.rgb, vec3(1.0), 0.35) * bEdge * smoothstep(-0.2, 0.6, nl) * (0.32 * fShirt + 0.2 * fSock + 0.16 * fShorts) * bAO;
 						// skin: light wraps past the edge, warm, as it does through skin
@@ -478,8 +489,8 @@
 			const v2 = typeof rv2 === "function" && rv2();
 			const mat = v2 ? new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, envMapIntensity: 0.9 }) : new T.MeshLambertMaterial({ vertexColors: true });
 			bodyTex3D();
-			mat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3, "fSkin"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; bodyShader3D(sh); softShade3D(sh); };
-			mat.customProgramCacheKey = () => (v2 ? "ff-body3" : "ff-body3l");
+			mat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3, "fSkin", "ffPore"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; bodyShader3D(sh); softShade3D(sh); };
+			mat.customProgramCacheKey = () => (v2 ? "ff-body4" : "ff-body4l");
 			const ix = A(idx, 1);
 			for (const r of rigs) {
 				bindPose3D(r);

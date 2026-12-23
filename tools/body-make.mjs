@@ -69,17 +69,19 @@ const AW = 1024, AH = 1024, H = new Float32Array(AW * AH);
 const CELL = { body: [ 0, 0, 1024, 512, 18.2, 13.2 ], sleeve: [ 0, 512, 448, 256, 9.2, 4.6 ], shorts: [ 512, 512, 512, 512, 11.4, 8.2 ] };   // x, y, w, h in texels; and in rig units
 const FLAT = [ 100 / AW, 900 / AH ];
 // A fold: a ridge along a curve (three points, in the cell's own units), a trough on one side of it, dying away at both ends.
-function fold (cell, a, b, c, w, amp, trough = 0.6) {
+// fan: how many times wider it is at the far end than where it starts; lead: under 1, it stands highest near its start. A fold
+// that is pulled from one point (an armpit, a hip) is tight there and opens out and flattens as it leaves it.
+function fold (cell, a, b, c, w0, amp, trough = 0.6, fan = 1, lead = 1) {
 	const [ cx, cy, cw, ch, uw, uh ] = CELL[cell], sx = cw / uw, sy = ch / uh, N = 28, pts = [];
-	for (let i = 0; i <= N; i++) { const t = i / N, q = 1 - t; pts.push([ q * q * a[0] + 2 * q * t * b[0] + t * t * c[0], q * q * a[1] + 2 * q * t * b[1] + t * t * c[1], Math.sin(PI * t) ]); }
-	const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), R = w * 4.2;
+	for (let i = 0; i <= N; i++) { const t = i / N, q = 1 - t; pts.push([ q * q * a[0] + 2 * q * t * b[0] + t * t * c[0], q * q * a[1] + 2 * q * t * b[1] + t * t * c[1], Math.sin(PI * Math.pow(t, lead)), w0 * lerp(1, fan, t) ]); }
+	const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), R = w0 * Math.max(1, fan) * 4.2;
 	const x0 = Math.floor((Math.min(...xs) - R) * sx), x1 = Math.ceil((Math.max(...xs) + R) * sx), y0 = Math.max(0, Math.floor((Math.min(...ys) - R) * sy)), y1 = Math.min(ch - 1, Math.ceil((Math.max(...ys) + R) * sy));
 	for (let py = y0; py <= y1; py++) {
 		for (let px = x0; px <= x1; px++) {
-			const X = px / sx, Y = py / sy; let bd = 1e9, e = 0, sd = 1;
+			const X = px / sx, Y = py / sy; let bd = 1e9, e = 0, sd = 1, w = w0;
 			for (let i = 0; i < N; i++) {
 				const p = pts[i], q = pts[i + 1], dx = q[0] - p[0], dy = q[1] - p[1], L = dx * dx + dy * dy || 1e-9, t = clamp(((X - p[0]) * dx + (Y - p[1]) * dy) / L, 0, 1), ex = X - p[0] - dx * t, ey = Y - p[1] - dy * t, d = ex * ex + ey * ey;
-				if (d < bd) { bd = d; e = lerp(p[2], q[2], t); sd = (dx * ey - dy * ex) / Math.sqrt(L * (d || 1e-9)); }   // (past an end: how squarely to the side it lies)
+				if (d < bd) { bd = d; e = lerp(p[2], q[2], t); w = lerp(p[3], q[3], t); sd = (dx * ey - dy * ex) / Math.sqrt(L * (d || 1e-9)); }   // (past an end: how squarely to the side it lies)
 			}
 			const d = Math.sqrt(bd) * (Math.abs(sd) > 0.98 ? Math.sign(sd) : sd), v = amp * e * Math.min(1, Math.abs(sd) * 1.02) * (Math.exp(-((d / w) ** 2)) - trough * Math.exp(-(((d - 1.75 * w) / (1.25 * w)) ** 2)));
 			const wx = ((px % cw) + cw) % cw; H[(cy + py) * AW + cx + wx] += v;
@@ -91,12 +93,30 @@ function fold (cell, a, b, c, w, amp, trough = 0.6) {
 	const F = 4.55, B = 13.65, y = v => v - 13.2;
 	for (const [ mid, amp ] of [ [ F, 1 ], [ B, 0.72 ] ]) {
 		for (const s of [ -1, 1 ]) {
-			// drawn down and in from each armpit across the chest and the ribs
-			for (let i = 0; i < 4; i++) { const u0 = mid + s * (3.7 + 0.35 * i), v0 = 22.8 - 0.95 * i + rr(-0.3, 0.3), len = rr(1.5, 3.6); fold("body", [ u0, y(v0) ], [ u0 - s * len * 0.55, y(v0 - 0.35 - 0.2 * i) ], [ u0 - s * len, y(v0 - 1.5 - 0.5 * i) ], rr(0.17, 0.34), amp * rr(0.05, 0.17)); }
-			// gathered at the waist: long shallow rolls round the side
-			for (let i = 0; i < 4; i++) { const v0 = 18.8 - 1.0 * i + rr(-0.35, 0.35), u0 = mid + s * rr(4.3, 5.4), len = rr(1.6, 4.4); fold("body", [ u0, y(v0) ], [ u0 - s * len * 0.5, y(v0 - rr(0.5, 0.95)) ], [ u0 - s * len, y(v0 - rr(-0.5, 0.6)) ], rr(0.18, 0.36), amp * rr(0.04, 0.11)); }
-			// the cloth hanging to the hem in long soft flutes
-			for (let i = 0; i < 3; i++) { const u0 = mid + s * (0.75 + 1.4 * i + rr(-0.3, 0.3)), t = rr(16.6, 18.6); fold("body", [ u0 + s * rr(-0.5, 0.2), y(t) ], [ u0 + rr(-0.15, 0.15), y(15.6) ], [ u0 + s * rr(0, 0.35), y(13.0) ], rr(0.28, 0.42), amp * rr(0.12, 0.19), 0.75); }
+			// Pulled from each armpit: they start close together there and open like a fan, one long one across the chest, the
+			// rest short and shallow. (They were four fat ones side by side, each as deep as the next: with the shade in
+			// their hollows on top they read on a white shirt as grey smears under the arm.)
+			for (const [ v0, du, dv, bow, w, h ] of [ [ 22.5, 2.0, -0.35, 0.25, 0.15, 0.05 ], [ 22.0, 3.3, -1.9, 0.35, 0.17, 0.095 ], [ 21.4, 1.5, -1.9, 0.1, 0.15, 0.06 ], [ 20.7, 2.2, -3.5, -0.3, 0.19, 0.07 ] ]) {
+				const u0 = mid + s * (4.1 + rr(-0.12, 0.25)), v1 = v0 + rr(-0.15, 0.15), k = rr(0.8, 1.2), hk = amp * rr(0.75, 1.2);
+				fold("body", [ u0, y(v1) ], [ u0 - s * du * k * 0.5, y(v1 + dv * k * 0.5 + bow) ], [ u0 - s * du * k, y(v1 + dv * k) ], w, h * hk, 0.55, 2.3, 0.62);
+			}
+			// The waist: the cloth drops on one hip more than the other, in a few slanting folds of uneven length that run out
+			// before the middle of him (even rolls all the way round read as a tyre).
+			const slack = (s > 0) === (mid === F) ? 1 : 0.55;
+			for (const [ v0, du, dv, w, h ] of [ [ 18.9, 2.6, -1.5, 0.18, 0.07 ], [ 17.6, 3.6, -0.9, 0.22, 0.1 ], [ 16.7, 1.7, 0.5, 0.17, 0.06 ] ]) {
+				const u0 = mid + s * rr(4.3, 5.0), v1 = v0 + rr(-0.4, 0.4), k = rr(0.75, 1.2);
+				fold("body", [ u0, y(v1) ], [ u0 - s * du * k * 0.5, y(v1 + dv * 0.5 - rr(0.25, 0.6)) ], [ u0 - s * du * k, y(v1 + dv) ], w, 1.35 * h * amp * slack * rr(0.85, 1.15), 0.6, 1.9, 0.75);
+			}
+			// and a few fine creases between them, short and thin, under the arm and on the slack side of the waist
+			for (let i = 0; i < 5; i++) {
+				const low = i > 2, u0 = mid + s * rr(2.4, 4.6), v0 = low ? rr(16.4, 18.6) : rr(19.6, 22.2), len = rr(0.8, 1.7);
+				fold("body", [ u0, y(v0) ], [ u0 - s * len * 0.5, y(v0 - 0.4 * len + rr(-0.12, 0.12)) ], [ u0 - s * len, y(v0 - (low ? 0.35 : 1.0) * len) ], 0.085, 0.024 * amp * rr(0.7, 1.3), 0.6, 1.5, 0.8);
+			}
+			// the cloth hanging to the hem in long soft flutes, no two the same width or height, fading in from above
+			for (const [ at, top, w, h ] of [ [ 0.95, 17.4, 0.3, 0.07 ], [ 2.3, 18.9, 0.42, 0.15 ], [ 3.75, 17.9, 0.34, 0.1 ] ]) {
+				const u0 = mid + s * (at + rr(-0.4, 0.4)), t = top + rr(-0.7, 0.7);
+				fold("body", [ u0 + s * rr(0.1, 0.7), y(t) ], [ u0 + rr(-0.2, 0.2), y(15.4) ], [ u0 + s * rr(-0.1, 0.4), y(11.6) ], w * 0.7, h * amp * rr(0.8, 1.2), 0.7, 1.7);
+			}
 			// off the point of the shoulder
 			for (let i = 0; i < 2; i++) { fold("body", [ mid + s * (3.6 - 0.5 * i), y(24.4) ], [ mid + s * (2.7 - 0.5 * i), y(23.6) ], [ mid + s * (2.0 - 0.6 * i), y(22.3 - 0.4 * i) ], 0.22, 0.07 * amp); }
 		}
@@ -106,7 +126,7 @@ function fold (cell, a, b, c, w, amp, trough = 0.6) {
 }
 // A sleeve (u round the arm: 4.6 over the top, 2.3 behind, 6.9 in front, the join underneath; v out along it from the shoulder)
 for (let i = 0; i < 7; i++) { const u0 = 1.0 + i * 1.25 + rr(-0.2, 0.2), s = u0 < 4.6 ? 1 : -1; fold("sleeve", [ u0, 0.4 + rr(0, 0.5) ], [ u0 + s * 0.45, 1.6 ], [ u0 + s * rr(0.3, 1.0), 4.4 ], rr(0.18, 0.28), rr(0.08, 0.14), 0.7); }
-for (const u of [ 0.4, 1.7, 7.4, 8.8 ]) { fold("sleeve", [ u - 0.9, 1.0 ], [ u, 1.7 ], [ u + 0.9, 1.35 ], 0.2, 0.12); }
+for (const u of [ 0.4, 1.7, 7.4, 8.8 ]) { fold("sleeve", [ u - 0.9, 1.0 ], [ u, 1.7 ], [ u + 0.9, 1.35 ], 0.2, 0.07); }
 // A leg of the shorts (u round the thigh: 5.7 its outside, 2.85 behind, 8.55 in front, the join inside; v up from 9)
 for (let i = 0; i < 5; i++) { fold("shorts", [ 10.9 - 0.12 * i, 3.9 + 0.22 * i ], [ 9.6 - 0.35 * i, 3.4 - 0.35 * i ], [ 8.9 - 0.75 * i, 0.4 + 0.3 * i ], rr(0.2, 0.32), rr(0.1, 0.17)); }   // out from the crotch, down the front of the thigh
 for (let i = 0; i < 4; i++) { fold("shorts", [ 0.6 + 0.12 * i, 3.9 + 0.25 * i ], [ 1.8 + 0.35 * i, 3.2 - 0.2 * i ], [ 2.6 + 0.8 * i, 0.5 + 0.3 * i ], rr(0.22, 0.34), rr(0.1, 0.16)); }
