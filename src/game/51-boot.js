@@ -109,6 +109,7 @@
 			countryTest (nat) { countryOverride = nat || null; },   // the next ground is dressed as this country's
 			olaTest () { crowdMood.olaT = 15; crowdMood.olaLast = performance.now(); },
 			raiseFlagTest (kind) { raiseFlag(ball.x, kind === "offside" ? "off" : "out"); flagCall.t = 600; },
+			kickoffTest (t = 0) { state = "play"; frame = 1000; kickoff(t); freeze = 0; },
 			step (n = 1) { for (let i = 0; i < n; i++) { snapshotPrev(); update(); } },
 			// Open play with nothing pending: any free kick, restart walk, review or pass in flight left over from
 			// an earlier check (a slide that fouled after it was measured) is dropped, and nobody is mid-tackle or squaring up.

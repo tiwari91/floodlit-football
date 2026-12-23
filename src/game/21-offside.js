@@ -202,7 +202,9 @@
 		const snap = {};
 		for (const k of Object.keys(ball)) { if (!WIND_SKIP.has(k)) { snap[k] = ball[k]; } }
 		p.windSnap = snap; p.windSound = w.sound; p.windUp = n; p.windN = n; p.kickA = 0;
-		p.windGhost = Object.assign(Object.create(p), { x: p.x, y: p.y, vx: p.vx, vy: p.vy });   // where he would be, easing up, with the ball ahead of him
+		// Where he would be, easing up, with the ball ahead of him: facing the way he was, then coming round to the kick
+		// over the wind-up (turned at once, the ball at his feet swung round him in one frame, a pop seen on every pass).
+		p.windGhost = Object.assign(Object.create(p), { x: p.x, y: p.y, vx: p.vx, vy: p.vy, dir: Number.isFinite(p.kickDir0) ? p.kickDir0 : p.dir });
 		// Who the ball is for: the team-mate nearest its line, ahead of it. On the strike it is aimed where
 		// he has got to in the meantime, not where he was when the pass was picked (left as it was, it went
 		// in behind him, and twice as many passes were cut out at his end).
@@ -226,7 +228,7 @@
 	function windUpStep (p) {
 		if (ball.owner !== p || state !== "play") { p.windUp = 0; p.windSnap = null; p.windGhost = null; return true; }
 		if (--p.windUp > 0) {
-			if (p.windGhost) { movePlayer(p.windGhost, 0, 0, cond.grip, ACC_AI, 0.85); }
+			if (p.windGhost) { movePlayer(p.windGhost, 0, 0, cond.grip, ACC_AI, 0.85); p.windGhost.dir = turnToward(p.windGhost.dir, p.dir, Math.PI / Math.max(2, p.windN || 2)); }
 			// He steps in to the ball (it runs on from his ghost, see syncOwnedBall): to a spot a stride
 			// behind it on the line of the kick by the strike, so the standing foot can land beside it.
 			const sx = ball.x - Math.cos(p.dir) * 7, sy = ball.y - Math.sin(p.dir) * 7, dx = sx - p.x, dy = sy - p.y, d = Math.hypot(dx, dy);
@@ -290,6 +292,7 @@
 		ball.lastBy = p;
 		ball.kickedAt = frame;
 		p.kickCd = 20;
+		p.kickDir0 = p.dir;   // (the way he was facing: the ball runs on that way while he winds up)
 		p.dir = Math.atan2(dy, dx);
 		if (!(p.jump > 0)) { p.kickA = KICK_T; p.kickPow = clamp((speed - 5) / 9, 0.25, 1); }
 		const sound = [ snd, { pow: clamp((speed - 4) / 12, 0, 1), x: ball.x, y: ball.y } ];

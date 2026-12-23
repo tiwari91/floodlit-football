@@ -845,7 +845,6 @@
 			return out;
 		}
 		const fx0 = o ? o.x : ball.x, fy0 = o ? o.y : ball.y, vx = o ? o.vx : ball.vx, vy = o ? o.vy : ball.vy;
-		if (camMode === "tv") { return tvShot3D(out, fx0 + vx * 14, fy0 + vy * 14, WX); }
 		let tx = fx0 + vx * 14, ty0 = fy0 + vy * 14;
 		// Your pass on its way (no one on the ball yet): the picture holds the ball and the man it is meant for, who is
 		// the man you now control (a long or through ball would otherwise leave him off the screen for a while).
@@ -853,6 +852,7 @@
 		const winding = !!o && o.team === 0 && o.windUp > 0 && o !== receiver;
 		const rcv = (!o || winding) && pendingPass && receiver && receiver.team === 0 && players.includes(receiver) ? receiver : null;
 		if (rcv) { tx = (tx + rcv.x) / 2; ty0 = (ty0 + rcv.y) / 2; }
+		if (camMode === "tv") { return tvShot3D(out, tx, ty0, WX, rcv); }
 		const ty = clamp(ty0, FH * 0.22, FH * 0.78);
 		// The near touchline is closest to the lens, so the view is narrowest there. Clamp the camera
 		// against that width, not the mid-pitch width, so it can travel far enough to keep the near
@@ -907,7 +907,16 @@
 	// The desktop broadcast camera: how much of the pitch's width it shows either side of the ball (as a share
 	// of the pitch), and how steeply it looks down. Closer and lower makes the players bigger and more side-on.
 	const TV_COVER3 = 0.26, TV_ELEV3 = 29, TV_FOLLOW3 = 0.55;   // classic TV broadcast gantry: wide enough to read passing lanes and team shape comfortably
-	function tvShot3D (out, bx, by, WX) {
+	// The TV camera's glide (see tvShot3D): its aim smoothed twice over, this long each time (seconds); the spring that
+	// pulls the camera to it (its stiffness, a second's worth); and the hardest it may speed up or slow down (pitch
+	// lengths a second, each second: about half a unit a frame, each frame).
+	const TV_AIM_T3 = 0.2, TV_SPRING_W3 = 6, TV_ACC3 = 1.25;
+	// A critically damped spring, exactly over dt seconds: position x and speed v pulled to the target with stiffness w.
+	function spring3 (x, v, target, w, dt) {
+		const e = Math.exp(-w * dt), d = x - target, t = (v + w * d) * dt;
+		return [ target + (d + t) * e, (v - w * t) * e ];
+	}
+	function tvShot3D (out, bx, by, WX, rcv) {
 		const asp = G3.cam.aspect, tall = asp < 1;
 		const fov = tall ? 46 : asp < 1.5 ? 36 : 30, tanX = Math.tan(fov * Math.PI / 360) * asp;
 		// A throw-in on the near side: the thrower stands at the foot of the picture, behind the minimap. The camera
@@ -923,7 +932,7 @@
 		// level with the far boards, his name plate over them. The camera eases in a little, looks a touch more steeply
 		// down and over to the far line, with no tilt up to the far stand, so he stands clear of the boards a little above
 		// the middle of the picture, with the pitch he throws into below him; then it eases back (TVC.thrF, 0 to 1).
-		if (thrower && thrower.y < FH * 0.4 && state === "play" && !tall) { TVC.thrFUntil = nowT + 900; }
+		if (thrower && thrower.y < FH * 0.4 && state === "play" && !tall && (ball.owner || ball.y < FH * 0.45)) { TVC.thrFUntil = nowT + 900; }   // (thrown down the pitch: it lets go at once)
 		const thrFOn = nowT < (TVC.thrFUntil || 0);
 		TVC.thrF = reduceMotion ? (thrFOn ? 1 : 0) : clamp((TVC.thrF || 0) + (thrFOn ? 1 : -1) * thrDt / 700, 0, 1);
 		const tff = smooth3(TVC.thrF);
@@ -946,27 +955,53 @@
 		const pw = !tall && asp > 1.78 * 1.02 && (coarse || VH < 520);
 		const k = Math.sqrt(Math.max(1, asp / 1.78)), cover = FW * (tall ? 0.13 : pw ? 0.36 * k : TV_COVER3 * Math.max(1, asp / 1.78 * 1.08)) * (1 - (pw ? 0.5 : 0.3) * tf) * (1 - 0.25 * tff) * (1 - (cNear ? 0.1 : 0) * cf), elev = (tall ? 42 * Math.PI / 180 : Math.asin(Math.sin((pw ? 28 : TV_ELEV3) * Math.PI / 180) / k)) + 0.3 * tf + 0.15 * tff + 0.05 * cf;
 		const zk = camZoomK();
-		if (tf > 0) { bx = lerp3(bx, TVC.thrX + (TVC.thrX < FW / 2 ? 1 : -1) * cover * 0.3, tf); by = lerp3(by, FH, tf); }   // (he stands a third of the way out from the middle: clear of the minimap)
-		if (cf > 0) { bx = lerp3(bx, lerp3(TVC.cnrX, TVC.cnrGx + TVC.cnrIn * FMT.box * 0.5, 0.5), cf); by = lerp3(by, FH / 2 + (TVC.cnrY - FH / 2) * (cNear ? 0.5 : 0.8), cf); }   // (halfway from the flag to the middle of the box)
+		// Where the camera wants to be for an aim point (bx, by): along the touchline, in depth, and its tilt.
+		const blendX = x => { if (tf > 0) { x = lerp3(x, TVC.thrX + (TVC.thrX < FW / 2 ? 1 : -1) * cover * 0.3, tf); } if (cf > 0) { x = lerp3(x, lerp3(TVC.cnrX, TVC.cnrGx + TVC.cnrIn * FMT.box * 0.5, 0.5), cf); } return x; };   // (a throw-in: he stands a third of the way out from the middle, clear of the minimap; a corner: halfway from the flag to the middle of the box)
+		const blendY = y => { if (tf > 0) { y = lerp3(y, FH, tf); } if (cf > 0) { y = lerp3(y, FH / 2 + (TVC.cnrY - FH / 2) * (cNear ? 0.5 : 0.8), cf); } return y; };
 		const dist = cover * zk / tanX, eyeH = dist * Math.sin(elev), back = dist * Math.cos(elev);   // (zk: the player's camera distance, Near / Normal / Wide)
 		const half = cover * zk, halfNear = Math.hypot(eyeH, back - FH / 2) * tanX;
-		const wantX = half * 2 >= FW ? FW / 2 : clamp(bx, Math.min(FW / 2, halfNear - MX * 0.55), Math.max(FW / 2, FW - halfNear + MX * 0.55));
-		const wantZ0 = FH * (tall ? 0.5 : 0.66) + (clamp(by, 0, FH) - FH / 2) * (tall ? 0.6 : pw ? 0.25 : TV_FOLLOW3);   // centred a little toward the near side; on a desktop screen it is closer in (players big enough to read, the near touchline may leave the picture) and follows the ball's depth further, so play near either touchline stays in shot
-		const wantT0 = tall ? 0 : smooth3(clamp((FH * 0.32 - by) / (FH * 0.3), 0, 1)) * (1 - tff) * (1 - cf);
-		// The bottom of the picture stays on the surround behind the near boards: the near stand is left out of
-		// this shot, and past the surround there is only the sky under the end stands (a white gap in the corner
-		// with the ball near the near touchline). zMax is where the camera can stand for that.
-		const down = Math.atan2(eyeH - wantT0 * TV_TILT_H, back + wantT0 * TV_TILT_Z) + fov * Math.PI / 360;
-		const zMax = FH + 13 + TV_NEAR_SPARE3 - back + (down < Math.PI / 2 - 0.01 ? eyeH / Math.tan(down) : 0);
-		const wantT = wantT0, wantZ = Math.min(lerp3(lerp3(wantZ0, FH * 1.5, tf), 60, tff), zMax);   // (far side: the picture centred just inside the far line, the thrower a little above the middle)   // (at a near throw-in, as close to the touchline as it may)
-		const now = performance.now();
+		const clampX = x => (half * 2 >= FW ? FW / 2 : clamp(x, Math.min(FW / 2, halfNear - MX * 0.55), Math.max(FW / 2, FW - halfNear + MX * 0.55)));   // (as far as the near corner flags, no further)
+		const want = (ax, ay) => {
+			const x = blendX(ax), y = blendY(ay);
+			const wantX = clampX(x);
+			const wantZ0 = FH * (tall ? 0.5 : 0.66) + (clamp(y, 0, FH) - FH / 2) * (tall ? 0.6 : pw ? 0.25 : TV_FOLLOW3);   // centred a little toward the near side; on a desktop screen it is closer in (players big enough to read, the near touchline may leave the picture) and follows the ball's depth further, so play near either touchline stays in shot
+			const wantT = tall ? 0 : smooth3(clamp((FH * 0.32 - y) / (FH * 0.3), 0, 1)) * (1 - tff) * (1 - cf);
+			// The bottom of the picture stays on the surround behind the near boards: the near stand is left out of
+			// this shot, and past the surround there is only the sky under the end stands (a white gap in the corner
+			// with the ball near the near touchline). zMax is where the camera can stand for that.
+			const down = Math.atan2(eyeH - wantT * TV_TILT_H, back + wantT * TV_TILT_Z) + fov * Math.PI / 360;
+			const zMax = FH + 13 + TV_NEAR_SPARE3 - back + (down < Math.PI / 2 - 0.01 ? eyeH / Math.tan(down) : 0);
+			return [ wantX, Math.min(lerp3(lerp3(wantZ0, FH * 1.5, tf), 60, tff), zMax), wantT ];   // (at a near throw-in, as close to the touchline as it may; far side: the picture centred just inside the far line, the thrower a little above the middle)
+		};
+		const now = performance.now(), dt = Math.min(frameDt, 50) / 1000;
 		// A cut into the shot; and to a set piece at a corner, or one further off than the glide would reach in time.
-		if (G3.shot !== "tv" || now - TVC.at > 1000 || reduceMotion || (fresh && (ctk || Math.abs(wantX - TVC.x) > half))) { TVC.x = wantX; TVC.z = wantZ; TVC.tilt = wantT; }
-		else {
-			const dt = Math.min(frameDt, 50), ex = 1 - Math.exp(-dt / 420), ez = 1 - Math.exp(-dt / (1100 - 750 * Math.max(tf, tff))), cap = FW * 0.65 * dt / 1000;
-			TVC.x += clamp((wantX - TVC.x) * ex, -cap, cap);
-			TVC.z += (wantZ - TVC.z) * ez;
-			TVC.tilt += (wantT - TVC.tilt) * ez;
+		if (rcv) { bx = clamp(bx, rcv.x - half * 0.75, rcv.x + half * 0.75); }   // (your pass: too far apart for both, the man first)
+		bx = clampX(bx);   // (held at the ends of the ground before it is smoothed: the camera slows into them, it never stops dead)
+		const raw = want(bx, by);
+		if (G3.shot !== "tv" || now - TVC.at > 1000 || reduceMotion || (fresh && (ctk || Math.abs(raw[0] - TVC.x) > half))) {
+			TVC.ax = TVC.bx = bx; TVC.ay = TVC.by = by; TVC.x = raw[0]; TVC.z = raw[1]; TVC.tilt = raw[2]; TVC.vx = 0; TVC.vz = 0;
+		} else {
+			// The glide. The aim (ahead of the man on the ball, or of the ball, or between it and the man your pass is
+			// for) jumps when the ball is struck or changes feet; followed straight, the camera's speed changed in one
+			// frame and the whole picture jolted, everyone on the pitch jumping together and back. So the aim is first
+			// smoothed (twice, so even its speed changes smoothly), then the camera is pulled to it on a critically
+			// damped spring (a speed of its own that only ever changes gradually, and no overshoot), never faster than
+			// about two thirds of the pitch a second along the line. Depth glides the same way, slower (quicker at a
+			// throw-in). All of it by the time a frame took, so an uneven frame rate glides the same.
+			const k = 1 - Math.exp(-dt / TV_AIM_T3), ox = TVC.ax, oy = TVC.ay;
+			TVC.bx += (bx - TVC.bx) * k; TVC.by += (by - TVC.by) * k;
+			TVC.ax += (TVC.bx - TVC.ax) * k; TVC.ay += (TVC.by - TVC.ay) * k;
+			const [ wantX, wantZ, wantT ] = want(TVC.ax, TVC.ay), [ oldX ] = want(ox, oy), slowZ = 1100 - 750 * Math.max(tf, tff), cap = FW * 0.65;
+			// (the spring rides along with the aim's own speed, so a steady run is followed without falling behind)
+			const x0 = TVC.x, v0 = TVC.vx, va = (wantX - oldX) / dt, [ e, ev ] = spring3(TVC.x - oldX, TVC.vx - va, 0, TV_SPRING_W3, dt);
+			TVC.x = wantX + e; TVC.vx = va + ev;
+			if (Math.abs(TVC.vx - v0) > FW * TV_ACC3 * dt) { TVC.vx = v0 + Math.sign(TVC.vx - v0) * FW * TV_ACC3 * dt; TVC.x = x0 + (v0 + TVC.vx) / 2 * dt; }   // (and it never speeds up or slows down harder than a heavy camera can)
+			if (Math.abs(TVC.vx) > cap) { TVC.vx = Math.sign(TVC.vx) * cap; }
+			// (play far off the depth the camera is at, as after a long ball down from the far side: it hurries, so the ball
+			// stays in the picture; the hurry grows with the distance, so the glide never changes pace in a frame)
+			const hurry = smooth3(clamp((Math.abs(wantZ - TVC.z) - FH * 0.12) / (FH * 0.2), 0, 1));
+			[ TVC.z, TVC.vz ] = spring3(TVC.z, TVC.vz, wantZ, 2000 / lerp3(slowZ, 450, hurry), dt);
+			TVC.tilt += (wantT - TVC.tilt) * (1 - Math.exp(-dt * 1000 / slowZ));
 		}
 		TVC.at = now;
 		// A shot: the lens punches in on it (about a seventh tighter in an eighth of a second), then eases back
