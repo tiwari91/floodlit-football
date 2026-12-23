@@ -1315,11 +1315,15 @@
 		if (o && o !== onBall3.p) { onBall3.p = o; onBall3.at = frame; }
 		const card = onBall3.p && onBall3.p !== me && frame - onBall3.at < 90 && players.includes(onBall3.p) ? onBall3.p : null;
 		const sm = !receiver && !(o && o.team === 0) && !inHands(o) ? nextSwitchTarget() : null;   // he has the S marker over him already
+		// (the man a long ball would find has the Q over his head already: his number sat under it)
+		const qm = me && ball.owner === me && !cornerZones(me) ? strikerTarget(me) : null;
 		G3.tagsAt = drawn;
 		ctx.lineJoin = "round";
 		ctx.font = "800 11px Barlow, Arial, sans-serif";
 		for (const p of players) {
-			if (p.team !== 0 || p === me || p === card || p === sm || !p.num) { continue; }
+			if (p.team !== 0 || p === me || p === card || p === sm || p === qm || !p.num) { continue; }
+			const f = proj3D(p.x, p.y, 0);
+			if (!f || f.y > VH || f.x < 0 || f.x > VW) { continue; }   // (his feet out of the picture: his number floated alone over the minimap and the key hints)
 			const q = proj3D(p.x, p.y, overHead3(p, 9));
 			if (!q) { continue; }
 			ctx.globalAlpha = 0.9; ctx.lineWidth = 4; ctx.strokeStyle = "rgba(5, 9, 7, 0.92)"; ctx.fillStyle = "#ffffff";
@@ -1509,7 +1513,7 @@
 			ctx.beginPath(); ctx.ellipse(q.x, q.y, r, r * 0.42, 0, 0, Math.PI * 2); ctx.stroke();
 			if (f.label) {
 				ctx.fillStyle = f.color; ctx.font = "800 22px 'Big Shoulders Display', 'Arial Narrow', Arial, sans-serif";
-				ctx.fillText(f.label.toUpperCase(), q.x, q.y - 60 * q.k - 14 - (reduceMotion ? 0 : k * 16));
+				ctx.fillText(f.label.toUpperCase(), q.x, Math.max(72, q.y - 60 * (f.lift || 1) * q.k - 14 - (reduceMotion ? 0 : k * 16)));   // (never up under the score and the commentary line)
 			}
 		}
 		ctx.globalAlpha = 1;

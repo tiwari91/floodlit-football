@@ -1,6 +1,7 @@
 	/* ---------- effects ---------- */
-	function burst (x, y, label) {
-		fx.push({ x, y, t: 0, label, color: "#f2b52e" });
+	// (life: how long it is up, in frames, 40 by default; lift: how high over the spot its word stands, 1 by default)
+	function burst (x, y, label, life = 40, lift = 1) {
+		fx.push({ x, y, t: 0, life, lift, label, color: "#f2b52e" });
 	}
 
 	function splash (x, y) {

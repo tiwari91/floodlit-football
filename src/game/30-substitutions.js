@@ -525,7 +525,7 @@
 		setPiece = null;
 		cornerAt[p.team] = frame;
 		if (cornerPlan) { cornerPlan.delivered = true; cornerPlan.at = frame; cornerPlan.kind = kind; }
-		if (p.team === 0) { burst(Z[kind][0], Z[kind][1], `${swing === "in" ? "In-swinger" : "Out-swinger"}, ${kind === "near" ? "near post" : kind === "far" ? "far post" : "the spot"}`); }   // (over where it is going: over the taker it covered his name)
+		if (p.team === 0) { burst(Z[kind][0], Z[kind][1], `${swing === "in" ? "In-swinger" : "Out-swinger"}, ${kind === "near" ? "near post" : kind === "far" ? "far post" : "the spot"}`, 24, 1.35); }   // (over where it is going: over the taker it covered his name. Brief and high: the box is full of heads)
 		// Control goes to the runner who is attacking that zone.
 		if (p.team === 0 && cornerPlan) {
 			const runners = [ ...cornerPlan.role ].filter(([ q, r ]) => r.kind === "run").map(([ q ]) => q);
