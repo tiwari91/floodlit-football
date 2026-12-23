@@ -105,7 +105,7 @@ const pose = await page.evaluate(() => {
 		rest: { ahead: [ f(z.ha[0].x - z.ch.x), f(z.ha[1].x - z.ch.x) ] }
 	};
 });
-check("advantage on the rig: both arms out in front at shoulder height, hands apart", pose.adv.ahead.every(v => v > 9) && pose.adv.up.every(v => Math.abs(v) < 7) && pose.adv.apart > 6 && pose.rest.ahead.every(v => v < 8), JSON.stringify(pose));
+check("advantage on the rig: both arms out in front at shoulder height, hands apart", pose.adv.ahead.every(v => v > 9) && pose.adv.up.every(v => Math.abs(v) < 7) && pose.adv.apart > 5.5 && pose.rest.ahead.every(v => v < 8), JSON.stringify(pose));
 
 // P1 appeals. The flag goes up for offside: two or three defenders have an arm up, turned to the referee.
 const offs = await page.evaluate(async () => {

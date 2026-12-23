@@ -45,7 +45,7 @@
 		const r = BODY_ROLE3[p.role] || [ 0, 0 ], t = BODY_TRAIT3[p.trait] || [ 0, 0 ];
 		const ht = clamp(0.93 + 0.12 * p.build.seed + r[0] + t[0], 0.86, 1.14);
 		const br = clamp(1 + 1.7 * ((p.build.girth || 1) - 1) + r[1] + t[1] + 0.35 * (ht - 1), 0.86, 1.16);   // tall men a little broader
-		return [ ht, br ];
+		return [ 1 + (ht - 1) * 0.55, br ];   // (a real squad: 1.68 to 1.96 m or so. The whole spread drew boys beside giants)
 	}
 	const figScale3 = p => bodyType3(p)[0];
 	// How he runs (read by pose3D). build() (27) gives each man his own arm carriage, elbow bend, lean, bounce and

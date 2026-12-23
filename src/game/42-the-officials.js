@@ -228,13 +228,14 @@
 		blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100 || !!p.cerP, p);   // (a ceremony's poses ease themselves)
 		// Tall and short, broad and slight: his height scales all of him, his breadth only a little of his width (or a
 		// broad man had a broad head and wide feet); the rest of it is in his limbs and sides (buildKit3D, kitLine3D).
-		{ build(p); const [ ht, br ] = bodyType3(p), bw = 1 + 0.4 * (br - 1); rig.root.scale.set(ht * bw, ht, ht * bw); }
+		{ build(p); const [ ht, br ] = bodyType3(p), two = two3(), bw = 1 + (two ? 0.15 : 0.4) * (br - 1); rig.root.scale.set(ht * bw, ht, ht * bw); if (two) { rig.head.scale.setScalar(HEAD_K23 * Math.pow(ht, ht > 1 ? -0.4 : -0.6)); rig.head.scale.x /= bw; rig.head.scale.z /= bw; } }   // (heads vary far less than heights)
 		rig.hem = hemSwing3(p, ys, face, ride || acting || reduceMotion);
 		F.rigOf.set(p, rig);
 	}
 	function drawFigures3D (WX, WD) {
 		const F = G3.fig;
 		for (const k in F.parts) { F.cnt[k] = 0; }
+		bodyPick3D();   // (41b: the modelled bodies, High graphics)
 		if (HEADS3) { headsBegin3D(); }
 		for (const rg of F.rigs) { if (rg.body) { rg.body.visible = false; } }   // shown again by commitFigure3D for each figure drawn
 		if (F.hi) { for (const h of F.hi.pool) { h.m.visible = false; } F.hi.used = 0; }   // (and the finer bodies, shared out again: wantHi3D)

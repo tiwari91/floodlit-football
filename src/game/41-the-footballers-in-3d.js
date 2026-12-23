@@ -1203,7 +1203,7 @@
 			r.chest.rotation.y += (sd - 0.5) * 0.4 * still;
 			r.spine.rotation.z += Math.sin(idle * 1.3) * 0.015 * still;
 			// Arms hang loose: the elbow eased nearly straight (his own small bend), the palms turned in toward the thighs.
-				for (let i = 0; i < 2; i++) { r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.18 + 0.22 * ((sd * 7.3 + i * 0.31) % 1), still); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.06, still); r.ha[i].rotation.y = OUT3(i) * 0.9 * still; }   // arms eased away from the sides
+				for (let i = 0; i < 2; i++) { r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.18 + 0.22 * ((sd * 7.3 + i * 0.31) % 1), still); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.06, still); r.ha[i].rotation.y = OUT3(i) * (two3() ? -0.35 : 0.9) * still; }   // arms eased away from the sides
 			const calm = state !== "play" || freeze > 0;   // only at a stoppage: in open play a tired man stays upright
 			const w = p.team >= 0 && calm && !p.cerP ? clamp((0.6 - staOf(p)) / 0.25, 0, 1) * still : 0;   // (and not at a trophy ceremony)
 			if (w > 0) {
@@ -1231,7 +1231,7 @@
 				r.el[i].rotation.z = Math.max(r.el[i].rotation.z, lerp3(r.el[i].rotation.z, 0.7 + 0.15 * ((sd * 5.1 + i * 0.4) % 1), j));   // elbows bent, walking too
 				r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.18 + 0.04 * rock * (i ? 1 : -1), k);   // stood: the upper arms a little forward
 				r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.2, k);   // and away from his sides
-				r.ha[i].rotation.y = lerp3(r.ha[i].rotation.y, OUT3(i) * 0.5, k);
+				r.ha[i].rotation.y = lerp3(r.ha[i].rotation.y, OUT3(i) * (two3() ? -0.3 : 0.5), k);
 			}
 		}
 		// Cornering he leans into the turn, the whole body from the feet (and the pelvis a little more).
@@ -2142,6 +2142,7 @@
 				mtx = M.makeTranslation(t[0], t[1], t[2]).multiply(HM3[0].makeScale(t[3], t[4], t[5])).premultiply(HS).premultiply(node.matrixWorld);
 			} else if (name === "ear") {
 				mtx = M.makeTranslation(EAR3[0], EAR3[1], F.cnt.ear % 2 ? EAR3[2] : -EAR3[2]).premultiply(HS).premultiply(node.matrixWorld);
+			} else if ((name === "neck" || name === "throat") && two3()) { mtx = M.makeScale(rig.shirtHead ? 0.96 : 0.78, 1, rig.shirtHead ? 0.96 : 0.78).premultiply(node.matrixWorld);   // (inside the modelled body's collar)
 			} else if (name === "hand" && kit.gloves) { mtx = M.makeScale(1.45, 1.3, 1.5).premultiply(node.matrixWorld); }
 			if (name === "cuff" && kit.sleeves) { continue; }   // long sleeves have no cuff at the biceps
 			if (name === "armband" && !kit.captain) { continue; }
@@ -2149,7 +2150,7 @@
 			if (k >= mesh.instanceMatrix.count) { F.cnt[name]--; continue; }   // never past the buffer
 			mesh.setMatrixAt(k, mtx);
 			if (name === "armband") { mesh.setColorAt(k, C.set(deltaE(kit.shirt, "#f4f1e6") < 25 ? "#1d2330" : "#f4f1e6")); continue; }   // white, or dark on a white shirt
-			const sh = rig.shirtHead && (name === "torso" || name === "collar") ? skin : rig.shirtHead && (name === "head" || name === "hair" || name === "ear") ? kit.shirt : null;   // shirt over his head: bare chest, the shirt bunched round his head
+			const sh = rig.shirtHead && (name === "torso" || name === "collar") ? skin : rig.shirtHead && (name === "head" || name === "hair" || name === "ear" || name === "nose") ? kit.shirt : null;   // shirt over his head: bare chest, the shirt bunched round his head
 			const c = sh ? sh : name === "torso" ? kit.shirt : name === "sleeve" || (name === "arm" && kit.sleeves) ? kit.arm || kit.shirt
 				: name === "collar" || name === "cuff" || name === "band" ? trim3D(kit) : name === "sole" ? (lum(kit.boots) > 0.5 ? "#26292c" : "#e4e6e8")
 				: name === "shorts" || name === "shortLeg" ? kit.shorts : name === "boot" ? kit.boots
@@ -2267,7 +2268,7 @@
 		return best;
 	}
 	function crewInto3D (st) {
-		const B = G3.bodyRaw, at = st && st.userData.crewAt;
+		const B = G3.bodyOld, at = st && st.userData.crewAt;
 		if (!B || !at || st.userData.crewIn || st !== G3.stadium) { return; }
 		st.userData.crewIn = true;
 		const t0 = performance.now(), T = THREE, r = rig3D(), bones = bodyBones3(r);

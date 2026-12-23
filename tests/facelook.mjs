@@ -12,12 +12,12 @@ const { check, done } = tally();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 await ctx.addInitScript(() => { try { localStorage.setItem("ff-cam2", "3d"); localStorage.setItem("ff-mode", "friendly"); localStorage.setItem("ff-coach-done", "1"); } catch (e) { /* none */ } });
 const page = await ctx.newPage(), errs = [];
-// A match under way, kicked off by day or at night (the weather clear), with shader errors noted.
+// A match under way (the painted face and neck, and the body made for them: on High the modelled ones, heads.mjs and bodies.mjs, come in their place), kicked off by day or at night (the weather clear), with shader errors noted.
 const open = async (pg, ko) => {
 	pg.on("pageerror", e => errs.push("pageerror: " + e.message));
 	pg.on("console", m => { if (m.type() === "error" && /shader|program|WebGL/i.test(m.text())) { errs.push(m.text().slice(0, 200)); } });
 	const setKo = () => pg.evaluate(k => { const c = window.__ff.cond; c.ko = k; c.wet = 0; c.snow = 0; c.heat = 0; c.fog = 0; }, ko);
-	await pg.goto(server.url + "?test", { timeout: 90000 }); await pg.waitForSelector("#ovButton");
+	await pg.goto(server.url + "?test&heads=old", { timeout: 90000 }); await pg.waitForSelector("#ovButton");
 	await setKo(); await pg.click("#ovButton");
 	await pg.waitForFunction(() => window.__ff && window.__ff.state === "play" && window.__ff.G3.bodyRaw && window.__ff.G3.fig.rigs.some(r => r.body && r.body.visible), null, { timeout: 90000 });
 	await setKo();

@@ -20,3 +20,10 @@ Rebuild: unpack the pack outside this folder, then
 `blender --background --python tools/heads/make.py -- <unpacked pack> <out folder>`, `python3 tools/heads/paint.py <out folder>`
 (needs numpy and Pillow; add `hair` for the hair alone, `mesh` for all but the skin pictures), `node tools/build.mjs`.
 The men's features and expressions are in tools/heads/men.py. Never commit the pack or a .blend file.
+
+assets/body2.bin.gz and assets/body2-folds.webp (the players' bodies and kit on High graphics; ?body=old gives the earlier ones back)
+are made by script in Blender 5.3 from the same MakeHuman base mesh and body shape targets (CC0 1.0): three builds, a close mesh and a
+light one, and a bare chest for the shirt-over-the-head celebration. The shirt and the shorts are our own: cut from a loose shell round
+the body and dropped on it with Blender's cloth simulation, their folds kept as a picture. The boots are made in code. To make them again:
+`blender --background --python tools/body/dress.py -- <work folder>`, `blender --background --python tools/body/pack.py -- <work folder> assets`,
+`python3 tools/body/folds.py <work folder> assets`, then `node tools/build.mjs`. The builds are in tools/body/man.py.

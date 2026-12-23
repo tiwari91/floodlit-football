@@ -785,13 +785,14 @@
 		let best = S.to, most = clear(S.to) + 4;   // (the line it is on, unless another is clearly better)
 		for (const t of CELEB_TURN3) { const m = Math.min(clear(t), 22) - Math.abs(t) * 7; if (m > most + 3) { most = m; best = t; } }
 		S.to = best; if (S.w <= 0) { S.turn = S.to; } else { S.turn += clamp((S.to - S.turn) * 0.05, -0.012, 0.012) * dt; }
-		if (clear(S.turn) < 5 && C.t > S.at + 20) { S.block = (S.block || 0) + dt; if (S.block > 14) { S.off = true; } } else { S.block = 0; }
+		if (clear(S.turn) < 5 && C.t > S.at + 20) { S.block = (S.block || 0) + dt; if (S.block > 9) { S.off = true; } } else { S.block = 0; }
 		const T = C.t - S.at; S.w = clamp(S.w + dt * (S.off || T > K.in + S.hold ? -1 / K.out : 1 / K.in), 0, 1); if (T > K.in + S.hold) { S.off = true; }
 		if (S.w <= 0) { return; }
 		// in and out by even steps of nearness (each moment the same part of the way left), slow at both ends
 		const u = S.w * S.w * (3 - 2 * S.w), d0 = Math.hypot(out.eye.x - hx, out.eye.z - hz), near = Math.max(0, T - K.in) / S.hold, d = d0 * Math.pow((K.dist - 3 * Math.min(1, near)) / d0, u), a = aw + (Math.atan2(Math.sin(a0 - aw), Math.cos(a0 - aw)) + S.turn) * u;   // (the wide shot goes on swinging round as they gather: in close it holds still)
 		const [ px, py, pz ] = S.head;
 		out.fov += (K.fov - out.fov) * u; out.eye.set(px + Math.cos(a) * d, out.eye.y + (py + 0.6 - out.eye.y) * u, pz + Math.sin(a) * d);
+		out.eye.x = clamp(out.eye.x, 5, FW - 5); out.eye.z = clamp(out.eye.z, 5, FH - 5);   // (never off the grass: he may run on to the line)
 		out.look.set(out.look.x + (px - out.look.x) * u, out.look.y + (py - 1.5 - out.look.y) * u, out.look.z + (pz - out.look.z) * u); out.ease = 240 - 200 * u;
 	}
 	function shot3D (out) {

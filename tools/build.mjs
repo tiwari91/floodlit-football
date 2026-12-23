@@ -21,7 +21,7 @@ const out = [
 ].join("\n") + "\n";
 // The 3D body and running clips are fetched by the page: each address carries a fingerprint of the file, so a browser
 // that cached the old one (GitHub Pages lets it keep a copy ten minutes) fetches the new one as soon as it changes.
-const stamped = out.replace(/"assets\/(body\.bin|anims\.bin|kit-folds\.png|heads\/[\w-]+\.(?:bin\.gz|webp))"/g, (m, n) => {
+const stamped = out.replace(/"assets\/(body\.bin|body2\.bin\.gz|body2-folds\.webp|anims\.bin|kit-folds\.png|heads\/[\w-]+\.(?:bin\.gz|webp))"/g, (m, n) => {
 	const f = path.join(root, "assets", n);
 	return fs.existsSync(f) ? `"assets/${n}?v=${crypto.createHash("sha1").update(fs.readFileSync(f)).digest("hex").slice(0, 8)}"` : m;
 });

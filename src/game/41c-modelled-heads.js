@@ -83,10 +83,10 @@
 	function headSkin3D (near) {
 		const T = THREE, H = HEADS3, X = H.tex, mat = new T.MeshLambertMaterial({ color: 0xffffff, map: X.skin, normalMap: X.form, side: near ? T.DoubleSide : T.FrontSide, shadowSide: T.BackSide }), R = Math.ceil(HEAD_IN3.length / 5);
 		mat.onBeforeCompile = sh => {
-			Object.assign(sh.uniforms, { ffHeads: { value: H.heads }, ffMen: { value: H.menT }, ffMask: { value: X.mask }, ffHairs: { value: X.hairs }, ffWhere: { value: X.where }, ffSkinNight: FF_SHADE3.ffNight, ffSkinCap: FF_SHADE3.ffCap, ffFace: FF_SHADE3.ffFace });
+			Object.assign(sh.uniforms, { ffHeads: { value: H.heads }, ffMen: { value: H.menT }, ffMask: { value: X.mask }, ffHairs: { value: X.hairs }, ffWhere: { value: X.where }, ffSkinNight: FF_SHADE3.ffNight, ffSkinCap: FF_SHADE3.ffCap, ffFace: FF_SHADE3.ffFace, ffTwo: FF_SHADE3.ffTwo });
 			const vary = "varying vec4 vAux; varying vec3 vRest; varying vec2 vHu; flat varying vec3 vTone; flat varying vec4 vHr; flat varying vec4 vGz; flat varying vec4 vFx; flat varying vec4 vBd; flat varying vec4 vSc; flat varying vec4 vBr; flat varying vec3 vE0; flat varying vec3 vE1;";
 			sh.vertexShader = sh.vertexShader
-				.replace("#include <common>", `#include <common>\nattribute vec4 aAux; ${headGlsl3D()} ${vary}`)
+				.replace("#include <common>", `#include <common>\nuniform float ffTwo; attribute vec4 aAux; ${headGlsl3D()} ${vary}`)
 				.replace("#include <uv_vertex>", `#include <uv_vertex>
 					vec4 hWho = hMan(0); vHu = uv; { float c = hWho.x; vec2 hc = (vec2(mod(c, 5.0), ${R - 1}.0 - floor(c / 5.0)) + uv) / vec2(5.0, ${R}.0); vMapUv = hc; vNormalMapUv = hc; }`)
 				.replace("#include <beginnormal_vertex>", `
@@ -97,6 +97,7 @@
 					objectNormal = normalize(mix(objectNormal, ffTurn(objectNormal, hNq), aAux.y));`)
 				.replace("#include <begin_vertex>", `
 					vec3 transformed = vRest + hMv;
+					transformed.xz = vec2(-0.27, 0.0) + (transformed.xz - vec2(-0.27, 0.0)) * (1.0 - 0.45 * ffTwo * smoothstep(-0.85, -1.4, transformed.y));   // the foot of his neck down inside the modelled body's own
 					transformed = mix(transformed, ffTurn(transformed, hNq), aAux.y);   // the foot of the neck stays with the shoulders when he turns his head`);
 			sh.fragmentShader = sh.fragmentShader
 				.replace("#include <common>", `#include <common>
@@ -212,7 +213,6 @@
 	function headsBegin3D () {
 		const H = HEADS3;
 		if (!H.state) { loadHeads3D(); }
-		if (window.__ffCam3D && G3.cam) { window.__ffCam3D(G3, THREE); }   // (tests: the camera they set, so each man takes the mesh that picture needs)
 		const cut = G3.shot !== H.shot; H.shot = G3.shot; H.calm = cut || HEAD_WIDE3.has(G3.shot);
 		if (H.state === 2 && gfxLevel === "high" && H.fig !== G3.fig) { if (H.fig && H.fig !== G3.fig) { H.ready = false; } makeHeads3D(); H.ready = false; }
 		H.on = H.state === 2 && gfxLevel === "high" && H.fig === G3.fig && !window.__ffHeadsOff; H.n = 0;

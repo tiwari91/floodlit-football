@@ -26624,7 +26624,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			r.chest.rotation.y += (sd - 0.5) * 0.4 * still;
 			r.spine.rotation.z += Math.sin(idle * 1.3) * 0.015 * still;
 			// Arms hang loose: the elbow eased nearly straight (his own small bend), the palms turned in toward the thighs.
-				for (let i = 0; i < 2; i++) { r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.18 + 0.22 * ((sd * 7.3 + i * 0.31) % 1), still); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.06, still); r.ha[i].rotation.y = OUT3(i) * 0.9 * still; }   // arms eased away from the sides
+				for (let i = 0; i < 2; i++) { r.el[i].rotation.z = lerp3(r.el[i].rotation.z, 0.18 + 0.22 * ((sd * 7.3 + i * 0.31) % 1), still); r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.06, still); r.ha[i].rotation.y = OUT3(i) * (two3() ? -0.35 : 0.9) * still; }   // arms eased away from the sides
 			const calm = state !== "play" || freeze > 0;   // only at a stoppage: in open play a tired man stays upright
 			const w = p.team >= 0 && calm && !p.cerP ? clamp((0.6 - staOf(p)) / 0.25, 0, 1) * still : 0;   // (and not at a trophy ceremony)
 			if (w > 0) {
@@ -26652,7 +26652,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				r.el[i].rotation.z = Math.max(r.el[i].rotation.z, lerp3(r.el[i].rotation.z, 0.7 + 0.15 * ((sd * 5.1 + i * 0.4) % 1), j));   // elbows bent, walking too
 				r.sh[i].rotation.z = lerp3(r.sh[i].rotation.z, 0.18 + 0.04 * rock * (i ? 1 : -1), k);   // stood: the upper arms a little forward
 				r.sh[i].rotation.x = lerp3(r.sh[i].rotation.x, OUT3(i) * 0.2, k);   // and away from his sides
-				r.ha[i].rotation.y = lerp3(r.ha[i].rotation.y, OUT3(i) * 0.5, k);
+				r.ha[i].rotation.y = lerp3(r.ha[i].rotation.y, OUT3(i) * (two3() ? -0.3 : 0.5), k);
 			}
 		}
 		// Cornering he leans into the turn, the whole body from the feet (and the pelvis a little more).
@@ -27563,6 +27563,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 				mtx = M.makeTranslation(t[0], t[1], t[2]).multiply(HM3[0].makeScale(t[3], t[4], t[5])).premultiply(HS).premultiply(node.matrixWorld);
 			} else if (name === "ear") {
 				mtx = M.makeTranslation(EAR3[0], EAR3[1], F.cnt.ear % 2 ? EAR3[2] : -EAR3[2]).premultiply(HS).premultiply(node.matrixWorld);
+			} else if ((name === "neck" || name === "throat") && two3()) { mtx = M.makeScale(rig.shirtHead ? 0.96 : 0.78, 1, rig.shirtHead ? 0.96 : 0.78).premultiply(node.matrixWorld);   // (inside the modelled body's collar)
 			} else if (name === "hand" && kit.gloves) { mtx = M.makeScale(1.45, 1.3, 1.5).premultiply(node.matrixWorld); }
 			if (name === "cuff" && kit.sleeves) { continue; }   // long sleeves have no cuff at the biceps
 			if (name === "armband" && !kit.captain) { continue; }
@@ -27570,7 +27571,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			if (k >= mesh.instanceMatrix.count) { F.cnt[name]--; continue; }   // never past the buffer
 			mesh.setMatrixAt(k, mtx);
 			if (name === "armband") { mesh.setColorAt(k, C.set(deltaE(kit.shirt, "#f4f1e6") < 25 ? "#1d2330" : "#f4f1e6")); continue; }   // white, or dark on a white shirt
-			const sh = rig.shirtHead && (name === "torso" || name === "collar") ? skin : rig.shirtHead && (name === "head" || name === "hair" || name === "ear") ? kit.shirt : null;   // shirt over his head: bare chest, the shirt bunched round his head
+			const sh = rig.shirtHead && (name === "torso" || name === "collar") ? skin : rig.shirtHead && (name === "head" || name === "hair" || name === "ear" || name === "nose") ? kit.shirt : null;   // shirt over his head: bare chest, the shirt bunched round his head
 			const c = sh ? sh : name === "torso" ? kit.shirt : name === "sleeve" || (name === "arm" && kit.sleeves) ? kit.arm || kit.shirt
 				: name === "collar" || name === "cuff" || name === "band" ? trim3D(kit) : name === "sole" ? (lum(kit.boots) > 0.5 ? "#26292c" : "#e4e6e8")
 				: name === "shorts" || name === "shortLeg" ? kit.shorts : name === "boot" ? kit.boots
@@ -27688,7 +27689,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		return best;
 	}
 	function crewInto3D (st) {
-		const B = G3.bodyRaw, at = st && st.userData.crewAt;
+		const B = G3.bodyOld, at = st && st.userData.crewAt;
 		if (!B || !at || st.userData.crewIn || st !== G3.stadium) { return; }
 		st.userData.crewIn = true;
 		const t0 = performance.now(), T = THREE, r = rig3D(), bones = bodyBones3(r);
@@ -27960,7 +27961,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const r = BODY_ROLE3[p.role] || [ 0, 0 ], t = BODY_TRAIT3[p.trait] || [ 0, 0 ];
 		const ht = clamp(0.93 + 0.12 * p.build.seed + r[0] + t[0], 0.86, 1.14);
 		const br = clamp(1 + 1.7 * ((p.build.girth || 1) - 1) + r[1] + t[1] + 0.35 * (ht - 1), 0.86, 1.16);   // tall men a little broader
-		return [ ht, br ];
+		return [ 1 + (ht - 1) * 0.55, br ];   // (a real squad: 1.68 to 1.96 m or so. The whole spread drew boys beside giants)
 	}
 	const figScale3 = p => bodyType3(p)[0];
 	// How he runs (read by pose3D). build() (27) gives each man his own arm carriage, elbow bend, lean, bounce and
@@ -28765,7 +28766,12 @@ function blockTry3 (p, dir, m) {
 	// joint that is never used), the twelve in between, and more of his values (KIT_BONE3B).
 	const bodyBones3 = (r, prm, prm2) => [ r.hips, r.spine, r.chest, r.neck, r.head, r.sh[0], r.el[0], r.ha[0], r.sh[1], r.el[1], r.ha[1], r.hip[0], r.kn[0], r.an[0], r.hip[1], r.kn[1], r.an[1], prm || r.hips, ...r.half[0], ...r.half[1], ...(prm2 ? [ prm2 ] : []) ];
 	// The pose the body is bound in, as it was made: arms straight out to the sides.
-	function bindPose3D (r) { resetRig3D(r); r.sh[0].rotation.x = OUT3(0) * Math.PI / 2; r.sh[1].rotation.x = OUT3(1) * Math.PI / 2; halves3D(r); r.root.updateMatrixWorld(true); }
+	// (two: the modelled body, made with his arms 50 degrees below level and his legs 7 degrees apart: tools/body/man.py)
+	function bindPose3D (r, two = false) {
+		resetRig3D(r);
+		for (let i = 0; i < 2; i++) { r.sh[i].rotation.x = OUT3(i) * (two ? 40 / 180 : 0.5) * Math.PI; if (two) { r.hip[i].rotation.x = OUT3(i) * 7 / 180 * Math.PI; } }
+		halves3D(r); r.root.updateMatrixWorld(true);
+	}
 	const BODY_SKIP3 = new Set([ "neck", "torso", "collar", "shorts", "shortLeg", "sleeve", "cuff", "armband", "arm", "hand", "leg", "band", "boot", "sole" ]);
 	// Ambient occlusion for the body, baked once: the body stood with its arms down, and for each point how
 	// much the rest of him (and the head, drawn apart) closes off the sky round it: under the arms, between the
@@ -28795,6 +28801,7 @@ function blockTry3 (p, dir, m) {
 			const i = idx[t] * 3, j = idx[t + 1] * 3, k = idx[t + 2] * 3;
 			const ux = P[j] - P[i], uy = P[j + 1] - P[i + 1], uz = P[j + 2] - P[i + 2], wx = P[k] - P[i], wy = P[k + 1] - P[i + 1], wz = P[k + 2] - P[i + 2];
 			const ar = Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx) / 6;
+			if (reg[idx[t]] === 7) { continue; }   // (his bare chest is hidden)
 			A[idx[t]] += ar; A[idx[t + 1]] += ar; A[idx[t + 2]] += ar;
 		}
 		const R = 3, R2 = R * R, cells = new Map(), key = (x, y, z) => ((x + 64) * 128 + y + 64) * 128 + z + 64;
@@ -28834,7 +28841,7 @@ function blockTry3 (p, dir, m) {
 		const L = THREE.ShaderChunk && THREE.ShaderChunk.lights_fragment_begin, was = "directionalLightShadow.shadowIntensity";
 		if (L && L.includes(was)) { sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", L.replace(was, `${was} * mix(0.72, 0.42, ffNight)`)); }
 	}
-	const FF_SHADE3 = { ffNight: { value: 1 }, ffCap: { value: 0 }, ffOn: { value: 1 }, ffFace: { value: 1 } };   // ffOn 0: the light as before (test hook window.__ffShadeOff, for comparisons)
+	const FF_SHADE3 = { ffNight: { value: 1 }, ffCap: { value: 0 }, ffOn: { value: 1 }, ffTwo: { value: 0 }, ffFace: { value: 1 } };   // ffOn 0: the light as before (test hook window.__ffShadeOff, for comparisons)
 	// The kit's values for a figure ride in two extra joints of his skeleton that are never posed: their matrices hold
 	// numbers instead, which the shader reads as it reads any joint, so they change per figure at no cost.
 	// KIT_BONE3   column 0: the trim (collar and cuffs); column 1: the sock tape's, the socks' and the boots' colours, packed;
@@ -28873,11 +28880,12 @@ function blockTry3 (p, dir, m) {
 	// the kit's colours, pattern, trims and prints per pixel; the folds on the normal; what each thing is made of; and the
 	// light (the baked shade, a sky above and grass below, cloth that is matte with a soft sheen at its edges, skin that
 	// lets the light wrap round, and at night a thin edge of floodlight from the lamps behind him).
-	function bodyShader3D (sh) {
+	function bodyShader3D (sh, two = false) {   // (two: the modelled body, tools/body)
+		const one = (a, b) => (two ? b : a);
 		sh.uniforms.ffNight = FF_SHADE3.ffNight; sh.uniforms.ffOn = FF_SHADE3.ffOn; Object.assign(sh.uniforms, BODY_TEX3);
 		sh.vertexShader = sh.vertexShader
 			.replace("#include <common>", `#include <common>
-				attribute float aAO; attribute float aReg; attribute float aPuff; attribute vec3 aBp; attribute vec3 aSkinC; attribute vec4 aKit; attribute vec2 aCut;
+				attribute float aAO; attribute float aReg; attribute float aPuff; attribute vec3 aBp; attribute vec3 aSkinC; attribute vec4 aKit; attribute vec2 aCut;${one("", " attribute vec3 aLean; attribute vec3 aStrong;")}
 				varying vec3 vSkinC; varying float vAO; varying vec3 vBp; varying vec3 vBn; varying float vWy; varying vec2 vFuv; varying vec2 vCut;
 				flat varying float vReg; flat varying mat4 vK1; flat varying mat4 vK2;`)
 			.replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -28890,16 +28898,19 @@ function blockTry3 (p, dir, m) {
 					bool kSleeve = vK1[2].z < 0.5, kOver = abs(vK1[2].w - 1.0) < 0.5;
 					float kSide = smoothstep(-0.8, 0.8, aBp.z), kLift = mix(vK2[2].x, vK2[2].y, kSide);
 					// the shin pad, his build, and the shirt standing off him at the hem
-					transformed += normal * (aKit.x * 0.2 + aKit.z * (aReg < 0.5 || aReg > 2.5 ? 0.17 : 0.26) * vK1[2].x + aKit.w * 0.06);
+					${one("transformed += normal * (aKit.x * 0.2 + aKit.z * (aReg < 0.5 || aReg > 2.5 ? 0.17 : 0.26) * vK1[2].x + aKit.w * 0.06);", `transformed += normal * (aKit.x * 0.12 + (aReg > 0.5 && aReg < 1.5 ? aKit.w * 0.07 : 0.0)) + ${(127 / 80).toFixed(4)} * (vK1[2].x < 0.0 ? -vK1[2].x * aLean : vK1[2].x * aStrong);`)}
 					// a long sleeve: the arm below fills out to the cloth, and the short sleeve's end closes on it, so it runs on to the wrist;
 					// the shirt over his head: what is left is drawn in to him
 					if (vK1[2].z < 0.9 && aReg > 4.5 && aReg < 5.5) { float sz = abs(aBp.z); transformed += normal * mix(0.34, 0.2, smoothstep(7.9, 9.6, sz)) * smoothstep(6.9, 7.4, sz) * (1.0 - smoothstep(12.6, 14.2, sz)); vAO = mix(1.0, vAO, smoothstep(8.0, 9.6, sz)); }
 					if (aReg > 0.5 && aReg < 1.5) {
 						if (kOver && aCut.x > 0.05) { transformed -= normal * aCut.y; }
-						if ((kSleeve || kOver) && aBp.y > 21.0) { transformed.xy = mix(transformed.xy, vec2(0.0, ${(24.35 + TOP_UP3).toFixed(2)}), 0.24 * smoothstep(5.2, 7.4, abs(aBp.z))); }
+						if ((kSleeve || kOver) && aBp.y > 21.0) { ${one(`transformed.xy = mix(transformed.xy, vec2(0.0, ${(24.35 + TOP_UP3).toFixed(2)}), 0.24 * smoothstep(5.2, 7.4, abs(aBp.z)));`, "transformed -= normal * (aCut.x < 0.0 ? -0.5 : aCut.y + 0.12) * smoothstep(5.2, 7.4, abs(aBp.z));")} }
 					}
 					// trousers: the shorts' legs close on the thigh
-					if (vK2[3].y > 0.5 && aReg > 1.5 && aReg < 2.5) { transformed.xz = mix(transformed.xz, vec2(0.02, aBp.z < 0.0 ? -1.98 : 1.98), 0.3 * (1.0 - smoothstep(9.6, 12.4, aBp.y))); }
+					if (vK2[3].y > 0.5 && aReg > 1.5 && aReg < 2.5) { ${one("transformed.xz = mix(transformed.xz, vec2(0.02, aBp.z < 0.0 ? -1.98 : 1.98), 0.3 * (1.0 - smoothstep(9.6, 12.4, aBp.y)));", "transformed -= normal * aCut.y * 0.5 * (1.0 - smoothstep(9.6, 12.4, aBp.y));")} }
+					${one("", "if (aReg < 0.5) { vAO = mix(vAO, 1.0, 0.85 * smoothstep(25.0, 26.2, position.y)); }   // the foot of his neck, lit as the head's own neck that runs into it")}
+					${one("", "if (kOver && aReg > 4.5 && aReg < 5.5) { vAO = mix(1.0, vAO, smoothstep(7.0, 9.5, abs(aBp.z))); }")}
+					${one("", "if (aReg > 1.5 && aReg < 2.5 && !kOver) { transformed -= normal * (0.05 + 0.6 * aCut.y) * smoothstep(12.9, 13.7, aBp.y); }   // the shorts drawn in under the shirt")}
 					if (vK2[3].y > 0.5 && (aReg < 0.5 || (aReg > 2.5 && aReg < 3.5))) { transformed += normal * (0.24 + 0.24 * (1.0 - smoothstep(1.0, 7.0, aBp.y)) + 0.1 * smoothstep(8.6, 9.4, aBp.y) * (1.0 - smoothstep(9.8, 10.6, aBp.y))); vAO = max(vAO, 0.8 * smoothstep(8.0, 9.5, position.y)); }
 					// the hem: up with a raised arm, on that side; and swinging (the side it swings toward goes the whole way, the
 					// other, pressed to him, a quarter)
@@ -28908,7 +28919,7 @@ function blockTry3 (p, dir, m) {
 					if (hl > 1e-4) { transformed += hs * mix(0.25, 1.0, clamp(dot(normal, hs / hl) * 1.5 + 0.5, 0.0, 1.0)); }
 				}
 				#endif`)
-			.replace("#include <project_vertex>", "#include <project_vertex>\nvWy = (modelMatrix * vec4(transformed, 1.0)).y;");
+			.replace("#include <project_vertex>", `#include <project_vertex>\nvWy = (modelMatrix * vec4(transformed, 1.0)).y;${one("", "\n// under a long sleeve the inside of the short one is put behind the arm\nif (vK1[2].z < 0.9 && aReg > 0.5 && aReg < 1.5 && aCut.x < 0.0 && aBp.y > 21.0 && abs(aBp.z) > 3.8) { vec4 b = projectionMatrix * vec4(mvPosition.xyz * (1.0 + 2.5 / max(length(mvPosition.xyz), 2.5)), 1.0); gl_Position.z = b.z / b.w * gl_Position.w; }")}${one("", "\n// his bare chest and back: only while the shirt is over his head, and then in place of it\nif (abs(vK1[2].w - 1.0) < 0.5 ? aReg > 0.5 && aReg < 1.5 : aReg > 6.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }")}`);
 		sh.fragmentShader = sh.fragmentShader
 			.replace("#include <common>", `#include <common>
 				uniform float ffNight; uniform float ffOn; uniform sampler2D ffFold; uniform sampler2D ffNums; uniform sampler2D ffNames; uniform sampler2D ffChest;
@@ -28944,12 +28955,12 @@ function blockTry3 (p, dir, m) {
 					}
 					// the collar: a ribbed band; the cuffs (a short sleeve's); a line of stitching over the hem
 					if (kDet) {
-						bool eNeck = vBp.y > 24.4 && az < 3.4, eCuff = az > 5.8;
+						bool eNeck = vBp.y > ${one("24.4", "23.6")} && az < ${one("3.4", "3.6")}, eCuff = az > 5.8;
 						if (eNeck) { float cb = 1.0 - ffLine(vCut.x - 0.36, ew); diffuseColor.rgb = mix(diffuseColor.rgb, vTrim * (0.9 + 0.1 * sin(atan(vBp.z, vBp.x + 0.1) * 90.0)), cb); ffCav *= 1.0 - 0.35 * exp(-pow((vCut.x - 0.38) / 0.06, 2.0)); }
 						else if (eCuff) { if (vK1[2].z > 0.5) { diffuseColor.rgb = mix(diffuseColor.rgb, vTrim, 1.0 - ffLine(vCut.x - 0.42, ew)); ffCav *= 1.0 - 0.3 * exp(-pow((vCut.x - 0.44) / 0.05, 2.0)); } }
 						else { ffCav *= 1.0 - 0.22 * exp(-pow((vCut.x - 0.34) / 0.05, 2.0)) * (1.0 - smoothstep(0.05, 0.12, ew)); }
 						// the seams where the sleeves are sewn on
-						float seam = abs(az - 3.75 - 0.42 * max(0.0, 22.9 - vBp.y)); if (vBp.y > 20.6 && !eNeck) { ffCav *= 1.0 - 0.2 * exp(-pow(seam / 0.05, 2.0)) * (1.0 - smoothstep(0.05, 0.12, zw)); }
+						float seam = abs(az - 3.75 - 0.42 * max(0.0, 22.9 - vBp.y)); if (${one("vBp.y > 20.6", "false")} && !eNeck) { ffCav *= 1.0 - 0.2 * exp(-pow(seam / 0.05, 2.0)) * (1.0 - smoothstep(0.05, 0.12, zw)); }
 						// the captain's band, round the left sleeve: white, or dark on a white shirt, with a thin edge line in the other colour
 						if (vK1[2].w > 1.5 && vBp.z < -5.2 && vBp.z > -7.2) {
 							float dIn = min(-5.55 - vBp.z, vBp.z + 6.95), aIn = ffLine(dIn, zw), aEdge = 1.0 - ffLine(dIn - 0.12, zw);
@@ -28962,14 +28973,14 @@ function blockTry3 (p, dir, m) {
 				// number and the name on the back, the crest, the maker's mark and the sponsor in front, his number small on the shorts.
 				if (kDet && (isShirt || isShorts)) {
 					vec3 ink = ffUn8(vK2[0].w); float num = vK2[0].x;
-					vec2 nq = isShorts ? vec2(0.5 - (vBp.z - 2.35) / 1.5, (vBp.y - 11.55) / 1.68 + 0.5) : vec2(vBp.z / 5.0 + 0.5, (vBp.y - 21.2) / 5.6 + 0.5);
-					vec2 nd = zyW / (isShorts ? vec2(1.5, 1.68) : vec2(5.0, 5.6));
+					vec2 nq = isShorts ? vec2(0.5 - (vBp.z - 2.35) / 1.5, (vBp.y - 11.55) / 1.68 + 0.5) : vec2(vBp.z / ${one("5.0", "3.7")} + 0.5, (vBp.y - ${one("21.2", "21.45")}) / ${one("5.6", "4.9")} + 0.5);
+					vec2 nd = zyW / (isShorts ? vec2(1.5, 1.68) : ${one("vec2(5.0, 5.6)", "vec2(3.7, 4.9)")});
 					bool nOn = num > -0.5 && all(greaterThan(nq, vec2(0.02))) && all(lessThan(nq, vec2(0.98))) && (isShorts ? vBn.x > 0.1 : vBn.x < -0.1);
 					vec4 nt = textureGrad(ffNums, (clamp(nq, 0.0, 1.0) + vec2(mod(num, 10.0), 9.0 - floor(num / 10.0))) / 10.0, vec2(dFdx(vBp.z), dFdx(vBp.y)) * nd / max(zyW, 1e-6) / 10.0, vec2(dFdy(vBp.z), dFdy(vBp.y)) * nd / max(zyW, 1e-6) / 10.0);
 					float nm = max(nd.x, nd.y) * 204.8;
 					if (nOn) { diffuseColor.rgb = mix(diffuseColor.rgb, mix(isShorts ? ink : ffUn8(vK2[1].x), ink, ffCrisp(nt.r, nm)), ffCrisp(nt.a, nm) * (isShorts ? smoothstep(0.3, 0.7, nt.r) : 1.0)); }
 					if (isShirt) {
-						vec2 mq = vec2(vBp.z / 5.6 + 0.5, (vBp.y - 24.45) / 1.4 + 0.5), cq = vec2(0.5 - vBp.z / 6.0, (vBp.y - 22.2) / 3.0 + 0.5);
+						vec2 mq = ${one("vec2(vBp.z / 5.6 + 0.5, (vBp.y - 24.45) / 1.4 + 0.5)", "vec2(vBp.z / 4.3 + 0.5, (vBp.y - 24.55) / 1.25 + 0.5)")}, cq = ${one("vec2(0.5 - vBp.z / 6.0, (vBp.y - 22.2) / 3.0 + 0.5)", "vec2(0.5 - vBp.z / 4.7, (vBp.y - 22.1) / 2.75 + 0.5)")};
 						float cell = vK2[0].y, row = vK2[0].z;
 						vec4 mt = texture2D(ffNames, (clamp(mq, 0.01, 0.99) + vec2(mod(cell, 4.0), 7.0 - floor(cell / 4.0))) / vec2(4.0, 8.0));
 						vec4 ct = texture2D(ffChest, vec2(clamp(cq.x, 0.0, 1.0), (clamp(cq.y, 0.004, 0.996) + 1.0 - row) * 0.5));
@@ -29011,8 +29022,9 @@ function blockTry3 (p, dir, m) {
 				}
 				if (isArm && vK1[2].z < 0.5 && vK2[1].w > 4.5) { diffuseColor.rgb = ffUn8(vK2[1].z); }   // (sleeves of the second colour, all the way down)
 				if (isArm && kLong && kDet) { diffuseColor.rgb = mix(diffuseColor.rgb, vTrim, ffLine(az - 13.35, zw)); }   // the cuff at the wrist
-				if (vCut.x < 0.0) { diffuseColor.rgb *= 0.34; }   // inside the cloth
-				ffCav *= mix(1.0, 0.3, smoothstep(0.0, 0.5, -vCut.x));
+				bool ffIn = vCut.x < 0.0 && !(isShirt && kLong && az > 3.8);   // (a long sleeve runs on: its short part has no inside to see)
+				if (ffIn) { diffuseColor.rgb *= 0.34; }   // inside the cloth
+				if (ffIn) { ffCav *= mix(1.0, 0.3, smoothstep(0.0, 0.5, -vCut.x)); }
 				float fCloth = clamp(fShirt + fShorts + fSock, 0.0, 1.0);
 				if (fSkin > 0.0) { float sD = 1.0 - smoothstep(45.0, 140.0, length(vViewPosition)); if (sD > 0.0) { diffuseColor.rgb *= mix(vec3(1.0), ffTone(vBp, sD), fSkin); } }   // his arms and legs close in: the same uneven skin as his face
 				{
@@ -29045,7 +29057,7 @@ function blockTry3 (p, dir, m) {
 					vec2 t0 = dFdx(vFuv), t1 = dFdy(vFuv); float h0 = dFdx(ffPull), h1 = dFdy(ffPull);
 					vec3 c1 = cross(p1, sN), c0 = cross(sN, p0), tT = c1 * t0.x + c0 * t1.x, tB = c1 * t0.y + c0 * t1.y; float dt = max(dot(tT, tT), dot(tB, tB));
 					// (stronger further out, where the picture of the folds has been averaged down, so the cloth still reads at the match cameras)
-					vec2 sl = (ffFt.xy * 2.0 - 1.0) * mix(0.95, 1.9, smoothstep(0.03, 0.16, length(fwidth(vBp)))) * (kDet ? 1.0 : 0.0);
+					vec2 sl = (ffFt.xy * 2.0 - 1.0) * mix(0.95, ${one("1.9", "0.85")}, smoothstep(0.03, 0.16, length(fwidth(vBp)))) * (kDet ? 1.0 : 0.0);
 					if (fCloth > 0.5 && dt > 1e-12) { normal = normalize(sN + (tT * sl.x + tB * sl.y) * inversesqrt(dt)); }
 					if (abs(h0) + abs(h1) > 0.0) { float dn = dot(p0, c1); normal = normalize(abs(dn) * normal - sign(dn) * (h0 * c1 + h1 * c0)); }
 				}`)
@@ -29147,14 +29159,20 @@ function blockTry3 (p, dir, m) {
 		m.boundingSphere = new T.Sphere(new T.Vector3(0, 14, 0), 40);
 		return m;
 	}
+	// The modelled body's close mesh comes with it; its shade is the light one's, evened out over the finer points.
+	function closeBody3D (B, ao) {
+		const H = B.close; if (!ao) { return H; }
+		let a = Float32Array.from(H.from, j => ao[j]);
+		for (let it = 0; it < 4; it++) { const s = a.slice(), n = new Float32Array(H.nv).fill(1); for (let t = 0; t < H.idx.length; t += 3) { const i = H.idx[t], j = H.idx[t + 1], k = H.idx[t + 2], m = a[i] + a[j] + a[k]; s[i] += m; s[j] += m; s[k] += m; n[i] += 3; n[j] += 3; n[k] += 3; } a = s.map((v, q) => v / n[q]); }
+		H.ao = a; return H;
+	}
 	// The finer bodies: a few, shared out each frame to the men nearest the camera (the coarse body of a man given
 	// one stays visible but on a layer the cameras never draw, so everything that reads it sees him as before).
 	const HI_POOL3 = 8, HI_PX3 = [ 150, 175 ], HIDE_LAYER3 = 7;
 	function hiBody3D () {
-		const F = G3.fig, B = G3.bodyRaw;
+		const F = G3.fig, B = F.bodyIs;
 		if (F.hi !== undefined || !B || !F.bodyMat) { return F.hi || null; }
-		const T = THREE, t0 = performance.now(), H = tessBody3D(B, F.bodyAO ? F.bodyAO.array : null), A = (a, k) => new T.BufferAttribute(a, k);
-		const at = { position: A(H.pos, 3), normal: A(H.nor, 3), uv: A(H.uv, 2), aCut: A(H.cut, 2), skinIndex: A(H.ji, 4), skinWeight: A(H.jw, 4), aKit: A(H.kit, 4), aAO: A(H.ao, 1), aReg: A(Float32Array.from(H.reg), 1), aBp: A(H.pos0, 3) };
+		const T = THREE, t0 = performance.now(), H = B.two ? closeBody3D(B, F.bodyAO ? F.bodyAO.array : null) : tessBody3D(B, F.bodyAO ? F.bodyAO.array : null), A = (a, k) => new T.BufferAttribute(a, k), at = bodyAt3D(H, H.ao);
 		const ix = A(H.idx, 1), pool = [];
 		for (let i = 0; i < HI_POOL3; i++) {
 			const m = bodyMesh3D(bodyGeo3D(at, ix, H.nv), F.bodyMat, F.rigs[0].body.skeleton);
@@ -29186,57 +29204,104 @@ function blockTry3 (p, dir, m) {
 		if (!H || H.used >= H.pool.length) { return null; }
 		return H.pool[H.used++];
 	}
+	// The bodies themselves. Everyone is drawn with the one made in code (assets/body.bin); on High the modelled one (assets/body2.bin.gz,
+	// made in Blender from MakeHuman's man by tools/body: three builds, a close mesh and a light one) takes its place as
+	// soon as it is in and the modelled heads are on (its neck is made for theirs), and the first goes on being the photographers' body, the one for Low and Medium, and the one to fall back on.
+	const BODY2_OFF3 = /[?&]body=old\b/.test(location.search), BODY2_FILES3 = { mesh: "assets/body2.bin.gz?v=d04c6fa0", folds: "assets/body2-folds.webp?v=5596b8a1" };
+	const bodyErr3D = e => { window.__ffBodyErr = String((e && e.stack) || e); };   // (the old body is drawn; the reason kept for the checks)
+	function readBody3D (buf) {
+		const dv = new DataView(buf);
+		if (dv.getUint32(0, true) !== 0x32424646) { return null; }   // "FFB2"
+		const nv = dv.getUint32(4, true), ni = dv.getUint32(8, true);
+		let o = 12;
+		const take = (Arr, n) => { const a = new Arr(buf.slice(o, o + n * Arr.BYTES_PER_ELEMENT)); o += n * Arr.BYTES_PER_ELEMENT; return a; };
+		const pos = take(Float32Array, nv * 3), n8 = take(Int8Array, nv * 4), uv = Float32Array.from(take(Uint16Array, nv * 2), x => x / 65535), jo = take(Uint8Array, nv * 4), we = take(Uint8Array, nv * 4), ex = take(Uint8Array, nv * 4), idx = take(Uint16Array, ni);
+		const nor = new Float32Array(nv * 3), reg = new Uint8Array(nv), cut = new Float32Array(nv * 2), pos0 = pos.slice();
+		for (let v = 0; v < nv; v++) {
+			pos0[v * 3 + 1] = (((n8[v * 4 + 3] & 255) << 8) + ex[v * 4 + 3]) / 65535 * 34;   // his height there before the legs were made longer (tools/body-make.mjs)
+			const x = n8[v * 4], y = n8[v * 4 + 1], z = n8[v * 4 + 2], l = Math.hypot(x, y, z) || 1;
+			nor[v * 3] = x / l; nor[v * 3 + 1] = y / l; nor[v * 3 + 2] = z / l;
+			const e = ex[v * 4 + 1]; reg[v] = ex[v * 4]; cut[v * 2] = e === 255 ? 9 : e === 254 ? -1 : e / 32; cut[v * 2 + 1] = ex[v * 4 + 2] / 100;
+		}
+		return { nv, pos, pos0, nor, uv, cut, jo, we, reg, idx };
+	}
+	// The modelled body's file (laid out in tools/body/pack.py): the close mesh, the light one, and which of the light one's points each close one takes its shade from.
+	function readBody23D (buf) {
+		const dv = new DataView(buf);
+		if (dv.getUint32(0, true) !== 0x33424646) { throw new Error("body2: not FFB3"); }
+		let o = 4;
+		const take = (Arr, n) => { const a = new Arr(buf.slice(o, o + n * Arr.BYTES_PER_ELEMENT)); o += n * Arr.BYTES_PER_ELEMENT; return a; }, one = () => {
+			const nv = dv.getUint32(o, true), ni = dv.getUint32(o + 4, true); o += 8;
+			const pos = Float32Array.from(take(Uint16Array, nv * 3), x => x / 1500 - 14), n8 = take(Int8Array, nv * 4), uv = Float32Array.from(take(Uint16Array, nv * 2), x => x / 65535), pos0 = Float32Array.from(take(Int16Array, nv * 3), x => x / 1000), jo = take(Uint8Array, nv * 4), we = take(Uint8Array, nv * 4), ce = take(Uint8Array, nv), tu = take(Uint8Array, nv), lean = take(Int8Array, nv * 3), strong = take(Int8Array, nv * 3), idx = take(Uint16Array, ni);
+			const nor = new Float32Array(nv * 3), reg = new Uint8Array(nv), cut = new Float32Array(nv * 2);
+			for (let v = 0; v < nv; v++) { for (let c = 0; c < 3; c++) { nor[v * 3 + c] = n8[v * 4 + c] / 127; } reg[v] = n8[v * 4 + 3]; cut[v * 2] = ce[v] === 255 ? 9 : ce[v] === 254 ? -1 : ce[v] / 32; cut[v * 2 + 1] = tu[v] / 100; }
+			return { nv, pos, pos0, nor, uv, cut, jo, we, reg, idx, lean, strong, two: true };
+		}, close = one(), B = one(); B.close = close; close.from = take(Uint16Array, close.nv); return B;
+	}
+	const bodyAt3D = (B, ao) => {   // a mesh's points, as the renderer takes them
+		const T = THREE, A = (a, k) => new T.BufferAttribute(a, k), at = { position: A(B.pos, 3), normal: A(B.nor, 3), uv: A(B.uv, 2), aCut: A(B.cut, 2), skinIndex: A(B.ji || Uint16Array.from(B.jo), 4), skinWeight: A(B.jw || Float32Array.from(B.we, x => x / 255), 4), aKit: A(B.kit || kitWeights3D(B.nv, B.pos0, B.nor, B.reg), 4), aAO: A(ao || new Float32Array(B.nv).fill(1), 1), aReg: A(Float32Array.from(B.reg), 1), aBp: A(B.pos0, 3) };
+		if (B.two) { const four = a => { const o = new Int8Array(B.nv * 4); for (let v = 0; v < B.nv; v++) { o.set(a.subarray(v * 3, v * 3 + 3), v * 4); } return new T.BufferAttribute(o, 4, true); }; at.aLean = four(B.lean); at.aStrong = four(B.strong); }   // (by fours: graphics cards read bytes so)
+		return at;
+	};
 	function loadBody3D (rigs) {
 		if (typeof fetch !== "function") { return; }
 		fetch("assets/body.bin?v=45008243").then(r => (r.ok ? r.arrayBuffer() : null)).then(buf => {
-			if (!buf || !G3.fig || G3.fig.rigs !== rigs) { return; }
-			const dv = new DataView(buf);
-			if (dv.getUint32(0, true) !== 0x32424646) { return; }   // "FFB2"
-			const T = THREE, nv = dv.getUint32(4, true), ni = dv.getUint32(8, true);
-			let o = 12;
-			const take = (Arr, n) => { const a = new Arr(buf.slice(o, o + n * Arr.BYTES_PER_ELEMENT)); o += n * Arr.BYTES_PER_ELEMENT; return a; };
-			const pos = take(Float32Array, nv * 3), n8 = take(Int8Array, nv * 4), uv = Float32Array.from(take(Uint16Array, nv * 2), x => x / 65535), jo = take(Uint8Array, nv * 4), we = take(Uint8Array, nv * 4), ex = take(Uint8Array, nv * 4), idx = take(Uint16Array, ni);
-			const nor = new Float32Array(nv * 3), reg = new Uint8Array(nv), cut = new Float32Array(nv * 2), pos0 = pos.slice();
-			for (let v = 0; v < nv; v++) {
-				pos0[v * 3 + 1] = (((n8[v * 4 + 3] & 255) << 8) + ex[v * 4 + 3]) / 65535 * 34;   // his height there before the legs were made longer (tools/body-make.mjs)
-				const x = n8[v * 4], y = n8[v * 4 + 1], z = n8[v * 4 + 2], l = Math.hypot(x, y, z) || 1;
-				nor[v * 3] = x / l; nor[v * 3 + 1] = y / l; nor[v * 3 + 2] = z / l;
-				const e = ex[v * 4 + 1]; reg[v] = ex[v * 4]; cut[v * 2] = e === 255 ? 9 : e === 254 ? -1 : e / 32; cut[v * 2 + 1] = ex[v * 4 + 2] / 100;
-			}
-			const A = (a, k) => new T.BufferAttribute(a, k), aAO = A(new Float32Array(nv).fill(1), 1);   // how much of the sky each point of him sees (baked once, below)
-			const at = { position: A(pos, 3), normal: A(nor, 3), uv: A(uv, 2), aCut: A(cut, 2), skinIndex: new T.Uint16BufferAttribute(Uint16Array.from(jo), 4), skinWeight: A(Float32Array.from(we, x => x / 255), 4), aKit: A(kitWeights3D(nv, pos0, nor, reg), 4), aAO, aReg: A(Float32Array.from(reg), 1), aBp: A(pos0, 3) };
-			// Render v2: a physically lit body (soft cloth and skin, the sky's light in the folds); else as before.
-			const v2 = typeof rv2 === "function" && rv2();
-			const mat = v2 ? new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, envMapIntensity: 0.9 }) : new T.MeshLambertMaterial({ vertexColors: true });
-			bodyTex3D();
-			mat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3, "fSkin", "ffPore"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffSkinCap = FF_SHADE3.ffCap; bodyShader3D(sh); softShade3D(sh); };
-			mat.customProgramCacheKey = () => (v2 ? "ff-body4" : "ff-body4l");
-			const ix = A(idx, 1);
-			for (const r of rigs) {
-				bindPose3D(r);
-				const prm = () => { const p = new T.Object3D(); p.matrixAutoUpdate = false; p.matrixWorldAutoUpdate = false; return p; }, p1 = prm(), p2 = prm();   // his kit's values, never in the scene, identity when bound
-				const m = bodyMesh3D(bodyGeo3D(at, ix, nv), mat, new T.Skeleton(bodyBones3(r, p1, p2)));
-				resetRig3D(r);
-				r.body = m; r.bodyReg = reg; r.bodyKey = ""; r.bodyPrm = p1; r.bodyPrm2 = p2;
-				G3.scene.add(m);
-			}
-			if (v2) { const t0 = performance.now(); aAO.array.set(bodyAO3D(rigs[0], nv, pos, nor, jo, we, idx, reg)); G3.aoMs = performance.now() - t0; aAO.needsUpdate = true; resetRig3D(rigs[0]); }
-			G3.fig.body = true; G3.fig.bodyMat = mat; G3.fig.bodyV2 = !!v2; G3.fig.bodyAO = v2 ? aAO : null;
-			G3.bodyRaw = { nv, pos, pos0, nor, uv, cut, jo, we, reg, idx };
+			const B = buf && G3.fig && G3.fig.rigs === rigs ? readBody3D(buf) : null; if (!B) { return; }
+			G3.bodyOld = B; bodyPick3D();
 			if (G3.stadium) { crewInto3D(G3.stadium); }   // the photographers behind the goals are this body too
-			if (gfx3().feet) { hiBody3D(); }   // the finer bodies made now (about 20 ms), not on the first close-up of the match
-			// The shaders for the body (and anything else not yet drawn) are built now, in the background, rather than
-			// on the first frame of the match.
-			if (G3.renderer && G3.renderer.compileAsync && G3.cam) { G3.renderer.compileAsync(G3.scene, G3.cam).catch(() => { /* drawn as before */ }); }
-		}).catch(e => { window.__ffBodyErr = String((e && e.stack) || e); });   // (the old body is drawn; the reason kept for the checks)
+		}).catch(bodyErr3D);
 	}
+	// Which body the men should have now, and his change into it (High: the modelled one). True when there is one to draw.
+	const BODY23 = { state: 0, raw: null, folds: null };
+	function bodyPick3D () {
+		const F = G3.fig, b = BODY23, high = !BODY2_OFF3 && gfxLevel === "high" && typeof rv2 === "function" && rv2();
+		if (high && !b.state && typeof DecompressionStream !== "undefined") {
+			b.state = 1;
+			Promise.all([ fetch(BODY2_FILES3.mesh).then(r => { if (!r.ok) { throw new Error(`body2 ${r.status}`); } return new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); }), new THREE.TextureLoader().loadAsync(BODY2_FILES3.folds) ]).then(([ buf, t ]) => { t.flipY = false; b.folds = t; b.raw = readBody23D(buf); b.state = 2; bodyPick3D(); }).catch(e => { b.state = -1; bodyErr3D(e); });
+		}
+		const want = high && b.state === 2 && HEADS3 && HEADS3.on && HEADS3.ready && !window.__ffBodyOld ? b.raw : G3.bodyOld;
+		if (!F || !want) { return false; }
+		if (F.bodyIs !== want) { wearBody3D(F.rigs, want); }
+		return true;
+	}
+	function wearBody3D (rigs, B) {
+		const T = THREE, F = G3.fig, two = !!B.two, v2 = typeof rv2 === "function" && rv2(), at = bodyAt3D(B);
+		// Render v2: a physically lit body (soft cloth and skin, the sky's light in the folds); else as before.
+		const mat = v2 ? new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, envMapIntensity: 0.9 }) : new T.MeshLambertMaterial({ vertexColors: true });
+		bodyTex3D(two);
+		mat.onBeforeCompile = sh => { sh.fragmentShader = skinLight3D(sh.fragmentShader, SHIRT_LIGHT3, "fSkin", "ffPore"); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffSkinCap = FF_SHADE3.ffCap; bodyShader3D(sh, two); softShade3D(sh); };
+		mat.customProgramCacheKey = () => `ff-body4${v2 ? "" : "l"}${two ? "-2" : ""}`;
+		const ix = new T.BufferAttribute(B.idx, 1), old = [];
+		if (F.hi) { for (const h of F.hi.pool) { G3.scene.remove(h.m); old.push(h.m); } } F.hi = undefined;
+		for (const r of rigs) {
+			if (r.body) { G3.scene.remove(r.body); old.push(r.body); }
+			bodyJoints3D(r, two); bindPose3D(r, two);
+			const prm = () => { const p = new T.Object3D(); p.matrixAutoUpdate = false; p.matrixWorldAutoUpdate = false; return p; }, p1 = prm(), p2 = prm();   // his kit's values, never in the scene, identity when bound
+			const m = bodyMesh3D(bodyGeo3D(at, ix, B.nv), mat, new T.Skeleton(bodyBones3(r, p1, p2)));
+			resetRig3D(r);
+			r.body = m; r.bodyReg = B.reg; r.bodyKey = ""; r.bodyPrm = p1; r.bodyPrm2 = p2;
+			G3.scene.add(m);
+		}
+		for (const m of old) { m.geometry.dispose(); m.skeleton.dispose(); } if (F.bodyMat) { F.bodyMat.dispose(); }
+		if (v2) { const t0 = performance.now(); if (!B.ao) { B.ao = bodyAO3D(rigs[0], B.nv, B.pos, B.nor, B.jo, B.we, B.idx, B.reg); if (two) { for (let v = 0; v < B.nv; v++) { if (B.reg[v] === 7) { B.ao[v] = 0.95; } else if (B.reg[v] === 0 && B.pos0[v * 3 + 1] > 20) { B.ao[v] = Math.max(B.ao[v], 0.95); } } } } at.aAO.array.set(B.ao); G3.aoMs = performance.now() - t0; at.aAO.needsUpdate = true; resetRig3D(rigs[0]); }   // how much of the sky each point of him sees (baked once)
+		F.body = true; F.bodyIs = G3.bodyRaw = B; F.bodyMat = mat; F.bodyV2 = !!v2; F.bodyAO = v2 ? at.aAO : null;
+		if (gfx3().feet) { hiBody3D(); }   // the finer bodies made now (about 20 ms), not on the first close-up of the match
+		// The shaders for the body (and anything else not yet drawn) are built now, in the background, rather than
+		// on the first frame of the match.
+		if (G3.renderer && G3.renderer.compileAsync && G3.cam) { G3.renderer.compileAsync(G3.scene, G3.cam).catch(() => { /* drawn as before */ }); }
+	}
+	// The modelled man's shoulders are a little closer together than the old body's.
+	// His head a touch larger against the taller, slimmer man (4.25 of 31.4: 7.4 heads high).
+	const two3 = () => !!(G3.fig && G3.fig.bodyIs && G3.fig.bodyIs.two), HEAD_K23 = 0.95;
+	function bodyJoints3D (r, two) { r.head.scale.setScalar(two ? HEAD_K23 : 0.88); r.head.position.x = two ? 0.3 : 0; FF_SHADE3.ffTwo.value = two ? 1 : 0; const w = two ? 3.3 : SHOULDER3; for (const i of [ 0, 1 ]) { for (const n of [ r.sh[i], r.half[i][0], r.half[i][1], r.half[i][2] ]) { n.position.z = i ? w : -w; } } }
 	// The pictures the body's shader reads: the folds of the cloth (flat until they load), and the prints (41's canvases).
-	function bodyTex3D () {
+	function bodyTex3D (two) {
 		const T = THREE, F = G3.fig, B = BODY_TEX3, an = Math.min(4, G3.renderer.capabilities.getMaxAnisotropy ? G3.renderer.capabilities.getMaxAnisotropy() : 1);
 		B.ffNums.value = F.nums.material.map; B.ffNames.value = F.nameTex; B.ffChest.value = F.chestTex;
 		for (const u of [ B.ffNums, B.ffNames, B.ffChest ]) { u.value.anisotropy = an; }
+		if (two) { B.ffFold.value = BODY23.folds; BODY23.folds.anisotropy = an; return; }
 		const flat = new T.DataTexture(new Uint8Array([ 128, 128, 255, 255 ]), 1, 1); flat.needsUpdate = true; B.ffFold.value = flat;
-		const tx = new T.TextureLoader().load("assets/kit-folds.png?v=e9d5c3d9", t => { B.ffFold.value = t; });
+		const tx = new T.TextureLoader().load("assets/kit-folds.png?v=e9d5c3d9", t => { if (!two3()) { B.ffFold.value = t; } });
 		tx.flipY = false; tx.anisotropy = an;
 	}
 	// Which cell of the names' picture holds this name in this colour (painted there when it is not yet; the cell
@@ -29269,13 +29334,13 @@ function blockTry3 (p, dir, m) {
 		const key = `${cols.join("|")}|${gk ? 1 : 0}`, on = hi || rig;   // (hi: one of the finer bodies, painted for him: hiBody3D)
 		if (on.bodyKey === key) { return; }
 		on.bodyKey = key;
-		const C = G3.fig.C, g = (hi ? hi.m : rig.body).geometry, a = g.attributes.color, P = g.attributes.position, N = g.attributes.normal, reg = hi ? hi.reg : rig.bodyReg;
-		const gloved = cols[6] !== cols[0], puff = g.attributes.aPuff, sk = g.attributes.aSkinC, rgb = cols.map(c => { C.set(c); return [ C.r, C.g, C.b ]; });
+		const C = G3.fig.C, g = (hi ? hi.m : rig.body).geometry, a = g.attributes.color, P = g.attributes.position, N = g.attributes.normal, Q = g.attributes.aBp, reg = hi ? hi.reg : rig.bodyReg;
+		const two = two3(), gloved = cols[6] !== cols[0], puff = g.attributes.aPuff, sk = g.attributes.aSkinC, rgb = cols.map(c => { C.set(c); return [ C.r, C.g, C.b ]; });
 		for (let v = 0; v < reg.length; v++) {
-			const r = reg[v]; let c = rgb[r], pf = 0;
-			if (r === 6 && gloved) { const [ k, f ] = gloveAt3D(Math.abs(P.getZ(v)), N.getY(v)); c = rgb[k]; pf = f; }   // region 6 is a hand: gloved when it isn't skin
+			const r = reg[v] === 7 ? 0 : reg[v]; let c = rgb[r], pf = 0;   // (7: his bare chest)
+			if (r === 6 && gloved) { const [ k, f ] = two ? gloveAt3D(Math.abs(Q.getZ(v)), 0.643 * N.getY(v) + 0.766 * N.getZ(v) * Math.sign(P.getZ(v))) : gloveAt3D(Math.abs(P.getZ(v)), N.getY(v)); c = rgb[k]; pf = f; }   // region 6 is a hand: gloved when it isn't skin
 			else if (r === 2 && gk) { pf = 0.12 * clamp((Math.abs(P.getZ(v)) - 2.4) / 0.8, 0, 1); }   // a keeper's padded shorts, at the hips
-			a.setXYZ(v, c[0], c[1], c[2]); puff.array[v] = pf; sk.setXYZ(v, rgb[0][0], rgb[0][1], rgb[0][2]);
+			a.setXYZ(v, c[0], c[1], c[2]); puff.array[v] = r === 6 && two ? pf * 0.42 : pf; sk.setXYZ(v, rgb[0][0], rgb[0][1], rgb[0][2]);
 		}
 		a.needsUpdate = true; sk.needsUpdate = true; puff.needsUpdate = true;
 	}
@@ -29382,10 +29447,10 @@ function blockTry3 (p, dir, m) {
 	function headSkin3D (near) {
 		const T = THREE, H = HEADS3, X = H.tex, mat = new T.MeshLambertMaterial({ color: 0xffffff, map: X.skin, normalMap: X.form, side: near ? T.DoubleSide : T.FrontSide, shadowSide: T.BackSide }), R = Math.ceil(HEAD_IN3.length / 5);
 		mat.onBeforeCompile = sh => {
-			Object.assign(sh.uniforms, { ffHeads: { value: H.heads }, ffMen: { value: H.menT }, ffMask: { value: X.mask }, ffHairs: { value: X.hairs }, ffWhere: { value: X.where }, ffSkinNight: FF_SHADE3.ffNight, ffSkinCap: FF_SHADE3.ffCap, ffFace: FF_SHADE3.ffFace });
+			Object.assign(sh.uniforms, { ffHeads: { value: H.heads }, ffMen: { value: H.menT }, ffMask: { value: X.mask }, ffHairs: { value: X.hairs }, ffWhere: { value: X.where }, ffSkinNight: FF_SHADE3.ffNight, ffSkinCap: FF_SHADE3.ffCap, ffFace: FF_SHADE3.ffFace, ffTwo: FF_SHADE3.ffTwo });
 			const vary = "varying vec4 vAux; varying vec3 vRest; varying vec2 vHu; flat varying vec3 vTone; flat varying vec4 vHr; flat varying vec4 vGz; flat varying vec4 vFx; flat varying vec4 vBd; flat varying vec4 vSc; flat varying vec4 vBr; flat varying vec3 vE0; flat varying vec3 vE1;";
 			sh.vertexShader = sh.vertexShader
-				.replace("#include <common>", `#include <common>\nattribute vec4 aAux; ${headGlsl3D()} ${vary}`)
+				.replace("#include <common>", `#include <common>\nuniform float ffTwo; attribute vec4 aAux; ${headGlsl3D()} ${vary}`)
 				.replace("#include <uv_vertex>", `#include <uv_vertex>
 					vec4 hWho = hMan(0); vHu = uv; { float c = hWho.x; vec2 hc = (vec2(mod(c, 5.0), ${R - 1}.0 - floor(c / 5.0)) + uv) / vec2(5.0, ${R}.0); vMapUv = hc; vNormalMapUv = hc; }`)
 				.replace("#include <beginnormal_vertex>", `
@@ -29396,6 +29461,7 @@ function blockTry3 (p, dir, m) {
 					objectNormal = normalize(mix(objectNormal, ffTurn(objectNormal, hNq), aAux.y));`)
 				.replace("#include <begin_vertex>", `
 					vec3 transformed = vRest + hMv;
+					transformed.xz = vec2(-0.27, 0.0) + (transformed.xz - vec2(-0.27, 0.0)) * (1.0 - 0.45 * ffTwo * smoothstep(-0.85, -1.4, transformed.y));   // the foot of his neck down inside the modelled body's own
 					transformed = mix(transformed, ffTurn(transformed, hNq), aAux.y);   // the foot of the neck stays with the shoulders when he turns his head`);
 			sh.fragmentShader = sh.fragmentShader
 				.replace("#include <common>", `#include <common>
@@ -29511,7 +29577,6 @@ function blockTry3 (p, dir, m) {
 	function headsBegin3D () {
 		const H = HEADS3;
 		if (!H.state) { loadHeads3D(); }
-		if (window.__ffCam3D && G3.cam) { window.__ffCam3D(G3, THREE); }   // (tests: the camera they set, so each man takes the mesh that picture needs)
 		const cut = G3.shot !== H.shot; H.shot = G3.shot; H.calm = cut || HEAD_WIDE3.has(G3.shot);
 		if (H.state === 2 && gfxLevel === "high" && H.fig !== G3.fig) { if (H.fig && H.fig !== G3.fig) { H.ready = false; } makeHeads3D(); H.ready = false; }
 		H.on = H.state === 2 && gfxLevel === "high" && H.fig === G3.fig && !window.__ffHeadsOff; H.n = 0;
@@ -29835,13 +29900,14 @@ function blockTry3 (p, dir, m) {
 		blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100 || !!p.cerP, p);   // (a ceremony's poses ease themselves)
 		// Tall and short, broad and slight: his height scales all of him, his breadth only a little of his width (or a
 		// broad man had a broad head and wide feet); the rest of it is in his limbs and sides (buildKit3D, kitLine3D).
-		{ build(p); const [ ht, br ] = bodyType3(p), bw = 1 + 0.4 * (br - 1); rig.root.scale.set(ht * bw, ht, ht * bw); }
+		{ build(p); const [ ht, br ] = bodyType3(p), two = two3(), bw = 1 + (two ? 0.15 : 0.4) * (br - 1); rig.root.scale.set(ht * bw, ht, ht * bw); if (two) { rig.head.scale.setScalar(HEAD_K23 * Math.pow(ht, ht > 1 ? -0.4 : -0.6)); rig.head.scale.x /= bw; rig.head.scale.z /= bw; } }   // (heads vary far less than heights)
 		rig.hem = hemSwing3(p, ys, face, ride || acting || reduceMotion);
 		F.rigOf.set(p, rig);
 	}
 	function drawFigures3D (WX, WD) {
 		const F = G3.fig;
 		for (const k in F.parts) { F.cnt[k] = 0; }
+		bodyPick3D();   // (41b: the modelled bodies, High graphics)
 		if (HEADS3) { headsBegin3D(); }
 		for (const rg of F.rigs) { if (rg.body) { rg.body.visible = false; } }   // shown again by commitFigure3D for each figure drawn
 		if (F.hi) { for (const h of F.hi.pool) { h.m.visible = false; } F.hi.used = 0; }   // (and the finer bodies, shared out again: wantHi3D)
@@ -31054,13 +31120,14 @@ function blockTry3 (p, dir, m) {
 		let best = S.to, most = clear(S.to) + 4;   // (the line it is on, unless another is clearly better)
 		for (const t of CELEB_TURN3) { const m = Math.min(clear(t), 22) - Math.abs(t) * 7; if (m > most + 3) { most = m; best = t; } }
 		S.to = best; if (S.w <= 0) { S.turn = S.to; } else { S.turn += clamp((S.to - S.turn) * 0.05, -0.012, 0.012) * dt; }
-		if (clear(S.turn) < 5 && C.t > S.at + 20) { S.block = (S.block || 0) + dt; if (S.block > 14) { S.off = true; } } else { S.block = 0; }
+		if (clear(S.turn) < 5 && C.t > S.at + 20) { S.block = (S.block || 0) + dt; if (S.block > 9) { S.off = true; } } else { S.block = 0; }
 		const T = C.t - S.at; S.w = clamp(S.w + dt * (S.off || T > K.in + S.hold ? -1 / K.out : 1 / K.in), 0, 1); if (T > K.in + S.hold) { S.off = true; }
 		if (S.w <= 0) { return; }
 		// in and out by even steps of nearness (each moment the same part of the way left), slow at both ends
 		const u = S.w * S.w * (3 - 2 * S.w), d0 = Math.hypot(out.eye.x - hx, out.eye.z - hz), near = Math.max(0, T - K.in) / S.hold, d = d0 * Math.pow((K.dist - 3 * Math.min(1, near)) / d0, u), a = aw + (Math.atan2(Math.sin(a0 - aw), Math.cos(a0 - aw)) + S.turn) * u;   // (the wide shot goes on swinging round as they gather: in close it holds still)
 		const [ px, py, pz ] = S.head;
 		out.fov += (K.fov - out.fov) * u; out.eye.set(px + Math.cos(a) * d, out.eye.y + (py + 0.6 - out.eye.y) * u, pz + Math.sin(a) * d);
+		out.eye.x = clamp(out.eye.x, 5, FW - 5); out.eye.z = clamp(out.eye.z, 5, FH - 5);   // (never off the grass: he may run on to the line)
 		out.look.set(out.look.x + (px - out.look.x) * u, out.look.y + (py - 1.5 - out.look.y) * u, out.look.z + (pz - out.look.z) * u); out.ease = 240 - 200 * u;
 	}
 	function shot3D (out) {

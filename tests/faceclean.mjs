@@ -1,4 +1,5 @@
 // Run: node tests/faceclean.mjs   A face close up under the floodlights reads as clean skin in soft shade: the side away
+// (the painted heads of Low and Medium, asked for here: the modelled ones have their own checks in heads.mjs)
 // from the light, the chin and the skin under the nose are not a dark brown patch (they were a third as bright as the
 // forehead), and the brows take the hair colour (a fair-haired man has fair brows, not the dark ink of the atlas).
 import { launch, serve, tally } from "./_env.mjs";
@@ -9,7 +10,7 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
 await ctx.addInitScript(() => { try { localStorage.setItem("ff-cam2", "3d"); localStorage.setItem("ff-gfx", "high"); localStorage.setItem("ff-mode", "friendly"); localStorage.setItem("ff-coach-done", "1"); } catch (e) { /* none */ } });
 const page = await ctx.newPage(), errs = [];
 page.on("pageerror", e => errs.push(e.message));
-await page.goto(server.url + "?test", { timeout: 90000 }); await page.waitForSelector("#ovButton");
+await page.goto(server.url + "?test&heads=old", { timeout: 90000 }); await page.waitForSelector("#ovButton");
 const night = () => page.evaluate(() => { const c = window.__ff.cond; c.ko = "night"; c.wet = 0; c.snow = 0; c.heat = 0; c.fog = 0; });
 await page.waitForFunction(() => window.__ff && window.__ff.cond, null, { timeout: 90000 });
 await night(); await page.click("#ovButton");
