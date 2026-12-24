@@ -154,4 +154,6 @@ The live site counts visits and a few play events (match starts and finishes, ca
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT for this project's own code and art. See [LICENSE](LICENSE). It does not cover work made from other people's: each such file in
+`assets/` keeps its own terms, listed in [assets/README.md](assets/README.md). `assets/moves.bin` is made from the CMU Graphics Lab Motion
+Capture Database (http://mocap.cs.cmu.edu): it may be used as part of a product, but the data may not be resold directly, even in converted form.
