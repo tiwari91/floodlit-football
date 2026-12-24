@@ -73,6 +73,10 @@
 	}
 	$("coachClose").addEventListener("click", e => { hideCoachMark(); e.currentTarget.blur(); canvas.focus?.(); });
 	window.addEventListener("keydown", e => { if ((e.code === "KeyD" || e.code === "KeyS") && !$("coachMark").hidden) { clearTimeout(coachTimer); coachTimer = setTimeout(hideCoachMark, 1200); } });
+	// The page scrolled down when a half starts: the whole pitch back in view (it stayed cut off at the top). Left alone otherwise.
+	function pitchIntoView () {
+		const w = $("pitchwrap"); if (w?.getBoundingClientRect && w.getBoundingClientRect().top < -1) { w.scrollIntoView?.({ block: "start", behavior: "instant" }); }
+	}
 	function startPlay () {
 		ensureAudio();
 		if (audio && audio.state === "suspended") { audio.resume(); }
@@ -94,6 +98,7 @@
 			if (mode === "league" && seasonDone() && typeof sackedNow === "function" && sackedNow()) { toast("You were sacked: take one of the jobs on offer first", "#e05a4f"); renderLeague(); return; }   // (18k)
 			if (mode === "league" && seasonDone() && (typeof intlSummerSettle !== "function" || intlSummerSettle())) { newSeason(league.fmt); renderLeague(); renderShapes(); }
 			clearLive();
+			pitchIntoView();
 			newMatch();
 			freeze = KICKOFF_FREEZE;
 			if (mode === "corners") { startShootout(); return; }
@@ -102,6 +107,7 @@
 		}
 		if (state === "half") {
 			if (typeof stopTunnelWalk === "function") { stopTunnelWalk(); }
+			pitchIntoView();
 			kickoff(1);   // the other side kicks off the second half
 			toast("Second half: teams change ends", "#eef6ea");
 		}
