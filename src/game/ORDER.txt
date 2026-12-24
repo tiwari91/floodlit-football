@@ -78,6 +78,7 @@
 41a-how-the-footballers-move.js
 41b-the-footballers-body-and-kit.js
 41c-modelled-heads.js
+41d-starts-turns-and-stops.js
 42-the-officials.js
 42b-the-referee.js
 43-the-crowd-in-3d.js

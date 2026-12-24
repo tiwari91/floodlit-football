@@ -107,7 +107,7 @@
 		let vf = (vxw * c + vzw * s) / sc, vl = (-vxw * s + vzw * c) / sc;
 		const spd = Math.hypot(p.vx || 0, p.vy || 0), g = p.build || { stride: 1 }, shuf = clamp(p.shuf || 0, 0, 1);
 		// The cadence, exactly as stepLimbs advances p.stride: so many cycles a frame at this speed.
-		const dph = Math.PI * 2 * (0.95 + 0.5 * spd) / (g.stride || 1) * (1 + 0.35 * shuf) / 60 * clamp(spd / 0.4, 0, 1);
+		const dph = Math.PI * 2 * (0.95 + 0.5 * spd) / (g.stride || 1) * (1 + 0.35 * shuf) / 60 * clamp(spd / 0.4, 0, 1) * (o.cad || 1);   // (o.cad: his drawn steps quicker than that, 41d)
 		const T = dph > 1e-4 ? Math.PI * 2 / dph : 1e9;
 		let vr = Math.hypot(vf, vl);
 		const ux = vr > 1e-4 ? vf / vr : 1, uz = vr > 1e-4 ? vl / vr : 0;
@@ -132,7 +132,7 @@
 		// (barely moving, the stride shrinks to nothing: the cadence slows with the speed, so the stride came out full
 		// length at any speed, and a man drifting at a hundredth of a walk, his direction flickering, had his feet thrown
 		// a full stride one way then the other every frame: the standing players shaking)
-		const L = Math.min(vr * beta * T, Lmax) * smooth3(clamp((spd - 0.1) / 0.14, 0, 1)), land = 0.4 - 0.12 * back;   // a foot comes down a little ahead of the hip and leaves further behind
+		const L = Math.min(vr * beta * T, Lmax) * smooth3(clamp((spd - 0.1) / 0.14, 0, 1)), land = (o.land ?? 0.4) - 0.12 * back;   // a foot comes down a little ahead of the hip and leaves further behind
 		const mov = clamp(spd / 0.35, 0, 1), still = 1 - mov;
 		const comp = (0.012 + 0.04 * jogK + 0.04 * runK) * mov;   // the stance knee gives under him, more the harder he runs
 		const hr0 = (0.4 + 0.6 * jogK + 0.8 * runK) * mov;   // the heel peels up before the toe leaves
@@ -140,7 +140,8 @@
 		const feet = [];
 		// Sideways he gallops rather than crossing his feet: the leading foot steps out and the other
 		// follows it in a moment later, instead of the two alternating half a stride apart.
-		const sideK = smooth3(clamp((side - 0.45) / 0.35, 0, 1)) * (1 - back), off1 = Math.PI - sideK * 0.7 * Math.PI * (gs ? sgn0 : uz >= 0 ? 1 : -1);
+		// (o.cut: turning hard at a run he is side on for a moment too, but he runs through it, one foot then the other)
+		const sideK = smooth3(clamp((side - 0.45) / 0.35, 0, 1)) * (1 - back), off1 = Math.PI - sideK * (1 - (o.cut || 0)) * 0.7 * Math.PI * (gs ? sgn0 : uz >= 0 ? 1 : -1);
 		// The swinging foot's height: a shuffle, a jog, a sprinter's heel up under him. Sideways the feet skim the
 		// grass however fast he goes (heels flung up as in a sprint had a keeper hopping across his goal like a frog).
 		const lift = (0.9 * (1 - 0.45 * sideK) + 2.0 * jogK * (1 - 0.92 * sideK) + 5 * runK * runK * (1 - sideK) + 1.6 * clamp(p.sprintAmt || 0, 0, 1) * (1 - sideK) + 0.6 * shuf * (1 - 0.7 * sideK)) * mov;   // (a jog keeps the heel low; a flat-out sprint drives it up to the seat)
@@ -249,12 +250,12 @@
 		S.t = now; S.x = p.x; S.y = p.y;
 		return S;
 	}
-	function plantFeet3 (r, p, G, x, z, dir, lock) {
+	function plantFeet3 (r, p, G, x, z, dir, lock, settle = false) {
 		const bt = bodyType3(p), sc = bt[0] * bt[1], c = Math.cos(dir), s = Math.sin(dir), now = animNow3(), M = r.probe ? FEETP3 : FEET3;
 		let S = M.get(p);
 		const dts = S ? now - S.t : -1, held = lock > 0 && S && dts >= 0 && dts < 5 && Math.hypot(x - S.x, z - S.z) < 16 * sc;
 		if (!S) { S = { f: [ { st: false, x: 0, z: 0, ox: 0, oz: 0 }, { st: false, x: 0, z: 0, ox: 0, oz: 0 } ] }; M.set(p, S); }
-		const R = (0.4 + 6 * G.mov) * sc * lock;   // how far a boot may be held from where the stride alone would have it
+		const R = (settle ? 6.4 : 0.4 + 6 * G.mov) * sc * lock;   // how far a boot may be held from where the stride alone would have it
 		for (let i = 0; i < 2; i++) {
 			const f = G.feet[i], F = S.f[i], nx = x + (f.x * c - f.z * s) * sc, nz = z + (f.x * s + f.z * c) * sc;
 			let wx = nx, wz = nz;
@@ -262,8 +263,12 @@
 			// stride's share of time on the grass moves with his speed, and as it shrank and grew back a foot near the end
 			// of its step flicked off the grass and back for one picture (and its boot jumped to where the stride alone had it).
 			if (held && dts > 0 && f.st && !F.st && f.sv > 0.6) { f.st = false; f.sv = 0; }
+			const rest = settle && held && G.mov < 0.2 && (F.stp || F.st || f.y < ANK3 + 0.8);   // (all but standing: both boots down, 41d's small steps apart)
+			if (rest) { f.st = true; f.sv = 0.3; }
+			else if (F.stp) { F.stp = null; F.st = false; }   // off again before that step is done
 			if (!held) { F.ox = F.oz = F.oy = F.ot = 0; }
 			else if (dts === 0) { wx = F.x; wz = F.z; }   // the same moment drawn again
+			else if (rest && settleStep3(S, i, f, F, nx, nz, dts, G.mov, sc)) { wx = F.x; wz = F.z; }
 			else if (f.st) {
 				if (F.st) { const ex = F.x - nx, ez = F.z - nz, e = Math.hypot(ex, ez), k = e > R ? R / e : 1; wx = nx + ex * k; wz = nz + ez * k; }   // (just landed: where the stride put it)
 			} else {
@@ -273,7 +278,8 @@
 				const k = 1 - smooth3(clamp(f.sv / 0.7, 0, 1));
 				wx = nx + F.ox * k; wz = nz + F.oz * k;
 			}
-			if (!(held && dts === 0)) { F.st = f.st; F.x = wx; F.z = wz; }
+			if (!(held && dts === 0)) { F.st = f.st || !!F.stp; F.x = wx; F.z = wz; }
+			if (!held) { F.stp = null; }
 			const dx = (wx - x) / sc, dz = (wz - z) / sc;
 			f.x = dx * c + dz * s; f.z = -dx * s + dz * c;
 		}

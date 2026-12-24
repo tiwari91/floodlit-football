@@ -27,3 +27,15 @@ light one, and a bare chest for the shirt-over-the-head celebration. The shirt a
 the body and dropped on it with Blender's cloth simulation, their folds kept as a picture. The boots are made in code. To make them again:
 `blender --background --python tools/body/dress.py -- <work folder>`, `blender --background --python tools/body/pack.py -- <work folder> assets`,
 `python3 tools/body/folds.py <work folder> assets`, then `node tools/build.mjs`. The builds are in tools/body/man.py.
+
+assets/moves.bin (how the players set off, turn at speed and pull up, on High graphics; ?run=old gives the earlier running back) is made
+from the CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu). Its home page says: "This dataset of motions is free for all uses."
+Its terms: "This data is free for use in research projects. You may include this data in commercially-sold products, but you may not resell
+this data directly, even in converted form. If you publish results obtained using this data, we would appreciate it if you would send the
+citation to your published paper to jkh+mocap@cs.cmu.edu, and also would add this text to your acknowledgments section: The data used in
+this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
+(Read on 24 December 2026 in the Internet Archive's copy of that page, as the site itself did not answer. The recordings came from the same copies.)
+Three short pieces are used, trimmed and turned to our own skeleton: the start from 143_03, the stop from 143_02, the turn from 16_54 (16_57 only
+to see how that man stands). Only the converted pieces are here: never commit the recordings (.asf, .amc), and never offer moves.bin as data on its own.
+Rebuild: put 143.asf, 143_02.amc, 143_03.amc, 16.asf, 16_54.amc and 16_57.amc in a folder outside this one, then
+`node tools/mocap-convert.mjs <that folder>` and `node tools/build.mjs`.

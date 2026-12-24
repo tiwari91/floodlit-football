@@ -1148,7 +1148,9 @@
 		// (all but still, drifting a hair one way then the other: he is drawn standing, no lean and no step taken from it)
 		// (eased out rather than cut at a line: cut, the lean from the feet went in one picture as he came to a stand)
 		{ const k = Math.max(smooth3(clamp((spd - 0.06) / 0.1, 0, 1)), smooth3(clamp((Math.abs(acc) + Math.abs(lat) - 0.1) / 0.2, 0, 1))); acc *= k; lat *= k; }
-		const a = clamp(p.runAmt || 0, 0, 1), ph = rm ? 0 : p.stride || 0, jump = rm ? 0 : jumpAmt(p);
+		const a = clamp(p.runAmt || 0, 0, 1), jump = rm ? 0 : jumpAmt(p);
+		// (41d: a start, a turn or a stop, and the stride he is drawn with through it)
+		const mv = moveOf3(r, p, acc, lat, spd, lockF && !rm && p.team >= 0 && p.role !== "gk" && p.role !== "staff" && !p.cerP && !(p.kickA > 0 || p.windUp > 0 || p.throwA > 0 || jump > 0 || p.fall > 0 || p.slideAI > 0 || p.lunge > 0 || p.celebA > 0.05 || p.kneel > 0 || p.legK < 0.9)), ph = rm ? 0 : mv ? mv.ph : p.stride || 0;
 		r.expr = p.team >= 0 ? expr3D(p) : 0;
 		const shuf = clamp(p.shuf || 0, 0, 1), cel = r.cel = clamp(p.celebA || 0, 0, 1), kneel = clamp(p.kneel || 0, 0, 1), sulk = clamp(p.sulk || 0, 0, 1);
 		const down = (p.lunge > 0 && players.indexOf(p) === ctrl) || p.slideAI > 0;
@@ -1450,9 +1452,14 @@
 		// (all but still, his feet still: the speed the stride is drawn from eases to nothing under 0.14 rather than being cut
 		// off at 0.11, where the boots were thrown a step out or back in one picture as he set off or came to a stand)
 		const gk0 = rm ? 0 : lk * (dv ? dv.go : 1) * smooth3(clamp((spd - 0.06) / 0.08, 0, 1));
+		if (mv) {
+			movesOn3(mv); go.cad = mv.cad; go.cut = mv.cut; go.land = 0.4 - 0.2 * mv.s * clamp(1.6 - mv.sx, 0, 1) + 0.22 * mv.b;   // setting off, the foot comes down under him, not ahead; pulling up, well ahead
+			if (mv.on.length) { moveTrunk3(r, mv); }
+		}
 		const G = r.gait = gait3(gk0 < 1 ? Object.assign(Object.create(p), { vx: (p.vx || 0) * gk0, vy: (p.vy || 0) * gk0 }) : p, ph, dir, r.mir || 1, go);
 		if (dv) { const sc = figScale3(p); ox = (dv.fwd * Math.cos(dir) - dv.slide * Math.sin(dir)) * sc; oz = (dv.fwd * Math.sin(dir) + dv.slide * Math.cos(dir)) * sc; }   // where he goes from (divePose3)
-		plantFeet3(r, p, G, x + ox, z + oz, dir, rm || p.cerP || thr >= 0 || kneel > 0 ? 0 : lockF);   // (lockF: a player in the match, not a medic, a mascot or a man on the bench)
+		plantFeet3(r, p, G, x + ox, z + oz, dir, rm || p.cerP || thr >= 0 || kneel > 0 ? 0 : lockF, !!mv);   // (lockF: a player in the match, not a medic, a mascot or a man on the bench)
+		if (mv && mv.on.length) { moveBoots3(r, mv, G); }
 		if (knee > 0.01 && !dv) {
 			const k = p.diveCd > 0 ? (-(p.diveSide || 1) * (r.mir || 1) > 0 ? 0 : 1) : 1, f = G.feet[k], g = G.feet[1 - k], w = smooth3(knee);
 			G.h = lerp3(G.h, Math.min(G.h, 9.6), w);
@@ -1479,8 +1486,9 @@
 		if (!rm && !acting && cel <= 0 && kneel <= 0 && fall < 0 && dive < 0 && !down && !gk && a > 0.06 && p.team >= 0 && p.role !== "staff" && !(p.shieldW > 0) && !(p.headHands > 0) && !(p.fistPump > 0) && !(p.moan > 0) && !(p.sorry > 0) && !(p.hug > 0) && !(p.flare > 0)) {   // not over a gesture: hands on the head, a fist pump, a hug, a flare-up
 			const ms = (r.mir || 1) > 0 ? 0 : 1;
 			const fwd = spd > 0.05 ? ((p.vx || 0) * Math.cos(p.dir || 0) + (p.vy || 0) * Math.sin(p.dir || 0)) / spd : 1;   // (in the simulation's own frame) the loops run forward: none of it backpedalling or sidestepping
-			if (animLand3[ms] !== null) { animPose3D(r, a, ph, (1 - (go.calm || 0)) * (1 - shuf) * (1 - 0.8 * clamp(plant, 0, 1)) * (1 - sulk) * clamp((fwd - 0.55) / 0.35, 0, 1) * clamp((a - 0.08) / 0.2, 0, 1), idle, G, 1 - clamp(Math.abs(bank) / 0.3, 0, 1)); }   // faded in as he gets going, so the coded stance and its arms hold while he barely moves
+			if (animLand3[ms] !== null) { animPose3D(r, a, ph, (1 - (go.calm || 0)) * (mv ? 1 - Math.max(mv.s, mv.b, mv.t) : 1) * (1 - shuf) * (1 - 0.8 * clamp(plant, 0, 1)) * (1 - sulk) * clamp((fwd - 0.55) / 0.35, 0, 1) * clamp((a - 0.08) / 0.2, 0, 1), idle, G, 1 - clamp(Math.abs(bank) / 0.3, 0, 1)); }   // faded in as he gets going, so the coded stance and its arms hold while he barely moves
 		}
+		if (mv && mv.on.length) { moveLimbs3(r, mv, G); }
 		// A trick's own foot (above): off the stride and onto the trick's path, eased in and out.
 		if (go.trick) { const t = go.trick, f = G.feet[t.i]; footTo3(r, t.i, lerp3(f.x, t.x, t.w), Math.max(ANK3, lerp3(f.y, t.y, t.w)), lerp3(f.z, t.z, t.w), lerp3(f.toe || 0, t.toe, t.w)); }
 		if (!rm && !acting && cel <= 0 && !down && p.team >= 0 && p.role !== "staff" && state === "play") {
