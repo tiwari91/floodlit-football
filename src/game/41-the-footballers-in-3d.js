@@ -438,6 +438,10 @@
 	// distances to the second, so the mipmapped face still reads as brows over eyes and a mouth at the
 	// celebration and broadcast cameras, and only fade out between the last pair (beyond the gantry camera).
 	const FACE_FADE3 = [ 150, 450, 1750, 2300 ], FACE_BOLD3 = 1.8, FACE_PALE3 = [ 70, 190 ];
+	// How small a face is in the picture (0: a head of 65 dots or more, 1: 30 or fewer), in a fragment shader: from how much of
+	// the world one dot covers, not from the distance, as the match camera zooms. The eyes of a small face are two soft
+	// shadows in his own skin's tone: drawn as they are, brow, lid and iris ran together into a black bar, like sunglasses.
+	const FACE_SMALL3 = "smoothstep(0.065, 0.14, fwidth(vViewPosition.y))";
 	// Close-up light on skin and hair, after three.js's Lambert lighting: the flat ambient fill eases off on
 	// surfaces facing down (under the brow, nose and chin), a warm band where the key light turns to shadow,
 	// a rim of floodlight on the edge turned to the light, and a faint sheen. All of it fades out by
@@ -760,6 +764,7 @@
 				}
 				float fHairAO = smoothstep(0.42, 0.68, vFaceDir.y) * smoothstep(-0.2, 0.4, vFaceDir.x);
 				diffuseColor.rgb *= 1.0 - 0.08 * fHairAO;
+				vec3 fSkin = diffuseColor.rgb; float fSm = ${FACE_SMALL3};
 				vec4 fx = vFaceI < -0.5 ? vec4(0.0) : texture2D(map, vMapUv);
 				{ // the paint is one set of colours for every man: on dark skin his lips are a deeper shade of it, not a red lighter than it, and his eyes brown
 					float xL = dot(fx.rgb, vec3(0.3, 0.59, 0.11)), xS = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), xLow = 1.0 - vCellV;
@@ -777,7 +782,8 @@
 				diffuseColor.rgb = mix(diffuseColor.rgb, vBrow * mix(0.55, 0.8, dot(vBrow, vec3(0.3, 0.59, 0.11))), bLow * bGrey * bInk * min(1.0, fx.a * 1.15) * 0.6);
 				// stubble: hair by hair, where the paint is only a faint grey (a beard's is far stronger)
 				float bSt = bLow * bGrey * smoothstep(0.02, 0.09, fx.a) * (1.0 - smoothstep(0.16, 0.24, fx.a)) * fNear;
-				if (bSt > 0.0) { vec3 bP = vFaceDir * vec3(150.0, 95.0, 150.0); float bF = 1.0 - smoothstep(0.5, 1.3, length(fwidth(bP)) * 0.6); diffuseColor.rgb = mix(diffuseColor.rgb, vBrow * 0.5, bSt * bF * 0.5 * smoothstep(0.7, 0.95, ffHash3(floor(bP)))); } }   // (the ink's own light and dark kept, so the hairs still show)`);   // anything lighter than the skin (the whites of the eyes, teeth) goes first, before it reads as a pale dot; the dark marks grow bolder with distance
+				if (bSt > 0.0) { vec3 bP = vFaceDir * vec3(150.0, 95.0, 150.0); float bF = 1.0 - smoothstep(0.5, 1.3, length(fwidth(bP)) * 0.6); diffuseColor.rgb = mix(diffuseColor.rgb, vBrow * 0.5, bSt * bF * 0.5 * smoothstep(0.7, 0.95, ffHash3(floor(bP)))); }
+				diffuseColor.rgb = mix(diffuseColor.rgb, max(diffuseColor.rgb, fSkin * 0.45), fSm * 0.9 * smoothstep(0.17, 0.22, bT) * (1.0 - smoothstep(0.5, 0.54, bT))); }   // (the ink's own light and dark kept, so the hairs still show)`);   // anything lighter than the skin (the whites of the eyes, teeth) goes first, before it reads as a pale dot; the dark marks grow bolder with distance
 			sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 				if (vFaceD < 140.0) {
 					vec3 p0 = dFdx(-vViewPosition), p1 = dFdy(-vViewPosition), c1 = cross(p1, normal), c0 = cross(normal, p0); float dn = dot(p0, c1);
@@ -785,7 +791,7 @@
 				}`);
 			sh.fragmentShader = faceFill3D(skinLight3D(sh.fragmentShader, SKIN_LIGHT3, "", "ffPore")); sh.uniforms.ffSkinNight = FF_SHADE3.ffNight; sh.uniforms.ffSkinCap = FF_SHADE3.ffCap; sh.uniforms.ffFace = FF_SHADE3.ffFace;
 		};
-		headMat.customProgramCacheKey = () => "ff-face5";
+		headMat.customProgramCacheKey = () => "ff-face6";
 		// The hair: the skull's surface lifted along its normal by the style's thickness (aHairA: over the top,
 		// at the sides, over the brow, curl; aHairB: how far the hairline is raised), tapering to nothing at the
 		// hairline and dipping under the skin beyond it. A little strand-to-strand variation in the shade.

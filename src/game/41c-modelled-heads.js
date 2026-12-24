@@ -105,7 +105,7 @@
 					float hShine = 0.5, hSky = 1.0, hEye = 0.0, hGlint = 0.0, hIn = 1.0;
 					float hHash (vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`)
 				.replace("#include <map_fragment>", `
-					vec4 hM = texture2D(ffMask, vMapUv); hShine = hM.r; hSky = hM.g; float hFar = smoothstep(250.0, 900.0, length(vViewPosition));
+					vec4 hM = texture2D(ffMask, vMapUv); hShine = hM.r; hSky = hM.g; float hFar = smoothstep(250.0, 900.0, length(vViewPosition)), hSm = ${FACE_SMALL3};
 					if (vAux.x > 0.5 && vAux.x < 1.5) {
 						// an eyeball: worked out rather than painted, so it can look about. d: the way out from its middle; g: where he looks
 						hEye = 1.0;
@@ -120,9 +120,9 @@
 						diffuseColor.rgb = mix(iris, white, smoothstep(0.43 - px, 0.43 + px, r));
 						float lid = 0.36 - 0.10 * (vFx.z + vFx.y); diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(lid + 0.16, lid - 0.1, d.y)) * mix(0.55, 1.0, smoothstep(0.95, 0.6, abs(d.z))) * mix(1.0, 0.6, hFar);   // in the shade of the lid and its lashes
 						hGlint = (1.0 - smoothstep(0.045, 0.07 + px, length(e - vec2(0.12, 0.15)))) + 0.35 * (1.0 - smoothstep(0.03, 0.05 + px, length(e - vec2(-0.14, -0.1))));   // the lamps' own reflection, near the pupil whichever way he looks
-						hSky = 0.9; hShine = 0.0;
+						diffuseColor.rgb = mix(diffuseColor.rgb, vTone * 0.5, 0.85 * hSm); hSky = 0.9; hShine = 0.0;   // small in the picture: a soft shadow in his own skin's tone, or iris, lid and lashes run together into a black bar
 					} else if (vAux.x > 1.5) {
-						diffuseColor.rgb = texture2D(map, vMapUv).rgb * 1.5; if (vAux.x > 2.5) { diffuseColor.rgb = vHr.rgb * 0.12 + 0.004; } else { diffuseColor.rgb *= 0.35 + 0.65 * smoothstep(0.75, 0.2, abs(vRest.z)); }
+						diffuseColor.rgb = texture2D(map, vMapUv).rgb * 1.5; if (vAux.x > 2.5) { diffuseColor.rgb = mix(vHr.rgb * 0.12 + 0.004, vTone * 0.5, 0.85 * hSm); } else { diffuseColor.rgb *= 0.35 + 0.65 * smoothstep(0.75, 0.2, abs(vRest.z)); }
 						hSky = vAux.x > 2.5 ? 1.0 : 0.5; hShine = vAux.x > 2.5 ? 0.0 : hM.r * 0.8;
 					} else {
 						vec3 hTx = texture2D(map, vMapUv).rgb * 2.0; hTx = mix(vec3(dot(hTx, vec3(0.3, 0.59, 0.11))), hTx, mix(0.6, 0.95, smoothstep(0.35, 0.6, vTone.g))); diffuseColor.rgb = vTone * hTx; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 0.99, 0.95), mix(0.26, 0.08, smoothstep(0.35, 0.6, vTone.g))); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.02, 0.93, 0.86), smoothstep(0.45, 0.8, vTone.g));   // (a little less orange than the tone he is given)
@@ -133,8 +133,9 @@
 						float sc = clamp(smoothstep(-0.05, 0.2, ab) * mix(1.0, smoothstep(0.0, 0.75, ab), vSc.y) * vSc.z * mix(0.5 + 0.95 * hS.b, 1.0, clamp((vSc.z - 1.0) * 2.0, 0.0, 1.0) * smoothstep(0.08, 0.35, ab)), 0.0, 1.0);
 						float bd = max(max(w2.r * vBd.x, w2.g * vBd.y), max(w2.b * vBd.z, w3.r * vBd.w)); bd = clamp(bd * bd * 0.8 + bd * hS.b * 0.55, 0.0, 0.97);
 						float bw = clamp(mix(hS.r, hS.g, vBr.x) * vBr.y, 0.0, 1.0);
-						diffuseColor.rgb = mix(diffuseColor.rgb, vHr.rgb * (0.8 + 0.25 * smoothstep(0.08, 0.25, vHr.g)), sc * 0.97); diffuseColor.rgb = mix(diffuseColor.rgb, vHr.rgb * 0.62 + diffuseColor.rgb * 0.04, bd); diffuseColor.rgb = mix(diffuseColor.rgb, vHr.rgb * vBr.z, bw * 0.96);
+						diffuseColor.rgb = mix(diffuseColor.rgb, vHr.rgb * (0.8 + 0.25 * smoothstep(0.08, 0.25, vHr.g)), sc * 0.97); diffuseColor.rgb = mix(diffuseColor.rgb, vHr.rgb * 0.62 + diffuseColor.rgb * 0.04, bd); diffuseColor.rgb = mix(diffuseColor.rgb, vHr.rgb * vBr.z, bw * (0.96 - 0.4 * hSm));
 						hShine *= 1.0 - 0.75 * max(sc, max(bd, bw));
+						hSky = mix(hSky, max(hSky, 0.6), hSm);   // (and the hollows eased with them)
 						if (!gl_FrontFacing) { diffuseColor.rgb = vec3(0.035, 0.008, 0.006); hShine = 0.0; hIn = 0.12; }   // the skin seen from inside: the dark of an open mouth
 					}`)
 				.replace("#include <normal_fragment_maps>", `
@@ -147,7 +148,7 @@
 						// in the hollows (under the brow, beside the nose, inside the ear) less sky gets in, and what does comes back red off the skin
 						vec3 hAo = pow(vec3(hSky), vec3(0.85, 1.1, 1.2)); reflectedLight.indirectDiffuse *= hAo; reflectedLight.directDiffuse *= mix(vec3(1.0), hAo, 0.55) * smoothstep(0.02, 0.3, hSky);
 						if (hEye > 0.5) {   // wet: a small hard light from each lamp, and the sky's pale band along the top
-							vec3 eV = normalize(vViewPosition), eR = reflect(-eV, normal), eU = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float eN = 1.0 - hFar;
+							vec3 eV = normalize(vViewPosition), eR = reflect(-eV, normal), eU = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float eN = (1.0 - hFar) * (1.0 - hSm);
 							reflectedLight.directDiffuse += vec3(0.10, 0.11, 0.12) * smoothstep(0.15, 0.6, dot(eR, eU)) * eN;
 							#if NUM_DIR_LIGHTS > 0
 							for (int i = 0; i < NUM_DIR_LIGHTS; i++) { reflectedLight.directDiffuse += directionalLights[i].color * (0.9 * pow(max(dot(eR, directionalLights[i].direction), 0.0), 180.0)) * eN; }
@@ -209,11 +210,18 @@
 	}
 	// Before the men of this frame are drawn. The change from painted heads to modelled ones is made out of sight: in the
 	// match camera's wide picture or at a cut, never in the middle of a close shot.
-	const HEAD_WIDE3 = new Set([ "tv", "follow", "tifo", "intro" ]);
+	// Also in any other picture where nobody but one man (the taker, his back to us) stands tall (HEAD_POP3 of its height): a free kick is seen from far off for as
+	// long as the taker likes, and files that came in just then had to wait for him, with the painted heads up all the while.
+	const HEAD_WIDE3 = new Set([ "tv", "follow", "tifo", "intro" ]), HEAD_POP3 = 0.28;
+	function headsSmall3D () {
+		const c = G3.cam, at = G3.fig && G3.fig.rigOf; if (!c || !at) { return false; }
+		const near = 32 / (2 * Math.tan((c.fov || 40) * Math.PI / 360) * HEAD_POP3);   // a man is 32 tall
+		return players.filter(p => { const r = at.get(p), e = r && r.root.matrixWorld.elements; return e && Math.hypot(e[12] - c.position.x, e[13] + 14 - c.position.y, e[14] - c.position.z) < near; }).length < 2;
+	}
 	function headsBegin3D () {
 		const H = HEADS3;
 		if (!H.state) { loadHeads3D(); }
-		const cut = G3.shot !== H.shot; H.shot = G3.shot; H.calm = cut || HEAD_WIDE3.has(G3.shot);
+		const cut = G3.shot !== H.shot; H.shot = G3.shot; H.calm = cut || HEAD_WIDE3.has(G3.shot) || (!H.ready && headsSmall3D());
 		if (H.state === 2 && gfxLevel === "high" && H.fig !== G3.fig) { if (H.fig && H.fig !== G3.fig) { H.ready = false; } makeHeads3D(); H.ready = false; }
 		H.on = H.state === 2 && gfxLevel === "high" && H.fig === G3.fig && !window.__ffHeadsOff; H.n = 0;
 		if (!H.styles) { return; }
