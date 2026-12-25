@@ -119,7 +119,7 @@
 			press (code) { window.dispatchEvent(new KeyboardEvent("keydown", { code })); },
 			release (code) { window.dispatchEvent(new KeyboardEvent("keyup", { code })); },
 			set autoPilot (v) { autoPilot = !!v; }, set dribbleTest (v) { dribbleTest = !!v; }, get autoPilot () { return autoPilot; },
-			set timeLeft (v) { timeLeft = v; }, set freeze (v) { freeze = v; }, set ctrl (v) { ctrl = v; }, set manualLock (v) { manualLock = v; }, set switchCd (v) { switchCd = v; },
+			set timeLeft (v) { timeLeft = v; }, set frameDt (v) { frameDt = v; }, set freeze (v) { freeze = v; }, set ctrl (v) { ctrl = v; }, set manualLock (v) { manualLock = v; }, set switchCd (v) { switchCd = v; },
 			forceGoal (t) {
 				if (state !== "play" || !ball) { return; }
 				const o = outfield(t), sc = o[o.length - 1], gk = team(1 - t).find(p => p.role === "gk");

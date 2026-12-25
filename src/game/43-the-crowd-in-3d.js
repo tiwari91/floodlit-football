@@ -758,7 +758,7 @@
 	// nearer the edge of the pitch than the wide shot does (so no goal, flag or board is in the way), and picks a line with
 	// nobody standing in it; if one steps in and there is no way round him, it backs out early. Only the picture: the
 	// celebration itself does not know of it. (Reduced motion, Light and Medium: the wide shot throughout.)
-	const CELEB_FACE3 = { in: 38, hold: 135, out: 64, dist: 48, fov: 13.5 }, CELEB_TURN3 = [ 0, 0.22, -0.22, 0.45, -0.45, 0.7, -0.7 ];
+	const CELEB_FACE3 = { in: 38, hold: 135, out: 64, dist: 48, fov: 13.5 }, CELEB_TURN3 = [ 0, 0.22, -0.22, 0.45, -0.45, 0.7, -0.7 ], CELEB_TURN_BENCH3 = [ ...CELEB_TURN3, 0.95, -0.95, 1.2, -1.2 ];   // (at the bench more men stand round him: it looks further round for a clear line)
 	let celebFace = null;
 	function celebFace3D (out, h) {
 		const C = celeb, F = G3.fig, rig = F && F.rigOf ? F.rigOf.get(h) : null, K = CELEB_FACE3;
@@ -777,13 +777,13 @@
 		const aw = Math.atan2(out.eye.z - hz, out.eye.x - hx), a0 = S.w > 0 ? S.a0 : (S.a0 = aw), X = x => (endsSwapped() ? FW - x : x);
 		const clear = t => {
 			const c = Math.cos(a0 + t), s = Math.sin(a0 + t), ex = hx + c * (K.dist + 8), ez = hz + s * (K.dist + 8);
-			if (X(ex) < 24 || X(ex) > FW - 24 || ez < 24 || ez > FH - 24) { return -1; }
+			if (X(ex) < 24 || X(ex) > FW - 24 || ez < 24 || ez > FH - (C.style === 7 ? 10 : 24)) { return -1; }   // (at the bench he is pushed near the line, and no goal or flag stands there)
 			let m = 99;
 			for (let i = 0; i < F.n; i++) { const q = F.rigs[i].root.position, x = q.x - hx, z = q.z - hz, u = x * c + z * s; if (Math.hypot(x, z) > 3 && u > 6 && u < K.dist + 26) { m = Math.min(m, Math.abs(x * s - z * c) - Math.max(0, u - K.dist) * 0.3); } }
 			return m;
 		};
 		let best = S.to, most = clear(S.to) + 4;   // (the line it is on, unless another is clearly better)
-		for (const t of CELEB_TURN3) { const m = Math.min(clear(t), 22) - Math.abs(t) * 7; if (m > most + 3) { most = m; best = t; } }
+		for (const t of C.style === 7 ? CELEB_TURN_BENCH3 : CELEB_TURN3) { const m = Math.min(clear(t), 22) - Math.abs(t) * 7; if (m > most + 3) { most = m; best = t; } }
 		S.to = best; if (S.w <= 0) { S.turn = S.to; } else { S.turn += clamp((S.to - S.turn) * 0.05, -0.012, 0.012) * dt; }
 		if (clear(S.turn) < 5 && C.t > S.at + 20) { S.block = (S.block || 0) + dt; if (S.block > 9) { S.off = true; } } else { S.block = 0; }
 		const T = C.t - S.at; S.w = clamp(S.w + dt * (S.off || T > K.in + S.hold ? -1 / K.out : 1 / K.in), 0, 1); if (T > K.in + S.hold) { S.off = true; }
@@ -860,6 +860,7 @@
 			out.kind = "celeb"; out.fov = Math.min(30, CELEB_FOV3 * CELEB_CAM_R / ed) - zoom;   // (closer in, where the grass runs out: a wider lens, the same picture)
 			out.eye.set(WX(ex), 40 - zoom * 3, ey);
 			out.look.set(WX(h.x), 18, h.y);
+			if (celeb.style === 7) { out.ease = 140; }   // (he runs flat out: the picture keeps up with him)
 			if (gfxLevel === "high" && !reduceMotion) { celebFace3D(out, h); }
 			return out;
 		}

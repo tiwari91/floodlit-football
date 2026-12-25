@@ -15970,8 +15970,25 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		const c = Math.cos(a), s = Math.sin(a), E = 30;
 		return Math.min(c > 1e-6 ? (FW - E - x) / c : c < -1e-6 ? (E - x) / c : 1e9, s > 1e-6 ? (FH - E - y) / s : s < -1e-6 ? (E - y) / s : 1e9);
 	}
+	// The run to his own bench: planned just before the camera goes to him. The bench comes out to meet him: the camera starts in
+	// front of him, infield, with the benches past him, and turns round slowly as he runs by, to end along the touchline on the
+	// side he comes from, where nobody stands before the lens as it goes in on his face. The bench stays in its seats (reduced
+	// motion): one line, from ahead of him, a little infield. (Aimed by where his men are, as the others are, the camera swung
+	// half way round him in a second as they overtook him, and at times lost him off the side of the picture.)
+	const CELEB_BENCH_MET = 0.03, CELEB_BENCH_SEATED = 0.3, CELEB_BENCH_FROM = 2.1, CELEB_BENCH_TURN = 230, CELEB_LENS = 0.7;   // (the last: how wide a gap, each side of the line to the camera, his men leave him)
 	function celebAim (C) {   // each frame of the celebration: where the camera wants to be, eased (it never jumps)
 		const h = C.hero;
+		if (C.style === 7 && C.target && C.t >= 44) {
+			if (C.benchA === undefined) {
+				const met = typeof benchFront === "function" && benchFront(h.team) !== null, left = C.target[0] < h.x;
+				C.benchA = met ? (left ? CELEB_BENCH_MET : Math.PI - CELEB_BENCH_MET) : left ? Math.PI + CELEB_BENCH_SEATED : -CELEB_BENCH_SEATED;
+				C.benchMet = met;
+				C.camSg = Math.cos(C.benchA) > 0 ? -1 : 1;   // (as he poses it swings on, in from the line)
+			}
+			// (He is met: it starts in front of him, infield, and turns round slowly as he runs past, always the same way.)
+			const k = C.benchMet ? 1 - clamp((C.t - 44) / CELEB_BENCH_TURN, 0, 1) : 0;
+			C.camA = C.benchA - Math.sign(Math.cos(C.benchA)) * CELEB_BENCH_FROM * k * k * (3 - 2 * k); return;
+		}
 		let ux = 0, uy = 0;
 		for (const p of players) { if (p.team === h.team && p !== h && p.role !== "gk") { const d = Math.hypot(p.x - h.x, p.y - h.y) || 1, w = 150 / (150 + d) / d; ux += (p.x - h.x) * w; uy += (p.y - h.y) * w; } }
 		const ua = ux || uy ? Math.atan2(uy, ux) : Math.atan2(FH / 2 - h.y, FW / 2 - h.x);   // the side his team-mates are on, or come from (those round him count most)
@@ -16065,6 +16082,10 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 					const lead = d > 120 ? Math.min(90, d / (BASE_SPD * 1.6)) * 0.85 : 0;
 					if (d > 36) { tx = clamp(hero.x + hero.vx * lead, CELEB_EDGE, FW - CELEB_EDGE); ty = clamp(hero.y + hero.vy * lead, CELEB_EDGE, FH - CELEB_EDGE); spd = BASE_SPD * (d > 120 ? (wild ? 1.85 : 1.75) : 0.9); }   // (1.45 before: most of them were still on their way when the replay cut in)
 					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 16 : C.posedAt >= 0 ? C.posedAt + 10 : 100) && !(p.jump > 0) && ((Math.imul(T + 7, 2654435761) ^ Math.imul((p.idx || 0) + 3, 40503)) >>> 0) % 1000 < (wild ? 45 : 22)) { p.jump = JUMP; }   // (a hop from his number and the moment, not Math.random: what the scorer does must not change the match that follows)
+					if (C.style === 7 && C.posedAt >= 0 && C.benchA !== undefined) {   // at the bench, a man between him and the camera goes round to the infield side of him, out of the way of the picture
+						const at = Math.atan2(p.y - hero.y, p.x - hero.x) - C.benchA;
+						if (Math.abs(Math.atan2(Math.sin(at), Math.cos(at))) < CELEB_LENS) { const a = C.benchA - Math.sign(Math.cos(C.benchA)) * (CELEB_LENS + 0.2); tx = hero.x + Math.cos(a) * 44; ty = hero.y + Math.sin(a) * 44; spd = BASE_SPD * (d > 120 ? 1.75 : 0.9); }
+					}
 				}
 			} else if (scored) {   // their keeper wanders out of his goal
 				tx = p.bx + (p.team === 0 ? 30 : -30); ty = p.by; spd = BASE_SPD * 0.3;
@@ -16107,7 +16128,7 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 			p.celebA = (p.celebA || 0) + (armsUp - (p.celebA || 0)) * 0.08;
 			if (p !== hero && !(C.slump && C.slump.has(p) && !home)) { p.kneel = Math.max(0, (p.kneel || 0) - 0.1); }
 		}
-		separate();   // the mob round the scorer keeps a body's width apart, as in play: they ran into one another before (12-19)
+		separate(); separate();   // the mob round the scorer keeps a body's width apart: they ran into one another before (12-19), and once a step still left some at 18.6
 	}
 	function skipCelebration () {
 		if (state === "goal" && goalTimer > 70 && celeb && celeb.t > 20) { goalTimer = 70; }   // (the replay too)
@@ -31332,7 +31353,7 @@ function blockTry3 (p, dir, m) {
 	// nearer the edge of the pitch than the wide shot does (so no goal, flag or board is in the way), and picks a line with
 	// nobody standing in it; if one steps in and there is no way round him, it backs out early. Only the picture: the
 	// celebration itself does not know of it. (Reduced motion, Light and Medium: the wide shot throughout.)
-	const CELEB_FACE3 = { in: 38, hold: 135, out: 64, dist: 48, fov: 13.5 }, CELEB_TURN3 = [ 0, 0.22, -0.22, 0.45, -0.45, 0.7, -0.7 ];
+	const CELEB_FACE3 = { in: 38, hold: 135, out: 64, dist: 48, fov: 13.5 }, CELEB_TURN3 = [ 0, 0.22, -0.22, 0.45, -0.45, 0.7, -0.7 ], CELEB_TURN_BENCH3 = [ ...CELEB_TURN3, 0.95, -0.95, 1.2, -1.2 ];   // (at the bench more men stand round him: it looks further round for a clear line)
 	let celebFace = null;
 	function celebFace3D (out, h) {
 		const C = celeb, F = G3.fig, rig = F && F.rigOf ? F.rigOf.get(h) : null, K = CELEB_FACE3;
@@ -31351,13 +31372,13 @@ function blockTry3 (p, dir, m) {
 		const aw = Math.atan2(out.eye.z - hz, out.eye.x - hx), a0 = S.w > 0 ? S.a0 : (S.a0 = aw), X = x => (endsSwapped() ? FW - x : x);
 		const clear = t => {
 			const c = Math.cos(a0 + t), s = Math.sin(a0 + t), ex = hx + c * (K.dist + 8), ez = hz + s * (K.dist + 8);
-			if (X(ex) < 24 || X(ex) > FW - 24 || ez < 24 || ez > FH - 24) { return -1; }
+			if (X(ex) < 24 || X(ex) > FW - 24 || ez < 24 || ez > FH - (C.style === 7 ? 10 : 24)) { return -1; }   // (at the bench he is pushed near the line, and no goal or flag stands there)
 			let m = 99;
 			for (let i = 0; i < F.n; i++) { const q = F.rigs[i].root.position, x = q.x - hx, z = q.z - hz, u = x * c + z * s; if (Math.hypot(x, z) > 3 && u > 6 && u < K.dist + 26) { m = Math.min(m, Math.abs(x * s - z * c) - Math.max(0, u - K.dist) * 0.3); } }
 			return m;
 		};
 		let best = S.to, most = clear(S.to) + 4;   // (the line it is on, unless another is clearly better)
-		for (const t of CELEB_TURN3) { const m = Math.min(clear(t), 22) - Math.abs(t) * 7; if (m > most + 3) { most = m; best = t; } }
+		for (const t of C.style === 7 ? CELEB_TURN_BENCH3 : CELEB_TURN3) { const m = Math.min(clear(t), 22) - Math.abs(t) * 7; if (m > most + 3) { most = m; best = t; } }
 		S.to = best; if (S.w <= 0) { S.turn = S.to; } else { S.turn += clamp((S.to - S.turn) * 0.05, -0.012, 0.012) * dt; }
 		if (clear(S.turn) < 5 && C.t > S.at + 20) { S.block = (S.block || 0) + dt; if (S.block > 9) { S.off = true; } } else { S.block = 0; }
 		const T = C.t - S.at; S.w = clamp(S.w + dt * (S.off || T > K.in + S.hold ? -1 / K.out : 1 / K.in), 0, 1); if (T > K.in + S.hold) { S.off = true; }
@@ -31434,6 +31455,7 @@ function blockTry3 (p, dir, m) {
 			out.kind = "celeb"; out.fov = Math.min(30, CELEB_FOV3 * CELEB_CAM_R / ed) - zoom;   // (closer in, where the grass runs out: a wider lens, the same picture)
 			out.eye.set(WX(ex), 40 - zoom * 3, ey);
 			out.look.set(WX(h.x), 18, h.y);
+			if (celeb.style === 7) { out.ease = 140; }   // (he runs flat out: the picture keeps up with him)
 			if (gfxLevel === "high" && !reduceMotion) { celebFace3D(out, h); }
 			return out;
 		}
@@ -36235,7 +36257,7 @@ function blockTry3 (p, dir, m) {
 			press (code) { window.dispatchEvent(new KeyboardEvent("keydown", { code })); },
 			release (code) { window.dispatchEvent(new KeyboardEvent("keyup", { code })); },
 			set autoPilot (v) { autoPilot = !!v; }, set dribbleTest (v) { dribbleTest = !!v; }, get autoPilot () { return autoPilot; },
-			set timeLeft (v) { timeLeft = v; }, set freeze (v) { freeze = v; }, set ctrl (v) { ctrl = v; }, set manualLock (v) { manualLock = v; }, set switchCd (v) { switchCd = v; },
+			set timeLeft (v) { timeLeft = v; }, set frameDt (v) { frameDt = v; }, set freeze (v) { freeze = v; }, set ctrl (v) { ctrl = v; }, set manualLock (v) { manualLock = v; }, set switchCd (v) { switchCd = v; },
 			forceGoal (t) {
 				if (state !== "play" || !ball) { return; }
 				const o = outfield(t), sc = o[o.length - 1], gk = team(1 - t).find(p => p.role === "gk");

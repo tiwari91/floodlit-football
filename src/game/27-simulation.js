@@ -1106,8 +1106,25 @@
 		const c = Math.cos(a), s = Math.sin(a), E = 30;
 		return Math.min(c > 1e-6 ? (FW - E - x) / c : c < -1e-6 ? (E - x) / c : 1e9, s > 1e-6 ? (FH - E - y) / s : s < -1e-6 ? (E - y) / s : 1e9);
 	}
+	// The run to his own bench: planned just before the camera goes to him. The bench comes out to meet him: the camera starts in
+	// front of him, infield, with the benches past him, and turns round slowly as he runs by, to end along the touchline on the
+	// side he comes from, where nobody stands before the lens as it goes in on his face. The bench stays in its seats (reduced
+	// motion): one line, from ahead of him, a little infield. (Aimed by where his men are, as the others are, the camera swung
+	// half way round him in a second as they overtook him, and at times lost him off the side of the picture.)
+	const CELEB_BENCH_MET = 0.03, CELEB_BENCH_SEATED = 0.3, CELEB_BENCH_FROM = 2.1, CELEB_BENCH_TURN = 230, CELEB_LENS = 0.7;   // (the last: how wide a gap, each side of the line to the camera, his men leave him)
 	function celebAim (C) {   // each frame of the celebration: where the camera wants to be, eased (it never jumps)
 		const h = C.hero;
+		if (C.style === 7 && C.target && C.t >= 44) {
+			if (C.benchA === undefined) {
+				const met = typeof benchFront === "function" && benchFront(h.team) !== null, left = C.target[0] < h.x;
+				C.benchA = met ? (left ? CELEB_BENCH_MET : Math.PI - CELEB_BENCH_MET) : left ? Math.PI + CELEB_BENCH_SEATED : -CELEB_BENCH_SEATED;
+				C.benchMet = met;
+				C.camSg = Math.cos(C.benchA) > 0 ? -1 : 1;   // (as he poses it swings on, in from the line)
+			}
+			// (He is met: it starts in front of him, infield, and turns round slowly as he runs past, always the same way.)
+			const k = C.benchMet ? 1 - clamp((C.t - 44) / CELEB_BENCH_TURN, 0, 1) : 0;
+			C.camA = C.benchA - Math.sign(Math.cos(C.benchA)) * CELEB_BENCH_FROM * k * k * (3 - 2 * k); return;
+		}
 		let ux = 0, uy = 0;
 		for (const p of players) { if (p.team === h.team && p !== h && p.role !== "gk") { const d = Math.hypot(p.x - h.x, p.y - h.y) || 1, w = 150 / (150 + d) / d; ux += (p.x - h.x) * w; uy += (p.y - h.y) * w; } }
 		const ua = ux || uy ? Math.atan2(uy, ux) : Math.atan2(FH / 2 - h.y, FW / 2 - h.x);   // the side his team-mates are on, or come from (those round him count most)
@@ -1201,6 +1218,10 @@
 					const lead = d > 120 ? Math.min(90, d / (BASE_SPD * 1.6)) * 0.85 : 0;
 					if (d > 36) { tx = clamp(hero.x + hero.vx * lead, CELEB_EDGE, FW - CELEB_EDGE); ty = clamp(hero.y + hero.vy * lead, CELEB_EDGE, FH - CELEB_EDGE); spd = BASE_SPD * (d > 120 ? (wild ? 1.85 : 1.75) : 0.9); }   // (1.45 before: most of them were still on their way when the replay cut in)
 					else if (T > (C.kneelAt >= 0 ? C.kneelAt + 16 : C.posedAt >= 0 ? C.posedAt + 10 : 100) && !(p.jump > 0) && ((Math.imul(T + 7, 2654435761) ^ Math.imul((p.idx || 0) + 3, 40503)) >>> 0) % 1000 < (wild ? 45 : 22)) { p.jump = JUMP; }   // (a hop from his number and the moment, not Math.random: what the scorer does must not change the match that follows)
+					if (C.style === 7 && C.posedAt >= 0 && C.benchA !== undefined) {   // at the bench, a man between him and the camera goes round to the infield side of him, out of the way of the picture
+						const at = Math.atan2(p.y - hero.y, p.x - hero.x) - C.benchA;
+						if (Math.abs(Math.atan2(Math.sin(at), Math.cos(at))) < CELEB_LENS) { const a = C.benchA - Math.sign(Math.cos(C.benchA)) * (CELEB_LENS + 0.2); tx = hero.x + Math.cos(a) * 44; ty = hero.y + Math.sin(a) * 44; spd = BASE_SPD * (d > 120 ? 1.75 : 0.9); }
+					}
 				}
 			} else if (scored) {   // their keeper wanders out of his goal
 				tx = p.bx + (p.team === 0 ? 30 : -30); ty = p.by; spd = BASE_SPD * 0.3;
@@ -1243,7 +1264,7 @@
 			p.celebA = (p.celebA || 0) + (armsUp - (p.celebA || 0)) * 0.08;
 			if (p !== hero && !(C.slump && C.slump.has(p) && !home)) { p.kneel = Math.max(0, (p.kneel || 0) - 0.1); }
 		}
-		separate();   // the mob round the scorer keeps a body's width apart, as in play: they ran into one another before (12-19)
+		separate(); separate();   // the mob round the scorer keeps a body's width apart: they ran into one another before (12-19), and once a step still left some at 18.6
 	}
 	function skipCelebration () {
 		if (state === "goal" && goalTimer > 70 && celeb && celeb.t > 20) { goalTimer = 70; }   // (the replay too)
