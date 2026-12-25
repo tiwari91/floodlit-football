@@ -15,7 +15,7 @@ const ARM = [ { 5: 1, 18: 0.5, 19: 1, 20: 1 }, { 8: 1, 24: 0.5, 25: 1, 26: 1 } ]
 const SHY = 24.35 + 0.9;
 // The shoulders: the arm's share of each point between the chest and the upper arm, and the biggest difference
 // between two points less than 0.5 apart on the upper shoulder.
-let worst = 0;
+let worst = 0, fewest = 1e9;
 for (const i of [ 0, 1 ]) {
 	const pts = [];
 	for (let v = 0; v < m; v++) {
@@ -25,9 +25,10 @@ for (const i of [ 0, 1 ]) {
 		for (let k = 0; k < 4; k++) { const j = jo[v * 4 + k], w = we[v * 4 + k], q = ARM[i][j]; if (q) { a += w * q; c += w * (1 - q); } else if (j === CH) { c += w; } }
 		if (a + c > 200) { pts.push([ pos[v * 3], y, pos[v * 3 + 2], a / (a + c) ]); }
 	}
+	fewest = Math.min(fewest, pts.length);
 	for (const p of pts) { for (const q of pts) { if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.5) { worst = Math.max(worst, Math.abs(p[3] - q[3])); } } }
 }
-check("round the shoulders the skin turns with the arm evenly: two points under 0.5 apart differ by under 0.25 in the arm's share", worst < 0.25, worst.toFixed(2));
+check("round the shoulders the skin turns with the arm evenly: two points under 0.5 apart differ by under 0.25 in the arm's share", fewest > 20 && worst < 0.25, `${worst.toFixed(2)} (${fewest} points or more a shoulder)`);
 // The hands: how far the hand reaches out past the wrist along the arm, and how far down (toward the palm) it hangs.
 const reach = [ 0, 0 ], tip = [ [ 0, 0 ], [ 0, 0 ] ];
 for (let v = 0; v < m; v++) {

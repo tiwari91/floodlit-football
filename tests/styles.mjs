@@ -15,8 +15,8 @@ await page.goto(URL); await page.waitForSelector("#ovButton"); await ready();
 // Every country in the game has a style, with the fields the generator reads.
 const cover = await page.evaluate(() => {
 	const F = window.__ff, missing = [];
-	for (const nat of Object.keys(F.NAT_STYLE)) { const s = F.styleOf(nat); if (!s || !s.tag || s.r.length !== 4 || !(s.sp > 0) || !(s.lvl >= 1 && s.lvl <= 5)) { missing.push(nat); } }
-	return { n: Object.keys(F.NAT_STYLE).length, missing };
+	for (const nat of Object.keys(F.NATIONS)) { const s = F.NAT_STYLE[nat] && F.styleOf(nat); if (!s || !s.tag || s.r.length !== 4 || !(s.sp > 0) || !(s.lvl >= 1 && s.lvl <= 5)) { missing.push(nat); } }
+	return { n: Object.keys(F.NATIONS).length, missing };
 });
 check("all 32 countries have a style profile", cover.n === 32 && !cover.missing.length, JSON.stringify(cover));
 

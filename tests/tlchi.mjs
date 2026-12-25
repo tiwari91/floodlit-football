@@ -36,6 +36,6 @@ const hi = await run("high");
 check("on High the touchline box is filmed in 3D", hi.real && hi.seen, JSON.stringify(hi));
 check("and the man it films close up has a finer body", hi.near >= 1, JSON.stringify(hi));
 const lo = await run("light");
-check("on Light no finer body is used for it", lo.near === 0, JSON.stringify(lo));
+check("on Light no finer body is used for it", lo.real && lo.seen && lo.near === 0, JSON.stringify(lo));
 check("no page errors", !hi.errs.length && !lo.errs.length, JSON.stringify([ ...hi.errs, ...lo.errs ].slice(0, 3)));
 const failed = done(); await browser.close(); process.exit(failed ? 1 : 0);

@@ -27,7 +27,7 @@ for (const C of CASES) {
 		const F = window.__ff; F.autoPilot = true; F.hold = true;
 		if (C.away) { F.awayTest(); }
 		if (C.swap) { F.halfDone = true; }
-		window.__ffBenchCeleb = C.style === 7; window.__ffPlainGoal = C.style !== 7; window.__ffCelebStyle = C.style === 7 ? 0 : C.style;
+		window.__ffBenchCeleb = C.style === 7; window.__ffPlainGoal = true; window.__ffCelebStyle = C.style === 7 ? 0 : C.style;
 		F.calm(); const sc = F.score[0] + F.score[1];
 		F.forceGoal(C.team); for (let i = 0; i < 80 && F.score[0] + F.score[1] === sc; i++) { F.step(1); }
 		const ang = (p, ex, ey) => { const a = Math.atan2(p.y - ey, p.x - ex); let d = Math.abs(a - p.dir) % (Math.PI * 2); if (d > Math.PI) { d = Math.PI * 2 - d; } return d * 180 / Math.PI; };
@@ -81,7 +81,7 @@ for (const C of [ { name: "aeroplane", style: 2, team: 0 }, { name: "knee slide"
 	await page.goto(server.url, { timeout: 90000 }); await page.waitForSelector("#ovButton"); await page.click("#ovButton"); await kickedOff(page, { need3D: true });
 	const r = await page.evaluate(async C => {
 		const F = window.__ff, G = F.G3, T = window.THREE; F.autoPilot = true; F.hold = true; F.calm();
-		window.__ffBenchCeleb = C.style === 7; window.__ffPlainGoal = C.style !== 7; window.__ffCelebStyle = C.style === 7 ? 0 : C.style;
+		window.__ffBenchCeleb = C.style === 7; window.__ffPlainGoal = true; window.__ffCelebStyle = C.style === 7 ? 0 : C.style;
 		const sc = F.score[0] + F.score[1]; F.forceGoal(C.team); for (let i = 0; i < 80 && F.score[0] + F.score[1] === sc; i++) { F.step(1); }
 		const out = { shots: 0, close: 0, near: 999, cut: 0, hidden: 0, off: 0, jump: 0 }, v = new T.Vector3(); let was = null;
 		for (let i = 0; i < 420 && F.state === "goal"; i++) {
@@ -104,8 +104,8 @@ for (const C of [ { name: "aeroplane", style: 2, team: 0 }, { name: "knee slide"
 		// (At the bench the others come round him: the shot then backs out early, so how long it lasts is not asked there.)
 		const crowd = C.style === 7;
 		if (!crowd) { check(`${C.name}: the camera goes in on the scorer's face, two and a half to three and a half metres away, for a second or more`, r.close >= 55 && r.near >= 41, JSON.stringify(r)); }
-		check(`${C.name}: in close all of his head is in the picture and nobody hides him`, r.cut <= 2 && r.hidden <= (crowd ? 14 : 4), JSON.stringify(r));
-		check(`${C.name}: it stays on the pitch and moves without a jump`, r.off === 0 && r.jump < 0.45, JSON.stringify(r));
+		check(`${C.name}: in close all of his head is in the picture and nobody hides him`, r.shots > 0 && r.cut <= 2 && r.hidden <= (crowd ? 14 : 4), JSON.stringify(r));
+		check(`${C.name}: it stays on the pitch and moves without a jump`, r.shots > 0 && r.off === 0 && r.jump < 0.45, JSON.stringify(r));
 	}
 	await ctx.close();
 }

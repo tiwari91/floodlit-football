@@ -65,6 +65,7 @@ const leftOnGPU = page => page.evaluate(() => {
 	});
 	return [ ...window.__sentGPU ].filter(r => !inScene.has(r)).map(r => r.isTexture ? `texture ${r.image ? r.image.width + "x" + r.image.height : ""}` : `${r.type} ${r.attributes.position ? r.attributes.position.count : 0} points`);
 });
+let highObjects = 0;   // things drawn for the ceremony on High, to hold Light against
 const drawRate = page => page.evaluate(async () => { const F = window.__ff, d0 = F.drawn, t0 = performance.now(); await new Promise(r => setTimeout(r, 1000)); return { fps: Math.round((F.drawn - d0) / ((performance.now() - t0) / 1000)), ms: +F.drawMs.toFixed(2) }; });
 
 {
@@ -72,6 +73,7 @@ const drawRate = page => page.evaluate(async () => { const F = window.__ff, d0 =
 	const before = await mem(page);
 	await watchGPU(page);
 	const started = await page.evaluate(() => { const F = window.__ff; F.celebrateTrophy("league trophy"); return F.ceremonyInfo(); });
+	highObjects = started.objects;
 	check("the ceremony starts after a title is won", started.on && started.phase === "stage" && started.team >= 5 && started.tEnd > 25 && started.tEnd < 62, JSON.stringify(started));
 	// One man on the steps at a time: nobody is on the treads or the top step (the deck by the stage's edge) while
 	// another is, and the next man reaches the top only once the one before has turned and walked off from the presenter.
@@ -141,7 +143,7 @@ const drawRate = page => page.evaluate(async () => { const F = window.__ff, d0 =
 	if (SHOTS) { await snap(page, `${SHOTS}/ceremony-light-parade.png`); }
 	console.log(`Light: lift ${JSON.stringify(lift)}, parade ${JSON.stringify(parade)}`);
 	const light = await page.evaluate(() => window.__ff.ceremonyInfo());
-	check("Light draws a simpler ceremony (fewer objects) and holds 30 frames a second", light.on && hold30(lift) && hold30(parade), JSON.stringify({ light, lift, parade }));
+	check("Light draws a simpler ceremony (fewer objects) and holds 30 frames a second", light.on && light.objects > 0 && light.objects < highObjects && hold30(lift) && hold30(parade), JSON.stringify({ highObjects, light, lift, parade }));
 	await page.keyboard.press("Escape");
 	check("no console errors (Light)", errs.length === 0, errs.join(" | "));
 	await ctx.close();

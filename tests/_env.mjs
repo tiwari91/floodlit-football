@@ -63,7 +63,7 @@ export function startSharedServer () {
 		fs.readFile(full, (err, data) => {
 			if (err) { res.writeHead(404); res.end("Not found"); return; }
 			const ext = path.extname(full).toLowerCase();
-			res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": "no-cache" });
+			res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Content-Length": data.length, "Cache-Control": "no-cache" });
 			res.end(data);
 		});
 	});

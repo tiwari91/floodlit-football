@@ -51,10 +51,10 @@ const run = kind => page.evaluate(kind => {
 
 const fl = await run("flare"), fk = await run("free"), fa = await run("fall");
 // A slide is 12 frames and its get-up 14: from five frames in, about 21 frames on the grass.
-check("a slider whose foul starts a flare-up is up again in the time a slide and its get-up take (not the whole flare-up)", fl.downF <= 26 && fl.last <= 26, JSON.stringify(fl));
-check("...and the flare-up does not walk him while he is down", fl.moved < 0.5, JSON.stringify(fl));
-check("a slider whose foul gives a free kick gets up during the set-up (not held down until the kick)", fk.downF <= 26 && fk.last <= 26, JSON.stringify(fk));
-check("...and is not moved while he is down", fk.moved < 0.5, JSON.stringify(fk));
+check("a slider whose foul starts a flare-up is up again in the time a slide and its get-up take (not the whole flare-up)", fl.downF >= 5 && fl.downF <= 26 && fl.last <= 26, JSON.stringify(fl));
+check("...and the flare-up does not walk him while he is down", fl.downF >= 5 && fl.moved < 0.5, JSON.stringify(fl));
+check("a slider whose foul gives a free kick gets up during the set-up (not held down until the kick)", fk.downF >= 5 && fk.downF <= 26 && fk.last <= 26, JSON.stringify(fk));
+check("...and is not moved while he is down", fk.downF >= 5 && fk.moved < 0.5, JSON.stringify(fk));
 check("a fouled man in a flare-up is not walked over to it while he is still on the grass", fa.moved < 0.5 && fa.downF > 20, JSON.stringify(fa));
 check("no page errors", !errs.length, errs.join(" | "));
 await browser.close();

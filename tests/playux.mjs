@@ -253,7 +253,7 @@ const overBall = page => page.waitForFunction(() => { const F = window.__ff; ret
 	check("5. 3D close: the goal mouth is in view running at it in the attacking third", seen === n, `${seen} of ${n}`);
 
 	// 11. a long pass (Q) in the 3D close camera: the man it goes to stays in the picture while it travels
-	let worst = 0;
+	let worst = 0, flown = 1e9;
 	for (let rep = 0; rep < 2; rep++) {
 		await page.evaluate(() => { const F = window.__ff; F.calm(); const me = F.players.find(p => p.team === 0 && p.role === "def"); me.x = F.FW * 0.32; me.y = F.FH * 0.5; me.dir = 0; F.ctrl = F.players.indexOf(me); F.gainBallTest(me); for (const q of F.players) { if (q.team === 1 && Math.hypot(q.x - me.x, q.y - me.y) < 260) { q.x = me.x + 300; } } });
 		await sleep(1200);
@@ -269,11 +269,11 @@ const overBall = page => page.waitForFunction(() => { const F = window.__ff; ret
 		const v = await page.evaluate(() => window.__vis);
 		let off = 0;   // milliseconds he was off the picture (timed, so a slow machine's fewer frames count the same)
 		for (let i = 1; i < v.length; i++) { if (!v[i].m) { off += v[i].t - v[i - 1].t; } }
-		worst = Math.max(worst, Math.round(off));
+		worst = Math.max(worst, Math.round(off)); flown = Math.min(flown, v.filter(x => !x.own).length);
 		if (process.env.FF_DEBUG) { console.log(v.map(x => (x.m ? "." : "x") + (x.own ? "" : "")).join("")); }
 		await sleep(400);
 	}
-	check("11. 3D close: during a long pass the man it goes to is off the picture for no more than a moment", worst <= 400, `worst ${worst} ms`);
+	check("11. 3D close: during a long pass the man it goes to is off the picture for no more than a moment", flown > 5 && worst <= 400, `worst ${worst} ms, the ball in the air for ${flown} pictures or more`);
 
 	// 8. the close set-piece shot: the marker over your man sits just over his head
 	await page.evaluate(() => { const F = window.__ff; F.calm(); F.fkTest(0, F.FW * 0.72, F.FH * 0.45); });

@@ -79,7 +79,7 @@ for (const ko of [ "day", "night" ]) {
 	check(`${ko}: no light on the players comes straight down`, st.flat.length > 0 && st.flat.every(v => v > 0.3), st.flat.join(", "));
 	check(`${ko}: the crowd is shaded, row by row`, !!st.shade && st.shade[0] < 0.75 * st.shade[1], JSON.stringify(st.shade));
 	check(`${ko}: the shadows under the men each have their own depth`, st.blob >= 1, String(st.blob));
-	check(`${ko}: nothing cuts the ground's name off`, !st.sign || st.sign.hit === 0, JSON.stringify(st.sign));
+	check(`${ko}: nothing cuts the ground's name off`, !!st.sign && st.sign.all > 0 && st.sign.hit === 0, JSON.stringify(st.sign));
 	check(`${ko}: the goal's stay and the net's edge run in one bow`, st.bow > 1.5, st.bow.toFixed(2));
 	// the scoreboard with two long names: a clear gap between each name and the score, and each name and its colour bar
 	const gaps = await page.evaluate(async () => {

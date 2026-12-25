@@ -199,4 +199,4 @@ try {
 	await browser.close();
 	server.close();
 }
-done();
+process.exit(done() ? 1 : 0);

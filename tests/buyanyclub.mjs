@@ -34,7 +34,7 @@ if (lower) {
 }
 await page.selectOption("#mkqClub", ""); await page.fill("#mkqMax", "10"); await page.click("#mkqGo");
 const cheap = await page.evaluate(() => [ ...document.querySelectorAll("#winMarket .bids button:first-child") ].map(b => Number(b.textContent.replace(/[^0-9.]/g, "")) || 0));
-check("the maximum price (in £m as shown) hides dearer players", cheap.every(p => p <= 10), JSON.stringify(cheap.slice(0, 5)));
+check("the maximum price (in £m as shown) hides dearer players", cheap.length > 0 && cheap.every(p => p > 0 && p <= 10), JSON.stringify(cheap.slice(0, 5)));
 await page.fill("#mkqMax", ""); await page.fill("#mkqName", "zzzzqq"); await page.click("#mkqGo");
 check("a name that matches nobody says so", /Nobody matches/.test((await rows()).join("")));
 await page.fill("#mkqName", "");

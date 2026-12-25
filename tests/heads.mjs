@@ -37,7 +37,10 @@ const wait = async (page, ms) => { for (let t = 0; t < ms; t += 250) { if (await
 { const { ctx, page, got } = await open("&heads=old", "high"); await page.waitForTimeout(3000); check("?heads=old: the painted heads, and nothing fetched", !(await drawn(page)) && !Object.keys(got).length, JSON.stringify(got)); await ctx.close(); }
 { const { ctx, page, got } = await open("", "medium"); await page.waitForTimeout(3000); check("on Medium: the painted heads, and nothing fetched", !(await drawn(page)) && !Object.keys(got).length, JSON.stringify(got)); await ctx.close(); }
 { const { ctx, page } = await open("", "high", r => r.abort()); await page.waitForTimeout(3000); check("the files do not come: the match goes on with the painted heads", !(await drawn(page)) && await page.evaluate(() => window.__ff.G3.fig.n >= 22), ""); await ctx.close(); }
-{ const { ctx, page } = await open("", "high", r => (/hair-/.test(r.request().url()) ? r.abort() : r.continue())); await page.waitForTimeout(6000); check("only the hair does not come: no bald players, the painted heads for them", await page.evaluate(() => window.__ff.G3.fig.n >= 22), ""); await ctx.close(); }
+{ const { ctx, page } = await open("", "high", r => (/hair-/.test(r.request().url()) ? r.abort() : r.continue())); await page.waitForTimeout(6000);
+	// (a man whose cut needs a hair file must not wear a modelled head: at most the men without one do)
+	const bald = { on: await drawn(page), ...await page.evaluate(() => { const F = window.__ff; return { men: F.G3.fig.n, hair: F.players.filter(p => p.look && F.headProbe(p.look).hair).length }; }) };
+	check("only the hair does not come: no bald players, the painted heads for them", bald.men >= 22 && bald.hair > 0 && bald.on > 0 && bald.on <= bald.men - bald.hair, JSON.stringify(bald)); await ctx.close(); }
 // Files that come in during a free kick: seen from far off for as long as the taker likes, so the heads change then too.
 {
 	let hold = true; const { ctx, page } = await open("", "high", async r => { while (hold) { await new Promise(k => setTimeout(k, 100)); } await r.continue(); });
@@ -68,8 +71,8 @@ const EYES = async page => page.evaluate(async () => {
 });
 for (const q of [ "", "&heads=old" ]) {
 	const { ctx, page } = await open(q, "high"); if (!q) { await wait(page, 30000); }
-	const r = await EYES(page), bad = r.filter(k => k.px <= 30 && k.r < 0.5); if (process.env.EYES_LOG) { console.log(q, JSON.stringify(r.map(k => [ k.px, k.r ]))); }
-	check(`small faces at night have eyes, not dark glasses (${q ? "painted" : "modelled"} heads)`, r.length === 30 && !bad.length, JSON.stringify(bad)); await ctx.close();
+	const modelled = await drawn(page) > 0, r = await EYES(page), bad = r.filter(k => k.px <= 30 && !(k.r >= 0.5)); if (process.env.EYES_LOG) { console.log(q, JSON.stringify(r.map(k => [ k.px, k.r ]))); }
+	check(`small faces at night have eyes, not dark glasses (${q ? "painted" : "modelled"} heads)`, modelled === !q && r.length === 30 && !bad.length, JSON.stringify({ modelled, bad })); await ctx.close();
 }
 check("no page errors", !errs.length, errs.join(" | "));
 await browser.close();

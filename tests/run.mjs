@@ -34,6 +34,10 @@ SUITES.push("tvshake");   // the TV camera glides: no jolts of the whole picture
 SUITES.push("lowsave");   // a keeper's low save: long and low along the grass, gloves on the ball, a knee down behind a close one (27, 41, 41a)
 SUITES.push("runmoves");   // starts, turns and stops: planted boots stay put, none in the grass (41d)
 SUITES.push("kickoffview");   // Kick off pressed on a scrolled page: the pitch comes back into view (35)
+SUITES.push("bodies");   // the modelled bodies: on by default on High, light to download, sound (41b)
+SUITES.push("benchroof");   // the dugout's roof does not go through the men on the bench (40, 45)
+SUITES.push("manager-plus");   // B team, assistant switching, Youth XI, duty refusal, loan recall, buy-back, promises
+SUITES.push("gameplay");   // runs in behind, offside, the back line, tactics, tactics saved with the match
 const JOBS = Math.max(1, Number(process.env.FF_JOBS || 4));
 // One Chrome and one static HTTP server for every suite (each suite still gets fresh browser contexts).
 // FF_SHARED=0 gives each suite its own Chrome and Python server again.

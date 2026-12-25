@@ -124,4 +124,4 @@ check("and in the loaded save, releasing one namesake leaves the other as he was
 
 check("no page errors", errs.length === 0, errs.join(" | "));
 await browser.close();
-done();
+process.exit(done() ? 1 : 0);

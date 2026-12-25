@@ -242,14 +242,13 @@ check("a derby: a sell-out, a full 3D ground, at full voice", gt.derby.gate.full
 check("a small match: a part-empty ground and a quieter crowd (its songs too)", gt.small.loud < 0.7 && gt.small.chant === gt.small.loud, JSON.stringify(gt.small));
 check("the gate on the line-ups card", /Attendance [\d,]+/.test(gt.card) && /Sell-out · [\d,]+/.test(gt.card2), `${gt.card} | ${gt.card2}`);
 // The frame rate on a big-match full ground, banners up, on High (the tifo up as well).
-const gfxWas = await page.evaluate(async () => { const F = window.__ff, was = F.gfxLevel; F.setGfx("high"); await new Promise(r => setTimeout(r, 2500)); F.tifoTest = true; F.crowdMood.home = 1; return was; });
+const gfxWas = await page.evaluate(async () => { const F = window.__ff, was = F.gfxLevel; F.setGfx("high", true); await new Promise(r => setTimeout(r, 2500)); F.tifoTest = true; F.crowdMood.home = 1; return was; });
 const fps = await drawRate(page, { ok: m => !m.starved });
 await page.evaluate(() => { window.__ff.tifoTest = null; });
-console.log(`${await page.evaluate(() => window.__ff.gfxLevel)} (was ${gfxWas}), a derby, full ground: ${JSON.stringify(fps)} (${await page.evaluate(() => window.__ff.G3.crowd.count)} fans, ${await page.evaluate(() => window.__ff.G3.banners.n)} banners)`);
-const fpsSmall = await drawRate(page, { ok: m => !m.starved, before: () => page.evaluate(async () => { const F = window.__ff; F.bigMatchTest = null; F.gateTest = 0.35; await new Promise(r => setTimeout(r, 1500)); }) });
-console.log(`High, a small match, part-empty ground: ${JSON.stringify(fpsSmall)} (${await page.evaluate(() => window.__ff.G3.crowd.count)} fans)`);
+const level = await page.evaluate(() => window.__ff.gfxLevel);
+console.log(`${level} (was ${gfxWas}), a derby, full ground: ${JSON.stringify(fps)} (${await page.evaluate(() => window.__ff.G3.crowd.count)} fans, ${await page.evaluate(() => window.__ff.G3.banners.n)} banners)`);
 await page.evaluate(async was => { window.__ff.setGfx(was); await new Promise(r => setTimeout(r, 1500)); }, gfxWas);
-check("the frame rate holds on a full ground (High)", fps.starved || fps.fps >= 40, JSON.stringify(fps));
+check("the frame rate holds on a full ground (High)", level === "high" && (fps.fps >= 40 || (fps.starved && fps.fps >= fps.due * 0.8 && fps.ms < 33)), JSON.stringify({ level, ...fps }));
 await page.evaluate(() => { const F = window.__ff; F.bigMatchTest = undefined; F.gateTest = undefined; });
 
 // None of it changes a match: the same seed, the same match (score, ball, log), with all of it on or left out. A held

@@ -84,7 +84,7 @@ check("a second foul straight after doesn't cut away again, and the box closes w
 const bulk = await page.evaluate(() => { const F = window.__ff; F.tlcLast = -1e9; F.simulateMineTest(); return F.tlc; });
 check("a simulated match never shows the touchline cam", bulk === null, JSON.stringify(bulk));
 const nmg = await page.evaluate(() => { const F = window.__ff; F.state === "play" || (F.state = "play"); F.freeze = 0; F.tlcLast = -1e9; F.benchReact("near", { team: 0 }); const had = !!F.tlc; F.forceGoal(0); for (let i = 0; i < 60 && F.state !== "goal"; i++) { F.step(1); } return { had, state: F.state, cleared: F.tlc === null }; });
-check("a near-miss cutaway is cleared when a goal follows", nmg.had ? nmg.state === "goal" && nmg.cleared : true, JSON.stringify(nmg));
+check("a near-miss cutaway is cleared when a goal follows", nmg.had && nmg.state === "goal" && nmg.cleared, JSON.stringify(nmg));
 // The kick-off line-ups make way as soon as you press a key in play.
 const lu = await page.evaluate(async () => { const F = window.__ff; for (let i = 0; i < 4000 && F.state !== "play"; i++) { F.step(1); } const box = document.getElementById("bcLineups"); box.hidden = false; window.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowUp", key: "ArrowUp" })); window.dispatchEvent(new KeyboardEvent("keyup", { code: "ArrowUp", key: "ArrowUp" })); return { state: window.__ff.state, hidden: box.hidden }; });
 check("the kick-off line-ups close on your first key in play", lu.state === "play" && lu.hidden, JSON.stringify(lu));
@@ -148,7 +148,7 @@ const run = await page.evaluate(async () => {
 	await wait(3600);
 	return { shot, moved: Math.round(moved), kneel: +(m.kneel || 0).toFixed(2) };
 });
-check("a goal can send the manager down the touchline, and the broadcast cuts to him", run.skip !== undefined || (run.shot === "boss" && run.moved > 60), JSON.stringify(run));
+check("a goal can send the manager down the touchline, and the broadcast cuts to him", run.shot === "boss" && run.moved > 60, JSON.stringify(run));
 const chip = await page.evaluate(async () => {
 	const F = window.__ff; for (let i = 0; i < 4000 && F.state !== "play"; i++) { F.step(1); }
 	document.getElementById("bcLineups").hidden = true;

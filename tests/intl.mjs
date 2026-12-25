@@ -282,9 +282,9 @@ const only = await page.evaluate(() => {
 	const said = card ? card.textContent : "";
 	[ ...card.querySelectorAll("button") ].find(b => b.textContent === "Accept").click();
 	const fx = F.leagueMatch, I = lg.intl;
-	return { club, name: window.__onlyName, said, only: I.only, nat: I.nat, intl: !!(fx && fx.intl), round: lg.round, played: lg.results.filter(r => r && r.length).length, news: /full-time/.test(lg.news), career: lg.career.clubs.join("|"), ov: document.querySelector("#lgNext").textContent };
+	return { club, offered: window.__onlyNat, name: window.__onlyName, said, only: I.only, nat: I.nat, intl: !!(fx && fx.intl), round: lg.round, played: lg.results.filter(r => r && r.length).length, news: /full-time/.test(lg.news), career: lg.career.clubs.join("|"), ov: document.querySelector("#lgNext").textContent };
 });
-check("accepting a national job: the card says you leave the club, and you are unattached from it", only.said.includes(`leave ${only.club} to manage ${only.name} full-time`) && only.only && only.nat === only.nat && /national team/.test(only.career) && only.news, JSON.stringify(only));
+check("accepting a national job: the card says you leave the club, and you are unattached from it", only.said.includes(`leave ${only.club} to manage ${only.name} full-time`) && only.only && only.nat === only.offered && /national team/.test(only.career) && only.news, JSON.stringify(only));
 check("in country-only mode the next fixture is the international and the league matchdays before it were simulated; the Overview shows the country and the competition", only.intl && only.round >= 9 && only.played >= 9 && /Italy|International break|qualifier|After the league season|Friendly/i.test(only.ov), JSON.stringify(only));
 const tabs = {};
 for (const k of [ "transfers", "club", "squad" ]) {
@@ -545,7 +545,7 @@ const short = await page.evaluate(() => {
 	Object.assign(I, keep);
 	return res;
 });
-check("a country short of players gets stand-ins for the eleven and a bench of seven with a second keeper, the same men every time", short.skip || (short.xi === 11 && short.bench >= 7 && short.gk2 && short.gen > 0 && short.same), JSON.stringify(short));
+check("a country short of players gets stand-ins for the eleven and a bench of seven with a second keeper, the same men every time", !short.skip && short.xi === 11 && short.bench >= 7 && short.gk2 && short.gen > 0 && short.same, JSON.stringify(short));
 
 check("no console errors", errs.length === 0, errs.join(" | "));
 await browser.close();

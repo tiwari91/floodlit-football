@@ -44,7 +44,7 @@ async function measure (query, block) {
 	const res = {}, avg = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 	for (const n in out) {
 		const R = out[n], go = R.filter(r => r.v > 0.3).flatMap(r => r.slip), still = R.filter(r => r.v <= 0.3 && r.f > 4).flatMap(r => r.slip);
-		res[n] = { slip: +avg(go).toFixed(3), worst: +Math.max(0, ...go).toFixed(2), standing: +avg(still).toFixed(3), under: +Math.min(...R.map(r => r.low)).toFixed(2), off: +Math.max(...R.map(r => r.off)).toFixed(1), knee: +Math.max(...R.map(r => r.kn)).toFixed(2) };
+		res[n] = { steps: go.length, stands: still.length, slip: +avg(go).toFixed(3), worst: +Math.max(0, ...go).toFixed(2), standing: +avg(still).toFixed(3), under: +Math.min(...R.map(r => r.low)).toFixed(2), off: +Math.max(...R.map(r => r.off)).toFixed(1), knee: +Math.max(...R.map(r => r.kn)).toFixed(2) };
 	}
 	res.drive = +avg(out.start.filter(r => r.f >= 14 && r.f < 26).map(r => r.lean)).toFixed(3);
 	return res;
@@ -52,8 +52,8 @@ async function measure (query, block) {
 const q = process.env.RUNQ || "", A = await measure(q);
 for (const n of [ "start", "right", "left", "back", "stop", "jog" ]) { console.log(n.padEnd(6), JSON.stringify(A[n])); }
 const all = [ "start", "right", "left", "back", "stop", "jog" ].map(n => A[n]);
-check("moving, a boot on the grass stays where it is (under 0.09 a frame on average: half a centimetre; 0.9 at worst: 5 cm)", all.every(r => r.slip < 0.09 && r.worst < 0.9), JSON.stringify(all.map(r => [ r.slip, r.worst ])));
-check("coming to a stand he steps his feet into place, he does not drag them (under 0.05 a frame; the old running, up to 0.1)", all.every(r => r.standing < 0.05), JSON.stringify(all.map(r => r.standing)));
+check("moving, a boot on the grass stays where it is (under 0.09 a frame on average: half a centimetre; 0.9 at worst: 5 cm)", all.every(r => r.steps > 20 && r.slip < 0.09 && r.worst < 0.9), JSON.stringify(all.map(r => [ r.slip, r.worst, r.steps ])));
+check("coming to a stand he steps his feet into place, he does not drag them (under 0.05 a frame; the old running, up to 0.1)", A.stop.stands > 20 && A.back.stands > 20 && all.every(r => r.standing < 0.05), JSON.stringify(all.map(r => [ r.standing, r.stands ])));
 check("no sole goes into the grass (0.5: 3 cm)", all.every(r => r.under > -0.5), JSON.stringify(all.map(r => r.under)));
 check("the body stays over his true spot (hips within 7, leaning)", all.every(r => r.off < 7), JSON.stringify(all.map(r => r.off)));
 check("knees only bend backwards", all.every(r => r.knee < 0.02), JSON.stringify(all.map(r => r.knee)));

@@ -219,7 +219,7 @@ const aim = await page.evaluate(() => new Promise(res => {
 	};
 	requestAnimationFrame(tick);
 }));
-check("kicking, the drawn body faces where the ball goes (the turn smoothing steps aside)", aim.med < 0.3, JSON.stringify(aim));
+check("kicking, the drawn body faces where the ball goes (the turn smoothing steps aside)", aim.kicks > 0 && aim.med < 0.3, JSON.stringify(aim));
 check("players run in their own styles, and the 3D ball stays between true size and gantry size", feel.styles >= 8 && feel.ballR >= 1.9 && feel.ballR <= 5, JSON.stringify(feel));
 // Matchday dressing: the home ends get a banner and waving flags; a home goal throws ticker tape.
 const dress = await page.evaluate(async () => {

@@ -21,7 +21,6 @@ try {
 	check("desktop: Match info sits beside Show menu, above the tags (not on them)", place.bottom < 44 && place.gap >= 4 && Math.abs(place.top) <= 2, JSON.stringify(place));
 
 	// Played a few rounds first, so form and the table mean something.
-	await page.evaluate(() => { const lg = window.__ff.league; lg.results = lg.results || []; });
 	await page.keyboard.press("KeyO"); await page.waitForTimeout(200);
 	const opp = await page.evaluate(() => {
 		const F = window.__ff, box = document.getElementById("matchCentre"), xi = [ ...box.querySelectorAll(".mc-xi li") ];
@@ -43,10 +42,11 @@ try {
 	await page.click("#matchCentre [data-mc=stats]"); await page.waitForTimeout(150);
 	const st = await page.evaluate(() => { const rows = [ ...document.querySelectorAll("#matchCentre .mc-srow") ].map(r => r.textContent); return { rows: rows.length, poss: rows.some(r => /Possession/.test(r)), shots: rows.some(r => /Shots/.test(r)) }; });
 	check("live stats for both sides: possession, shots and the rest", st.rows >= 7 && st.poss && st.shots, JSON.stringify(st));
-	await page.evaluate(() => { window.__ff.step(240); });
+	const clock = () => page.evaluate(() => document.querySelector("#matchCentre .mc-shead span").textContent), was = await clock();
+	await page.evaluate(() => { const F = window.__ff, t0 = F.timeLeft; for (let i = 0; i < 6000 && t0 - F.timeLeft < 4; i++) { F.step(1); } });   // (a kick-off or a stoppage holds the clock: play on until it has run)
 	await page.waitForTimeout(1200);
-	const live = await page.evaluate(() => document.querySelector("#matchCentre .mc-shead span").textContent);
-	check("the stats refresh while the card is open (the clock moves on)", /\d/.test(live), live);
+	const live = await clock();
+	check("the stats refresh while the card is open (the clock moves on)", /\d/.test(live) && live !== was, `${was} -> ${live}`);
 
 	// It sits off to the side: the card covers well under half of the pitch.
 	const cover = await page.evaluate(() => { const a = document.getElementById("matchCentre").getBoundingClientRect(), p = document.getElementById("pitchwrap").getBoundingClientRect(); return +(a.width * a.height / (p.width * p.height)).toFixed(2); });

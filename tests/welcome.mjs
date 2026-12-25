@@ -13,7 +13,7 @@ async function open (query) {
 	await page.waitForSelector("#ovButton");
 	return { ctx, page };
 }
-const state = page => page.evaluate(() => ({ intro: !!document.getElementById("intro"), card: !!document.querySelector("#intro.card-on"), title: document.getElementById("ovTitle").textContent }));
+const state = page => page.evaluate(() => ({ intro: !!document.getElementById("intro"), card: !!document.querySelector("#intro.card-on"), title: document.getElementById("ovTitle").textContent, game: window.__ff && window.__ff.state }));
 
 // Automated browsers (these suites) never see it unless asked.
 let { ctx, page } = await open("");
@@ -34,7 +34,7 @@ const before = (await state(page)).title;
 await page.keyboard.press("Space"); await page.waitForSelector("#intro", { state: "detached", timeout: 15000 }).catch(() => {});
 const after = await state(page);
 check("any key closes the intro and it leaves the page", !after.intro, JSON.stringify(after));
-check("the closing key does not reach the game (the matchday card is still there)", after.title === before, JSON.stringify({ before, after: after.title }));
+check("the closing key does not reach the game (the matchday card is still there)", after.title === before && after.game === "intro", JSON.stringify({ before, after: after.title, game: after.game }));
 await ctx.close();
 
 // A click on Skip closes it too.

@@ -19,4 +19,4 @@ await page.reload(); await page.waitForSelector("#ovButton"); await page.waitFor
 const b = await press(0);
 check("at the top of the page nothing moves", b.after.y === 0, JSON.stringify(b));
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
-await browser.close(); done();
+await browser.close(); process.exit(done() ? 1 : 0);

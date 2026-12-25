@@ -17,10 +17,8 @@ const run = (setup) => page.evaluate((setup) => {
 	const gks = all.filter(p => p.pos === "gk"), defs = all.filter(p => p.pos === "def");
 	if (setup === "weakKeeper") { for (const g of gks) { set(g, 35); } for (const d of defs) { set(d, 95); } }
 	if (setup === "injuredKeeper") { const first = c.squad.find(p => p && p.pos === "gk"); if (first) { first.inj = 3; } for (const d of defs) { set(d, 95); } }
-	if (setup === "noFitKeeper") { for (const g of gks) { g.inj = 3; } }
 	document.getElementById("autoPick").click();
-	const roles = lg.fmt === "11" ? null : null;
-	const xi = c.squad.map((p, i) => ({ pos: p && p.pos, role: window.__ff.roleOfSlot ? window.__ff.roleOfSlot(lg.fmt, i) : null, inj: p && p.inj > 0 }));
+	const xi = c.squad.map((p, i) => ({ pos: p && p.pos, inj: p && p.inj > 0 }));
 	return { xi, gks: gks.length, benchPos: c.bench.map(p => p.pos) };
 }, setup);
 
@@ -29,10 +27,10 @@ check("a weak keeper still keeps goal ahead of a much stronger defender", a.xi[0
 const outOfPos = a.xi.filter((s, i) => i > 0 && s.pos === "gk").length;
 check("no keeper is picked outfield", outOfPos === 0);
 const b = await run("injuredKeeper");
-check("an injured keeper is replaced by the reserve keeper, not a defender", b.gks < 2 || (b.xi[0].pos === "gk" && !b.xi[0].inj), JSON.stringify({ gks: b.gks, s0: b.xi[0] }));
+check("an injured keeper is replaced by the reserve keeper, not a defender", b.gks >= 2 && b.xi[0].pos === "gk" && !b.xi[0].inj, JSON.stringify({ gks: b.gks, s0: b.xi[0] }));
 const c = await run("normal");
 const lines = c.xi.map(s => s.pos);
 check("with everyone fit the eleven is 1 keeper and the rest outfield", lines.filter(p => p === "gk").length === 1, lines.join(","));
 check("no page errors", errs.length === 0, errs.join(" | "));
 await browser.close();
-done();
+process.exit(done() ? 1 : 0);

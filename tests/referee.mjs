@@ -46,13 +46,13 @@ const adv = await page.evaluate(() => {
 		const { car, off } = window.__refSetup(t), s0 = F.refStats.adv;
 		window.__fixed(0.05, () => F.commitFoul(off, car, false));   // 0.05: under the odds of advantage, and of a yellow (0.1)
 		const A = F.advNow, S = F.refSig;
-		out[t] = { set: F.setPiece ? F.setPiece.kind : null, adv: F.refStats.adv - s0, book: A && A.book, down: car.fall > 0, owner: F.ball.owner === car, sig: S && S.kind, way: S && Math.sign(S.x - car.x) === Math.sign(F.attackX(t) - F.FW / 2), fx: F.fx ? F.fx.some(f => f.label === "Advantage") : null };
+		out[t] = { set: F.setPiece ? F.setPiece.kind : null, adv: F.refStats.adv - s0, book: A && A.book, down: car.fall > 0, owner: F.ball.owner === car, sig: S && S.kind, way: S && Math.sign(S.x - car.x) === Math.sign(F.attackX(t) - F.FW / 2) };
 		F.advNow = null;
 	}
 	return out;
 });
 check("advantage: play goes on, the man fouled keeps the ball on his feet (for either side)", [ 0, 1 ].every(t => adv[t].set === null && adv[t].adv === 1 && !adv[t].down && adv[t].owner), JSON.stringify(adv));
-check("the referee signals it (arms out, the way play goes) and a small Advantage note shows", [ 0, 1 ].every(t => adv[t].sig === "adv" && adv[t].way), JSON.stringify(adv));
+check("the referee signals it (arms out, the way play goes)", [ 0, 1 ].every(t => adv[t].sig === "adv" && adv[t].way), JSON.stringify(adv));
 
 // No advantage: in their own half, from behind, in the box (a penalty), or with the man about to be closed down.
 const no = await page.evaluate(() => {

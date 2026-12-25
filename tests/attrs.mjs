@@ -1,8 +1,7 @@
-// Dribbling and physical: sensible defaults for players without them, and on the pitch a good dribbler
-// beats more men and a strong man wins more duels and headers.
-// Run: node tests/attrs.mjs [steps=9000]   Friendlies played by the autopilot, ratings set on the pitch.
+// Dribbling and physical: sensible defaults for players without them, and the rules that make a good dribbler
+// harder to dispossess and a strong man better in duels and headers.
+// Run: node tests/attrs.mjs
 import { launch, serve, tally } from "./_env.mjs";
-const STEPS = +process.argv[2] || 9000;
 const server = serve(8831); const browser = await launch();
 const { check, done } = tally();
 async function open () {
@@ -41,44 +40,13 @@ try {
 		await ctx.close();
 	}
 
-	// One stretch of play with team 0's outfield at one dribbling or physical and team 1's at another.
-	async function run (dri0, phy0, phy1, dribble) {
-		const { ctx, page } = await open();
-		const r = await page.evaluate(([ dri0, phy0, phy1, dribble, STEPS ]) => {
-			const F = window.__ff; F.autoPilot = true; F.dribbleTest = dribble;
-			const set = () => { for (const p of F.players) { if (p.role === "gk" || !p.attr) { continue; } p.attr.dri = p.team === 0 ? dri0 : 70; p.attr.phy = p.team === 0 ? phy0 : phy1; } };
-			let carry = 0;
-			for (let s = 0; s < STEPS && F.state !== "full"; s++) {
-				if (F.state === "half") { const b = document.getElementById("ovButton"); if (b) { b.click(); } }
-				if (s % 30 === 0) { set(); }
-				F.step(1);
-				const o = F.ball.owner;
-				if (o && o.team === 0 && o.role !== "gk" && F.state === "play") { carry++; }
-			}
-			const by = F.tally.by || {}, sum = (t, k) => Object.entries(by).filter(([ key ]) => key.startsWith(`${t}-`)).reduce((s, [ , v ]) => s + (v[k] || 0), 0);
-			return { carry, tk1: sum(1, "tackle"), tk0: sum(0, "tackle"), air0: sum(0, "air"), air1: sum(1, "air"), goals: F.score[0] };
-		}, [ dri0, phy0, phy1, dribble, STEPS ]);
-		await ctx.close();
-		return r;
-	}
-	const add = (a, b) => Object.fromEntries(Object.keys(a).map(k => [ k, a[k] + b[k] ]));
-
-	// 2. Take-ons: your side only ever runs at goal. High dribbling is dispossessed less often per second on the ball.
-	const hi = add(await run(92, 76, 76, true), await run(92, 76, 76, true)), lo = add(await run(40, 76, 76, true), await run(40, 76, 76, true));
-	const rate = r => (1000 * r.tk1) / Math.max(1, r.carry);
-	console.log(`dribblers: dri 92 lost it ${rate(hi).toFixed(2)} times per 1000 frames on the ball (${hi.tk1}/${hi.carry}, ${hi.goals} goals); dri 40 ${rate(lo).toFixed(2)} (${lo.tk1}/${lo.carry}, ${lo.goals} goals)`);
-	// A stretch of play gives only a few dozen tackles, too few to rank two sides reliably: the numbers above are
-	// for reading, and the checks below are on the rule itself (how likely a tackle is to take the ball).
+	// The rule itself: how likely a tackle is to take the ball, and who rises higher.
 	const rule = await (async () => { const { ctx, page } = await open(); const r = await page.evaluate(() => {
 		const F = window.__ff, m = (dri, phy) => ({ attr: { pac: 70, sho: 70, pas: 70, def: 70, dri, phy } });
 		return { hi: F.holdMul(m(92, 76), m(70, 76)), lo: F.holdMul(m(40, 76), m(70, 76)), strong: F.holdMul(m(70, 92), m(70, 50)), weak: F.holdMul(m(70, 50), m(70, 92)), typical: F.holdMul(m(70, 76), m(70, 76)), airS: F.phyD(m(70, 92)), airW: F.phyD(m(70, 50)) };
 	}); await ctx.close(); return r; })();
 	check("a high-dribbling carrier is much harder to dispossess than a low one, a typical one as before", rule.hi < rule.lo * 0.8 && rule.typical === 1, JSON.stringify(rule));
 
-	// 3. Physical: the strong side wins a bigger share of headers and tackles than the weak side does.
-	const strong = add(await run(70, 92, 50, false), await run(70, 92, 50, false)), weak = add(await run(70, 50, 92, false), await run(70, 50, 92, false));
-	const airS = r => r.air0 / Math.max(1, r.air0 + r.air1), tkS = r => r.tk0 / Math.max(1, r.tk0 + r.tk1);
-	console.log(`physical: strong side won ${(100 * airS(strong)).toFixed(0)}% of headers (${strong.air0 + strong.air1}) and ${(100 * tkS(strong)).toFixed(0)}% of tackles; weak side ${(100 * airS(weak)).toFixed(0)}% (${weak.air0 + weak.air1}) and ${(100 * tkS(weak)).toFixed(0)}%`);
 	check("high physical rises higher in the air and holds off a weaker tackler", rule.airS > 0 && rule.airW < 0 && rule.strong < rule.weak * 0.8, JSON.stringify(rule));
 } finally {
 	await browser.close(); server.stop();

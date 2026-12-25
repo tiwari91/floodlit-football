@@ -188,8 +188,7 @@ const mor = await page.evaluate(() => {
 	};
 	return { early: take(30), late: take(80), squad: !!sq };
 });
-if (mor.squad && !mor.early.none) { check("your man taken off early and unhappy loses a little morale; late, none", mor.early.morale === 58 && mor.late.morale === 60, JSON.stringify(mor)); }
-else { check("(no club squad in this match: morale is checked through offMoraleHit only)", true); }
+check("your man taken off early and unhappy loses a little morale; late, none", mor.squad && mor.early.morale === 58 && mor.late.morale === 60, JSON.stringify(mor));
 // Bench reactions: heads held after a near miss, up protesting a card against them, glum when losing late.
 const bm = await page.evaluate(() => {
 	const F = window.__ff, out = {};

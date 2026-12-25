@@ -74,7 +74,7 @@ check("free kick from far out: W plays it, but does not lift it at goal", r.fkFa
 check("indirect free kick: W does not lift it at goal", !r.fkIndLift);
 check("throw-in: your man takes it", r.throwTaker);
 const SP = Object.values(SETS).flat().filter(l => ![ "Aim", "Pass", "Long ball", "Cross", "Chip the keeper", "Shoot" ].includes(l));
-check("goal kick (the keeper takes it): no set-piece controls", !(r.goalKick || []).some(l => SP.includes(l)), JSON.stringify(r.goalKick));
+check("goal kick (the keeper takes it): its own two controls, no other set piece's", [ "Goal kick short", "Goal kick long" ].every(l => (r.goalKick || []).includes(l)) && !(r.goalKick || []).some(l => SP.includes(l)), JSON.stringify(r.goalKick));
 check("no page errors", !errs.length, errs.join(" | "));
 await browser.close();
 process.exit(done() ? 1 : 0);

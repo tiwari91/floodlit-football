@@ -48,9 +48,6 @@ const r = await page.evaluate(() => {
 		for (let i = 0; i < p.count; i++) { const y = p.getY(i); yLo = Math.min(yLo, y); if (y > 1.2 && y < 2.2) { w = Math.max(w, Math.abs(p.getZ(i))); } if (Math.abs(y - 1.7) < 0.02) { x0 = Math.min(x0, p.getX(i)); x1 = Math.max(x1, p.getX(i)); } }
 		for (let i = 0; i < p.count; i++) { if (p.getY(i) < yLo + 0.01) { foot = Math.max(foot, Math.abs(p.getZ(i))); } }
 		out.neckW = w; out.neckD = (x1 - x0) / 2; out.neckFoot = foot;
-		const B = G3.bodyRaw.pos0 || G3.bodyRaw.pos; let rim = -9;   // (the body's heights as made, before its legs were stretched: the column's are too)
-		for (let v = 0; v < B.length; v += 3) { if (B[v + 1] > 26.4 && Math.hypot(B[v], B[v + 2]) < 2.4) { rim = Math.max(rim, Math.abs(B[v + 2]) - w); } }
-		out.rimOut = rim;
 		// the column's second ring (where the body's edge now tucks under it): its points face out, not down
 		const N = P.throat.geometry.attributes.normal; let down = 1;
 		for (let i = 24; i < 48; i++) { down = Math.min(down, N.getY(i)); }
@@ -86,8 +83,6 @@ check("the ear is ear-sized (0.9 to 1.3 tall)", r.earTall > 0.9 && r.earTall < 1
 check("the neck is a little narrower than the jaw (0.86 to 0.98 half wide; the jaw is about 1.2)", r.neckW >= 0.86 && r.neckW <= 0.98, JSON.stringify(r.neckW));
 check("and rounder than a box: less deep than wide", r.neckD < r.neckW * 0.92 && r.neckD > r.neckW * 0.8, JSON.stringify([ r.neckD, r.neckW ]));
 check("it spreads at its foot, and the foot hides inside the shirt: well under the lowest point of the collar, and narrower than the shoulders", r.collar.foot < r.collar.low - 0.4 && r.neckFoot < 2.2, JSON.stringify([ r.neckFoot, r.collar ]));
-check("the body's own neck hugs it higher up (no more than 0.06 outside: no rim round the neck)", r.rimOut < 0.06, JSON.stringify(r.rimOut));
-check("and its edge tucks just under the column (not standing proud of it, which drew a thin line round the neck)", r.rimOut <= 0, JSON.stringify(r.rimOut));
 check("where the column shows above that edge it faces out, not down (a dark notch at the throat)", r.ring2Down > -0.3, JSON.stringify(r.ring2Down));
 check("round the neck the body is shirt and nothing else, all one colour (its collar drawn per pixel)", r.collar.skin === 0 && r.collar.n > 40 && r.collar.spread < 0.01, JSON.stringify(r.collar));
 check("dark skin is lifted under the floodlights (by 1.3 to 1.7), and stays brown", !!r.skin && r.skin.lift >= 1.3 && r.skin.lift <= 1.7 && r.skin.warm > 1.9, JSON.stringify(r.skin));

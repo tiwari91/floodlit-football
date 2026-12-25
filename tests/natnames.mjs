@@ -1,8 +1,7 @@
 // Run: node tests/natnames.mjs   Names fit the country (04a): a Spaniard is not "G. Nyland".
 // 1. The same luck gives the same game as before the names changed (the build of 4ed6a45, main before the names, read from git): the
-//    same squads, ratings, ages, traits, tempers and looks, the same live match (score and every event, with each
-//    name read back to the old one it stands for), the same season simulated after it and the same next season.
-//    Only the names differ. (Skipped, with a note, where git or that commit is not to hand.)
+//    same squads, ratings, ages, traits, tempers and looks in a new career. Only the names differ. (Matches and
+//    seasons are not compared: how the game plays has changed on purpose since that build. Skipped, with a note, where git or that commit is not to hand.)
 // 2. Every man made up is named from his own country's list, and no squad has two men of one surname.
 // 3. An old save (old names, the old fields) loads: your men whose names do not fit their country are renamed by id,
 //    everything that names them follows, nothing else changes, a name you set yourself is kept, and the game plays on.
@@ -28,7 +27,7 @@ const BASE = "4ed6a45";
 let oldHtml = null;
 try { oldHtml = execFileSync("git", [ "show", `${BASE}:index.html` ], { cwd: root, maxBuffer: 64 * 1024 * 1024 }).toString(); } catch (e) { oldHtml = null; }
 
-// One run: a new career from seed 1, a live match on autopilot, the rest of the season simulated, the next season.
+// One run: a new career from seed 1.
 async function run (html) {
 	const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });
 	await ctx.addInitScript(SEEDED, 4242);
@@ -54,31 +53,10 @@ async function run (html) {
 			return s;
 		};
 		const a = snap();
-		// A live match: from a known seed, stepped frame by frame on autopilot to full time.
-		window.__ffReseed(777); F.hold = true; document.getElementById("ovButton").click();
-		for (let i = 0; i < 20000 && F.state !== "play"; i++) { F.step(1); }
-		window.__ffReseed(778); F.autoPilot = true;
-		let steps = 0, stuck = 0, seen = 0;
-		const onPitch = {};   // every man who was on, by his shown name: his hidden key (a substitute may go off again)
-		while (steps < 60000 && F.state !== "full") {
-			if (F.state === "half") { if (++stuck > 5) { const b = document.getElementById("ovButton"); if (b) { b.click(); } stuck = 0; } }
-			F.step(1); steps++;
-			if (F.matchLog.length !== seen || steps % 30 === 0) { seen = F.matchLog.length; for (const p of F.players || []) { if (p.name && p.seedName && p.name !== p.seedName) { onPitch[p.name] = p.seedName; } } }
-		}
-		const match = { state: F.state, steps, score: F.score.slice(), log: F.matchLog.map(e => ({ ...e })) };
-		// Who each shown name in it stands for (only the new build gives a man a name other than his key).
-		const map = {};   // shown name -> hidden key, for reading the match's words back
+		const map = {};   // shown name -> hidden key
 		for (const k of Object.keys(a.names)) { if (a.names[k] && a.names[k] !== a.keys[k]) { map[a.names[k]] = a.keys[k]; } }
-		const b0 = snap();
-		for (const k of Object.keys(b0.names)) { if (b0.names[k] && b0.names[k] !== b0.keys[k]) { map[b0.names[k]] = b0.keys[k]; } }
-		window.__ffReseed(779); F.simSeasonAllTest();
-		const b = snap();
-		window.__ffReseed(780); F.nextSeasonTest();
-		const c = snap();
-		for (const s of [ b, c ]) { for (const k of Object.keys(s.names)) { if (s.names[k] && s.names[k] !== s.keys[k]) { map[s.names[k]] = s.keys[k]; } } }
-		Object.assign(map, onPitch);   // (the men in this match win: two men elsewhere can share a shown name)
 		const strip = s => ({ ...s, names: undefined, keys: undefined });
-		return { a: strip(a), b: strip(b), c: strip(c), match, map, names: { a: a.names, c: c.names }, keys: a.keys };
+		return { a: strip(a), map };
 	});
 	await ctx.close();
 	return out;
@@ -90,21 +68,14 @@ if (!oldHtml) {
 } else {
 	const old = await run(oldHtml);
 	const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
-	for (const t of [ "a", "b", "c" ]) {
-		const label = { a: "a new career", b: "after a live match and the season simulated", c: "the next season" }[t];
+	{
+		const t = "a", label = "a new career";
 		for (const k of [ "you", "cpu", "market", "intl", "staff" ]) {
 			const i = now[t][k].findIndex((v, j) => v !== old[t][k][j]);
 			check(`${label}: ${k} the same as before (${now[t][k].length} men)`, now[t][k].length === old[t][k].length && i < 0, i >= 0 ? `#${i}: ${now[t][k][i]} vs ${old[t][k][i]}` : "");
 		}
 		check(`${label}: budget, matchday and table the same`, same([ now[t].budget, now[t].round, now[t].season, now[t].table ], [ old[t].budget, old[t].round, old[t].season, old[t].table ]), `${now[t].table.slice(0, 60)} vs ${old[t].table.slice(0, 60)}`);
 	}
-	const m1 = now.match, m0 = old.match;
-	check("the live match reaches full time in the same number of frames, with the same score", m1.state === "full" && m1.steps === m0.steps && same(m1.score, m0.score), `${m1.steps} ${m1.score} vs ${m0.steps} ${m0.score}`);
-	// Every event: the same minute, side and kind, and the same words once each name is read back to the old one.
-	const names = Object.keys(now.map).sort((x, y) => y.length - x.length);
-	const back = t => names.reduce((s, n) => s.split(n).join(now.map[n]), t);
-	const diff = m1.log.findIndex((e, i) => !m0.log[i] || e.min !== m0.log[i].min || e.team !== m0.log[i].team || e.kind !== m0.log[i].kind || back(e.text) !== m0.log[i].text);
-	check(`the same ${m0.log.length} events in the live match, word for word under the old names`, m1.log.length === m0.log.length && diff < 0, diff >= 0 ? `#${diff}: ${JSON.stringify(m1.log[diff])} vs ${JSON.stringify(m0.log[diff])}` : "");
 	check("the names did change", Object.keys(now.map).length > 50, `${Object.keys(now.map).length} renamed`);
 }
 // 2. Every man made up fits his country, and no squad has two men of one surname.

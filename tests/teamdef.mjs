@@ -182,9 +182,9 @@ const cross = await run(() => {
 	return { n, marked, goalSide, faces };
 });
 console.log("a cross coming:", JSON.stringify(cross));
-check("the men in the box are marked (a marker within 3.5 m, 80% of the time)", cross.marked >= cross.n * 0.8, `${cross.marked} of ${cross.n}`);
-check("the markers are goal-side of them", cross.goalSide >= cross.marked * 0.9, `${cross.goalSide} of ${cross.marked}`);
-check("and watching the ball", cross.faces >= cross.marked * 0.85, `${cross.faces} of ${cross.marked}`);
+check("the men in the box are marked (a marker within 3.5 m, 80% of the time)", cross.n > 100 && cross.marked >= cross.n * 0.8, `${cross.marked} of ${cross.n}`);
+check("the markers are goal-side of them", cross.marked > 50 && cross.goalSide >= cross.marked * 0.9, `${cross.goalSide} of ${cross.marked}`);
+check("and watching the ball", cross.marked > 50 && cross.faces >= cross.marked * 0.85, `${cross.faces} of ${cross.marked}`);
 
 // 7. Screening: the ball in midfield, your striker between red's lines. A red midfielder stands in the lane to him.
 const screen = await run(() => {
@@ -204,7 +204,7 @@ const screen = await run(() => {
 	return { ok, n };
 });
 console.log("the lane to the striker:", JSON.stringify(screen));
-check("a midfielder stands in the lane from the ball to their striker (80% of the time)", screen.ok >= screen.n * 0.8, `${screen.ok} of ${screen.n}`);
+check("a midfielder stands in the lane from the ball to their striker (80% of the time)", screen.n > 100 && screen.ok >= screen.n * 0.8, `${screen.ok} of ${screen.n}`);
 
 // 8. Pressing by tactic: the ball with your centre-back in your own half. A high press has more men round it, higher up, than a low block.
 const pressAt = pr => page.evaluate(pr => {

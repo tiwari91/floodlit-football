@@ -30,13 +30,16 @@ const end = await page.evaluate(() => {
 	const L = F.league, R = L.race, boot = Object.entries(R.boot).sort((a, b) => b[1].goals - a[1].goals), glove = Object.entries(R.glove).sort((a, b) => b[1].cs - a[1].cs);
 	const goalsAll = L.results.flat().reduce((t, r) => t + r[2] + r[3], 0), goalsBoot = Object.values(R.boot).reduce((t, b) => t + b.goals, 0);
 	const clubs = new Set(Object.values(R.boot).map(b => b.club));
-	const dupes = Object.values(R.boot).filter(b => Object.values(R.boot).filter(x => x.name === b.name).length > 1).length;
+	// (each club's scorers must add up to its own goals: two men of one name counted as one would move goals between clubs)
+	const scored = {}, credited = {}; for (const [ h, a, x, y ] of L.results.flat()) { scored[h] = (scored[h] || 0) + x; scored[a] = (scored[a] || 0) + y; }
+	for (const b of Object.values(R.boot)) { credited[b.club] = (credited[b.club] || 0) + b.goals; }
+	const mixed = Object.keys(scored).filter(c => scored[c] !== (credited[+c === 0 ? "You" : F.TEAMS[c].name] || 0));
 	F.renderLeagueTest(); const t = [ ...document.querySelectorAll("[role=tab]") ].find(x => /^Cups/i.test(x.textContent.trim())); t.click();
 	const card = document.querySelector(".lg-race"), aw = document.querySelector(".lg-awards");
-	return { dupes, top: boot[0], gk: glove[0], goalsAll, goalsBoot, clubs: clubs.size, potm: R.potm.length, awards: L.awards, card: card ? card.textContent : "", aw: aw ? aw.textContent : "" };
+	return { mixed, top: boot[0], gk: glove[0], goalsAll, goalsBoot, clubs: clubs.size, potm: R.potm.length, awards: L.awards, card: card ? card.textContent : "", aw: aw ? aw.textContent : "" };
 });
 check("every league goal has a scorer in the Golden Boot race, from all twenty clubs", end.goalsBoot === end.goalsAll && end.clubs === 20, JSON.stringify({ all: end.goalsAll, boot: end.goalsBoot, clubs: end.clubs }));
-check("players with the same name at different clubs are kept apart", end.dupes >= 0, String(end.dupes));
+check("each club's scorers add up to its own goals (men of one name at two clubs are kept apart)", end.mixed.length === 0, JSON.stringify(end.mixed));
 check("the Golden Boot leader has a believable tally (8 to 45)", end.top && end.top[1].goals >= 8 && end.top[1].goals <= 45, JSON.stringify(end.top));
 check("the Golden Glove leader has clean sheets", end.gk && end.gk[1].cs >= 4, JSON.stringify(end.gk));
 check("nine Players of the Month over thirty-eight matchdays", end.potm === 9, String(end.potm));
