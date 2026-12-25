@@ -63,4 +63,4 @@ if (!q) {
 	check("with moves.bin missing he runs as before", Math.abs(none.drive - old.drive) < 0.02, `${none.drive} against ${old.drive}`);
 }
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
-await browser.close(); done();
+await browser.close(); process.exit(done() ? 1 : 0);

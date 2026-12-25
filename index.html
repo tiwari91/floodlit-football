@@ -28150,6 +28150,51 @@ body.kbplay .pitchwrap, body.kbplay .pitchwrap canvas { cursor: none; }
 		}
 		return { h, feet, runK, jogK, L, beta, vf, vl, vr, mov };
 	}
+	// The drawn legs never jump. The simulation can stop a man dead, turn him or move his stride on in one frame, and a leg
+	// half way through the air was then on the grass, or a third of a stride back, in the next picture. Here, once his whole
+	// pose is set: where a joint turns more than LEG_POP3 further in a frame than it was already turning, what is over is held
+	// back and let in over the next few frames. A leg moving smoothly, however fast, is left exactly as it was posed, and so
+	// is the leg that kicks, tackles or takes a touch (the boot has to be at the ball on its frame), and a man going to ground.
+	const LEGE3 = new WeakMap(), LEGEP3 = new WeakMap(), LEG_POP3 = 0.14, LEG_LET3 = 3, LEG_DOWN3 = 0.7;   // radians a frame; frames, in the air and on the grass
+	// The lowest of one boot's sole, heel or toe, as his pose stands.
+	function soleLow3 (r, i) {
+		r.an[i].updateWorldMatrix(true, false); const m = r.an[i].matrixWorld.elements, y = m[13] - 0.8 * m[5];
+		return Math.min(y - 1.3 * m[1], y + 3.4 * m[1]);
+	}
+	function easeLegs3 (r, p) {
+		const M = r.probe ? LEGEP3 : LEGE3, now = animNow3(); let S = M.get(p);
+		if (!S) { S = { q: new Float64Array(10), v: new Float64Array(10), o: new Float64Array(10), sv: [ 0, 0 ] }; M.set(p, S); }
+		const dts = S.t === undefined ? -1 : now - S.t, near = Math.hypot(p.x - S.x, p.y - S.y) < 40;
+		const ground = p.fall > 0 || p.dive > 0 || p.diveCd > 0 || p.slideAI > 0 || p.lunge > 0 || p.jump > 0 || p.celebA > 0;
+		const live = dts >= 0 && dts < 5 && near && !ground && window.__ffLegEase !== false;
+		const kf = p.build && p.build.left ? 0 : 1, busy = p.kickA > 0 || p.windUp > 0 || p.pokeA > 0;
+		for (let i = 0; i < 2; i++) {
+			const own = (busy && i === kf) || (ball && ball.owner === p && i === 0 && p.touchPh !== undefined), f = r.gait && r.gait.feet[i], down = !!(f && f.st), let3 = own ? 1 : down ? LEG_DOWN3 : lerp3(LEG_LET3, 0.7, f ? smooth3(clamp((f.sv - 0.5) / 0.35, 0, 1)) : 0);   // (and gone by the time the foot comes down)
+			// (a leg he stands on is bent by where his boot is held on the grass: that is never held back. Nor is a footfall in its
+			// time; only one that comes from the middle of a swing. sv: how far through the swing this foot was, -1 on the grass)
+			const free = !own && (!down || (S.sv[i] >= 0 && S.sv[i] < 0.75));
+			let held = 0;
+			for (let j = 0; j < 5; j++) {
+				const k = i * 5 + j, e = (j < 2 ? r.hip[i] : j === 2 ? r.kn[i] : r.an[i]).rotation, ax = j === 0 || j === 4 ? "x" : "z", q = e[ax];
+				if (!live) { S.o[k] = 0; S.v[k] = 0; }
+				else if (dts > 0) {
+					const t = q - S.q[k], d = Math.atan2(Math.sin(t), Math.cos(t)) / dts, x = d - S.v[k], over = !free ? 0 : x - clamp(x, -LEG_POP3, LEG_POP3);
+					S.o[k] = clamp((S.o[k] - over * dts) * Math.exp(-dts / let3), -1.6, 1.6); S.v[k] = d - over;
+				}
+				if (!(live && dts === 0)) { S.q[k] = q; }
+				if (live) { held = Math.max(held, Math.abs(S.o[k])); }
+			}
+			if (!(live && dts === 0)) { S.sv[i] = down || !f ? -1 : f.sv; }
+			if (held < 0.01) { continue; }
+			// (never into the grass: where what is held back would take the boot under it, less of it is held)
+			const floor = Math.min(0, soleLow3(r, i)) - 0.02, J = [ [ r.hip[i], "x" ], [ r.hip[i], "z" ], [ r.kn[i], "z" ], [ r.an[i], "z" ], [ r.an[i], "x" ] ], q0 = J.map(([ n, a ]) => n.rotation[a]);
+			for (const u of [ 1, 0.7, 0.4, 0.2, 0 ]) {
+				J.forEach(([ n, a ], j) => { const q = q0[j] + S.o[i * 5 + j] * u; n.rotation[a] = j === 2 ? Math.min(0, q) : q; });
+				if (u === 0 || soleLow3(r, i) >= floor) { if (dts > 0) { for (let j = 0; j < 5; j++) { S.o[i * 5 + j] *= u; } } break; }
+			}
+		}
+		S.t = now; S.x = p.x; S.y = p.y;
+	}
 	// A shoulder check: how far into a quick look over the shoulder he is (0 to 1 and back over about
 	// half a second), every two to four seconds, more often when his side has the ball (he is scanning
 	// for space). From the match frame and his own seed, so the same moment always draws the same way.
@@ -30091,6 +30136,7 @@ function blockTry3 (p, dir, m) {
 		}
 		if (p.stageY) { rig.root.position.y += p.stageY; }   // up on the trophy stage or the bus (44a)
 		blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100 || !!p.cerP, p);   // (a ceremony's poses ease themselves)
+		if (!ride) { easeLegs3(rig, p); }   // last: it keeps the boots out of the grass in the pose as it will be drawn
 		// Tall and short, broad and slight: his height scales all of him, his breadth only a little of his width (or a
 		// broad man had a broad head and wide feet); the rest of it is in his limbs and sides (buildKit3D, kitLine3D).
 		{ build(p); const [ ht, br ] = bodyType3(p), two = two3(), bw = 1 + (two ? 0.15 : 0.4) * (br - 1); rig.root.scale.set(ht * bw, ht, ht * bw); if (two) { rig.head.scale.setScalar(HEAD_K23 * Math.pow(ht, ht > 1 ? -0.4 : -0.6)); rig.head.scale.x /= bw; rig.head.scale.z /= bw; } }   // (heads vary far less than heights)

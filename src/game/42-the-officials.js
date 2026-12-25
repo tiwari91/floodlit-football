@@ -226,6 +226,7 @@
 		}
 		if (p.stageY) { rig.root.position.y += p.stageY; }   // up on the trophy stage or the bus (44a)
 		blendUpper3D(rig, ys, !!ride || acting || p.windUp > 0 || reduceMotion || replayOn() || frameDt > 100 || !!p.cerP, p);   // (a ceremony's poses ease themselves)
+		if (!ride) { easeLegs3(rig, p); }   // last: it keeps the boots out of the grass in the pose as it will be drawn
 		// Tall and short, broad and slight: his height scales all of him, his breadth only a little of his width (or a
 		// broad man had a broad head and wide feet); the rest of it is in his limbs and sides (buildKit3D, kitLine3D).
 		{ build(p); const [ ht, br ] = bodyType3(p), two = two3(), bw = 1 + (two ? 0.15 : 0.4) * (br - 1); rig.root.scale.set(ht * bw, ht, ht * bw); if (two) { rig.head.scale.setScalar(HEAD_K23 * Math.pow(ht, ht > 1 ? -0.4 : -0.6)); rig.head.scale.x /= bw; rig.head.scale.z /= bw; } }   // (heads vary far less than heights)

@@ -12,6 +12,7 @@ for s in "$@"; do echo "$s $((i * 300))"; i=$((i + 1)); done |
 bad=0
 for s in "$@"; do
 	code=$(cat "$logs/$s.code" 2>/dev/null || echo "none")
+	grep -q '^FAIL' "$logs/$s.log" && [ "$code" = 0 ] && code="0, but with failures"
 	echo "=== $s (exit $code)"; grep -E '^FAIL|^[0-9]+ passed' "$logs/$s.log" | cut -c1-400 || tail -15 "$logs/$s.log"
 	[ "$code" = 0 ] || bad=$((bad + 1))
 done

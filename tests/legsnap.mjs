@@ -5,12 +5,12 @@
 // which one of them turns more than 0.2 rad and more than 2.5 times as fast as it did in the frames round it (a pop,
 // not a quick but smooth movement such as a kick's downswing, which is fast in the frames either side too). Several
 // joints of one leg popping in the same picture, or popping out and back over two, count once.
-// FF_SNAP_STEPS: frames to play (default 1500, 25 s); FF_SNAP_MAX: the most jumps the check allows (default 560; the game had about 970
-// before round 2 of the look work and about 480 after it, and one run to the next varies by 40 or so).
+// FF_SNAP_STEPS: frames to play (default 1500, 25 s); FF_SNAP_MAX: the most jumps the check allows (default 520; the game had about 970
+// before round 2 of the look work, about 560 to 670 before easeLegs3 (41a) and about 30% fewer with it, and one run to the next varies by 40 or so).
 // FF_SNAP_JSON: write every jump (with what he was doing) to this file.
 import fs from "node:fs";
 import { launch, serve, tally } from "./_env.mjs";
-const STEPS = Number(process.env.FF_SNAP_STEPS || 1500), MAX = Number(process.env.FF_SNAP_MAX || 560);
+const STEPS = Number(process.env.FF_SNAP_STEPS || 1500), MAX = Number(process.env.FF_SNAP_MAX || 520);
 const server = serve(8957), browser = await launch();
 process.on("exit", () => server.stop());
 const { check, done } = tally();
@@ -81,6 +81,8 @@ for (const j of jumps) { const k = [ "hipX", "hipZ", "knee", "ankZ", "ankX" ][j.
 console.log(`${jumps.length} leg-joint jumps in ${rows.length} frames (${(rows.length / 60).toFixed(1)} s); by what he was doing ${JSON.stringify(by)}; by joint ${JSON.stringify(byJ)}`);
 if (process.env.FF_SNAP_ROWS) { fs.writeFileSync(process.env.FF_SNAP_ROWS, JSON.stringify(rows)); }
 if (process.env.FF_SNAP_JSON) { fs.writeFileSync(process.env.FF_SNAP_JSON, JSON.stringify(jumps, null, 1)); }
+const seen = rows.reduce((m, r) => m + r.p.filter(Boolean).length, 0) / rows.length;
+check("the men are drawn in 3D all through (or there is nothing to count)", seen > 18, seen.toFixed(1));
 check(`one-frame leg-joint jumps over ${(rows.length / 60).toFixed(0)} s of play: at most ${MAX}`, jumps.length <= MAX, `${jumps.length}`);
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await browser.close();
